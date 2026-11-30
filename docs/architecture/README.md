@@ -1,0 +1,57 @@
+# Architecture
+
+PIMC.jl samples the imaginary-time path integral of N bosons in continuous space. Everything
+below serves two contracts: the sampled distribution is exact for the chosen action
+(detailed balance, tested against exact finite-M results), and the Monte Carlo loop is
+statically dispatched, allocation-free and trimmable (gates 3 to 6).
+
+## Module map
+
+One Julia module, `PIMC`, split into files with a strict include order. Each file depends
+only on files above it.
+
+| File | Owns | Public surface |
+|---|---|---|
+| `geometry.jl` | periodic box arithmetic, free-particle bridges | `levy_bridge!` |
+| `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
+| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `check_dimension` |
+| `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
+| `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` |
+| `pruning.jl` | worldline bounds; which particle pairs can interact | none |
+| `moves.jl` | Metropolis–Hastings moves, the sweep loop | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `thermalise!`, `run!`, `acceptance_ratio`, `attempts` |
+| `measurements.jl` | estimators | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
+
+```
+geometry ─┬─────────────► system ──► pruning ──► moves
+          │                ▲  ▲                    │
+accumulator│     potentials┘  └interactions        ▼
+          └─────────────────────────────────► measurements
+```
+
+No file reaches back up the chain. Moves and measurements read the configuration; only
+`system.jl` writes it.
+
+## State ownership
+
+| State | Owner | Invariant | Writers |
+|---|---|---|---|
+| bead positions `r` (dim × M × N), wrapped into [-L, L] | `System` | every coordinate in the box | `system.jl` mutators only |
+| permutation `next` | `System` | a permutation of 1:N | `swap_permutation!` |
+| potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same mutators that write `r` |
+| worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
+| scratch buffers | `Workspace` in `System` | none across moves | moves |
+| RNG | `System` (`Xoshiro`) | the only source of randomness | every draw takes it explicitly |
+| move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
+| accumulated samples | each measurement | | `measure!` |
+
+`check_invariants(s)` verifies the cache and bound invariants; the quality suite runs it
+after every workload.
+
+## Not applicable
+
+The package has no UI, network API, persistence, authentication, configuration files,
+environment variables, logging or retry logic. Errors are `ArgumentError`s at the API
+boundary; the hot path does not throw.
+
+See `decisions/` for the records behind these choices, `tasks.md` for the task pool and
+`progress.md` for the log of governance rounds.

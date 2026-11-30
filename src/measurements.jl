@@ -46,9 +46,7 @@ function thermodynamic_energy(s::System)
     kinetic, pot = 0.0, 0.0
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
-        for d in 1:s.dim
-            kinetic += min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)^2
-        end
+        kinetic += squared_distance(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         pot += s.pot[j, p]
     end
     pair = 0.0
@@ -58,14 +56,9 @@ function thermodynamic_energy(s::System)
             for j in 1:s.M
                 p′, j′ = successor(s, p, j)
                 q′, _ = successor(s, q, j)
-                rr, rr′, dd = 0.0, 0.0, 0.0
-                for d in 1:s.dim
-                    r = min_image(s.r[d, j, p] - s.r[d, j, q], s.L)
-                    r′ = min_image(s.r[d, j′, p′] - s.r[d, j′, q′], s.L)
-                    rr += r^2
-                    rr′ += r′^2
-                    dd += (r - r′)^2
-                end
+                rr, rr′, dd = link_geometry(
+                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+                )
                 pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
             end
         end
@@ -80,18 +73,10 @@ function virial_energy(s::System)
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
-            total += pair_virial(s.interaction, squared_distance(s, j, p, q))
+            total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
     return total / s.M
-end
-
-@inline function squared_distance(s::System, j::Int, p::Int, q::Int)
-    rr = 0.0
-    @inbounds for d in 1:s.dim
-        rr += min_image(s.r[d, j, p] - s.r[d, j, q], s.L)^2
-    end
-    return rr
 end
 
 """
@@ -169,7 +154,7 @@ function measure!(g::PairCorrelation, s::System)
     Δ = g.rmax / g.nbins
     total = 0.0
     @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
-        rr = squared_distance(s, j, p, q)
+        rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L)
         total += rr
         i = floor(Int, sqrt(rr) / Δ) + 1
         i <= g.nbins && (g.counts[i] += 1)

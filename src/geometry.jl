@@ -6,6 +6,39 @@
 """Minimum-image representative of a coordinate difference."""
 @inline min_image(dx::Float64, L::Float64) = dx - 2L * round(dx / (2L))
 
+"""Squared minimum-image distance |x - y|² between two points of the box."""
+@inline function squared_distance(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)
+    rr = 0.0
+    @inbounds for d in eachindex(x, y)
+        rr += min_image(x[d] - y[d], L)^2
+    end
+    return rr
+end
+
+"""Zero displacement, for links whose first particle is not shifted."""
+struct NoShift end
+Base.getindex(::NoShift, ::Int) = 0.0
+
+"""
+Geometry of one pair link: particle A goes a → a′ and particle B goes b → b′ over one time
+step, with A displaced by `δ`. Returns (|r|², |r′|², |r - r′|²) for the minimum-image
+separations r = a + δ - b and r′ = a′ + δ - b′, the arguments of every pair action.
+"""
+@inline function link_geometry(
+        a::AbstractVector{Float64}, a′::AbstractVector{Float64}, b::AbstractVector{Float64},
+        b′::AbstractVector{Float64}, δ, L::Float64,
+    )
+    rr, rr′, dd = 0.0, 0.0, 0.0
+    @inbounds for d in eachindex(a, a′, b, b′)
+        r = min_image(a[d] + δ[d] - b[d], L)
+        r′ = min_image(a′[d] + δ[d] - b′[d], L)
+        rr += r^2
+        rr′ += r′^2
+        dd += (r - r′)^2
+    end
+    return rr, rr′, dd
+end
+
 """
     levy_bridge!(rng, bridge, L, λ, τ)
 

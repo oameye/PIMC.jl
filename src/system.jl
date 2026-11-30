@@ -119,13 +119,8 @@ end
 
 centre_slice(s::System) = (s.M + 1) ÷ 2
 
-@inline function torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64})
-    rr = 0.0
-    @inbounds for d in 1:s.dim
-        rr += min_image(x[d] - y[d], s.L)^2
-    end
-    return sqrt(rr)
-end
+@inline torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}) =
+    sqrt(squared_distance(x, y, s.L))
 
 pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.interaction))
 
@@ -153,11 +148,7 @@ end
 function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
     a > 0 || return false
     for q in 1:(p - 1), j in 1:s.M
-        rr = 0.0
-        for d in 1:s.dim
-            rr += min_image(loop[d, j] - s.r[d, j, q], s.L)^2
-        end
-        rr < a^2 && return true
+        squared_distance(view(loop, :, j), view(s.r, :, j, q), s.L) < a^2 && return true
     end
     return false
 end

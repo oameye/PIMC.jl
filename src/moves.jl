@@ -39,28 +39,15 @@ end
 # Action pieces. All take bead positions as vectors and the system for L, τ, λ.
 
 """ln of the free propagator ρ₀(x, y; t) up to normalisation: -|x - y|²/4λt (minimum image)."""
-@inline function free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64)
-    rr = 0.0
-    @inbounds for d in 1:s.dim
-        rr += min_image(x[d] - y[d], s.L)^2
-    end
-    return -rr / (4 * s.λ * t)
-end
+@inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
+    -squared_distance(x, y, s.L) / (4 * s.λ * t)
 
-"""Pair action of the link (a → a′) against (b → b′), with a and a′ shifted by `δ`."""
+"""Pair action of the link (a → a′) against (b → b′), with a and a′ displaced by `δ`."""
 @inline function pair_link(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
-        b::AbstractVector{Float64}, b′::AbstractVector{Float64}, δ::AbstractVector{Float64}, shifted::Bool,
+        b::AbstractVector{Float64}, b′::AbstractVector{Float64}, δ = NoShift(),
     )
-    rr, rr′, dd = 0.0, 0.0, 0.0
-    @inbounds for d in 1:s.dim
-        off = shifted ? δ[d] : 0.0
-        r = min_image(a[d] + off - b[d], s.L)
-        r′ = min_image(a′[d] + off - b′[d], s.L)
-        rr += r^2
-        rr′ += r′^2
-        dd += (r - r′)^2
-    end
+    rr, rr′, dd = link_geometry(a, a′, b, b′, δ, s.L)
     return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
 end
 
@@ -71,11 +58,10 @@ that [`mark_near!`](@ref) has found out of range of the moved window.
 """
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
-    j′ = j < s.M ? j + 1 : 1
     @inbounds for q in 1:s.N
         (q == skip1 || q == skip2 || !s.work.near[q]) && continue
-        q′ = j < s.M ? q : s.next[q]
-        total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), s.work.shift, false)
+        q′, j′ = successor(s, q, j)
+        total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
     end
     return total
 end
@@ -205,10 +191,10 @@ function attempt!(move::CenterOfMass, s::System)
             (w.incycle[q] || apart(s, p, q, δ)) && continue
             for j in 1:s.M
                 p′, j′ = successor(s, p, j)
-                q′ = j < s.M ? q : s.next[q]
+                q′, _ = successor(s, q, j)
                 a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
                 b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                logratio += pair_link(s, a, a′, b, b′, w.shift, true) - pair_link(s, a, a′, b, b′, w.shift, false)
+                logratio += pair_link(s, a, a′, b, b′, w.shift) - pair_link(s, a, a′, b, b′)
             end
         end
     end
@@ -402,9 +388,9 @@ function attempt!(move::Swap, s::System)
             oa, oa′ = view(oldA, :, i), view(oldA, :, i + 1)
             ob, ob′ = view(oldB, :, i), view(oldB, :, i + 1)
             logratio += pair_sum(s, a, a′, j, pa, pb) + pair_sum(s, b, b′, j, pa, pb) +
-                pair_link(s, a, a′, b, b′, w.shift, false) -
+                pair_link(s, a, a′, b, b′) -
                 pair_sum(s, oa, oa′, j, pa, pb) - pair_sum(s, ob, ob′, j, pa, pb) -
-                pair_link(s, oa, oa′, ob, ob′, w.shift, false)
+                pair_link(s, oa, oa′, ob, ob′)
         end
     end
 
