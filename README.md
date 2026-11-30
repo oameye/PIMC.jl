@@ -10,7 +10,7 @@ In PIMC, the continuous paths are sampled using a Monte Carlo algorithm, which g
 
 ## Installation
 
-To install PIMC, you can use the Julia package manager. Start the Julia REPL and run the following command:
+PIMC.jl requires Julia 1.13. Start the Julia REPL and run:
 
 ```julia
 ] add https://github.com/oameye/PIMC.jl
@@ -22,7 +22,22 @@ To use PIMC, simply import the package in your Julia script:
 using PIMC
 ```
 
-Look in the `example` folder for example how to use the package.
+See the `examples` folder. The examples have their own environment:
+
+```sh
+julia --project=examples examples/energy_2d_harmonically_trapped_bose_gas.jl
+```
+
+## Tests
+
+```sh
+julia --project -e 'using Pkg; Pkg.test()'
+```
+
+The suite runs in parallel with ParallelTestRunner. Pass test names to run a subset, e.g.
+`Pkg.test(test_args = ["harmonic_trap"])`. The harmonic-trap tests compare against exact
+finite-bead energies of the primitive action, so they detect sampling bias independently of
+the Trotter error.
 
 ## Contributing
 We welcome contributions to PIMC! If you'd like to contribute, please follow these steps:
@@ -40,6 +55,6 @@ We appreciate any contributions, whether it be fixing bugs, adding new features,
 * https://github.com/DelMaestroGroup/pimc 
 * https://github.com/QuantumBFS/Pathintegral-QMC.jl
 * https://github.com/amaciarey/PathIntegralGroundState
-* 
+
 ## License
 PIMC is released under the MIT License. See the LICENSE file for more information
