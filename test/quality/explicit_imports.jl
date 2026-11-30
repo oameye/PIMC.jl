@@ -1,6 +1,7 @@
 using PIMC, ExplicitImports, Test
 
 @testset "ExplicitImports" begin
-    # Optim does not mark `minimizer` public although it is its documented accessor.
-    test_explicit_imports(PIMC; all_explicit_imports_are_public = (; ignore = (:minimizer,)))
+    # @enumx generates the IntegerLattice submodule, which has no source to analyse.
+    generated = (; allow_unanalyzable = (PIMC.IntegerLattice,))
+    test_explicit_imports(PIMC; no_implicit_imports = generated, no_stale_explicit_imports = generated)
 end

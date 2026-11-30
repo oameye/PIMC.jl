@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [aqua, explicit_imports, jet]
+        check: [aqua, explicit_imports, concrete_types, inference, jet]
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

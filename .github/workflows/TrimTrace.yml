@@ -16,9 +16,6 @@ jobs:
   trimtrace:
     name: Public API under --trim=safe
     runs-on: ubuntu-latest
-    # Baseline only: report trim failures without failing CI. Make blocking once the
-    # System type parameters and concrete world land (see the gates plan).
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3

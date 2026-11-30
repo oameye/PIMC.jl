@@ -5,7 +5,7 @@ SHELL := /bin/bash
 
 JOBS ?= auto
 TEST_LOG ?= test-run.log
-QUALITY := aqua explicit_imports jet
+QUALITY := aqua explicit_imports concrete_types inference jet
 RUNIC_VERSION ?= 1
 
 .PHONY: test test-serial quality jet trim benchmark format deps update help

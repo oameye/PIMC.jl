@@ -101,7 +101,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 
 ## Tests
 
-Tests run via ParallelTestRunner and each test file is self-contained: it loads its own packages and includes the helpers it needs from `test/helpers/`, which the runner skips. Test folders mirror `src/` (`system/`, `updates/`, `measurement/`), plus `scenarios/` for end-to-end physics. Test files carry no `_test` suffix; a slow file is split along its testsets so the workers stay balanced.
+Tests run via ParallelTestRunner and each test file is self-contained: it loads its own packages and includes the helpers it needs from `test/helpers/`, which the runner skips. Test folders mirror `src/` (`system/`, `moves/`, `measurements/`), plus `scenarios/` for end-to-end physics. Test files carry no `_test` suffix; a slow file is split along its testsets so the workers stay balanced.
 
 The ordinary suite uses public API alone: exported names plus names declared `public`. A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
 
@@ -116,7 +116,7 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package` | package-level cleanliness | yes |
 | 2 | Concrete fields | `test/quality/concrete_types.jl` over all package structs | no abstract, `Function` or `Union` fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |
-| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) on `levy!`, each move's propose/accept, action terms, measurement accumulation, one warmed-up sweep | steady-state MC allocates nothing | yes, exact compat pin |
+| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) on `levy_bridge!`, each move's propose/accept, action terms, measurement accumulation, one warmed-up sweep | steady-state MC allocates nothing | yes, exact compat pin |
 | 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes, once the allowlist is empty |
 | 6 | Trim, end to end | `juliac --trim=safe` on `examples/trim/main.jl`; run it and check the energy against its error bar | the real program compiles and gives correct physics | yes |
 | 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run | pure refactors are bit-identical | yes; re-record only for intended physics changes |
