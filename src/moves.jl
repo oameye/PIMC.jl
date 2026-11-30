@@ -66,17 +66,41 @@ end
 
 """
 Pair action of the moving link (a on slice j → a′ on slice j+1) against every particle
-except `skip1` and `skip2`, whose own links on slice j are left out.
+except `skip1` and `skip2`, whose own links on slice j are left out, and except particles
+that [`mark_near!`](@ref) has found out of range of the moved window.
 """
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
     j′ = j < s.M ? j + 1 : 1
     @inbounds for q in 1:s.N
-        (q == skip1 || q == skip2) && continue
+        (q == skip1 || q == skip2 || !s.work.near[q]) && continue
         q′ = j < s.M ? q : s.next[q]
         total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), s.work.shift, false)
     end
     return total
+end
+
+"""Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
+function window_radius(s::System, centre::AbstractVector{Float64}, window::Matrix{Float64}, m::Int)
+    R = 0.0
+    for i in 1:(m + 1)
+        R = max(R, torus_distance(s, view(window, :, i), centre))
+    end
+    return R
+end
+
+"""
+Mark which particles may interact with a window of beads that lies within distance `R` of
+`centre`, old and new positions included. Without a finite interaction range all are near.
+"""
+function mark_near!(s::System, centre::AbstractVector{Float64}, R::Float64)
+    pruned(s) || return nothing
+    jc = centre_slice(s)
+    @inbounds for q in 1:s.N
+        gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
+        s.work.near[q] = !beyond_range(s, gap)
+    end
+    return nothing
 end
 
 function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
@@ -89,12 +113,13 @@ function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::
     return buffer
 end
 
-function write_interior!(s::System, buffer::Matrix{Float64}, p0::Int, j0::Int, m::Int)
+function write_interior!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int)
     @inbounds for i in 1:(m - 1)
         p, j = chain_bead(s, p0, j0 + i)
         for d in 1:s.dim
             s.r[d, j, p] = buffer[d, i + 1]
         end
+        s.pot[j, p] = pot[i + 1]
     end
     return nothing
 end
@@ -111,11 +136,18 @@ function sample_bridge!(s::System, bridge::Matrix{Float64}, old::Matrix{Float64}
     return bridge
 end
 
-"""Change of the potential action -τ Σ V over the interior beads 2..m of a chain."""
-function interior_potential_change(s::System, new::Matrix{Float64}, old::Matrix{Float64}, m::Int)
+"""
+Change of the potential action -τ Σ V over the interior beads 2..m of the chain starting at
+particle `p0`, slice `j0`, when they move to the columns of `new`. The new values are stored
+in `pot` for [`write_interior!`](@ref); the old ones come from the system's cache.
+"""
+function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, p0::Int, j0::Int, m::Int)
     ΔV = 0.0
-    for i in 2:m
-        ΔV += potential(s.potential, view(new, :, i)) - potential(s.potential, view(old, :, i))
+    @inbounds for i in 2:m
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        v = potential(s.potential, view(new, :, i))
+        pot[i] = v
+        ΔV += v - s.pot[j, p]
     end
     return -s.τ * ΔV
 end
@@ -162,16 +194,19 @@ function attempt!(move::CenterOfMass, s::System)
         for d in 1:s.dim
             w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
         end
-        logratio -= s.τ * (potential(s.potential, w.point) - potential(s.potential, view(s.r, :, j, p)))
+        v = potential(s.potential, w.point)
+        w.pot_cycle[j, c] = v
+        logratio -= s.τ * (v - s.pot[j, p])
     end
     if interacting(s.interaction)
-        @inbounds for c in 1:ncycle, j in 1:s.M
+        δ = sqrt(sum(abs2, w.shift))
+        @inbounds for c in 1:ncycle, q in 1:s.N
             p = w.cycle[c]
-            p′, j′ = successor(s, p, j)
-            a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
-            for q in 1:s.N
-                w.incycle[q] && continue
+            (w.incycle[q] || apart(s, p, q, δ)) && continue
+            for j in 1:s.M
+                p′, j′ = successor(s, p, j)
                 q′ = j < s.M ? q : s.next[q]
+                a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
                 b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
                 logratio += pair_link(s, a, a′, b, b′, w.shift, true) - pair_link(s, a, a′, b, b′, w.shift, false)
             end
@@ -183,9 +218,13 @@ function attempt!(move::CenterOfMass, s::System)
         p = w.cycle[c]
         w.incycle[p] = false
         if accepted
-            for j in 1:s.M, d in 1:s.dim
-                s.r[d, j, p] = wrap(s.r[d, j, p] + w.shift[d], s.L)
+            for j in 1:s.M
+                for d in 1:s.dim
+                    s.r[d, j, p] = wrap(s.r[d, j, p] + w.shift[d], s.L)
+                end
+                s.pot[j, p] = w.pot_cycle[j, c]
             end
+            update_bounds!(s, p)
         end
     end
     return accepted
@@ -228,8 +267,10 @@ function attempt!(move::Reshape, s::System)
     gather_chain!(old, s, p0, j0, m)
     sample_bridge!(s, new, old, m)
 
-    logratio = interior_potential_change(s, new, old, m)
+    logratio = interior_potential_change!(w.pot_a, s, new, p0, j0, m)
     if interacting(s.interaction)
+        centre = view(old, :, 1)
+        mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
         for i in 1:m
             p, j = chain_bead(s, p0, j0 + i - 1)
             logratio += pair_sum(s, view(new, :, i), view(new, :, i + 1), j, p, 0) -
@@ -238,7 +279,11 @@ function attempt!(move::Reshape, s::System)
     end
 
     accepted = metropolis(rng, logratio)
-    accepted && write_interior!(s, new, p0, j0, m)
+    if accepted
+        write_interior!(s, new, w.pot_a, p0, j0, m)
+        update_bounds!(s, p0)
+        s.next[p0] == p0 || update_bounds!(s, s.next[p0])
+    end
     return accepted
 end
 
@@ -340,8 +385,15 @@ function attempt!(move::Swap, s::System)
         newA[d, m + 1], newB[d, m + 1] = oldB[d, m + 1], oldA[d, m + 1]
     end
 
-    logratio = logΣ - logΣ′ + interior_potential_change(s, newA, oldA, m) + interior_potential_change(s, newB, oldB, m)
+    logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, newA, n1, j0, m) +
+        interior_potential_change!(w.pot_b, s, newB, n2, j0, m)
     if interacting(s.interaction)
+        centre = view(oldA, :, 1)
+        R = max(
+            window_radius(s, centre, newA, m), window_radius(s, centre, oldA, m),
+            window_radius(s, centre, newB, m), window_radius(s, centre, oldB, m),
+        )
+        mark_near!(s, centre, R)
         for i in 1:m
             pa, j = chain_bead(s, n1, j0 + i - 1)
             pb, _ = chain_bead(s, n2, j0 + i - 1)
@@ -359,13 +411,19 @@ function attempt!(move::Swap, s::System)
     metropolis(rng, logratio) || return false
     if jm <= s.M
         # exchange the tails from the end bead onward, then the permutation
-        @inbounds for j in jm:s.M, d in 1:s.dim
-            s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
+        @inbounds for j in jm:s.M
+            for d in 1:s.dim
+                s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
+            end
+            s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
         end
     end
     s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
-    write_interior!(s, newA, n1, j0, m)
-    write_interior!(s, newB, n2, j0, m)
+    write_interior!(s, newA, w.pot_a, n1, j0, m)
+    write_interior!(s, newB, w.pot_b, n2, j0, m)
+    for p in (n1, n2, s.next[n1], s.next[n2])
+        update_bounds!(s, p)
+    end
     return true
 end
 

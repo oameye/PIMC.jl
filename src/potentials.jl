@@ -80,9 +80,9 @@ end
 function lattice_amplitudes(V::OpticalLattice, x::AbstractVector{Float64})
     s, c = 0.0, 0.0
     @inbounds for j in eachindex(V.kx)
-        φ = V.kx[j] * x[1] + V.ky[j] * x[2]
-        s += sin(φ)
-        c += cos(φ)
+        sφ, cφ = sincos(V.kx[j] * x[1] + V.ky[j] * x[2])
+        s += sφ
+        c += cφ
     end
     n = length(V.kx)
     return s / n, c / n
@@ -99,9 +99,10 @@ function virial(V::OpticalLattice, x::AbstractVector{Float64})
     # x·∇I = 2s (x·∇s) + 2c (x·∇c) with x·∇s = Σ cos φⱼ (kⱼ·x)/n and x·∇c = -Σ sin φⱼ (kⱼ·x)/n
     xds, xdc = 0.0, 0.0
     @inbounds for j in eachindex(V.kx)
-        kx = V.kx[j] * x[1] + V.ky[j] * x[2]
-        xds += cos(kx) * kx
-        xdc -= sin(kx) * kx
+        φ = V.kx[j] * x[1] + V.ky[j] * x[2]
+        sφ, cφ = sincos(φ)
+        xds += cφ * φ
+        xdc -= sφ * φ
     end
     return V.depth * 2 * (s * xds + c * xdc) / n
 end

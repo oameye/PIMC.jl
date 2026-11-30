@@ -39,6 +39,7 @@ trim: ## Record the suite's public calls and compile them with --trim=safe (Trim
 trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	$(JULIA) --project=examples/trim -e 'using Pkg; Pkg.instantiate()'
 	$(JULIA) --project=@juliac -e 'using Pkg; Pkg.add("JuliaC")' >/dev/null
+	rm -rf build/trim
 	$(JULIA) --project=@juliac -e 'using JuliaC; JuliaC.main(ARGS)' -- \
 	    --output-exe pimc_trim --bundle build/trim --trim=safe --experimental \
 	    --project examples/trim examples/trim/main.jl

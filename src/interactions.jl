@@ -10,6 +10,9 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
 - `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
   used by the thermodynamic [`Energy`](@ref) estimator;
 - `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
+- optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
+  its derivative are exactly zero whenever |r| > R (default `Inf`). A finite range lets the
+  moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)`, U(r) + r·∇U(r)/2 for a pair potential U, which enables
   [`VirialEnergy`](@ref), and `check_interaction(U, dim, τ, λ)` to validate a system.
 
@@ -20,6 +23,7 @@ abstract type AbstractInteraction end
 
 interacting(::AbstractInteraction) = true
 hardcore_radius(::AbstractInteraction) = 0.0
+interaction_range(::AbstractInteraction) = Inf
 supports_virial(::AbstractInteraction) = false
 check_interaction(::AbstractInteraction, ::Int, ::Float64, ::Float64) = nothing
 
@@ -74,6 +78,8 @@ struct ContactInteraction2D <: AbstractInteraction
     rmin::Float64
     Δr::Float64
     ngrid::Int
+    a2::Float64      # a², hard-core test on squared distances
+    rmax2::Float64   # squared outer edge of the table
     T::Matrix{Float64}
     dTdσ::Matrix{Float64}
 end
@@ -91,7 +97,8 @@ function ContactInteraction2D(g0::Real; τ::Real, λ::Real, rmax::Real, ngrid::I
         T[i, j], dTdσ[i, j] = scattering_correction(g0, σ, rs[i], rs[j], rtol)
         T[j, i], dTdσ[j, i] = T[i, j], dTdσ[i, j]
     end
-    return ContactInteraction2D(Float64(g0), a, Float64(τ), Float64(λ), a, step(rs), ngrid, T, dTdσ)
+    rlast = a + (ngrid - 1) * step(rs)
+    return ContactInteraction2D(Float64(g0), a, Float64(τ), Float64(λ), a, step(rs), Int(ngrid), a^2, rlast^2, T, dTdσ)
 end
 
 # t(k) of the 2D T-matrix, 1/((2/π)(γ + ln(k a/2))), written with ln a = -2π/g0.
@@ -130,6 +137,7 @@ function check_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ::F
 end
 
 hardcore_radius(U::ContactInteraction2D) = U.a
+interaction_range(U::ContactInteraction2D) = sqrt(U.rmax2)
 
 # Bilinear interpolation on the uniform table; callers guarantee rmin ≤ r1, r2 ≤ rmax.
 function interpolate_table(U::ContactInteraction2D, table::Matrix{Float64}, r1::Float64, r2::Float64)
@@ -142,12 +150,11 @@ function interpolate_table(U::ContactInteraction2D, table::Matrix{Float64}, r1::
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end
 
-in_table(U::ContactInteraction2D, r::Float64) = r <= U.rmin + (U.ngrid - 1) * U.Δr
-
+# Most pairs are separated beyond the table, so both tests run on squared distances first.
 function pair_action(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
+    (rr < U.a2 || rr′ < U.a2) && return -Inf
+    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    (r < U.a || r′ < U.a) && return -Inf
-    (in_table(U, r) && in_table(U, r′)) || return 0.0
     σ = 2λ * τ
     # T/ρ₀ with ρ₀ = exp(-dd/4σ)/(4πσ)
     ratio = interpolate_table(U, U.T, r, r′) * 4π * σ * exp(dd / (4σ))
@@ -155,9 +162,9 @@ function pair_action(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
 end
 
 function pair_action_derivative(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
+    (rr < U.a2 || rr′ < U.a2) && return 0.0
+    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    (r < U.a || r′ < U.a) && return 0.0
-    (in_table(U, r) && in_table(U, r′)) || return 0.0
     σ = 2λ * τ
     q = 4π * σ * exp(dd / (4σ))                         # 1/ρ₀
     T = interpolate_table(U, U.T, r, r′)

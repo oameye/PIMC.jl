@@ -11,11 +11,15 @@ struct Workspace
     logweights::Vector{Float64}   # N: permutation weights
     incycle::Vector{Bool}         # N: membership of the moved permutation cycle
     cycle::Vector{Int}            # N: particles of the moved cycle
+    pot_a::Vector{Float64}        # M: external potential along proposed chain A
+    pot_b::Vector{Float64}        # M: external potential along proposed chain B
+    pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
+    near::Vector{Bool}            # N: particles that may interact with the moved window
 end
 
 Workspace(dim::Int, M::Int, N::Int) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
-    zeros(N), fill(false, N), zeros(Int, N),
+    zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(M, N), fill(true, N),
 )
 
 """
@@ -44,6 +48,8 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     potential::P
     interaction::I
     r::Array{Float64, 3}
+    pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
+    radius::Vector{Float64}   # N: worldline bound, see update_bounds!
     next::Vector{Int}
     rng::Xoshiro
     work::Workspace
@@ -64,7 +70,7 @@ function System(
     check_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
     s = System(
         Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, interaction,
-        zeros(dim, M, N), collect(1:N), Xoshiro(seed), Workspace(Int(dim), Int(M), Int(N)),
+        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Xoshiro(seed), Workspace(Int(dim), Int(M), Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -97,7 +103,51 @@ function initialise_paths!(s::System, extent::Float64)
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
+    for p in 1:s.N
+        for j in 1:s.M
+            s.pot[j, p] = potential(s.potential, view(s.r, :, j, p))
+        end
+        update_bounds!(s, p)
+    end
     return s
+end
+
+# Pair pruning. Every bead of worldline p lies within torus distance radius[p] of its centre
+# bead (slice `centre_slice`). By the triangle inequality on the torus, two bead sets whose
+# centres are farther apart than the sum of their radii plus the interaction range have no
+# pair within range, so every pair action between them is exactly zero.
+
+centre_slice(s::System) = (s.M + 1) ÷ 2
+
+@inline function torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64})
+    rr = 0.0
+    @inbounds for d in 1:s.dim
+        rr += min_image(x[d] - y[d], s.L)^2
+    end
+    return sqrt(rr)
+end
+
+pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.interaction))
+
+function update_bounds!(s::System, p::Int)
+    pruned(s) || return nothing
+    c = view(s.r, :, centre_slice(s), p)
+    R = 0.0
+    @inbounds for j in 1:s.M
+        R = max(R, torus_distance(s, view(s.r, :, j, p), c))
+    end
+    s.radius[p] = R
+    return nothing
+end
+
+# The relative margin covers rounding in the bound; skipped terms must be exact zeros.
+@inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
+
+"""Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
+@inline function apart(s::System, p::Int, q::Int, δ::Float64)
+    jc = centre_slice(s)
+    gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
+    return beyond_range(s, gap)
 end
 
 function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)

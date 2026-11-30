@@ -49,22 +49,25 @@ function thermodynamic_energy(s::System)
         for d in 1:s.dim
             kinetic += min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)^2
         end
-        pot += potential(s.potential, view(s.r, :, j, p))
+        pot += s.pot[j, p]
     end
     pair = 0.0
     if interacting(s.interaction)
-        @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
-            p′, j′ = successor(s, p, j)
-            q′, _ = successor(s, q, j)
-            rr, rr′, dd = 0.0, 0.0, 0.0
-            for d in 1:s.dim
-                r = min_image(s.r[d, j, p] - s.r[d, j, q], s.L)
-                r′ = min_image(s.r[d, j′, p′] - s.r[d, j′, q′], s.L)
-                rr += r^2
-                rr′ += r′^2
-                dd += (r - r′)^2
+        @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N
+            apart(s, p, q, 0.0) && continue
+            for j in 1:s.M
+                p′, j′ = successor(s, p, j)
+                q′, _ = successor(s, q, j)
+                rr, rr′, dd = 0.0, 0.0, 0.0
+                for d in 1:s.dim
+                    r = min_image(s.r[d, j, p] - s.r[d, j, q], s.L)
+                    r′ = min_image(s.r[d, j′, p′] - s.r[d, j′, q′], s.L)
+                    rr += r^2
+                    rr′ += r′^2
+                    dd += (r - r′)^2
+                end
+                pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
             end
-            pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
         end
     end
     return s.dim * s.N / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
@@ -73,8 +76,7 @@ end
 function virial_energy(s::System)
     total = 0.0
     @inbounds for p in 1:s.N, j in 1:s.M
-        x = view(s.r, :, j, p)
-        total += potential(s.potential, x) + virial(s.potential, x) / 2
+        total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
