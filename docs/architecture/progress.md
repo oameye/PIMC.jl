@@ -46,6 +46,26 @@ Each round lists what changed, the evidence that behaviour is preserved and what
   CI matrix derive the gate lists from the directories.
 - Decision records 0001 to 0011 written; AGENTS.md points at `docs/architecture/`.
 
+## Round 4: independent review
+
+An independent review confirmed the refactor claim (old and new golden chains decoded and
+compared; `check_invariants` after every step of 3000 on all workloads) and found gates weaker
+than documented. Fixed:
+
+- `source_rules.jl` now rejects symbol literals other than field names, qualified names
+  (`Base.@fastmath`, `Core.Union`, `Random.rand()`), every draw function of `Random`, any
+  mention of the global generator, logging macros and non-literal global constants, and it
+  walks subdirectories of `src/`. Each case was seeded and caught.
+- The interface coverage check includes parametric types.
+- `check_invariants` no longer writes the bounds it checks; the test seeds a stale bound and an
+  out-of-box bead as well as a stale potential, and checks the invariants after every step.
+- `interaction_range` documents the condition pruning relies on (both link ends beyond R).
+- `make quality` fails if a gate directory is empty.
+- ADR 0007, ADR 0008 and the README no longer claim what the code does not do.
+
+Runtime against the base branch: equal within run-to-run noise on all four workloads (best of
+five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
+
 ## Remaining
 
 T15 and T16 pending a decision (see `tasks.md`).

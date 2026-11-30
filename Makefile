@@ -8,6 +8,9 @@ TEST_LOG ?= test-run.log
 # Every file in test/quality/ and test/strict/ is a gate, except the shared exemption list.
 QUALITY := $(filter-out exemptions,$(basename $(notdir $(wildcard test/quality/*.jl))))
 STRICT := $(basename $(notdir $(wildcard test/strict/*.jl)))
+ifeq ($(and $(QUALITY),$(STRICT)),)
+$(error no gate files found in test/quality/ or test/strict/)
+endif
 RUNIC_VERSION ?= 1
 
 .PHONY: test test-serial quality strict jet trim trim-exe benchmark format deps update help

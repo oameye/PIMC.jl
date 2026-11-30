@@ -35,7 +35,7 @@ No file reaches back up the chain. Moves and measurements read the configuration
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L, L] | `System` | every coordinate in the box | `write_chain!`, `shift_worldline!`, `exchange_tails!` |
+| bead positions `r` (dim × M × N), wrapped into [-L, L) up to rounding | `System` | every coordinate in the closed box [-L, L] | `write_chain!`, `shift_worldline!`, `exchange_tails!` |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same mutators that write `r` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
@@ -50,8 +50,10 @@ after every workload.
 ## Not applicable
 
 The package has no UI, network API, persistence, authentication, configuration files,
-environment variables, logging or retry logic. Errors are `ArgumentError`s at the API
-boundary; the hot path does not throw.
+environment variables, logging or retry logic. Invalid input raises an `ArgumentError`
+at the API boundary, and `check_invariants` raises an `ErrorException` on a corrupted
+configuration. Moves do not throw; `measure!(::VirialEnergy)` throws for an interaction
+without a pair virial (T16).
 
 See `decisions/` for the records behind these choices, `tasks.md` for the task pool and
 `progress.md` for the log of governance rounds.

@@ -1,6 +1,6 @@
 # 0007: Carlo.jl as a package extension, not the core loop
 
-Status: accepted (issue #9)
+Status: accepted, not yet implemented (issue #9)
 
 ## Context
 
@@ -8,7 +8,7 @@ Carlo.jl offers MPI scheduling, checkpointing and output. It brings 84 dependenc
 
 ## Decision
 
-The core keeps its own allocation-free, trimmable loop. Carlo integration is a weak-dependency extension.
+The core keeps its own allocation-free, trimmable loop. Carlo integration, when it is built, will be a weak-dependency extension.
 
 ## Consequences
 

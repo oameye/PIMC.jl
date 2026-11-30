@@ -1,18 +1,40 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
-@testset "Configuration invariants hold after every workload" begin
+@testset "Configuration invariants hold after every step of every workload" begin
     @testset "$name" for (name, build) in pairs(WORKLOADS)
         s, moves, measurements = build(; seed = 7)
         @test PIMC.check_invariants(s)
-        thermalise!(s, moves, 2_000)
-        run!(s, moves, 2_000, measurements)
-        @test PIMC.check_invariants(s)
+        thermalise!(s, moves, 1_000)
+        holds = true
+        for _ in 1:1_000
+            run!(s, moves, 1, measurements; every = 1)
+            holds &= PIMC.check_invariants(s)
+        end
+        @test holds
     end
 end
 
-@testset "check_invariants detects a stale cache" begin
-    s, moves, _ = trap_N1_M10(; seed = 3)
-    positions(s)[1, 1, 1] += 0.25
-    @test_throws ErrorException PIMC.check_invariants(s)
+@testset "check_invariants detects corruption without repairing it" begin
+    @testset "stale potential cache" begin
+        s, _, _ = trap_N1_M10(; seed = 3)
+        positions(s)[1, 1, 1] += 0.25
+        @test_throws ErrorException PIMC.check_invariants(s)
+    end
+    # A free contact gas: the cached potential stays exact, so only the bound can be stale.
+    β, M, λ = 1.0, 8, 0.5
+    U = ContactInteraction2D(1.0; τ = β / M, λ, rmax = 1.0, ngrid = 16)
+    contact_gas() = System(FreeSpace(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
+    @testset "stale worldline bound" begin
+        s = contact_gas()
+        x = positions(s)[1, 4, 1]
+        positions(s)[1, 1, 1] = x > 0 ? x - 2.5 : x + 2.5   # far from the centre bead, inside the box
+        @test_throws "worldline bound" PIMC.check_invariants(s)
+        @test_throws "worldline bound" PIMC.check_invariants(s)   # still detected: nothing repaired
+    end
+    @testset "bead outside the box" begin
+        s = contact_gas()
+        positions(s)[2, 3, 2] = 7.0
+        @test_throws "outside the box" PIMC.check_invariants(s)
+    end
 end

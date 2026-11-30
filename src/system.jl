@@ -138,15 +138,20 @@ pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.i
 """Slice whose bead is the centre of each worldline's bound."""
 centre_slice(s::System) = (s.M + 1) ÷ 2
 
-"""Recompute radius[p], the largest torus distance from a bead of p to its centre bead."""
-function refresh_bounds!(s::System, p::Int)
-    pruned(s) || return nothing
+"""Largest torus distance from a bead of worldline p to its centre bead."""
+function worldline_bound(s::System, p::Int)
     c = view(s.r, :, centre_slice(s), p)
     R = 0.0
     @inbounds for j in 1:s.M
         R = max(R, sqrt(squared_distance(view(s.r, :, j, p), c, s.L)))
     end
-    s.radius[p] = R
+    return R
+end
+
+"""Recompute radius[p] when pruning is active."""
+function refresh_bounds!(s::System, p::Int)
+    pruned(s) || return nothing
+    s.radius[p] = worldline_bound(s, p)
     return nothing
 end
 
@@ -200,7 +205,8 @@ end
 """
     check_invariants(s::System) -> true
 
-Verify the internal consistency of a configuration: every coordinate lies in the box, the
+Verify the internal consistency of a configuration without changing it: every coordinate
+lies in the closed box [-L, L] (wrapping targets [-L, L), and rounding can land on L), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, and the worldline bounds used for pair pruning are exact.
 Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
@@ -214,9 +220,7 @@ function check_invariants(s::System)
     end
     if pruned(s)
         for p in 1:s.N
-            R = s.radius[p]
-            refresh_bounds!(s, p)
-            s.radius[p] === R || error("worldline bound of particle $p is stale")
+            s.radius[p] === worldline_bound(s, p) || error("worldline bound of particle $p is stale")
         end
     end
     return true

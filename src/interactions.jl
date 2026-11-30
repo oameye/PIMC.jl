@@ -11,7 +11,7 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   used by the thermodynamic [`Energy`](@ref) estimator;
 - `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
-  its derivative are exactly zero whenever |r| > R (default `Inf`). A finite range lets the
+  its derivative are exactly zero whenever |r| > R and |r′| > R (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
@@ -59,8 +59,9 @@ hardcore_radius(::AbstractInteraction) = 0.0
 """
     interaction_range(U::AbstractInteraction) -> Float64
 
-A separation R beyond which the pair action and its derivative are exactly zero, so the
-moves may skip particle pairs whose worldlines are farther apart. Default `Inf`.
+A separation R such that the pair action and its derivative are exactly zero for a link
+with |r| > R and |r′| > R, so the moves may skip particle pairs whose worldlines are farther
+apart. Default `Inf`.
 """
 interaction_range(::AbstractInteraction) = Inf
 

@@ -8,11 +8,23 @@ using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial,
 potentials = [FreeSpace(), HarmonicTrap(1.3), OpticalLattice(2.0, IntegerLattice.Square; scale = 0.5)]
 interactions = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; τ = 0.1, λ = 0.5, rmax = 1.5, ngrid = 32)]
 
-package_types(T) = [getfield(PIMC, n) for n in names(PIMC) if (x = getfield(PIMC, n)) isa DataType && isconcretetype(x) && x <: T]
+# Every non-abstract public type below T, parametric ones included, by type name.
+function package_types(T)
+    found = Set{Core.TypeName}()
+    for n in names(PIMC)
+        x = getfield(PIMC, n)
+        x isa Type || continue
+        u = Base.unwrap_unionall(x)
+        u isa DataType && !isabstracttype(u) && u <: T && push!(found, u.name)
+    end
+    return found
+end
+covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances)
 
 @testset "Every package potential and interaction is covered" begin
-    @test Set(package_types(AbstractPotential)) == Set(typeof.(potentials))
-    @test Set(package_types(AbstractInteraction)) == Set(typeof.(interactions))
+    @test !isempty(package_types(AbstractPotential))
+    @test package_types(AbstractPotential) == covered(potentials)
+    @test package_types(AbstractInteraction) == covered(interactions)
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
@@ -30,9 +42,9 @@ end
     @test a >= 0 && R > a
     # a link inside the hard core has zero weight
     a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
-    # beyond the range both the action and its derivative are exact zeros
+    # a link with both ends beyond the range has exactly zero action and derivative
     if isfinite(R)
-        for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.01R)^2, (0.5R)^2))
+        for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((3R)^2, (1.001R)^2))
             @test pair_action(U, rr, rr′, 0.3, τ, λ) === 0.0
             @test pair_action_derivative(U, rr, rr′, 0.3, τ, λ) === 0.0
         end
