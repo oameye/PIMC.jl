@@ -58,6 +58,13 @@ tabulated on an `ngrid × ngrid` grid over [a, rmax] and interpolated bilinearly
 `rmax` the pair propagator is taken to be free, and below `a` it vanishes (hard core).
 
 The table is built for one `τ` and `λ`; [`System`](@ref) checks that they match.
+
+The correction integrates over scattering states only, so the deep two-body bound state is
+excluded (the upper branch). With a ≪ ℓ, the shortest of the thermal and confinement lengths,
+this reproduces the exact two-body spectrum (tested against the trapped pair, a/ℓ ≤ 0.03).
+For larger a the upper-branch propagator is not positive, which no path-integral weight can
+represent: exchange in particular is then overestimated, and the hard core makes the model a
+hard-disk gas of radius a rather than a zero-range one.
 """
 struct ContactInteraction2D <: AbstractInteraction
     g0::Float64
