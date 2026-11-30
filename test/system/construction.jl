@@ -1,13 +1,22 @@
 using PIMC, Test
-include(joinpath(@__DIR__, "..", "helpers", "potentials.jl"))
 
 @testset "Construction" begin
-    lattice(r) = 8.0 * normalized_intensity(r, [2π * k / 4 for k in 0:3], 0.5)
-    s = System(lattice; dim = 2, M = 100, N = 5, L = 4.0, T = 1.0)
-    @test s.N == 5
-    @test length(s.world) == 5
-    @test all(size(p.r) == (100, 2) for p in s.world)
+    s = System(OpticalLattice(8.0, IntegerLattice.Square; scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
+    @test particle_count(s) == 5
+    @test bead_count(s) == 20
+    @test all(abs.(positions(s)) .<= 4.0)
+    @test size(positions(s)) == (2, 20, 5)
 
-    s1 = System(r -> 8.0 * sin(π * r[1])^2; dim = 1)
-    @test s1.N == 2
+    s1 = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 10.0, dim = 1, seed = 1)
+    @test size(positions(s1)) == (1, 8, 2)
+    @test imaginary_time_step(s1) ≈ 0.25
+
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 1.0)
+    @test_throws ArgumentError System(OpticalLattice(1.0, IntegerLattice.N25); N = 2, M = 10, β = 1.0, L = 1.0, dim = 3)
+end
+
+@testset "Seeded construction is reproducible" begin
+    a = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
+    b = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
+    @test positions(a) == positions(b)
 end

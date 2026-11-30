@@ -1,170 +1,113 @@
-mutable struct Particle <: Worldline
-    r::Matrix{Float64}
-    V::Vector{Float64}
-    bins::Vector{Int64}
-    next::Int64
-end
-# TODO Matrix of dictionairies
-const NNGrid = Vector{Vector{Vector{Int64}}}
-
-function determine_nnrange(propint::Function, τ::Float64, a::Float64, b::Float64)::Float64
-    onevarpropint(r::Float64) = propint([r], [r], τ) - 0.999
-    opt = optimize(x -> onevarpropint(first(x)), [a])
-    r_min = minimizer(opt)
-    return find_zero(onevarpropint, (r_min[1], b), Bisection())
-end
-
-function init_int(interactions::Bool, propint::Function, τ::Float64, L::Float64, rₐ::Float64, λ::Float64, μ::Float64)::Tuple{Float64, Function}
-    if !interactions
-        lnU = function (r1_rel::Vector{Float64}, r2_rel::Vector{Float64}, τ::Float64)
-            return 0.0
-        end
-        if rₐ == 0.0
-            rₐ = L / 4 # length of box per dimension is 2*L
-        end
-    else
-        lnU = function (r1_rel::Vector{Float64}, r2_rel::Vector{Float64}, τ::Float64)
-            return propint(r1_rel, r2_rel, τ) < 0.0 ? -μ : log(propint(r1_rel, r2_rel, τ))
-        end
-        if rₐ == 0.0
-            rₐ = determine_nnrange(propint, τ, 1.0e-20, L)
-        end
-    end
-    return (rₐ, lnU)
+"""
+Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks.
+"""
+struct Workspace
+    bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Swap)
+    bridge_b::Matrix{Float64}     # dim × M: proposed chain B (Swap)
+    old_a::Matrix{Float64}        # dim × M: current chain A
+    old_b::Matrix{Float64}        # dim × M: current chain B
+    shift::Vector{Float64}        # dim: centre-of-mass displacement
+    point::Vector{Float64}        # dim: one shifted bead
+    logweights::Vector{Float64}   # N: permutation weights
+    incycle::Vector{Bool}         # N: membership of the moved permutation cycle
+    cycle::Vector{Int}            # N: particles of the moved cycle
 end
 
-function init_world(potential::Function, N::Int64, M::Int64, dim::Int64, L::Float64, τ::Float64, a::Float64, λ::Float64)::Vector{Worldline}
-    ps = Vector{Worldline}(undef, N)
-    for n in eachindex(ps)
-        V = Vector{Float64}(undef, M)
-        r = Matrix{Float64}(undef, M, dim)
+Workspace(dim::Int, M::Int, N::Int) = Workspace(
+    zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
+    zeros(N), fill(false, N), zeros(Int, N),
+)
 
-        ctr = 0
-        pass = n == 1 ? false : true
-        while pass
-            pass = false
-            ctr += 1
-            if ctr > 10_000
-                @error "creating world of $(N) particles with hardspheres of length $(a) in the volume $((2 * L)^dim) failed!"
-                return Vector{Worldline}()
+"""
+    System(potential, interaction = NoInteraction(); N, M, β, L, dim = 2, λ = 0.5, seed,
+           initial_extent = L)
+
+`N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`
+(time step τ = β/M), in the periodic box [-L, L)^dim. `λ = ħ²/2m` sets the kinetic scale.
+Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
+1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
+is the identity permutation with free closed paths started at uniform random points in
+[-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. For a trap in a large box,
+start compactly (`initial_extent` of a few trap lengths): particles placed on opposite sides of
+the box are close through the periodic boundary, which a long-range pair potential can turn
+into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
+`seed` (a fresh random seed by default), so a seeded run is reproducible.
+"""
+struct System{P <: AbstractPotential, I <: AbstractInteraction}
+    dim::Int
+    N::Int
+    M::Int
+    β::Float64
+    τ::Float64
+    L::Float64
+    λ::Float64
+    potential::P
+    interaction::I
+    r::Array{Float64, 3}
+    next::Vector{Int}
+    rng::Xoshiro
+    work::Workspace
+end
+
+function System(
+        potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
+        N::Integer, M::Integer, β::Real, L::Real, dim::Integer = 2, λ::Real = 0.5,
+        seed::Integer = rand(RandomDevice(), UInt64), initial_extent::Real = L,
+    )
+    N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
+    M >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $M"))
+    β > 0 && L > 0 && λ > 0 || throw(ArgumentError("β, L and λ must be positive"))
+    dim >= 1 || throw(ArgumentError("dim must be positive"))
+    0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
+    τ = β / M
+    check_dimension(potential, Int(dim))
+    check_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
+    s = System(
+        Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, interaction,
+        zeros(dim, M, N), collect(1:N), Xoshiro(seed), Workspace(Int(dim), Int(M), Int(N)),
+    )
+    initialise_paths!(s, Float64(initial_extent))
+    return s
+end
+
+particle_count(s::System) = s.N
+bead_count(s::System) = s.M
+imaginary_time_step(s::System) = s.τ
+
+"""Bead positions as a `dim × M × N` array. Read-only by convention."""
+positions(s::System) = s.r
+
+@inline successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (@inbounds(s.next[p]), 1)
+
+"""Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
+@inline chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (@inbounds(s.next[p]), j - s.M)
+
+function initialise_paths!(s::System, extent::Float64)
+    a = hardcore_radius(s.interaction)
+    loop = zeros(s.dim, s.M + 1)
+    for p in 1:s.N
+        for attempt in 1:10_000
+            for d in 1:s.dim
+                loop[d, 1] = extent * (2 * rand(s.rng) - 1)
+                loop[d, s.M + 1] = loop[d, 1]
             end
-
-            r[begin, :] = 2 * L .* (rand(Float64, dim) .- 0.5)
-            r[end, :] = r[begin, :]
-            levy!(r, τ, L, λ)
-            for m in eachindex(V)
-                for i in 1:(n - 1)
-                    d = norm(distance.(ps[i].r[m, :], r[m, :], L))
-                    if d < a
-                        levy!(r, τ, L, λ)
-                        pass = true
-                    end
-                end
-            end
+            levy_bridge!(s.rng, loop, s.L, s.λ, s.τ)
+            overlaps(s, loop, p, a) || break
+            attempt == 10_000 && throw(ArgumentError("could not place $(s.N) particles with hard-core radius $a in the box"))
         end
-        if n == 1
-            r[begin, :] = 2 * L .* (rand(Float64, dim) .- 0.5)
-            r[end, :] = r[begin, :]
-            levy!(r, τ, L, λ)
-        end
-
-        # Pre-calc propagator for each time slice
-        for m in eachindex(V)
-            V[m] = lnV(r[m, :], r[mod1(m + 1, M), :], τ, potential)
-        end
-        ps[n] = Particle(r, V, zeros(M), n)
+        s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
-    return ps
+    return s
 end
 
-function init_nn(world::Vector{Worldline}, M::Int64, dim::Int64, L::Float64, rₐ::Float64)::Tuple{NNGrid, Vector{Vector{Int64}}, Int64}
-    nbins = round(Int64, (2 * L) / rₐ, RoundDown)
-    # bin = 2*L/nbins # bin size
-    nn = NNGrid(undef, M)
-    for m in eachindex(nn)
-        bins = [Int64[] for _ in 1:(nbins^dim)]
-        psort!(world, bins, nbins, m, L)
-        nn[m] = bins
+function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
+    a > 0 || return false
+    for q in 1:(p - 1), j in 1:s.M
+        rr = 0.0
+        for d in 1:s.dim
+            rr += min_image(loop[d, j] - s.r[d, j, q], s.L)^2
+        end
+        rr < a^2 && return true
     end
-    nbs = Vector{Int64}[bin_neighbors(i, nbins, dim) for i in 1:(nbins^dim)]
-    return nn, nbs, nbins
-end
-
-mutable struct System
-    dim::Int64 # dimensions
-    M::Int64 # Number of time slices
-    N::Int64 # Number of particles
-    Ninit::Int64
-    μ::Float64 # Chemical potential; units of Eᵣ/kᵦ
-    λ::Float64 # units
-
-    L::Float64 # radius of symmteric box around origen
-    vol::Float64
-
-    β::Float64 # Inverse temperature
-    τ::Float64 # Time slice
-
-    # one closed worldline per particle; permutations are encoded in `next`
-    world::Vector{Worldline}
-
-    nn::NNGrid # nearest noughbour grid
-    nbs::Vector{Vector{Int64}} # neigbouring bins of bins
-    nbins::Int64 # number of bins in nearest noughbour grid
-
-    V::Function # potential function
-    dV::Function # derivative of the potential
-    lnV::Function # Curry the potential propagator function
-    lnK::Function # Curry the kinetic propagator function
-
-    lnU::Function # Curry the interaction propagator function
-    a::Float64 # The cut-off hardsphere parameter (2D scattering length)
-    ctr::Int64 # number of tries to sample beads outside hardsphere
-
-    measure_scheme::Symbol # symbol wich indicates which measure scheme to use
-    N_MC::Dict{Int64, Int64} # dictionairies of the number of measurement taken
-    Nctr::Dict{Int64, Int64} # dictionairy of counter which determines if we take a measurement
-    Ncycle::Int64 # after how much canonical configuration we take a measurement
-
-    # Initialization system struct with a constructor
-    function System(
-            potential::Function;
-            dV::Function = zero,
-            dim::Int64 = 2,
-            M::Int64 = 100,
-            N::Int64 = 2,
-            μ::Float64 = 0.0,
-            L::Float64 = 4.0,
-            T::Float64 = 1.0,
-            λ::Float64 = 1.0,
-            interactions::Bool = false,
-            propint::Function = _ -> 0.0,
-            g::Float64 = 0.0,
-            rₐ::Float64 = 0.0,
-            length_measurement_cycle::Int64 = 10,
-            measure_scheme::Symbol = :c
-        )
-
-        β = 1.0 / T
-        τ = β / M
-        vol = (2 * L)^dim
-
-        a = interactions ? exp(-2 * pi / g) : 0.0
-
-        # Random initial positions for each particle
-        world = init_world(potential, N, M, dim, L, τ, a, λ)
-
-        rₐ, lnU = init_int(interactions, propint, τ, L, rₐ, λ, μ)
-
-        nn, nbs, nbins = init_nn(world, M, dim, L, rₐ)
-
-        return new(
-            dim, M, N, N, μ, λ, L, vol, β, τ, world, nn, nbs, nbins,
-            potential, dV,
-            (x1, x2) -> lnV(x1, x2, τ, potential),
-            (x1, x2, τ) -> lnK(x1, x2, λ, τ, L),
-            (x1, x2) -> lnU(x1, x2, τ),
-            a, 10_000,
-            measure_scheme, Dict{Int64, Int64}([(N, 0)]), Dict{Int64, Int64}([(N, 0)]), length_measurement_cycle
-        )
-    end
+    return false
 end

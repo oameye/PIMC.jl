@@ -1,0 +1,35 @@
+using PIMC, Test
+using PIMC: pair_action, pair_action_derivative, hardcore_radius
+
+@testset "Harmonic pair action" begin
+    U = HarmonicPair(2.0)
+    # primitive pair action -τ/2 (U(r) + U(r′)), U = κ r²/2, arguments are squared lengths
+    @test pair_action(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -0.1 / 2 * (1.0 + 4.0)
+    @test pair_action_derivative(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -(1.0 + 4.0) / 2
+    @test hardcore_radius(U) == 0.0
+end
+
+@testset "2D contact interaction (pair-product)" begin
+    g0, λ, τ = 1.6, 0.5, 0.1
+    U = ContactInteraction2D(g0; τ, λ, rmax = 4.0, ngrid = 24)
+    a = hardcore_radius(U)
+    @test a ≈ exp(-2π / g0)
+    @test pair_action(U, (a / 2)^2, 1.0, 1.0, τ, λ) == -Inf
+    # far apart the pair propagator reduces to the free one
+    @test abs(pair_action(U, 3.5^2, 3.6^2, 0.01, τ, λ)) < 1.0e-3
+    # repulsive: two particles at the same separation are suppressed near contact
+    @test pair_action(U, 0.2^2, 0.2^2, 0.0, τ, λ) < pair_action(U, 1.0^2, 1.0^2, 0.0, τ, λ)
+    # τ-derivative used by the energy estimator agrees with a finite difference across tables
+    ϵ = 1.0e-4
+    Up = ContactInteraction2D(g0; τ = τ + ϵ, λ, rmax = 4.0, ngrid = 24)
+    Um = ContactInteraction2D(g0; τ = τ - ϵ, λ, rmax = 4.0, ngrid = 24)
+    args = (0.6^2, 0.7^2, 0.15^2)
+    fd = (pair_action(Up, args..., τ + ϵ, λ) - pair_action(Um, args..., τ - ϵ, λ)) / 2ϵ
+    @test pair_action_derivative(U, args..., τ, λ) ≈ fd rtol = 1.0e-3
+end
+
+@testset "Contact interaction must match the system's time step" begin
+    U = ContactInteraction2D(1.6; τ = 0.1, λ = 0.5, rmax = 2.0, ngrid = 8)
+    @test_throws ArgumentError System(FreeSpace(), U; N = 2, M = 20, β = 1.0, L = 2.0, λ = 0.5)
+    @test System(FreeSpace(), U; N = 2, M = 10, β = 1.0, L = 2.0, λ = 0.5, seed = 1) isa System
+end

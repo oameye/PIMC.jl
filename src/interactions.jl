@@ -1,0 +1,160 @@
+"""
+    AbstractInteraction
+
+Pair interaction entering the pair-product action. For two particles whose relative
+minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype implements
+
+- `pair_action(U, rr, rr′, dd, τ, λ) -> Float64`: ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)], the logarithm
+  of the relative pair propagator over its free counterpart, with `rr = |r|²`, `rr′ = |r′|²`
+  and `dd = |r - r′|²`; `-Inf` where the propagator vanishes;
+- `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
+  used by the thermodynamic [`Energy`](@ref) estimator;
+- `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
+- optionally `pair_virial(U, rr)`, U(r) + r·∇U(r)/2 for a pair potential U, which enables
+  [`VirialEnergy`](@ref), and `check_interaction(U, dim, τ, λ)` to validate a system.
+
+The interface takes squared lengths, so isotropic interactions are dimension-generic and
+evaluation never allocates.
+"""
+abstract type AbstractInteraction end
+
+interacting(::AbstractInteraction) = true
+hardcore_radius(::AbstractInteraction) = 0.0
+supports_virial(::AbstractInteraction) = false
+check_interaction(::AbstractInteraction, ::Int, ::Float64, ::Float64) = nothing
+
+"""Non-interacting particles."""
+struct NoInteraction <: AbstractInteraction end
+
+interacting(::NoInteraction) = false
+pair_action(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
+pair_action_derivative(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
+supports_virial(::NoInteraction) = true
+pair_virial(::NoInteraction, rr) = 0.0
+
+"""
+    HarmonicPair(κ)
+
+Pair potential U(r) = κ r²/2 in the primitive approximation, -τ/2 (U(r) + U(r′)) per link.
+The action is Gaussian, so the trapped two-body problem has exact finite-M results.
+"""
+struct HarmonicPair <: AbstractInteraction
+    κ::Float64
+end
+
+pair_action(U::HarmonicPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
+pair_action_derivative(U::HarmonicPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
+supports_virial(::HarmonicPair) = true
+pair_virial(U::HarmonicPair, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
+
+"""
+    ContactInteraction2D(g0; τ, λ, rmax, ngrid = 200, rtol = 1e-8)
+
+Pair-product propagator of the two-dimensional s-wave contact interaction with
+dimensionless coupling `g0` and scattering length a = exp(-2π/g0) (arXiv:2406.03959,
+Sec. 5.1.2, after Gautier et al.). The relative motion has diffusion constant 2λ, so the
+propagator depends on σ = 2λτ. The scattering correction T(r, r′; σ) and ∂T/∂σ are
+tabulated on an `ngrid × ngrid` grid over [a, rmax] and interpolated bilinearly; beyond
+`rmax` the pair propagator is taken to be free, and below `a` it vanishes (hard core).
+
+The table is built for one `τ` and `λ`; [`System`](@ref) checks that they match.
+"""
+struct ContactInteraction2D <: AbstractInteraction
+    g0::Float64
+    a::Float64
+    τ::Float64
+    λ::Float64
+    rmin::Float64
+    Δr::Float64
+    ngrid::Int
+    T::Matrix{Float64}
+    dTdσ::Matrix{Float64}
+end
+
+function ContactInteraction2D(g0::Real; τ::Real, λ::Real, rmax::Real, ngrid::Integer = 200, rtol::Real = 1.0e-8)
+    g0 > 0 || throw(ArgumentError("g0 must be positive"))
+    ngrid >= 2 || throw(ArgumentError("ngrid must be at least 2"))
+    a = exp(-2π / g0)
+    rmax > a || throw(ArgumentError("rmax must exceed the scattering length $a"))
+    σ = 2λ * τ
+    rs = range(a, rmax; length = ngrid)
+    T = zeros(ngrid, ngrid)
+    dTdσ = zeros(ngrid, ngrid)
+    for i in 1:ngrid, j in i:ngrid
+        T[i, j], dTdσ[i, j] = scattering_correction(g0, σ, rs[i], rs[j], rtol)
+        T[j, i], dTdσ[j, i] = T[i, j], dTdσ[i, j]
+    end
+    return ContactInteraction2D(Float64(g0), a, Float64(τ), Float64(λ), a, step(rs), ngrid, T, dTdσ)
+end
+
+# t(k) of the 2D T-matrix, 1/((2/π)(γ + ln(k a/2))), written with ln a = -2π/g0.
+contact_t(k, g0) = 1 / ((2 / π) * (Base.MathConstants.eulergamma + log(k / 2)) - 4 / g0)
+
+function scattering_correction(g0, σ, r1, r2, rtol)
+    function integrand(k)
+        t = contact_t(k, g0)
+        j1, j2 = besselj0(k * r1), besselj0(k * r2)
+        y1, y2 = bessely0(k * r1), bessely0(k * r2)
+        w = t^2 / (1 + t^2)
+        return k * exp(-σ * k^2) * (-w * j1 * j2 - t / (1 + t^2) * (j1 * y2 + j2 * y1) + w * y1 * y2) / (2π)
+    end
+    # The T-matrix changes fastest around its pole k* = 2 exp(2π/g0 - γ); split there.
+    kstar = 2 * exp(2π / g0 - Base.MathConstants.eulergamma)
+    split = isfinite(kstar) && kstar < 1.0e6
+    # T is compared with ρ₀ ~ 1/(4πσ); an absolute tolerance on that scale keeps the
+    # far-separated entries, where T is ~1e-17, from exhausting the evaluation budget.
+    atol = rtol * 1.0e-4 / (4π * σ)
+    T = integrate(integrand, split, kstar, rtol, atol)
+    dT = integrate(k -> -k^2 * integrand(k), split, kstar, rtol, atol / σ)
+    return T, dT
+end
+
+function integrate(f, split::Bool, kstar::Float64, rtol, atol)
+    split && return quadgk(f, 0.0, kstar, Inf; rtol, atol)[1]
+    return quadgk(f, 0.0, Inf; rtol, atol)[1]
+end
+
+function check_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ::Float64)
+    dim == 2 || throw(ArgumentError("ContactInteraction2D needs dim = 2, got $dim"))
+    isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
+        ArgumentError("ContactInteraction2D was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
+    )
+    return nothing
+end
+
+hardcore_radius(U::ContactInteraction2D) = U.a
+
+# Bilinear interpolation on the uniform table; callers guarantee rmin ≤ r1, r2 ≤ rmax.
+function interpolate_table(U::ContactInteraction2D, table::Matrix{Float64}, r1::Float64, r2::Float64)
+    x = (r1 - U.rmin) / U.Δr + 1
+    y = (r2 - U.rmin) / U.Δr + 1
+    i = clamp(floor(Int, x), 1, U.ngrid - 1)
+    j = clamp(floor(Int, y), 1, U.ngrid - 1)
+    fx, fy = x - i, y - j
+    @inbounds return (1 - fx) * (1 - fy) * table[i, j] + fx * (1 - fy) * table[i + 1, j] +
+        (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
+end
+
+in_table(U::ContactInteraction2D, r::Float64) = r <= U.rmin + (U.ngrid - 1) * U.Δr
+
+function pair_action(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
+    r, r′ = sqrt(rr), sqrt(rr′)
+    (r < U.a || r′ < U.a) && return -Inf
+    (in_table(U, r) && in_table(U, r′)) || return 0.0
+    σ = 2λ * τ
+    # T/ρ₀ with ρ₀ = exp(-dd/4σ)/(4πσ)
+    ratio = interpolate_table(U, U.T, r, r′) * 4π * σ * exp(dd / (4σ))
+    return ratio > -1 ? log1p(ratio) : -Inf
+end
+
+function pair_action_derivative(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
+    r, r′ = sqrt(rr), sqrt(rr′)
+    (r < U.a || r′ < U.a) && return 0.0
+    (in_table(U, r) && in_table(U, r′)) || return 0.0
+    σ = 2λ * τ
+    q = 4π * σ * exp(dd / (4σ))                         # 1/ρ₀
+    T = interpolate_table(U, U.T, r, r′)
+    dT = interpolate_table(U, U.dTdσ, r, r′)
+    dratio = dT * q + T * q * (1 / σ - dd / (4σ^2))     # ∂(T/ρ₀)/∂σ
+    return 2λ * dratio / (1 + T * q)                     # ∂σ/∂τ = 2λ
+end
