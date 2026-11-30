@@ -22,3 +22,18 @@ jobs:
       - uses: julia-actions/cache@v3
       - run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=test test/quality/${{ matrix.check }}.jl
+  strict:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [allocations, golden]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - run: julia --project=test/strict -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=test/strict test/quality/${{ matrix.check }}.jl

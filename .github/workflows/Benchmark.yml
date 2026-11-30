@@ -1,0 +1,17 @@
+name: Benchmark
+# Gate 8: AirspeedVelocity compares benchmark/benchmarks.jl on the PR against main and
+# writes the table to the job summary. Report only; it never fails a PR.
+on:
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
+        with:
+          julia-version: '1.13'
+          job-summary: 'true'

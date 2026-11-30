@@ -35,8 +35,10 @@ Use the Makefile:
 ```sh
 make test       # ordinary suite in parallel (ParallelTestRunner)
 make quality    # static contracts in test/quality/, one process per file
+make strict     # allocation proofs and golden run (test/strict environment)
 make jet        # JET package and workload analysis
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
+make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
 make benchmark  # runtime benchmarks (benchmark/benchmarks.jl SUITE)
 make format     # Runic
 make deps       # instantiate the workspace
@@ -88,7 +90,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 
 ### Dependencies
 
-- Hot-path code depends only on Base and stdlibs where a few lines suffice. Setup-only dependencies (QuadGK, Interpolations, Roots) stay out of the hot path.
+- Hot-path code depends only on Base and stdlibs where a few lines suffice. Setup-only dependencies (QuadGK, SpecialFunctions) stay out of the hot path.
 - Every new dependency justifies itself against binary size, load time and trim compatibility.
 
 ### Imports, formatting, comments
@@ -105,7 +107,7 @@ Tests run via ParallelTestRunner and each test file is self-contained: it loads 
 
 The ordinary suite uses public API alone: exported names plus names declared `public`. A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
 
-The static contracts live in `test/quality/`, one file per kind of check, and are excluded from the ordinary suite: `aqua`, `explicit_imports`, `jet`, `concrete_types`, `inference`, `allocations`. Run one as `julia --project=test test/quality/<file>.jl`. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
+The static contracts live in `test/quality/`, one file per kind of check, and are excluded from the ordinary suite: `aqua`, `explicit_imports`, `jet`, `concrete_types`, `inference`, `allocations`, `golden`. Run one as `julia --project=test test/quality/<file>.jl`; `allocations` and `golden` use `--project=test/strict`, a separate environment outside the workspace because StrictModeTest requires an older JET than the test environment. Golden results live in `test/golden/`; re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
 
 JET accepts runtime dispatch only at call sites listed in `test/quality/exemptions.jl`, each with its reason; an entry that no longer matches anything fails the check. Fix a new dispatch rather than adding an entry, and remove entries as their causes are fixed. Do not weaken one analyzer because another covers a nearby property.
 
@@ -116,11 +118,11 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package` | package-level cleanliness | yes |
 | 2 | Concrete fields | `test/quality/concrete_types.jl` over all package structs | no abstract, `Function` or `Union` fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |
-| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) on `levy_bridge!`, each move's propose/accept, action terms, measurement accumulation, one warmed-up sweep | steady-state MC allocates nothing | yes, exact compat pin |
-| 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes, once the allowlist is empty |
+| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) in `test/strict` on `levy_bridge!`, every action term, each move alone, each measurement and a full sweep of every workload | steady-state MC allocates nothing | yes, exact compat pin |
+| 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes |
 | 6 | Trim, end to end | `juliac --trim=safe` on `examples/trim/main.jl`; run it and check the energy against its error bar | the real program compiles and gives correct physics | yes |
-| 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run | pure refactors are bit-identical | yes; re-record only for intended physics changes |
-| 8 | Performance | AirspeedVelocity on PRs, Chairmarks locally | no speed regressions | no, report only |
+| 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run of every workload (`test/golden/`) | pure refactors are bit-identical | yes; re-record only for intended physics changes |
+| 8 | Performance | AirspeedVelocity on PRs (job summary), BenchmarkTools locally (`make benchmark`) | no speed regressions | no, report only |
 | 9 | Formatting | Runic | one style | yes |
 
 The statistical scenario tests remain the correctness gate; gate 7 cannot cover optimisation rewrites that change the order of random draws.

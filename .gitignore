@@ -71,3 +71,6 @@ Store
 # test logs
 test-run.log
 benchmark/results/
+
+# juliac output
+build/

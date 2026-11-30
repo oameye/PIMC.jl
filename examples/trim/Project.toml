@@ -1,0 +1,5 @@
+[deps]
+PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
+
+[sources]
+PIMC = {path = "../.."}
