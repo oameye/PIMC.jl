@@ -24,13 +24,14 @@ export Energy, VirialEnergy, Density, density, PairCorrelation, pair_distributio
 
 # Extension interface for user potentials and interactions, and building blocks.
 public potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range
-public measure!, levy_bridge!
+public measure!, levy_bridge!, check_invariants
 
 include("geometry.jl")
 include("accumulator.jl")
 include("potentials.jl")
 include("interactions.jl")
 include("system.jl")
+include("pruning.jl")
 include("moves.jl")
 include("measurements.jl")
 

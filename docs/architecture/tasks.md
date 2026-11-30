@@ -8,16 +8,16 @@ says otherwise.
 
 | # | Finding | Where | Status |
 |---|---|---|---|
-| T1 | Min-image squared distance implemented five times | `free_log_propagator`, `torus_distance`, `overlaps`, `squared_distance`, inline in `thermodynamic_energy` | open |
-| T2 | Pair-link geometry (rr, rr′, dd) implemented twice | `pair_link` (moves), `thermodynamic_energy` (measurements) | open |
-| T3 | Successor of particle q written inline instead of `successor` | `pair_sum`, `CenterOfMass` | open |
-| T4 | Pruning split between `system.jl` and `moves.jl` | `centre_slice` … `apart`, `window_radius`, `mark_near!` | open |
-| T5 | Writes to `r`, `pot`, `radius`, `next` scattered over three moves and the initialiser; adding a cached per-bead quantity touches six places | `write_interior!`, CenterOfMass accept, Swap tail exchange, `initialise_paths!` | open |
-| T6 | Cache invariants checked only indirectly (golden, pruning test) | | open |
-| T7 | Two functions named `sample_bridge!` with different contracts; Swap repeats the endpoint handling of the Reshape bridge | `geometry.jl`, `moves.jl` | open |
-| T8 | Swap computes log Σ twice with copied logsumexp loops | `attempt!(::Swap)` | open |
-| T9 | Move bookkeeping (four counters) copied into every move; `acceptance_ratio` relies on an implicit field contract of the abstract type | `CenterOfMass`, `Reshape`, `Swap` | open |
-| T10 | Dead field `PairCorrelation.samples` | `measurements.jl` | open |
+| T1 | Min-image squared distance implemented five times | `free_log_propagator`, `torus_distance`, `overlaps`, `squared_distance`, inline in `thermodynamic_energy` | done (21a8710) |
+| T2 | Pair-link geometry (rr, rr′, dd) implemented twice | `pair_link` (moves), `thermodynamic_energy` (measurements) | done (21a8710) |
+| T3 | Successor of particle q written inline instead of `successor` | `pair_sum`, `CenterOfMass` | done (21a8710) |
+| T4 | Pruning split between `system.jl` and `moves.jl` | `centre_slice` … `apart`, `window_radius`, `mark_near!` | done (round 2) |
+| T5 | Writes to `r`, `pot`, `radius`, `next` scattered over three moves and the initialiser; adding a cached per-bead quantity touches six places | `write_interior!`, CenterOfMass accept, Swap tail exchange, `initialise_paths!` | done (round 2) |
+| T6 | Cache invariants checked only indirectly (golden, pruning test) | | done (round 2): `check_invariants`, `test/system/invariants.jl` |
+| T7 | Two functions named `sample_bridge!` with different contracts; Swap repeats the endpoint handling of the Reshape bridge | `geometry.jl`, `moves.jl` | done (round 2): `propose_bridge!`; `levy_bridge!` takes a view |
+| T8 | Swap computes log Σ twice with copied logsumexp loops | `attempt!(::Swap)` | done (round 2): `shifted_total` |
+| T9 | Move bookkeeping (four counters) copied into every move; `acceptance_ratio` relies on an implicit field contract of the abstract type | `CenterOfMass`, `Reshape`, `Swap` | done (round 2): `MoveStats` |
+| T10 | Dead field `PairCorrelation.samples` | `measurements.jl` | done (round 2) |
 | T11 | Extension interface half private: user types must extend `supports_virial`, `check_interaction`, `check_dimension`, which are not `public` | `interactions.jl`, `potentials.jl` | open |
 | T12 | Interface completeness of package potentials and interactions not checked | | open |
 | T13 | House rules (no `Union`, no `Symbol` options, explicit RNG, no printing in `src`) enforced only by review | AGENTS.md | open |

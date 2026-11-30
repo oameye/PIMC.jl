@@ -137,17 +137,16 @@ pair distance ⟨|rₚ - r_q|²⟩ per configuration. `estimate(g)` returns the 
 distance with its error; `pair_distribution(g)` returns bin centres and the normalised
 distance distribution.
 """
-mutable struct PairCorrelation
-    const nbins::Int
-    const rmax::Float64
-    const counts::Vector{Float64}
-    const acc::BinningAccumulator
-    samples::Int
+struct PairCorrelation
+    nbins::Int
+    rmax::Float64
+    counts::Vector{Float64}
+    acc::BinningAccumulator
 end
 
 function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L)
     s.N >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
-    return PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator(), 0)
+    return PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
 end
 
 function measure!(g::PairCorrelation, s::System)
@@ -160,7 +159,6 @@ function measure!(g::PairCorrelation, s::System)
         i <= g.nbins && (g.counts[i] += 1)
     end
     push!(g.acc, total / (s.M * s.N * (s.N - 1) ÷ 2))
-    g.samples += 1
     return nothing
 end
 

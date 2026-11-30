@@ -49,7 +49,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     interaction::I
     r::Array{Float64, 3}
     pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
-    radius::Vector{Float64}   # N: worldline bound, see update_bounds!
+    radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
     next::Vector{Int}
     rng::Xoshiro
     work::Workspace
@@ -107,42 +107,9 @@ function initialise_paths!(s::System, extent::Float64)
         for j in 1:s.M
             s.pot[j, p] = potential(s.potential, view(s.r, :, j, p))
         end
-        update_bounds!(s, p)
+        refresh_bounds!(s, p)
     end
     return s
-end
-
-# Pair pruning. Every bead of worldline p lies within torus distance radius[p] of its centre
-# bead (slice `centre_slice`). By the triangle inequality on the torus, two bead sets whose
-# centres are farther apart than the sum of their radii plus the interaction range have no
-# pair within range, so every pair action between them is exactly zero.
-
-centre_slice(s::System) = (s.M + 1) ÷ 2
-
-@inline torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}) =
-    sqrt(squared_distance(x, y, s.L))
-
-pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.interaction))
-
-function update_bounds!(s::System, p::Int)
-    pruned(s) || return nothing
-    c = view(s.r, :, centre_slice(s), p)
-    R = 0.0
-    @inbounds for j in 1:s.M
-        R = max(R, torus_distance(s, view(s.r, :, j, p), c))
-    end
-    s.radius[p] = R
-    return nothing
-end
-
-# The relative margin covers rounding in the bound; skipped terms must be exact zeros.
-@inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
-
-"""Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
-@inline function apart(s::System, p::Int, q::Int, δ::Float64)
-    jc = centre_slice(s)
-    gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
-    return beyond_range(s, gap)
 end
 
 function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
@@ -151,4 +118,101 @@ function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
         squared_distance(view(loop, :, j), view(s.r, :, j, q), s.L) < a^2 && return true
     end
     return false
+end
+
+# ---------------------------------------------------------------------------------------------
+# Writes to the configuration. Moves change r, pot, radius and next only through these
+# functions, each of which leaves the caches consistent with the positions.
+
+"""
+Whether pair pruning is active: the interaction has a finite range, so worldline bounds are
+maintained and out-of-range particle pairs are skipped (see `pruning.jl`).
+"""
+pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.interaction))
+
+"""Slice whose bead is the centre of each worldline's bound."""
+centre_slice(s::System) = (s.M + 1) ÷ 2
+
+"""Recompute radius[p], the largest torus distance from a bead of p to its centre bead."""
+function refresh_bounds!(s::System, p::Int)
+    pruned(s) || return nothing
+    c = view(s.r, :, centre_slice(s), p)
+    R = 0.0
+    @inbounds for j in 1:s.M
+        R = max(R, sqrt(squared_distance(view(s.r, :, j, p), c, s.L)))
+    end
+    s.radius[p] = R
+    return nothing
+end
+
+"""
+Write the interior beads 2..m of `buffer` (and their potentials `pot`) to chain positions
+j0+1 .. j0+m-1 of the chain starting at particle `p0`, following the permutation across
+slice M.
+"""
+function write_chain!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int)
+    @inbounds for i in 1:(m - 1)
+        p, j = chain_bead(s, p0, j0 + i)
+        for d in 1:s.dim
+            s.r[d, j, p] = buffer[d, i + 1]
+        end
+        s.pot[j, p] = pot[i + 1]
+    end
+    refresh_bounds!(s, p0)
+    s.next[p0] == p0 || refresh_bounds!(s, s.next[p0])
+    return nothing
+end
+
+"""Displace every bead of worldline p by δ (wrapped into the box), with new potentials `pot`."""
+function shift_worldline!(s::System, p::Int, δ::Vector{Float64}, pot::AbstractVector{Float64})
+    @inbounds for j in 1:s.M
+        for d in 1:s.dim
+            s.r[d, j, p] = wrap(s.r[d, j, p] + δ[d], s.L)
+        end
+        s.pot[j, p] = pot[j]
+    end
+    refresh_bounds!(s, p)
+    return nothing
+end
+
+"""
+Exchange the worldline tails of particles n1 and n2 from slice `from` to M (none if
+from > M) and their successors in the permutation.
+"""
+function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
+    @inbounds for j in from:s.M
+        for d in 1:s.dim
+            s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
+        end
+        s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
+    end
+    s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
+    refresh_bounds!(s, n1)
+    refresh_bounds!(s, n2)
+    return nothing
+end
+
+"""
+    check_invariants(s::System) -> true
+
+Verify the internal consistency of a configuration: every coordinate lies in the box, the
+permutation is a bijection, the cached external potential of every bead equals its
+recomputed value bit for bit, and the worldline bounds used for pair pruning are exact.
+Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
+"""
+function check_invariants(s::System)
+    all(x -> -s.L <= x <= s.L, s.r) || error("a bead lies outside the box [-L, L]")
+    sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
+    for p in 1:s.N, j in 1:s.M
+        s.pot[j, p] === potential(s.potential, view(s.r, :, j, p)) ||
+            error("cached potential of bead $j of particle $p is stale")
+    end
+    if pruned(s)
+        for p in 1:s.N
+            R = s.radius[p]
+            refresh_bounds!(s, p)
+            s.radius[p] === R || error("worldline bound of particle $p is stale")
+        end
+    end
+    return true
 end

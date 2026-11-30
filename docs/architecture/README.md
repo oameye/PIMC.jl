@@ -12,13 +12,13 @@ only on files above it.
 
 | File | Owns | Public surface |
 |---|---|---|
-| `geometry.jl` | periodic box arithmetic, free-particle bridges | `levy_bridge!` |
+| `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
 | `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `check_dimension` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
-| `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` |
+| `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` (public, not exported) |
 | `pruning.jl` | worldline bounds; which particle pairs can interact | none |
-| `moves.jl` | Metropolis–Hastings moves, the sweep loop | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `thermalise!`, `run!`, `acceptance_ratio`, `attempts` |
+| `moves.jl` | Metropolis–Hastings moves, their bookkeeping (`MoveStats`), the sweep loop | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `thermalise!`, `run!`, `acceptance_ratio`, `attempts` |
 | `measurements.jl` | estimators | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
 
 ```
@@ -35,8 +35,8 @@ No file reaches back up the chain. Moves and measurements read the configuration
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L, L] | `System` | every coordinate in the box | `system.jl` mutators only |
-| permutation `next` | `System` | a permutation of 1:N | `swap_permutation!` |
+| bead positions `r` (dim × M × N), wrapped into [-L, L] | `System` | every coordinate in the box | `write_chain!`, `shift_worldline!`, `exchange_tails!` |
+| permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same mutators that write `r` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
@@ -44,7 +44,7 @@ No file reaches back up the chain. Moves and measurements read the configuration
 | move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
 | accumulated samples | each measurement | | `measure!` |
 
-`check_invariants(s)` verifies the cache and bound invariants; the quality suite runs it
+`PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
 after every workload.
 
 ## Not applicable

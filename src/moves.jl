@@ -3,35 +3,51 @@
 
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
 and [`run!`](@ref) as a tuple, so selection is statically dispatched. Each move counts its
-attempts and acceptances; during thermalisation it tunes its size towards a target
-acceptance window, and during measurement its size is frozen.
+attempts and acceptances in a `stats` field; during thermalisation it tunes its size towards
+a target acceptance window, and during measurement its size is frozen.
 """
 abstract type MonteCarloMove end
 
 const TUNE_EVERY = 100
 
+"""Attempt and acceptance counts of one move: in total, and in the current tuning window."""
+mutable struct MoveStats
+    attempted::Int
+    accepted::Int
+    window_attempted::Int
+    window_accepted::Int
+end
+
+MoveStats() = MoveStats(0, 0, 0, 0)
+
 """Fraction of accepted attempts since construction."""
-acceptance_ratio(m::MonteCarloMove) = m.attempted == 0 ? 0.0 : m.accepted / m.attempted
+function acceptance_ratio(m::MonteCarloMove)
+    c = m.stats
+    return c.attempted == 0 ? 0.0 : c.accepted / c.attempted
+end
 
 """Number of attempts since construction."""
-attempts(m::MonteCarloMove) = m.attempted
+attempts(m::MonteCarloMove) = m.stats.attempted
 
-function record!(m::MonteCarloMove, accepted::Bool)
-    m.attempted += 1
-    m.window_attempted += 1
+function record!(c::MoveStats, accepted::Bool)
+    c.attempted += 1
+    c.window_attempted += 1
     if accepted
-        m.accepted += 1
-        m.window_accepted += 1
+        c.accepted += 1
+        c.window_accepted += 1
     end
     return nothing
 end
 
-function window_rate!(m::MonteCarloMove)
-    rate = m.window_accepted / m.window_attempted
-    m.window_attempted = 0
-    m.window_accepted = 0
+"""Acceptance rate over the current tuning window; starts the next window."""
+function window_rate!(c::MoveStats)
+    rate = c.window_accepted / c.window_attempted
+    c.window_attempted = 0
+    c.window_accepted = 0
     return rate
 end
+
+window_full(c::MoveStats) = c.window_attempted >= TUNE_EVERY
 
 @inline metropolis(rng::AbstractRNG, logratio::Float64) = logratio >= 0 || rand(rng) < exp(logratio)
 
@@ -54,7 +70,7 @@ end
 """
 Pair action of the moving link (a on slice j → a′ on slice j+1) against every particle
 except `skip1` and `skip2`, whose own links on slice j are left out, and except particles
-that [`mark_near!`](@ref) has found out of range of the moved window.
+that `mark_near!` has found out of range of the moved window.
 """
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
@@ -64,29 +80,6 @@ function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Fl
         total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
     end
     return total
-end
-
-"""Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
-function window_radius(s::System, centre::AbstractVector{Float64}, window::Matrix{Float64}, m::Int)
-    R = 0.0
-    for i in 1:(m + 1)
-        R = max(R, torus_distance(s, view(window, :, i), centre))
-    end
-    return R
-end
-
-"""
-Mark which particles may interact with a window of beads that lies within distance `R` of
-`centre`, old and new positions included. Without a finite interaction range all are near.
-"""
-function mark_near!(s::System, centre::AbstractVector{Float64}, R::Float64)
-    pruned(s) || return nothing
-    jc = centre_slice(s)
-    @inbounds for q in 1:s.N
-        gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
-        s.work.near[q] = !beyond_range(s, gap)
-    end
-    return nothing
 end
 
 function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
@@ -99,33 +92,44 @@ function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::
     return buffer
 end
 
-function write_interior!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int)
-    @inbounds for i in 1:(m - 1)
-        p, j = chain_bead(s, p0, j0 + i)
-        for d in 1:s.dim
-            s.r[d, j, p] = buffer[d, i + 1]
-        end
-        s.pot[j, p] = pot[i + 1]
-    end
-    return nothing
-end
-
-function sample_bridge!(s::System, bridge::Matrix{Float64}, old::Matrix{Float64}, m::Int)
+"""
+Propose a window of m links: columns 1..m+1 of `bridge` become a free-particle bridge from
+`start` to `finish` with interior beads sampled by [`levy_bridge!`](@ref).
+"""
+function propose_bridge!(
+        s::System, bridge::Matrix{Float64}, start::AbstractVector{Float64}, finish::AbstractVector{Float64}, m::Int,
+    )
     @inbounds for d in 1:s.dim
-        bridge[d, 1] = old[d, 1]
-        bridge[d, m + 1] = old[d, m + 1]
+        bridge[d, 1] = start[d]
+        bridge[d, m + 1] = finish[d]
     end
-    sample_bridge!(s.rng, bridge, m + 1, s.L, s.λ, s.τ)
+    levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.λ, s.τ)
     @inbounds for d in 1:s.dim      # keep the fixed end bit-identical to the stored bead
-        bridge[d, m + 1] = old[d, m + 1]
+        bridge[d, m + 1] = finish[d]
     end
     return bridge
 end
 
 """
+Stable normalisation of log weights: returns (max, Σₖ exp(lw[k] - max)), so that
+ln Σₖ exp(lw[k]) = max + ln(total).
+"""
+function shifted_total(lw::Vector{Float64})
+    maxw = -Inf
+    for x in lw
+        maxw = max(maxw, x)
+    end
+    total = 0.0
+    for x in lw
+        total += exp(x - maxw)
+    end
+    return maxw, total
+end
+
+"""
 Change of the potential action -τ Σ V over the interior beads 2..m of the chain starting at
 particle `p0`, slice `j0`, when they move to the columns of `new`. The new values are stored
-in `pot` for [`write_interior!`](@ref); the old ones come from the system's cache.
+in `pot` for `write_chain!`; the old ones come from the system's cache.
 """
 function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, p0::Int, j0::Int, m::Int)
     ΔV = 0.0
@@ -151,13 +155,10 @@ Tuned towards 40–60 % acceptance, with step ≤ L.
 """
 mutable struct CenterOfMass <: MonteCarloMove
     step::Float64
-    attempted::Int
-    accepted::Int
-    window_attempted::Int
-    window_accepted::Int
+    const stats::MoveStats
 end
 
-CenterOfMass(step::Real) = CenterOfMass(Float64(step), 0, 0, 0, 0)
+CenterOfMass(step::Real) = CenterOfMass(Float64(step), MoveStats())
 
 function attempt!(move::CenterOfMass, s::System)
     rng, w = s.rng, s.work
@@ -203,22 +204,14 @@ function attempt!(move::CenterOfMass, s::System)
     @inbounds for c in 1:ncycle
         p = w.cycle[c]
         w.incycle[p] = false
-        if accepted
-            for j in 1:s.M
-                for d in 1:s.dim
-                    s.r[d, j, p] = wrap(s.r[d, j, p] + w.shift[d], s.L)
-                end
-                s.pot[j, p] = w.pot_cycle[j, c]
-            end
-            update_bounds!(s, p)
-        end
+        accepted && shift_worldline!(s, p, w.shift, view(w.pot_cycle, :, c))
     end
     return accepted
 end
 
 function tune!(move::CenterOfMass, s::System)
-    move.window_attempted >= TUNE_EVERY || return nothing
-    rate = window_rate!(move)
+    window_full(move.stats) || return nothing
+    rate = window_rate!(move.stats)
     rate < 0.4 && (move.step *= 0.9)
     rate > 0.6 && (move.step *= 1.1)
     move.step = clamp(move.step, 1.0e-3 * s.L, s.L)
@@ -236,13 +229,10 @@ exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the window. Tuned towards 60–80 % accept
 """
 mutable struct Reshape <: MonteCarloMove
     slices::Int
-    attempted::Int
-    accepted::Int
-    window_attempted::Int
-    window_accepted::Int
+    const stats::MoveStats
 end
 
-Reshape(slices::Integer) = Reshape(Int(slices), 0, 0, 0, 0)
+Reshape(slices::Integer) = Reshape(Int(slices), MoveStats())
 
 function attempt!(move::Reshape, s::System)
     rng, w = s.rng, s.work
@@ -251,7 +241,7 @@ function attempt!(move::Reshape, s::System)
     j0 = rand(rng, 1:s.M)
     old, new = w.old_a, w.bridge_a
     gather_chain!(old, s, p0, j0, m)
-    sample_bridge!(s, new, old, m)
+    propose_bridge!(s, new, view(old, :, 1), view(old, :, m + 1), m)
 
     logratio = interior_potential_change!(w.pot_a, s, new, p0, j0, m)
     if interacting(s.interaction)
@@ -265,17 +255,13 @@ function attempt!(move::Reshape, s::System)
     end
 
     accepted = metropolis(rng, logratio)
-    if accepted
-        write_interior!(s, new, w.pot_a, p0, j0, m)
-        update_bounds!(s, p0)
-        s.next[p0] == p0 || update_bounds!(s, s.next[p0])
-    end
+    accepted && write_chain!(s, new, w.pot_a, p0, j0, m)
     return accepted
 end
 
 function tune!(move::Reshape, s::System)
-    move.window_attempted >= TUNE_EVERY || return nothing
-    rate = window_rate!(move)
+    window_full(move.stats) || return nothing
+    rate = window_rate!(move.stats)
     rate < 0.6 && (move.slices -= 1)
     rate > 0.8 && (move.slices += 1)
     move.slices = clamp(move.slices, 2, s.M - 1)
@@ -293,15 +279,12 @@ points and the permutation is exchanged. Detailed balance then requires the acce
 min(1, Σ(n₁)/Σ′(n₁) · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ evaluated in the new configuration.
 Choosing n₂ = n₁ is a rejected attempt. Not tuned.
 """
-mutable struct Swap <: MonteCarloMove
+struct Swap <: MonteCarloMove
     slices::Int
-    attempted::Int
-    accepted::Int
-    window_attempted::Int
-    window_accepted::Int
+    stats::MoveStats
 end
 
-Swap(slices::Integer) = Swap(Int(slices), 0, 0, 0, 0)
+Swap(slices::Integer) = Swap(Int(slices), MoveStats())
 
 tune!(::Swap, ::System) = nothing
 
@@ -321,16 +304,11 @@ function attempt!(move::Swap, s::System)
     x1, E1 = view(s.r, :, j0, n1), chain_end(s, n1, jm)
 
     # forward weights and n₂
-    maxw = -Inf
     for k in 1:s.N
-        lw = free_log_propagator(s, x1, chain_end(s, k, jm), t) + free_log_propagator(s, view(s.r, :, j0, k), E1, t)
-        w.logweights[k] = lw
-        maxw = max(maxw, lw)
+        w.logweights[k] = free_log_propagator(s, x1, chain_end(s, k, jm), t) +
+            free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
-    total = 0.0
-    for k in 1:s.N
-        total += exp(w.logweights[k] - maxw)
-    end
+    maxw, total = shifted_total(w.logweights)
     u = rand(rng) * total
     n2 = s.N
     acc = 0.0
@@ -346,30 +324,16 @@ function attempt!(move::Swap, s::System)
 
     # Σ′(n₁): in the new configuration chains n₁ and n₂ end at each other's old end points
     E2 = chain_end(s, n2, jm)
-    maxw′ = -Inf
     for k in 1:s.N
         Ek = k == n1 ? E2 : (k == n2 ? E1 : chain_end(s, k, jm))
-        lw = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
-        w.logweights[k] = lw
-        maxw′ = max(maxw′, lw)
+        w.logweights[k] = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
     end
-    total′ = 0.0
-    for k in 1:s.N
-        total′ += exp(w.logweights[k] - maxw′)
-    end
+    maxw′, total′ = shifted_total(w.logweights)
     logΣ′ = maxw′ + log(total′)
 
     oldA, oldB = gather_chain!(w.old_a, s, n1, j0, m), gather_chain!(w.old_b, s, n2, j0, m)
-    newA, newB = w.bridge_a, w.bridge_b
-    for d in 1:s.dim
-        newA[d, 1], newA[d, m + 1] = oldA[d, 1], oldB[d, m + 1]
-        newB[d, 1], newB[d, m + 1] = oldB[d, 1], oldA[d, m + 1]
-    end
-    sample_bridge!(rng, newA, m + 1, s.L, s.λ, s.τ)
-    sample_bridge!(rng, newB, m + 1, s.L, s.λ, s.τ)
-    for d in 1:s.dim
-        newA[d, m + 1], newB[d, m + 1] = oldB[d, m + 1], oldA[d, m + 1]
-    end
+    newA = propose_bridge!(s, w.bridge_a, view(oldA, :, 1), view(oldB, :, m + 1), m)
+    newB = propose_bridge!(s, w.bridge_b, view(oldB, :, 1), view(oldA, :, m + 1), m)
 
     logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, newA, n1, j0, m) +
         interior_potential_change!(w.pot_b, s, newB, n2, j0, m)
@@ -395,28 +359,17 @@ function attempt!(move::Swap, s::System)
     end
 
     metropolis(rng, logratio) || return false
-    if jm <= s.M
-        # exchange the tails from the end bead onward, then the permutation
-        @inbounds for j in jm:s.M
-            for d in 1:s.dim
-                s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
-            end
-            s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
-        end
-    end
-    s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
-    write_interior!(s, newA, w.pot_a, n1, j0, m)
-    write_interior!(s, newB, w.pot_b, n2, j0, m)
-    for p in (n1, n2, s.next[n1], s.next[n2])
-        update_bounds!(s, p)
-    end
+    # chains n₁ and n₂ continue along each other's old tails from the end bead onward
+    exchange_tails!(s, n1, n2, jm)
+    write_chain!(s, newA, w.pot_a, n1, j0, m)
+    write_chain!(s, newB, w.pot_b, n2, j0, m)
     return true
 end
 
 # ---------------------------------------------------------------------------------------------
 
 @inline function step!(move::MonteCarloMove, s::System, tune::Bool)
-    record!(move, attempt!(move, s))
+    record!(move.stats, attempt!(move, s))
     tune && tune!(move, s)
     return nothing
 end

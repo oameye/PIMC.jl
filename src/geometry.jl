@@ -48,12 +48,9 @@ between its first and last columns, exactly from the product of free propagators
 the first, the bridge is built in unwrapped coordinates, and all columns are then wrapped
 back into the box.
 """
-levy_bridge!(rng::AbstractRNG, bridge::Matrix{Float64}, L::Float64, λ::Float64, τ::Float64) =
-    sample_bridge!(rng, bridge, size(bridge, 2), L, λ, τ)
-
-# Bridge over the first `npoints` columns of a preallocated buffer.
-function sample_bridge!(rng::AbstractRNG, bridge::Matrix{Float64}, npoints::Int, L::Float64, λ::Float64, τ::Float64)
-    dim = size(bridge, 1)
+function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Float64, λ::Float64, τ::Float64)
+    Base.require_one_based_indexing(bridge)
+    dim, npoints = size(bridge)
     @inbounds for d in 1:dim
         bridge[d, npoints] = bridge[d, 1] + min_image(bridge[d, npoints] - bridge[d, 1], L)
     end
