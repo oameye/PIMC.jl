@@ -3,7 +3,7 @@ addprocs(6)
 
 @everywhere begin
 
-    using Pimc
+    using PIMC
     @info "Compiling plot and save function"
     include(pwd()*"/examples/tools/logtools.jl");
     include(pwd()*"/examples/tools/potentialtools.jl");

@@ -2,9 +2,9 @@ acceptance(q::Queue{Bool})::Float64 = sum(q)/length(q)
 
 function queue!(c::Counter, acc::Bool)::Nothing
     c.tries += 1
-    enqueue!(c.queue, acc ? 1 : 0)
+    push!(c.queue, acc)
     if length(c.queue) > c.range
-        _ = dequeue!(c.queue)
+        popfirst!(c.queue)
     end
     nothing
 end

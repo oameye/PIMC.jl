@@ -5,12 +5,12 @@ mutable struct Particle <: Worldline
     next::Int64
 end
 # TODO Matrix of dictionairies
-NearestNeighbors = Vector{Vector{Vector{Int64}}}
+const NNGrid = Vector{Vector{Vector{Int64}}}
 
 function determine_nnrange(propint::Function, τ::Float64, a::Float64, b::Float64)::Float64
     onevarpropint(r::Float64) = propint([r], [r], τ) - 0.999
     opt = optimize(x -> onevarpropint(first(x)), [a])
-    r_min = Optim.minimizer(opt)
+    r_min = minimizer(opt)
     return find_zero(onevarpropint, (r_min[1], b), Bisection())
 end
 
@@ -77,10 +77,10 @@ function init_world(potential::Function, N::Int64, M::Int64, dim::Int64, L::Floa
     return ps
 end
 
-function init_nn(world::Vector{Worldline}, M::Int64, dim::Int64, L::Float64, rₐ::Float64)::Tuple{NearestNeighbors, Vector{Vector{Int64}}, Int64}
+function init_nn(world::Vector{Worldline}, M::Int64, dim::Int64, L::Float64, rₐ::Float64)::Tuple{NNGrid, Vector{Vector{Int64}}, Int64}
     nbins = round(Int64, (2 * L) / rₐ, RoundDown)
     # bin = 2*L/nbins # bin size
-    nn = NearestNeighbors(undef, M)
+    nn = NNGrid(undef, M)
     for m in eachindex(nn)
         bins = [Int64[] for _ in 1:nbins^dim]
         psort!(world, bins, nbins, m, L)
@@ -104,10 +104,10 @@ mutable struct System
     β::Float64 # Inverse temperature
     τ::Float64 # Time slice
 
-    # the typical structure of world is: PPPTH (N=3, worms=2)
+    # one closed worldline per particle; permutations are encoded in `next`
     world::Vector{Worldline}
 
-    nn::NearestNeighbors # nearest noughbour grid
+    nn::NNGrid # nearest noughbour grid
     nbs::Vector{Vector{Int64}} # neigbouring bins of bins
     nbins::Int64 # number of bins in nearest noughbour grid
 

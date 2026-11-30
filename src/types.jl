@@ -6,8 +6,8 @@ abstract type UpdateC <: Update end
 
 # Perform updates/measurements to the system.
 # Each function comes with an integer that denotes the frequency of the Update.
-Updates = Vector{Tuple{Int64,A}} where {A <: Update}
-ZMeasurements = Vector{ZMeasurement}
-Measurements = Vector{Measurement}
+const Updates = Vector{Tuple{Int64,A}} where {A <: Update}
+const ZMeasurements = Vector{ZMeasurement}
+const Measurements = Vector{Measurement}
 
-VectorMissing{T} = Vector{Union{Missing,T}}
+const VectorMissing{T} = Vector{Union{Missing,T}}

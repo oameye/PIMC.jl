@@ -1,6 +1,6 @@
 # As in every update the propagators from  R_1 to R_2 is greatly reduces in the hastings question we do not write a function which represent the small time propagator completly. Instead we only write function for its componenents
 
-Coord = Union{Vector{Float64}, SubArray{Float64, 1}}
+const Coord = Union{Vector{Float64}, SubArray{Float64, 1}}
 
 # Propagator helper function for calculating distance over periodic boundary conditions
 function distance(x1::Float64, x2::Float64, L::Float64)::Float64

@@ -5,7 +5,7 @@ str(x::Float64) = replace(string(x), "."=>"_")
 addprocs(3)
 
 @everywhere begin
-using Pimc
+using PIMC
 using StatsBase
 # println("Compiling plot and save function")
 include(pwd()*"/examples/tools/logtools.jl")

@@ -208,25 +208,25 @@ function update_nn_bead!(s::System, n::Int64, j::Int64, r′::SubArray{Float64,1
     s.world[n].bins[j] = b
 end
 
-function add_nn!(nn::NearestNeighbors, pol::Vector{Int64}, w::Vector{Worldline})
+function add_nn!(nn::NNGrid, pol::Vector{Int64}, w::Vector{Worldline})
     for n in pol
         for (j, b) in pairs(skipmissing(w[n].bins))
             push!(nn[j][b], n)
         end
     end
 end
-function add_nn!(nn::NearestNeighbors, n::Int64, bins::Vector{Union{Int64,Missing}})
+function add_nn!(nn::NNGrid, n::Int64, bins::Vector{Union{Int64,Missing}})
     for (j, b) in pairs(skipmissing(bins))
         push!(nn[j][b], n)
     end
 end
-function add_nn!(nn::NearestNeighbors, n::Int64, bins::Vector{Int64})
+function add_nn!(nn::NNGrid, n::Int64, bins::Vector{Int64})
     for (j, b) in pairs(bins)
         push!(nn[j][b], n)
     end
 end
 
-function rm_nn!(nn::NearestNeighbors, pol::Vector{Int64}, w::Vector{Worldline})
+function rm_nn!(nn::NNGrid, pol::Vector{Int64}, w::Vector{Worldline})
     for n in pol
         for (j, b) in pairs(skipmissing(w[n].bins))
             filter!(x -> x != n, nn[j][b])
@@ -234,24 +234,24 @@ function rm_nn!(nn::NearestNeighbors, pol::Vector{Int64}, w::Vector{Worldline})
     end
 end
 
-function rm_nn!(nn::NearestNeighbors, n::Int64, bins::Vector{Union{Int64,Missing}})
+function rm_nn!(nn::NNGrid, n::Int64, bins::Vector{Union{Int64,Missing}})
     for (j, b) in pairs(skipmissing(bins))
         filter!(x -> x != n, nn[j][b])
     end
 end
-function rm_nn!(nn::NearestNeighbors, n::Int64, bins::Vector{Int64})
+function rm_nn!(nn::NNGrid, n::Int64, bins::Vector{Int64})
     for (j, b) in pairs(bins)
         filter!(x -> x != n, nn[j][b])
     end
 end
 
-function fixindexing_nn!(nn::NearestNeighbors, n::Int64, n′::Int64, bins::Vector{Union{Int64,Missing}})
+function fixindexing_nn!(nn::NNGrid, n::Int64, n′::Int64, bins::Vector{Union{Int64,Missing}})
     for (j, b) in pairs(skipmissing(bins))
         filter!(x -> x != n, nn[j][b])
         push!(nn[j][b], n′)
     end
 end
-function fixindexing_nn!(nn::NearestNeighbors, n::Int64, n′::Int64, bins::Vector{Int64})
+function fixindexing_nn!(nn::NNGrid, n::Int64, n′::Int64, bins::Vector{Int64})
     for (j, b) in pairs(skipmissing(bins))
         filter!(x -> x != n, nn[j][b])
         push!(nn[j][b], n′)

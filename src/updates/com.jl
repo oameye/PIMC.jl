@@ -35,11 +35,7 @@ function (u::PolymerCenterOfMass)(s::System)::Bool
         return acc
     end
 
-    Nlist = collect(1:s.N)
-    if s.worms > 0
-        push!(Nlist, s.N+1)
-    end
-    n′ = rand(Nlist)
+    n′ = rand(1:s.N)
     Npol, pol = subcycle(s.world, n′)
 
     # Compute the initial action w_initial; Since the relative positions are not changed their is no kinetic contribution.
@@ -86,7 +82,7 @@ function (u::PolymerCenterOfMass)(s::System)::Bool
         acc = true
 
         nlast = pol[Npol]
-        mlast = isa(s.world[nlast], Worm) ?  s.world[nlast].head : 0
+        mlast = 0
 
         for (i, n) in pairs(pol)
             for j in eachindex(skipmissing(@view s.world[n].r[:, 1]))
@@ -147,14 +143,6 @@ function (u::SingleCenterOfMass)(s::System)::Bool
             push!(singleparticles, i)
         end
     end
-    # if s.worms > 0
-    #     ntail = rand(findall(i -> isa(i, Worm) && !iszero(i.tail), s.world))
-    #     _, pol = subcycle(s.world, ntail)
-    #     wlen = lengthpolymer(s.world, pol)
-    #     if wlen <= s.M
-    #         push!(singleparticles, ntail)
-    #     end
-    # end
     if isempty(singleparticles)
         return acc
     end
@@ -205,7 +193,6 @@ function (u::SingleCenterOfMass)(s::System)::Bool
         acc = true
 
         nlast = pol[Npol]
-        # mlast = isa(s.world[nlast], Worm) ? s.world[nlast].head : 0
         mlast = 0
 
         for (i, n) in pairs(pol)

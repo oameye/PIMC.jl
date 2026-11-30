@@ -1,4 +1,3 @@
-using Random, StatsBase
 
 function metropolis(δ::Float64)
     (δ >= 1.0) || (δ > rand())
@@ -84,31 +83,6 @@ function subcycle(p::Vector{Worldline}, n::Int64)::Tuple{Int64, Vector{Int64}}
     return Ncycle, cycle
 end
 
-function subcycle(s::System, n::Int64, preperm)
-    p= s.world
-    cycle = Int64[]
-    push!(cycle, n)
-    Ncycle = 1
-    if !iszero(p[n].next) && p[n].next != n
-        i = n
-        ctr = 0
-        while true
-            ctr += 1
-            i = p[i].next
-            if iszero(i) || i == n
-                break
-            end
-            Ncycle += 1
-            push!(cycle, i)
-            if ctr > length(p)*2
-               println(preperm)
-               println(debugpermlist(s))
-               return false
-            end
-        end
-    end
-    return true
-end
 
 function pcycle(j::Int64, pol::Vector{Int64}, Npol::Int64, M::Int64)::Int64
     return pol[mod1(1 + floor(Int64, (j - 1) / M), Npol)]
@@ -233,9 +207,6 @@ function sampleparticles(s::System, j₀::Int64, m::Int64)::Tuple{Int64,Int64}
     for i in 1:s.N
         Npol, pol = subcycle(s.world, i)
         nᵢnext = pcycle(j₀ + m, pol, Npol, s.M)
-        # if s.world[nᵢnext] isa Worm
-        #     t[i] = -Inf
-        # else
         t[i] = s.lnK(
             s.world[n1].r[j₀, :],
             s.world[nᵢnext].r[mod1(j₀ + m, s.M), :],
@@ -247,9 +218,6 @@ function sampleparticles(s::System, j₀::Int64, m::Int64)::Tuple{Int64,Int64}
     for i in 1:s.N
         Npol, pol = subcycle(s.world, n1)
         n1next =pcycle(j₀ + m, pol, Npol, s.M)
-        # if s.world[n1next] isa Worm
-        #     y[i] = -Inf
-        # else
         y[i] = s.lnK(
             s.world[i].r[j₀, :],
             s.world[n1next].r[mod1(j₀ + m, s.M), :],
@@ -280,9 +248,6 @@ function prev(p::Vector{Worldline}, M::Int64, n₀::Int64, j₀::Int64)::Tuple{I
         return (n, j)
     end
 end
-# function prev(::Vector{Worldline}, ::Int64, ::Missing, ::Missing)::Tuple{Missing,Missing}
-    # (missing, missing)
-# end
 
 function next(p::Vector{Worldline}, M::Int64, n₀::Int64, j₀::Int64)::Tuple{Int64,Int64}
     if iszero(n₀)
@@ -299,9 +264,6 @@ function next(p::Vector{Worldline}, M::Int64, n₀::Int64, j₀::Int64)::Tuple{I
     end
 end
 
-# function next(::Vector{Worldline}, ::Int64, ::Missing, ::Missing)::Tuple{Missing,Missing}
-#     (missing, missing)
-# end
 
 function interaction_action!(w::Float64, s::System, fpcycle::Function, j::Int64)::Nothing
     nnlist = find_nns(s, fpcycle(j), mod1(j, s.M), exceptions=[fpcycle(j)])
@@ -394,90 +356,3 @@ function move_polymer!(r′::Array{Union{Float64, Missing}}, s::System, maxd::Fl
     return true
 end
 
-# if I use only one update I get typeerror
-# struct DummyUpdate <: UpdateC
-#     counter::Counter
-#     var::Step
-#     counter_var::Counter
-
-#     function DummyUpdate(s::System, step = 1.0; minstep = 1e-1, maxstep = s.L / 2, minacc = 0.4, maxacc = 0.6)
-#         new(Counter(), Step(step, minstep, maxstep, minacc, maxacc), Counter())
-#     end
-# end
-
-# function (u::DummyUpdate)(s::System)::Bool
-#     false
-# end
-
-# mutable struct NumbOfLevels
-#     l::Int64
-#     minlevels::Int64
-#     maxlevels::Int64
-#     minacc::Float64
-#     maxacc::Float64
-# end
-
-
-# function adjust!(m::NumbOfLevels, acceptance::Float64)
-#     if acceptance < m.minacc
-#         m.l -= 1
-#     elseif acceptance > m.maxacc
-#         m.l += 1
-#     end
-
-#     # Keep within bounds
-#     m.l = max(m.minlevels, m.l)
-#     m.l = min(m.maxlevels, m.l)
-# end
-
-# function expandbox(b1::Vector{Float64}, b2::Vector{Float64}, xold::Vector{Union{Missing,Float64}}, size::Float64)::Tuple{Vector{Float64},Vector{Float64}}
-#     x10 = xold - b1
-#     x02 = b2 - xold
-#     x10 -= (2 * size) * round.(x10 / (2 * size))
-#     x02 -= (2 * size) * round.(x02 / (2 * size))
-#     return xold - x10, xold + x02
-# end
-# function expandbox(b1::Vector{Float64}, b2::Vector{Float64}, xold::Vector{Float64}, size::Float64)::Tuple{Vector{Float64},Vector{Float64}}
-#     x10 = xold - b1
-#     x02 = b2 - xold
-#     x10 -= (2 * size) * round.(x10 / (2 * size))
-#     x02 -= (2 * size) * round.(x02 / (2 * size))
-#     return xold - x10, xold + x02
-# end
-
-# function sampleparticles(s::System, j₀::Int64, m::Int64, polW::Vector{Union{Missing,Int64}})::Tuple{Int64,Int64}
-#     n1 = rand(1:s.N)
-#     if n1 in skipmissing(polW)
-#         return (-1, -1)
-#     end
-#    # their must be the option that n1=n2 so that it can get rejected based on their distance
-#     t = Vector{Union{Float64,Missing}}(undef, s.N)
-#     for j in 1:s.N
-#         if j in skipmissing(polW)
-#             t[j] = missing
-#         else
-#             Npol, pol = subcycle(s.world, j)
-#             t[j] = s.lnK(
-#                 view(s.world[n1].r, j₀, :),
-#                 view(s.world[pcycle(j₀ + m, pol, Npol, s.M)].r, mod1(j₀ + m, s.M), :),
-#                 m * s.τ)
-#         end
-#     end
-
-#     y = zeros(s.N)
-#     for j in 1:s.N
-#         Npol, pol = subcycle(s.world, n1)
-#         y[j] = s.lnK(
-#             view(s.world[j].r, j₀, :),
-#             view(s.world[pcycle(j₀ + m, pol, Npol, s.M)].r, mod1(j₀ + m, s.M), :),
-#             m * s.τ)
-#     end
-
-#     norm = sum(skipmissing(exp.(t + y)))
-
-#     particles = collect(eachindex(skipmissing(t)))
-#     weights = Weights(disallowmissing(filter!(!ismissing, exp.(t + y) / norm)))
-
-#     n2 = sample(particles, weights)
-#     return n1, n2
-# end

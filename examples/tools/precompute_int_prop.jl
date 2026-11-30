@@ -2,7 +2,7 @@ using Distributed
 addprocs(10)
 
 @everywhere begin
-using Pimc
+using PIMC
 using JLD2, FileIO
 
 str(x::Float64) = replace(string(x), "."=>"_")

@@ -1,19 +1,7 @@
-using Pkg
-current_path = @__DIR__
-Pkg.activate(current_path * "/../.");
+using ParallelTestRunner
+using PIMC
 
-using Pimc, Test, Logging
+testsuite = find_tests(@__DIR__)
+delete!(testsuite, "testutils")
 
-files = [
-    "testpotential.jl",
-    "testsystem.jl",
-    "testmeasurements.jl",
-    "testupdates.jl"
-    ]
-
-for file in files
-    include(file)
-    # printstyled(file * ":    OK\n"; color = :green)
-end
-
-printstyled("\nALL TESTS PASSED!\n"; color = :green)
+runtests(PIMC, ARGS; testsuite, init_code = :(include($(joinpath(@__DIR__, "testutils.jl")))))

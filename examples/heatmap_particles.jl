@@ -2,7 +2,7 @@ using Distributed
 addprocs(6)
 
 @everywhere begin
-using Pimc
+using PIMC
 using JLD2, FileIO
 using StatsBase
 

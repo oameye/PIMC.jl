@@ -1,4 +1,4 @@
-using Pimc, StatsBase
+using PIMC, StatsBase
 
 include(pwd()*"/examples/tools/logtools.jl")
 
