@@ -11,6 +11,27 @@ External one-body potential. A subtype implements
 """
 abstract type AbstractPotential end
 
+"""
+    potential(V::AbstractPotential, x::AbstractVector{Float64}) -> Float64
+
+The value V(x) at one bead. Required for every [`AbstractPotential`](@ref).
+"""
+function potential end
+
+"""
+    virial(V::AbstractPotential, x::AbstractVector{Float64}) -> Float64
+
+x·∇V(x) at one bead, used by [`VirialEnergy`](@ref). Required for every
+[`AbstractPotential`](@ref).
+"""
+function virial end
+
+"""
+    check_dimension(V::AbstractPotential, dim)
+
+Throw an `ArgumentError` if `V` is not defined in `dim` dimensions. Called by the
+[`System`](@ref) constructor; the default accepts.
+"""
 check_dimension(::AbstractPotential, ::Int) = nothing
 
 """Zero potential."""

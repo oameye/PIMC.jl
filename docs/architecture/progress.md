@@ -31,6 +31,21 @@ Each round lists what changed, the evidence that behaviour is preserved and what
 - Evidence: golden 8/8 bit-identical, full suite 83/83, allocations 4/4 workloads, inference,
   concrete types, ExplicitImports, JET and Aqua green.
 
+## Round 3: enforceable interface and rules (T11 to T14)
+
+- The extension interface is public and documented function by function, including the
+  previously unstated requirement that `pair_virial` comes with `supports_virial(U) = true`.
+  The Aqua gate now fails on any undocumented public name.
+- `test/system/interface.jl` checks the generic contract of every exported potential and
+  interaction (virial against finite differences, exact zeros beyond the range, hard core,
+  pair virial against the link action) and fails when a new package type lacks an instance.
+- `test/quality/source_rules.jl` walks the syntax of `src/` for the house rules that review
+  used to carry: no `Union`, `Symbol`, `Nothing`, `missing`; explicit generators; no printing,
+  `@fastmath` or mutable globals. Each rule was checked to fire on a seeded violation.
+- The StrictMode gates live in `test/strict/` beside their environment; the Makefile and the
+  CI matrix derive the gate lists from the directories.
+- Decision records 0001 to 0011 written; AGENTS.md points at `docs/architecture/`.
+
 ## Remaining
 
-T11 to T14 open; T15 and T16 pending a decision (see `tasks.md`).
+T15 and T16 pending a decision (see `tasks.md`).

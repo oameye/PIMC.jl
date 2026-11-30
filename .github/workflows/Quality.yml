@@ -7,13 +7,28 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
+  # The gates are the files in test/quality/ (environment test/) and test/strict/
+  # (environment test/strict/), as in the Makefile; exemptions.jl is shared data.
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      quality: ${{ steps.list.outputs.quality }}
+      strict: ${{ steps.list.outputs.strict }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          gates() { ls "$1"/*.jl | xargs -n1 basename | sed 's/\.jl$//' | grep -vx exemptions | jq -R . | jq -sc .; }
+          echo "quality=$(gates test/quality)" >> "$GITHUB_OUTPUT"
+          echo "strict=$(gates test/strict)" >> "$GITHUB_OUTPUT"
   quality:
     name: ${{ matrix.check }}
+    needs: list
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        check: [aqua, explicit_imports, concrete_types, inference, jet]
+        check: ${{ fromJSON(needs.list.outputs.quality) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -24,11 +39,12 @@ jobs:
       - run: julia --project=test test/quality/${{ matrix.check }}.jl
   strict:
     name: ${{ matrix.check }}
+    needs: list
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        check: [allocations, golden]
+        check: ${{ fromJSON(needs.list.outputs.strict) }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -36,4 +52,4 @@ jobs:
           version: '1.13'
       - uses: julia-actions/cache@v3
       - run: julia --project=test/strict -e 'using Pkg; Pkg.instantiate()'
-      - run: julia --project=test/strict test/quality/${{ matrix.check }}.jl
+      - run: julia --project=test/strict test/strict/${{ matrix.check }}.jl

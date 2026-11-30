@@ -76,8 +76,13 @@ function System(
     return s
 end
 
+"""Number of particles N."""
 particle_count(s::System) = s.N
+
+"""Number of beads M per worldline."""
 bead_count(s::System) = s.M
+
+"""Imaginary time step τ = β/M."""
 imaginary_time_step(s::System) = s.τ
 
 """Bead positions as a `dim × M × N` array. Read-only by convention."""

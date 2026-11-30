@@ -2,7 +2,7 @@
 # AllocCheck through StrictModeTest. Covers the bridge sampler, the action terms of every
 # potential and interaction, each move alone, each measurement, and a full sweep with
 # measurements, for every workload. Throw branches (argument validation) are exempt.
-# Run: julia --project=test/strict test/quality/allocations.jl
+# Run: julia --project=test/strict test/strict/allocations.jl
 using PIMC, StrictMode, StrictModeTest, Test
 using PIMC: measure!, potential, virial, pair_action, pair_action_derivative, levy_bridge!
 using Random: Xoshiro

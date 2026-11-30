@@ -3,7 +3,7 @@
 # is sampled. Estimators may be re-associated, so the energy is compared within 1000 ULP.
 # Re-record (delete test/golden/ and run locally) only for an intended change of the physics
 # or of the random-draw order, and say so in the commit.
-# Run: julia --project=test/strict test/quality/golden.jl
+# Run: julia --project=test/strict test/strict/golden.jl
 using PIMC, StrictMode, Test
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 

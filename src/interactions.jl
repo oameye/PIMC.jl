@@ -13,18 +13,71 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
   its derivative are exactly zero whenever |r| > R (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
-- optionally `pair_virial(U, rr)`, U(r) + r·∇U(r)/2 for a pair potential U, which enables
-  [`VirialEnergy`](@ref), and `check_interaction(U, dim, τ, λ)` to validate a system.
+- optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
+  [`VirialEnergy`](@ref);
+- optionally `check_interaction(U, dim, τ, λ)` to validate a system at construction.
 
 The interface takes squared lengths, so isotropic interactions are dimension-generic and
 evaluation never allocates.
 """
 abstract type AbstractInteraction end
 
+"""
+    pair_action(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
+
+ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] for one pair link with |r|² = `rr`, |r′|² = `rr′` and
+|r - r′|² = `dd`. Required for every [`AbstractInteraction`](@ref).
+"""
+function pair_action end
+
+"""
+    pair_action_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
+
+∂τ of [`pair_action`](@ref), used by the thermodynamic [`Energy`](@ref) estimator.
+Required for every [`AbstractInteraction`](@ref).
+"""
+function pair_action_derivative end
+
+"""
+    pair_virial(U::AbstractInteraction, rr) -> Float64
+
+U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. Implemented together with
+`supports_virial(U) = true`.
+"""
+function pair_virial end
+
+"""Whether particles interact at all; only [`NoInteraction`](@ref) returns `false`."""
 interacting(::AbstractInteraction) = true
+
+"""
+    hardcore_radius(U::AbstractInteraction) -> Float64
+
+Separation below which the pair action is `-Inf`; initial configurations avoid it. Default 0.
+"""
 hardcore_radius(::AbstractInteraction) = 0.0
+
+"""
+    interaction_range(U::AbstractInteraction) -> Float64
+
+A separation R beyond which the pair action and its derivative are exactly zero, so the
+moves may skip particle pairs whose worldlines are farther apart. Default `Inf`.
+"""
 interaction_range(::AbstractInteraction) = Inf
+
+"""
+    supports_virial(U::AbstractInteraction) -> Bool
+
+Whether `U` implements [`pair_virial`](@ref), as required by [`VirialEnergy`](@ref).
+Default `false`.
+"""
 supports_virial(::AbstractInteraction) = false
+
+"""
+    check_interaction(U::AbstractInteraction, dim, τ, λ)
+
+Throw an `ArgumentError` if `U` cannot describe a system of dimension `dim` with time step
+`τ` and kinetic scale `λ`. Called by the [`System`](@ref) constructor; the default accepts.
+"""
 check_interaction(::AbstractInteraction, ::Int, ::Float64, ::Float64) = nothing
 
 """Non-interacting particles."""

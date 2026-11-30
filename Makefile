@@ -5,8 +5,9 @@ SHELL := /bin/bash
 
 JOBS ?= auto
 TEST_LOG ?= test-run.log
-QUALITY := aqua explicit_imports concrete_types inference jet
-STRICT := allocations golden
+# Every file in test/quality/ and test/strict/ is a gate, except the shared exemption list.
+QUALITY := $(filter-out exemptions,$(basename $(notdir $(wildcard test/quality/*.jl))))
+STRICT := $(basename $(notdir $(wildcard test/strict/*.jl)))
 RUNIC_VERSION ?= 1
 
 .PHONY: test test-serial quality strict jet trim trim-exe benchmark format deps update help
@@ -25,7 +26,7 @@ quality: ## Run every static contract in test/quality/, one process each
 
 strict: ## Run the StrictMode gates (allocation proofs, golden run) in test/strict
 	$(JULIA) --project=test/strict -e 'using Pkg; Pkg.instantiate()'
-	@set -e; for f in $(STRICT); do echo "== $$f"; $(JULIA) --project=test/strict test/quality/$$f.jl; done
+	@set -e; for f in $(STRICT); do echo "== $$f"; $(JULIA) --project=test/strict test/strict/$$f.jl; done
 
 jet: ## Run JET package and workload analysis
 	$(JULIA) --project=test test/quality/jet.jl
