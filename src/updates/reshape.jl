@@ -10,17 +10,17 @@ struct ReshapeLinear <: UpdateC
     counter_var::Counter
 
     function ReshapeLinear(
-        s::System,
-        slices::Int64;
-        minslices = 2,
-        maxslices = s.M - 2,
-        minacc = 0.6,
-        maxacc = 0.8,
-        adj = 10,
-        range = 10_000
-    )
+            s::System,
+            slices::Int64;
+            minslices = 2,
+            maxslices = s.M - 2,
+            minacc = 0.6,
+            maxacc = 0.8,
+            adj = 10,
+            range = 10_000
+        )
 
-        new(
+        return new(
             Counter(),
             NumbOfSlices(min(slices, maxslices), minslices, maxslices, minacc, maxacc),
             Counter(adj = adj, range = range)
@@ -35,7 +35,7 @@ function (u::ReshapeLinear)(s::System)::Bool
         return acc
     end
     n = rand(eachindex(s.world))
-    j₀ = rand(collect(eachindex(skipmissing(s.world[n].r[:,1]))))
+    j₀ = rand(collect(eachindex(skipmissing(s.world[n].r[:, 1]))))
     Ncycle, cycle = subcycle(s.world, n)
 
     # make curry function wich gives particle index form time slice
@@ -48,7 +48,7 @@ function (u::ReshapeLinear)(s::System)::Bool
 
     r′ = zeros(Float64, m + 1, s.dim)
     r′[1, :] = s.world[n].r[j₀, :]
-    r′[m+1, :] = s.world[fpcycle(jₘ)].r[mod1(jₘ, s.M), :]
+    r′[m + 1, :] = s.world[fpcycle(jₘ)].r[mod1(jₘ, s.M), :]
 
     bool = hardspherelevy!(r′, s, j₀, fpcycle)
     if !bool
@@ -58,13 +58,13 @@ function (u::ReshapeLinear)(s::System)::Bool
 
     V′ = zeros(Float64, m)
     w_initial, w_updated = 0.0, 0.0 # initial weight andweight after update
-    for j in j₀:(jₘ-1) # only these link contribute
+    for j in j₀:(jₘ - 1) # only these link contribute
         j′ = j - j₀ + 1
 
         w_initial += s.world[fpcycle(j)].V[mod1(j, s.M)]
         interaction_action!(w_initial, s, fpcycle, j)
 
-        V′[j′] = s.lnV(r′[j′, :], r′[j′+1, :])
+        V′[j′] = s.lnV(r′[j′, :], r′[j′ + 1, :])
         interaction_action!(w_updated, s, r′, j′, j₀, [fpcycle(j)])
     end
     w_updated += sum(V′)
@@ -95,17 +95,17 @@ struct ReshapeSwapLinear <: UpdateC
     counter_var::Counter
 
     function ReshapeSwapLinear(
-        s::System,
-        slices::Int64;
-        minslices = 2,
-        maxslices = s.M - 2,
-        minacc = 0.6,
-        maxacc = 0.8,
-        adj = 10,
-        range = 10_000
-    )
+            s::System,
+            slices::Int64;
+            minslices = 2,
+            maxslices = s.M - 2,
+            minacc = 0.6,
+            maxacc = 0.8,
+            adj = 10,
+            range = 10_000
+        )
 
-        new(
+        return new(
             Counter(),
             NumbOfSlices(min(slices, maxslices), minslices, maxslices, minacc, maxacc),
             Counter(adj = adj, range = range)
@@ -138,8 +138,8 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
     r2 = zeros(Float64, m + 1, s.dim)
     r1[1, :] = s.world[n1].r[j₀, :]
     r2[1, :] = s.world[n2].r[j₀, :]
-    r1[m+1, :] = s.world[fpcycle2(jₘ)].r[mod1(jₘ, s.M), :]
-    r2[m+1, :] = s.world[fpcycle1(jₘ)].r[mod1(jₘ, s.M), :]
+    r1[m + 1, :] = s.world[fpcycle2(jₘ)].r[mod1(jₘ, s.M), :]
+    r2[m + 1, :] = s.world[fpcycle1(jₘ)].r[mod1(jₘ, s.M), :]
 
     #pol and Npol for old positions in expandbox
     bool1 = hardspherelevy!(r1, s, j₀, fpcycle2)
@@ -150,7 +150,7 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
     end
 
     w_initial = 0.0 # initial weight
-    for j in j₀:(jₘ-1) # only these link contribute
+    for j in j₀:(jₘ - 1) # only these link contribute
         w_initial += s.world[fpcycle1(j)].V[mod1(j, s.M)] + s.world[fpcycle2(j)].V[mod1(j, s.M)]
 
         nnlist1 = find_nns(s, fpcycle1(j), mod1(j, s.M), exceptions = [fpcycle1(j)])
@@ -164,11 +164,13 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
             r = distance.(
                 s.world[nn].r[mod1(j, s.M), :],
                 s.world[fpcycle1(j)].r[mod1(j, s.M), :],
-                s.L)
+                s.L
+            )
             r′ = distance.(
                 s.world[nn_nextbead[1]].r[nn_nextbead[2], :],
                 s.world[j_nextbead[1]].r[j_nextbead[2], :],
-                s.L)
+                s.L
+            )
             w_initial += s.lnU(r, r′)
         end
         for nn in nnlist2
@@ -180,20 +182,22 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
             r = distance.(
                 s.world[nn].r[mod1(j, s.M), :],
                 s.world[fpcycle2(j)].r[mod1(j, s.M), :],
-                s.L)
+                s.L
+            )
             r′ = distance.(
                 s.world[nn_nextbead[1]].r[nn_nextbead[2], :],
                 s.world[j_nextbead[1]].r[j_nextbead[2], :],
-                s.L)
+                s.L
+            )
             w_initial += s.lnU(r, r′)
         end
 
     end
 
     V1, V2 = zeros(Float64, m), zeros(Float64, m) # new links
-    for j in j₀:(jₘ-1)
-        j′ = j - j₀  + 1
-        V1[j′], V2[j′] = s.lnV(r1[j′, :], r1[j′+1, :]), s.lnV(r2[j′, :], r2[j′+1, :])
+    for j in j₀:(jₘ - 1)
+        j′ = j - j₀ + 1
+        V1[j′], V2[j′] = s.lnV(r1[j′, :], r1[j′ + 1, :]), s.lnV(r2[j′, :], r2[j′ + 1, :])
 
         # fpcycle1(j), fpcycle2(j) are in exceptions as they will not be in the update configuration
         nnlist1 = find_nns(s, r1[j′, :], mod1(j, s.M), exceptions = [fpcycle1(j), fpcycle2(j)])
@@ -206,11 +210,13 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
             r = distance.(
                 s.world[nn].r[mod1(j, s.M), :],
                 r1[j′, :],
-                s.L)
+                s.L
+            )
             r′ = distance.(
                 s.world[nn_nextbead[1]].r[nn_nextbead[2], :],
-                r1[j′+1, :],
-                s.L)
+                r1[j′ + 1, :],
+                s.L
+            )
             w_initial += s.lnU(r, r′)
         end
         for nn in nnlist2
@@ -221,21 +227,23 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
             r = distance.(
                 s.world[nn].r[mod1(j, s.M), :],
                 r2[j′, :],
-                s.L)
+                s.L
+            )
             r′ = distance.(
                 s.world[nn_nextbead[1]].r[nn_nextbead[2], :],
-                r2[j′+1, :],
-                s.L)
+                r2[j′ + 1, :],
+                s.L
+            )
             w_initial += s.lnU(r, r′)
         end
         # TODO add interactions between r1 and r2
     end
-    w_updated = sum(V1)+ sum(V2) # updated weight
+    w_updated = sum(V1) + sum(V2) # updated weight
 
 
     # Metropolis question
     if metropolis(exp(w_updated - w_initial))
-        acc =true
+        acc = true
 
         rm_nn!(s.nn, pol1, s.world)
         rm_nn!(s.nn, pol2, s.world)
@@ -246,7 +254,7 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
         Npol1, pol1 = subcycle(s.world, n1)
         Npol2, pol2 = subcycle(s.world, n2)
 
-        for j in 2:(m+1)
+        for j in 2:(m + 1)
             s.world[fpcycle1(j₀ + j - 1)].r[mod1(j₀ + j - 1, s.M), :] = r1[j, :]
             s.world[fpcycle1(j₀ + j - 1)].bins[mod1(j₀ + j - 1, s.M)] = bin(r1[j, :], s.nbins, s.L)
             s.world[fpcycle2(j₀ + j - 1)].r[mod1(j₀ + j - 1, s.M), :] = r2[j, :]
@@ -257,7 +265,7 @@ function (u::ReshapeSwapLinear)(s::System)::Bool
             s.world[fpcycle2(j₀ + j - 1)].V[mod1(j₀ + j - 1, s.M)] = V2[j]
         end
         if jₘ < s.M
-            for j in (jₘ+1):s.M
+            for j in (jₘ + 1):s.M
                 s.world[n1].r[j, :], s.world[n2].r[j, :] = s.world[n2].r[j, :], s.world[n1].r[j, :]
                 s.world[n1].bins[j], s.world[n2].bins[j] = s.world[n2].bins[j], s.world[n1].bins[j]
                 s.world[n1].V[j], s.world[n2].V[j] = s.world[n2].V[j], s.world[n1].V[j]

@@ -4,8 +4,8 @@ function measurement_Z_sector(s::System, measurements::ZMeasurements)::Nothing
     end
 
     if s.N ∉ keys(s.Nctr)
-        s.Nctr[s.N]=0
-        s.N_MC[s.N]=0
+        s.Nctr[s.N] = 0
+        s.N_MC[s.N] = 0
     end
     s.Nctr[s.N] += 1
     if s.Nctr[s.N] == s.Ncycle
@@ -13,7 +13,7 @@ function measurement_Z_sector(s::System, measurements::ZMeasurements)::Nothing
         apply!(s, measurements)
         s.Nctr[s.N] = 0
     end
-    nothing
+    return nothing
 end
 
 """
@@ -31,10 +31,10 @@ It is a subtype of the `ZMeasurement` struct. The struct contains the following 
 mutable struct Density <: ZMeasurement
     nbins::Int64 # amount of bins
     bin::Float64 # size of bin
-    dens::Union{Array{Float64,1},Array{Float64,2}} # density matrix
+    dens::Union{Array{Float64, 1}, Array{Float64, 2}} # density matrix
     ndata::Int64 # Amount of density measurement taken
 
-    Density(s::System; nbins=500) = new(nbins, (2 * s.L) / nbins, zeros(Float64, ntuple(i -> nbins, s.dim)), 0)
+    Density(s::System; nbins = 500) = new(nbins, (2 * s.L) / nbins, zeros(Float64, ntuple(i -> nbins, s.dim)), 0)
 end
 
 """
@@ -51,7 +51,7 @@ function (d::Density)(s::System)
             end
         end
     end
-    d.ndata += s.M
+    return d.ndata += s.M
 end
 
 
@@ -76,12 +76,12 @@ The constructor takes in a `System` object and an optional argument `n` which se
 
 """
 mutable struct Energy <: ZMeasurement
-    energy::Dict{Int64,VectorMissing{Float64}}
-    energy_virial::Dict{Int64,VectorMissing{Float64}}
+    energy::Dict{Int64, VectorMissing{Float64}}
+    energy_virial::Dict{Int64, VectorMissing{Float64}}
 
-    Energy(s::System, n=20_000) = new(
-        Dict{Int64,VectorMissing{Float64}}([(0, VectorMissing{Float64}(missing, n))]),
-        Dict{Int64,VectorMissing{Float64}}([(0, VectorMissing{Float64}(missing, n))])
+    Energy(s::System, n = 20_000) = new(
+        Dict{Int64, VectorMissing{Float64}}([(0, VectorMissing{Float64}(missing, n))]),
+        Dict{Int64, VectorMissing{Float64}}([(0, VectorMissing{Float64}(missing, n))])
     )
 end
 
@@ -108,8 +108,8 @@ function (u::Energy)(s::System)
             vpot += s.V(p[i].r[j, :]) + s.V(p[inext].r[jnext, :])
         end
     end
-    E = s.dim*s.N / (2 * s.τ) - 1 / (4 * s.λ * s.τ^2 * s.M) * link + 1 / (2 * s.M) * pot
-    E_v = 1 / (2 * s.M) * vkin  + 1 / (2 * s.M) * vpot
+    E = s.dim * s.N / (2 * s.τ) - 1 / (4 * s.λ * s.τ^2 * s.M) * link + 1 / (2 * s.M) * pot
+    E_v = 1 / (2 * s.M) * vkin + 1 / (2 * s.M) * vpot
 
     if s.N ∉ keys(u.energy)
         u.energy[s.N] = VectorMissing{Int64}(missing, length(u.energy[0]))
@@ -118,7 +118,7 @@ function (u::Energy)(s::System)
         u.energy_virial[s.N] = VectorMissing{Int64}(missing, length(u.energy_virial[0]))
     end
     u.energy[s.N][findfirst(ismissing, u.energy[s.N])] = E
-    u.energy_virial[s.N][findfirst(ismissing, u.energy_virial[s.N])] = E_v
+    return u.energy_virial[s.N][findfirst(ismissing, u.energy_virial[s.N])] = E_v
 end
 
 

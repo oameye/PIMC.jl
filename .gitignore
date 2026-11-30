@@ -68,3 +68,6 @@ Store/Interactionpropagators/tau0_05
 Store
 
 /literature
+# test logs
+test-run.log
+benchmark/results/

@@ -1,8 +1,5 @@
-# Shared helpers, loaded into every test sandbox through `init_code` in runtests.jl.
+# Exact finite-M reference energies and correlated-error estimation.
 using Statistics: mean, var
-
-# Isotropic harmonic trap with ħ = m = ω = 1, i.e. λ = ħ²/2m = 1/2.
-harmonic(r) = 0.5 * sum(abs2, r)
 
 # Primitive-action ring polymer of `M` beads at time step τ, one dimension:
 #   ln z = -½ Σₖ ln(2 - 2cos(2πk/M) + τ²)
@@ -41,17 +38,4 @@ function binned_error(x::AbstractVector{<:Real})
         b *= 2
     end
     return mean(x), err
-end
-
-# Optical lattice built from plane waves at the given beam angles, normalised to unit peak intensity.
-function normalized_intensity(coord, angles, scale)
-    s, c = 0.0, 0.0
-    for angle in angles
-        r = coord[1] * sin(angle) + coord[2] * cos(angle)
-        s += sin(2π * r * scale)
-        c += cos(2π * r * scale)
-    end
-    s /= length(angles)
-    c /= length(angles)
-    return s * s + c * c
 end

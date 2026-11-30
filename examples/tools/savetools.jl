@@ -8,7 +8,7 @@ function paths_df(s::System)
         names = "p" .* string.(1:s.N) .* " x"
     end
     pushfirst!(names, "tau")
-    data = [zeros(s.M + 1) for _ in 1:(s.dim*s.N+1)]
+    data = [zeros(s.M + 1) for _ in 1:(s.dim * s.N + 1)]
     data[1] = [j * s.β / s.M for j in 0:s.M]
     if s.dim == 2
         dummy = -1
@@ -21,7 +21,7 @@ function paths_df(s::System)
             dummy += 1
         end
         for d in 1:s.dim
-            data[n+d+dummy] = push!(s.world[n].r[:, d], s.world[pcycle(s.M + 1, pol, Npol, s.M)].r[1, d])
+            data[n + d + dummy] = push!(s.world[n].r[:, d], s.world[pcycle(s.M + 1, pol, Npol, s.M)].r[1, d])
         end
     end
     return DataFrame(data, names)
@@ -30,7 +30,7 @@ end
 function save_paths(s::System)
     df = paths_df(s)
     CSV.write("paths.csv", df)
-    println("saved paths")
+    return println("saved paths")
 end
 
 function density_df(s::System, d::Density)
@@ -67,5 +67,5 @@ function save_density(s::System, d::Density, g, name, V)
     #     println("Error save_density: integrated density = $numb, should be $(s.N) if x-range is ok")
     #     # exit(0)
     # end
-    println("saved density")
+    return println("saved density")
 end

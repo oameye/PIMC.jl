@@ -1,17 +1,17 @@
 using PIMC
 using StatsBase
 
-include(pwd()*"/examples/tools/logtools.jl")
+include(pwd() * "/examples/tools/logtools.jl")
 
-potential = (r) -> 0.5*(r[1]^2+r[2]^2) # 2d harmonic oscillator
-s = System(potential; dV=identity, λ=0.5, M=5, N=1, L=100.0, T=1.0, length_measurement_cycle=10);
+potential = (r) -> 0.5 * (r[1]^2 + r[2]^2) # 2d harmonic oscillator
+s = System(potential; dV = identity, λ = 0.5, M = 5, N = 1, L = 100.0, T = 1.0, length_measurement_cycle = 10);
 
 n = 10_000; times = 10;
 updates = [
     (1, SingleCenterOfMass(s, 1.0)),
-    (1, ReshapeLinear(s, 2))
+    (1, ReshapeLinear(s, 2)),
 ];
-mea = ZMeasurement[Energy(s, 2*s.Ncycle*n*times)];
+mea = ZMeasurement[Energy(s, 2 * s.Ncycle * n * times)];
 
 # Layout with general information for the initiation of the simulation
 info(s)
@@ -20,8 +20,8 @@ info(s)
 @info "thermalizing"
 run!(s, n, updates)
 
-while s.N_MC[s.N] < n*times
-    run!(s, n, updates, Zmeasurements=mea)
+while s.N_MC[s.N] < n * times
+    run!(s, n, updates, Zmeasurements = mea)
 end
 
 # end # @everywhere

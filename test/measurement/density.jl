@@ -5,5 +5,5 @@ using PIMC, Test
     updates = [(2, SingleCenterOfMass(s, 3.0)), (1, ReshapeLinear(s, 20)), (1, ReshapeSwapLinear(s, 20))]
     d = Density(s)
     run!(s, 10_000, updates; Zmeasurements = ZMeasurement[d])
-    @test sum(d.dens) / d.ndata ≈ s.N atol = 1e-2
+    @test sum(d.dens) / d.ndata ≈ s.N atol = 1.0e-2
 end
