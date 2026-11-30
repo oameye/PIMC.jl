@@ -1,31 +1,38 @@
 # Shared workload corpus: benchmarks, JET/inference/allocation checks and the trim entry
 # point all read these, so a new public feature gets a workload here. Public API only.
+# Each workload returns a seeded system, its move tuple and its measurement tuple; every
+# exported potential, interaction, move and measurement appears in at least one of them.
 using PIMC
-using Random: Random
 
-harmonic(r) = 0.5 * sum(abs2, r)
-square_lattice(r) = 8.0 * (cos(π * r[1])^2 + cos(π * r[2])^2) / 2
-
-"""Named systems: the regression-test traps, and a lattice closer to the thesis runs."""
-const WORKLOADS = (
-    trap_N1_M10 = (; potential = harmonic, N = 1, M = 10, L = 100.0, T = 1.0),
-    trap_N2_M10 = (; potential = harmonic, N = 2, M = 10, L = 100.0, T = 1.0),
-    lattice_N16_M100 = (; potential = square_lattice, N = 16, M = 100, L = 4.0, T = 1.0),
-)
-
-build_system(w) = System(w.potential; dV = identity, dim = 2, λ = 0.5, M = w.M, N = w.N, L = w.L, T = w.T)
-
-function default_moves(s, N)
-    return N > 1 ?
-        [(1, PolymerCenterOfMass(s, 1.0)), (1, ReshapeLinear(s, 5)), (1, ReshapeSwapLinear(s, 5))] :
-        [(1, SingleCenterOfMass(s, 1.0)), (1, ReshapeLinear(s, 5))]
+function trap_N1_M10(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 8.0, seed, initial_extent = 2.0)
+    return s, (CenterOfMass(1.0), Reshape(5)), (Energy(), VirialEnergy(), Density(s; nbins = 32))
 end
 
-"""A seeded, thermalised system and its move set."""
-function thermalised(w; seed = 1234, steps = 2_000)
-    Random.seed!(seed)
-    s = build_system(w)
-    moves = default_moves(s, w.N)
-    run!(s, steps, moves)
-    return s, moves
+function pair_N2_M10(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M = 10, β = 1.0, L = 8.0, seed, initial_extent = 2.0)
+    moves = (CenterOfMass(1.0), Reshape(5), Swap(5))
+    return s, moves, (Energy(), VirialEnergy(), PairCorrelation(s; rmax = 4.0), PermutationCycles(s))
+end
+
+function lattice_N16_M100(; seed::Integer = 1234)
+    V = OpticalLattice(4.0, IntegerLattice.Square; scale = 0.5)
+    s = System(V; N = 16, M = 100, β = 4.0, L = 4.0, seed)
+    return s, (CenterOfMass(0.5), Reshape(10), Swap(10)), (Energy(), Density(s; nbins = 32), PermutationCycles(s))
+end
+
+function contact_N8_M20(; seed::Integer = 1234)
+    β, M, λ = 2.0, 20, 0.5
+    U = ContactInteraction2D(1.0; τ = β / M, λ, rmax = 3.0, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 8.0, λ, seed, initial_extent = 3.0)
+    return s, (CenterOfMass(1.0), Reshape(5), Swap(5)), (Energy(), PairCorrelation(s; rmax = 4.0), PermutationCycles(s))
+end
+
+const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20)
+
+"""A workload after `steps` thermalisation steps."""
+function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
+    s, moves, measurements = build(; seed)
+    thermalise!(s, moves, steps)
+    return s, moves, measurements
 end
