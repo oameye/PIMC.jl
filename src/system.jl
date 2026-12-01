@@ -35,8 +35,8 @@ is the identity permutation with free closed paths started at uniform random poi
 start compactly (`initial_extent` of a few trap lengths): particles placed on opposite sides of
 the box are close through the periodic boundary, which a long-range pair potential can turn
 into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
-`seed`, an integer in [0, 2⁶⁴) (a fresh random seed by default, returned by
-[`rng_seed`](@ref)), so every run can be reproduced.
+`seed`, any integer representable as an `Int128` (a fresh random seed by default,
+returned by [`rng_seed`](@ref)), so every run can be reproduced.
 """
 struct System{P <: AbstractPotential, I <: AbstractInteraction}
     dim::Int
@@ -52,7 +52,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
     radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
     next::Vector{Int}
-    seed::UInt64
+    seed::Int128
     rng::Xoshiro
     work::Workspace
 end
@@ -67,13 +67,13 @@ function System(
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
     0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
-    0 <= seed <= typemax(UInt64) || throw(ArgumentError("seed must be an integer in [0, 2^64)"))
+    typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     τ = β / M
     check_dimension(potential, Int(dim))
     check_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
     s = System(
         Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, interaction,
-        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), UInt64(seed), Xoshiro(UInt64(seed)), Workspace(Int(dim), Int(M), Int(N)),
+        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s

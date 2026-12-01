@@ -183,8 +183,8 @@ A fresh full audit (correctness, API, duplication, toolchain, docs) produced the
 ### 12b to 12d: API, duplication, toolchain
 
 - API: `move_size(m)` (exported) replaces test reads of private fields; `System` stores its
-  seed (`rng_seed(s)`, seeds restricted to [0, 2⁶⁴), the same stream as before for every
-  previously valid non-negative seed); `levy_bridge!(rng, bridge, L, τ, λ)` follows the
+  seed (`rng_seed(s)`; round 14 stores it as `Int128`, so every previously valid seed keeps
+  its stream); `levy_bridge!(rng, bridge, L, τ, λ)` follows the
   (τ, λ) order of the interaction interface. `MonteCarloMove` is documented as a closed set
   whose instances belong to one chain.
 - Duplication: `max_distance` in geometry serves the worldline and window bounds; one
@@ -258,6 +258,9 @@ every retained item's reason. Fixed:
 
 - `public_api.jl` also rejects reads of package struct fields in clients (`c.step`, `s.N` in a
   test fail; none exist today).
+
+- Seeds are stored as `Int128`, so negative seeds stay valid with the same stream; the list
+  of deliberate public API changes, each a correction, is in `audit.md`.
 
 Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
 open item (swap and alias writes) is fixed and verified by its six mutants.

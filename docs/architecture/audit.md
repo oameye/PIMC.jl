@@ -66,6 +66,26 @@ architecture found in rounds 1 to 12, with its final state. Task numbers refer t
 | module map out of step with the exports | module-map check in `layering.jl` | round 12 |
 | move scratch buffers in the shared `Workspace` | retained (ADR 0006) | T15 |
 
+## Public API changes
+
+`main` still carries the thesis code, whose API (`System(V; dV, T)`, `Update`,
+`ZMeasurement`, `levy!`) the revival replaced in PR #7; nothing below exists on `main` or in a
+release. Within the revival stack these are the deliberate changes to names already
+introduced, each a correction rather than a preference. Every other public name and every
+numerical result (golden chains) is preserved.
+
+| Change | Round | Reason |
+|---|---|---|
+| `positions(s)` returns a read-only view instead of the live array | 10 | writing through it silently invalidated the potential cache and the bounds (ADR 0013) |
+| `VirialEnergy()` removed; `VirialEnergy(s)` checks the system | 5 | an unsupported interaction was detected on every sample instead of once |
+| `VirialEnergy(s)` throws for an unconfined potential | 12 | the virial estimator is wrong without confinement |
+| `levy_bridge!(rng, bridge, L, τ, λ)` (was λ, τ) | 12 | one argument order across the kernels; the bridge depends on λτ only, so a caller using the old order still gets correct numbers |
+| `Reshape(1)`, `Swap(1)` and invalid parameters throw | 6, 12, 13 | they were silently widened or produced NaN chains |
+| results read before any sample throw | 12 | they returned NaN or an empty normalisation |
+
+Seeds keep their full range: every integer that was a valid seed before is valid and gives the
+same stream (stored as `Int128`).
+
 ## Deliberately retained
 
 - `System` stores `dim`, `N`, `M` beside `r`: immutable after construction, read in every
