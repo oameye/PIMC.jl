@@ -23,7 +23,7 @@ end
 
 function contact_N8_M20(; seed::Integer = 1234)
     β, M, λ = 2.0, 20, 0.5
-    U = ContactInteraction2D(1.0; τ = β / M, λ, rmax = 3.0, ngrid = 32)
+    U = ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 8.0, λ, seed, initial_extent = 3.0)
     return s, (CenterOfMass(1.0), Reshape(5), Swap(5)), (Energy(), PairCorrelation(s; rmax = 4.0), PermutationCycles(s))
 end

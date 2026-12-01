@@ -4,7 +4,7 @@ import PIMC: pair_action, pair_action_derivative, hardcore_radius
 # The contact interaction with its finite range, forwarded through a user-defined type that
 # keeps the default infinite range, so no particle pair is ever skipped.
 struct Unpruned <: AbstractInteraction
-    U::ContactInteraction2D
+    U::PIMC.ContactPropagator2D
 end
 pair_action(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
 pair_action_derivative(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action_derivative(w.U, rr, rr′, dd, τ, λ)
@@ -21,7 +21,7 @@ function chain(U)
 end
 
 @testset "Skipping out-of-range pairs leaves the chain bit-identical" begin
-    U = ContactInteraction2D(2.0; τ = 2.0 / 16, λ = 0.5, rmax = 0.6, ngrid = 24)
+    U = PIMC.prepare_interaction(ContactInteraction2D(2.0; rmax = 0.6, ngrid = 24), 2, 2.0 / 16, 0.5)
     @test PIMC.interaction_range(U) ≈ 0.6
     pruned, unpruned = chain(U), chain(Unpruned(U))
     @test pruned[1] == unpruned[1]

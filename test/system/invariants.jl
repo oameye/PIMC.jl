@@ -23,7 +23,7 @@ end
     end
     # A free contact gas: the cached potential stays exact, so only the bound can be stale.
     β, M, λ = 1.0, 8, 0.5
-    U = ContactInteraction2D(1.0; τ = β / M, λ, rmax = 1.0, ngrid = 16)
+    U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
     contact_gas() = System(FreeSpace(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
     @testset "stale worldline bound" begin
         s = contact_gas()
@@ -53,7 +53,8 @@ end
         foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
     end
     @test exported(AbstractPotential) ⊆ used
-    @test exported(AbstractInteraction) ⊆ used
+    prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
+    @test all(T -> T in used || prepared(T) in used, exported(AbstractInteraction))
     @test exported(MonteCarloMove) ⊆ used
     measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.measure!))
     @test length(measurement_types) >= 5

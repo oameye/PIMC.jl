@@ -3,13 +3,15 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
-    interaction_range, supports_virial, check_interaction
+    interaction_range, supports_virial, prepare_interaction
 
 potentials = [
     FreeSpace(), HarmonicTrap(1.3),
     (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65))...,
 ]
-interactions = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; τ = 0.1, λ = 0.5, rmax = 1.5, ngrid = 32)]
+# Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
+specified = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; rmax = 1.5, ngrid = 32)]
+interactions = [prepare_interaction(U, 2, 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
@@ -27,7 +29,7 @@ covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances
 @testset "Every package potential and interaction is covered" begin
     @test !isempty(package_types(AbstractPotential))
     @test package_types(AbstractPotential) == covered(potentials)
-    @test package_types(AbstractInteraction) == covered(interactions)
+    @test package_types(AbstractInteraction) == covered(specified) ∪ covered(interactions)
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
@@ -58,7 +60,7 @@ end
     # the derivative matches a finite difference in τ, for interactions not fixed to one τ
     h = 1.0e-6
     τ_free = try
-        check_interaction(U, 2, τ - h, λ); check_interaction(U, 2, τ + h, λ); true
+        prepare_interaction(U, 2, τ - h, λ) === U && prepare_interaction(U, 2, τ + h, λ) === U
     catch
         false
     end

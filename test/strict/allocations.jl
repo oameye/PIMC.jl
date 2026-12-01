@@ -4,7 +4,7 @@
 # measurements, for every workload. Throw branches (argument validation) are exempt.
 # Run: julia --project=test/strict test/strict/allocations.jl
 using PIMC, StrictMode, StrictModeTest, Test
-using PIMC: measure!, potential, virial, pair_action, pair_action_derivative, levy_bridge!
+using PIMC: measure!, potential, virial, pair_action, pair_action_derivative, levy_bridge!, prepare_interaction
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -19,7 +19,7 @@ end
         @test (@test_noalloc potential(V, x); true)
         @test (@test_noalloc virial(V, x); true)
     end
-    for U in (NoInteraction(), HarmonicPair(2.0), ContactInteraction2D(1.0; τ = 0.1, λ = 0.5, rmax = 3.0, ngrid = 16))
+    for U in (NoInteraction(), HarmonicPair(2.0), prepare_interaction(ContactInteraction2D(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
     end

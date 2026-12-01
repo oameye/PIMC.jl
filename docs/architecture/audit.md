@@ -40,7 +40,7 @@ architecture found in rounds 1 to 12, with its final state. Task numbers refer t
 | cycle walk in `CenterOfMass` and `PermutationCycles` | retained, see T35 | T35 |
 | σ = 2λτ in three functions | retained, see T36 | T36 |
 | pair-link action and its β derivative | retained: different functions of one geometry, which is shared (`link_geometry`) | |
-| τ and λ in `ContactInteraction2D` and in `System` | retained: the table is tabulated for them; `check_interaction` rejects a mismatch | |
+| τ and λ in `ContactInteraction2D` and in `System` | removed: the interaction is specified by its physics (`ContactInteraction2D(g0; rmax)`) and `System` tabulates it for its own τ and λ through `prepare_interaction`; a shared `ContactPropagator2D` is checked against the system | T39 |
 | Runic version in the Makefile and in the `runic-action` input | retained: the action does not call `make` | |
 | Julia version `1.13` in each workflow's `setup-julia` and in `Project.toml` compat | retained: compat states the supported range, the workflows the patch line they test on; a composite setup action would add a file for one string, and `setup-julia`'s `min` would test 1.13.0 rather than the current 1.13 patch | |
 
@@ -82,6 +82,7 @@ Numerical results are preserved: the golden chains are bit-identical across them
 | `VirialEnergy(s)` throws for an unconfined potential | 12 | the virial estimator is wrong without confinement |
 | `levy_bridge!(rng, bridge, L, τ, λ)` (was λ, τ) | 12 | one argument order across the kernels; the bridge depends on λτ only, so a caller using the old order still gets correct numbers |
 | `Reshape(1)`, `Swap(1)` and invalid parameters throw | 6, 12, 13 | they were silently widened or produced NaN chains |
+| `ContactInteraction2D(g0; rmax)` without τ and λ; `check_interaction` replaced by `prepare_interaction`, which also builds `ContactPropagator2D` | 15 | τ and λ have one source, the `System`; the table can no longer disagree with the system |
 | results read before any sample throw | 12 | they returned NaN or an empty normalisation |
 
 Seeds keep their full range: every integer that was a valid seed before is valid and gives the

@@ -24,7 +24,7 @@ export Energy, VirialEnergy, Density, density, PairCorrelation, pair_distributio
 
 # Extension interface for user potentials and interactions, and building blocks.
 public potential, virial, confining, check_dimension
-public pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range, supports_virial, check_interaction
+public pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range, supports_virial, prepare_interaction, ContactPropagator2D
 public measure!, levy_bridge!, check_invariants
 
 include("geometry.jl")

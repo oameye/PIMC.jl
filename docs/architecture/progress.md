@@ -265,6 +265,18 @@ every retained item's reason. Fixed:
 Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
 open item (swap and alias writes) is fixed and verified by its six mutants.
 
+## Round 15: one source for τ and λ
+
+`ContactInteraction2D(g0; rmax, ngrid, rtol)` specifies the interaction by its physics and
+numerics only. The `System` constructor calls the public hook
+`prepare_interaction(U, dim, τ, λ)`, which validates an interaction for the system and
+returns what the sampler evaluates; for the contact interaction it tabulates a
+`ContactPropagator2D` for the system's own τ and λ. Preparing once and passing the
+propagator to several systems shares the table; preparing a propagator checks that τ and λ
+match. `check_interaction` is gone. Golden chains are bit-identical (the table is built from
+the same τ and λ). Evidence: suite 199/199, quality, strict, `make trim` 0 errors,
+`make trim-exe` PASS.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.

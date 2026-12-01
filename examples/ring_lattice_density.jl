@@ -9,8 +9,7 @@ function main(;
         V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 8.0, λ = 1 / π^2, seed = 1,
         thermalisation = 200_000, steps = 1_000_000
     )
-    τ = β / M
-    U = ContactInteraction2D(g; τ, λ, rmax = 1.0, ngrid = 200)
+    U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)
     s = System(OpticalLattice(-V₀, IntegerLattice.N25), U; N, M, β, L, λ, seed)
     moves = (CenterOfMass(0.5), Reshape(10), Swap(20))
     d, cycles = Density(s; nbins = 160), PermutationCycles(s)

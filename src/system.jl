@@ -70,9 +70,9 @@ function System(
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     τ = β / M
     check_dimension(potential, Int(dim))
-    check_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
+    U = prepare_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
     s = System(
-        Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, interaction,
+        Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, U,
         zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))

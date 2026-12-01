@@ -16,7 +16,7 @@ each under the file that defines it. `test/quality/layering.jl` enforces both.
 | `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
 | `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `confining`, `check_dimension` |
-| `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
+| `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `prepare_interaction`, `ContactPropagator2D` |
 | `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `particle_count`, `bead_count`, `imaginary_time_step`, `rng_seed`, `positions`, `check_invariants` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `move_size`, `acceptance_ratio`, `attempts` |

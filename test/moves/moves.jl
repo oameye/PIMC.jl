@@ -29,7 +29,7 @@ end
 end
 
 @testset "Hard core is never violated" begin
-    U = ContactInteraction2D(1.0; τ = 0.05, λ = 0.5, rmax = 3.0, ngrid = 16)
+    U = ContactInteraction2D(1.0; rmax = 3.0, ngrid = 16)
     s = System(FreeSpace(), U; N = 6, M = 20, β = 1.0, L = 1.5, λ = 0.5, seed = 4)
     G = PairCorrelation(s; nbins = 50)
     thermalise!(s, (CenterOfMass(0.5), Reshape(4), Swap(4)), 2_000)
