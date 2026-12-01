@@ -1,6 +1,8 @@
 name: Benchmark
-# Gate 8: AirspeedVelocity compares benchmark/benchmarks.jl on the PR against main and
-# writes the table to the job summary. Report only; it never fails a PR.
+# Gate 8: AirspeedVelocity runs the PR's benchmark/benchmarks.jl on the PR's base and head
+# and writes the table to the job summary. Comparing against the base, not the default
+# branch, keeps stacked PRs comparable while the default branch has an older API.
+# Report only; it never fails a PR.
 on:
   pull_request:
 concurrency:
@@ -15,3 +17,5 @@ jobs:
         with:
           julia-version: '1.13'
           job-summary: 'true'
+          rev: ${{ github.event.pull_request.base.sha }},${{ github.event.pull_request.head.sha }}
+          bench-on: ${{ github.event.pull_request.head.sha }}
