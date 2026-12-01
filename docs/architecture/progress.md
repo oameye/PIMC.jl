@@ -245,11 +245,16 @@ every retained item's reason. Fixed:
 - Evidence: suite 195/195, quality, strict (golden unchanged), `make trim` 0 errors,
   `make trim-exe` PASS; PR #13 CI 16/16.
 
+- New gate `test/quality/public_api.jl`: tests, workloads, examples and benchmarks import or
+  qualify only exported or `public` names (mutants: a private import, a private qualified
+  access, a private `import` in the workloads all fail). AGENTS.md points at `make gates`
+  instead of repeating the gate list.
+
 Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
 open item (swap and alias writes) is fixed and verified by its six mutants.
 
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
-Held by review, not by a gate: public-API-only tests, `@inbounds` justifications and the
-detailed-balance derivations (`audit.md`).
+Held by review, not by a gate: field reads in tests, `@inbounds` justifications and the
+detailed-balance derivations, which the scenario tests back statistically (`audit.md`).
