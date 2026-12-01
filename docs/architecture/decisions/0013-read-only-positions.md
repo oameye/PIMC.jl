@@ -26,5 +26,10 @@ the invariant tests use it to seed corruption.
 
 ## Consequences
 
-Code that needs a plain `Array` calls `copy(positions(s))`. The caching invariant is now
-enforced by `System` instead of documented for its callers.
+Code that needs a plain `Array` calls `copy(positions(s))`. Accidental writes through the
+public accessor are impossible; a deliberate write needs `parent`, whose docstring says it
+bypasses the caches, so the invariant no longer depends on every caller remembering a rule.
+Reads cost the same as on the array (measured on 3200 elements). The wrapper does not report
+the array's `dataids`: `Base.dataids` and `Base.unaliascopy` are not public, and the only
+broadcast they would protect writes through `parent`, which already bypasses the caches. The
+`parent` docstring warns against mixing the two in one broadcast.

@@ -1,6 +1,6 @@
 # Architecture audit
 
-State of every audited area on branch `next` (round 10), what holds it, and what is left.
+State of every audited area on branch `next` (round 11), what holds it, and what is left.
 "Gate" names the automated check that keeps the result from regressing.
 
 | Area | Finding | Gate |
@@ -14,7 +14,7 @@ State of every audited area on branch `next` (round 10), what holds it, and what
 | Logging, diagnostics | No logging or printing in `src/`, which keeps it trimmable. Diagnostics are return values: `estimate`, `acceptance_ratio`, `attempts`, `check_invariants`. | source rules |
 | Naming, directory structure, module boundaries | One module; nine files in dependency order, each with one responsibility (README module map). Tests mirror `src/`; static gates in `test/quality/` and `test/strict/`. | `layering.jl` |
 | Utility functions, shared infrastructure | Shared code: `geometry.jl` (box arithmetic), `accumulator.jl` (blocking), `test/helpers/` (exact references, scenario drivers), `workloads/` (one corpus for JET, inference, allocations, golden, trim and benchmarks). No duplicated helper remains. | review; workloads feed every gate |
-| Optional and setup-only dependencies | QuadGK and SpecialFunctions are used only to tabulate the contact propagator at construction; EnumX only at definition time. The sampler depends on Base and Random. | `dependencies.jl` |
+| Optional and setup-only dependencies | QuadGK and SpecialFunctions are used only to tabulate the contact propagator at construction; EnumX only at definition time. The sampler depends on Base and Random. The gate follows calls by name and treats `Base` methods and callable objects as reachable, so implicit calls are covered. | `dependencies.jl` |
 | Testing, build, toolchain | Gate commands live only in the Makefile; CI calls `make`. Gate lists are the files in `test/quality/` and `test/strict/`. Formatting by Runic. | Quality workflow listing job, Makefile empty-list guard |
 
 ## Deliberately retained

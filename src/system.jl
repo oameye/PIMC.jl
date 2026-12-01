@@ -100,7 +100,9 @@ Base.@propagate_inbounds Base.getindex(x::Positions, i::Int) = x.r[i]
 
 """
 The position array itself. Writing to it bypasses the system's caches and leaves a
-configuration that [`PIMC.check_invariants`](@ref) rejects; it exists for such tests.
+configuration that [`PIMC.check_invariants`](@ref) rejects; it exists for such tests. The
+view does not report that it shares memory with this array, so do not write the array in a
+broadcast that also reads the view.
 """
 Base.parent(x::Positions) = x.r
 

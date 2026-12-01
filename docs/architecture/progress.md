@@ -141,6 +141,25 @@ The maintainer delegated the open design decisions, to be taken on their merits.
   interpolate types. Round 8 had skipped the local trim run; every round now runs `make trim`.
 - Evidence: suite 151/151, quality, strict, `make trim` (0 errors) and `make trim-exe` (PASS).
 
+## Round 11: independent review of rounds 9 and 10
+
+The review confirmed the read-only view (reads as fast as the array, every write path
+rejected) and the `check_all` fix (allocation proofs pass), and showed the dependency gate
+was not sound. Fixed:
+
+- `dependencies.jl` records return-annotated methods and inner constructors, walks
+  conditionals, treats qualified access to a setup-only module as a use, treats every `Base`
+  method and callable object as reachable (indexing, iteration and broadcasting call them
+  without naming them), and starts from `run!` and `thermalise!`. The four mutants that
+  passed before (return-annotated helper and root, qualified `SpecialFunctions.besselj0`,
+  a `getindex` method) and the control are all reported.
+- The review found that a broadcast from the view into its parent does not unalias. The fix
+  (`Base.dataids`, `Base.unaliascopy`) uses non-public Base API, which the ExplicitImports gate
+  rejects; since only the `parent` escape hatch can write, its docstring warns instead
+  (ADR 0013).
+- ADR 0006 states the real obstacle to lazily sized per-move buffers (the static allocation
+  proof), and ADR 0013 no longer claims `System` enforces the invariant against `parent`.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
