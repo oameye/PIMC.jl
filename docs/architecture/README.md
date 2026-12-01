@@ -19,16 +19,20 @@ only on itself and files above it; `test/quality/layering.jl` enforces this.
 | `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` (public, not exported) |
 | `pruning.jl` | worldline bounds; which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (`MoveStats`) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `acceptance_ratio`, `attempts` |
-| `measurements.jl` | estimators, and the check that a measurement fits a system | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
+| `measurements.jl` | estimators, and the check that a measurement fits a system (`VirialEnergy` included) | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
 | `run.jl` | the driver: move selection, measurement schedule, argument validation | `thermalise!`, `run!` |
 
 ```
-geometry, accumulator ──► potentials, interactions ──► system ──► pruning ──┬──► moves ────────┬──► run
-                                                                            └──► measurements ─┘
+potentials ──┐
+interactions ┼──► system ──► pruning ──┬──► moves ─────────┬──► run
+geometry ────┘                         └──► measurements ◄─┤
+accumulator ───────────────────────────────────────────────┘ (measurements only)
 ```
 
-Moves and measurements are independent of each other and read the configuration; only
-`system.jl` writes it. The driver `run.jl` is the only file that knows both.
+`system.jl` uses geometry, potentials and interactions; `measurements.jl` also uses the
+accumulator and the pruning queries. Moves and measurements read the configuration and use
+none of each other's names (enforced in both directions); only `system.jl` writes the
+configuration, and the driver `run.jl` is the only file that knows both.
 
 ## State ownership
 

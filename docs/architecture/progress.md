@@ -87,8 +87,10 @@ five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
   step counts reject invalid arguments. Previously accepted degenerate windows
   (`Reshape(1)`, `Swap(1)`, silently widened to 2) now throw.
 - Test duplication removed; the test environment no longer depends on Statistics.
-- Evidence: golden 8/8 bit-identical (chains and energies), suite 145/145, quality and strict
-  gates green.
+- Evidence: golden 8/8 passing (chains bit-identical; energy means equal, compared within
+  1000 ULP), suite 145/145, quality and strict gates green. The accumulator change was checked
+  separately: old and new `push!` give identical sums, squares, counts and pending values over
+  3 000 017 samples.
 
 ## Round 7: one home for gate commands (T22)
 
@@ -96,6 +98,23 @@ five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
   one gate, and the Quality and TrimTrace workflows call these targets instead of repeating
   the commands. `make trim` instantiates the test environment itself. `make jet` is removed
   in favour of `make quality/jet`.
+
+## Round 8: independent review of rounds 6 and 7
+
+The review confirmed the refactor claims and found the layering gate weaker than ADR 0012
+said. Fixed:
+
+- Ownership follows `function f end` declarations, so a method or stub in an earlier file is
+  reported; qualified `PIMC.f` uses, macros and definitions in top-level conditionals count.
+  Local variables, arguments, field names and callable-object methods no longer give false
+  positives. Moves and measurements are checked for independence in both directions. Each
+  case was seeded in a copy of `src/` and behaved as intended.
+- `run!` also checks a `VirialEnergy` against the system's interaction; the constructor and the
+  run-time check share one implementation.
+- `Density` and `PermutationCycles` index their buffers with bounds checks, since `measure!`
+  is public and can be called directly with another system.
+- `make strict/<name>` instantiates its environment; ADR 0012, the README dependency diagram
+  and the round 6 evidence line now say what the code does.
 
 ## Remaining
 

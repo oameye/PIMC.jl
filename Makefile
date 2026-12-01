@@ -31,13 +31,13 @@ quality/%:
 
 strict/%:
 	@echo "== $*"
+	$(JULIA) --project=test/strict -e 'using Pkg; Pkg.instantiate()'
 	$(JULIA) --project=test/strict test/strict/$*.jl
 
 quality: ## Run every static contract in test/quality/ (one: make quality/<name>)
 	@set -e; for f in $(QUALITY); do $(MAKE) --no-print-directory quality/$$f; done
 
 strict: ## Run the StrictMode gates in test/strict/ (one: make strict/<name>)
-	$(JULIA) --project=test/strict -e 'using Pkg; Pkg.instantiate()'
 	@set -e; for f in $(STRICT); do $(MAKE) --no-print-directory strict/$$f; done
 
 trim: ## Record the suite's public calls and compile them with --trim=safe (TrimTrace)

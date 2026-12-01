@@ -38,14 +38,18 @@ struct VirialEnergy
 end
 
 function VirialEnergy(s::System)
-    supports_virial(s.interaction) || throw(ArgumentError("$(typeof(s.interaction)) has no pair virial"))
-    return VirialEnergy(BinningAccumulator())
+    e = VirialEnergy(BinningAccumulator())
+    check_measurement(e, s)
+    return e
 end
 
 estimate(e::Energy) = estimate(e.acc)
 estimate(e::VirialEnergy) = estimate(e.acc)
 
 measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
+
+check_measurement(::VirialEnergy, s::System) =
+    supports_virial(s.interaction) ? nothing : throw(ArgumentError("$(typeof(s.interaction)) has no pair virial"))
 
 measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
@@ -112,9 +116,11 @@ function check_measurement(h::Density, s::System)
     return nothing
 end
 
+# The histogram index stays bounds-checked: `measure!` is public and may be called with a
+# system other than the one the histogram was sized for.
 function measure!(h::Density, s::System)
     Δ = 2h.L / h.nbins
-    @inbounds for p in 1:s.N, j in 1:s.M
+    for p in 1:s.N, j in 1:s.M
         index, stride = 1, 1
         for d in 1:s.dim
             i = clamp(floor(Int, (s.r[d, j, p] + h.L) / Δ), 0, h.nbins - 1)
@@ -215,7 +221,7 @@ check_measurement(c::PermutationCycles, s::System) =
 function measure!(c::PermutationCycles, s::System)
     fill!(c.visited, false)
     exchanged = 0
-    @inbounds for p in 1:s.N
+    for p in 1:s.N
         c.visited[p] && continue
         len = 0
         q = p

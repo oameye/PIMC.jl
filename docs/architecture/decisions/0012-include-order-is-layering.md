@@ -13,11 +13,14 @@ dependency graph false.
 
 `src/PIMC.jl` includes files in dependency order and each file uses only names it defines
 or that earlier files define. The driver lives in `run.jl`, included last, as the one place
-that combines moves and measurements. `test/quality/layering.jl` enforces the rule from the
-syntax of `src/`.
+that combines moves and measurements, which may not use each other's names in either
+direction. `test/quality/layering.jl` enforces this from the syntax of `src/`.
 
 ## Consequences
 
 A new move touches `moves.jl` and a new measurement `measurements.jl`; neither touches the
-other. The check maps each name to the first file defining it, so a method added in an
-earlier file for a function owned by a later file is reported and must move.
+other. A name belongs to the file declaring it with `function f end`, otherwise to the first
+file defining it; a method of a declared function in an earlier file is reported, so a stub
+cannot smuggle a later dependency in. Qualified uses (`PIMC.f`), macros and definitions
+inside top-level conditionals count. Local variables, arguments and field names are not
+uses, so shadowing a later name locally is allowed.
