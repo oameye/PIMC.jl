@@ -38,3 +38,23 @@ end
         @test_throws "outside the box" PIMC.check_invariants(s)
     end
 end
+
+# The corpus promise of workloads.jl: every exported model type appears in a workload.
+@testset "Workloads cover every exported potential, interaction, move and measurement" begin
+    exported(T) = Set(
+        x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
+            Base.unwrap_unionall(x) isa DataType && !isabstracttype(x) && Base.unwrap_unionall(x) <: T
+    )
+    used = Set{Any}()
+    for build in WORKLOADS
+        s, moves, measurements = build()
+        P, I = typeof(s).parameters
+        push!(used, P, I)
+        foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
+    end
+    @test exported(AbstractPotential) ⊆ used
+    @test exported(AbstractInteraction) ⊆ used
+    @test exported(MonteCarloMove) ⊆ used
+    measurement_types = Set(getfield(PIMC, n) for n in (:Energy, :VirialEnergy, :Density, :PairCorrelation, :PermutationCycles))
+    @test measurement_types ⊆ used
+end

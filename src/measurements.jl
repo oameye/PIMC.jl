@@ -195,7 +195,9 @@ estimate(g::PairCorrelation) = estimate(g.acc)
 """
     pair_distribution(g) -> (r, P)
 
-Bin centres and the probability density of the pair distance (per pair and slice).
+Bin centres and the probability density of the pair distance (per pair and slice),
+conditioned on a distance below `rmax`: pairs farther apart are not counted. On the torus
+distances reach L√dim, so the default `rmax = L` cuts off the corners of the box.
 """
 function pair_distribution(g::PairCorrelation)
     length(g.acc) > 0 || throw(ArgumentError("no samples taken"))

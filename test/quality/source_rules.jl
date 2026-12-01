@@ -1,7 +1,8 @@
 # House rules of AGENTS.md that a syntax walk over src/ can decide: no `Union`, `Symbol`,
 # `Nothing` or `missing`, and no symbol literals except as field names (absence and options
 # are types or enums); every random draw takes an explicit generator and the global one is
-# never named; no printing or logging, no @fastmath; global constants are plain literals.
+# never named; no printing or logging, no @fastmath; global constants are plain literals;
+# `export` and `public` appear only in src/PIMC.jl.
 using Test
 include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
@@ -48,6 +49,8 @@ function violations(ex, file::String, out::Vector{String}, line::Int = 0, toplev
         f in RANDOM_CALLS && !(length(args) >= 2 && is_rng(args[2])) && report("calls $f without an explicit generator")
     elseif ex.head === :global
         report("declares a global")
+    elseif ex.head in (:export, :public) && file != "PIMC.jl"
+        report("declares $(ex.head) names outside src/PIMC.jl")
     elseif toplevel && ex.head === :(=) && !is_method(args[1])
         report("assigns a non-constant global")
     elseif toplevel && ex.head === :const

@@ -3,8 +3,8 @@
 
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
 and [`run!`](@ref) as a tuple, so selection is statically dispatched. Each move counts its
-attempts and acceptances; during thermalisation it tunes its size ([`move_size`](@ref))
-towards a target acceptance window, and during measurement its size is frozen.
+attempts and acceptances. `CenterOfMass` and `Reshape` tune their size ([`move_size`](@ref))
+towards a target acceptance window during thermalisation; during measurement it is frozen.
 
 The set of moves is closed: `CenterOfMass`, `Reshape` and `Swap` share the system's scratch
 buffers and their detailed balance is tested against exact results, so `MonteCarloMove` is
@@ -17,7 +17,8 @@ abstract type MonteCarloMove end
     move_size(m::MonteCarloMove)
 
 Current size of move `m`: the maximal displacement of [`CenterOfMass`](@ref), the maximal
-window of [`Reshape`](@ref) and the window of [`Swap`](@ref), in links.
+window of [`Reshape`](@ref) and the window of [`Swap`](@ref), in links. A window is used
+clamped to at most M - 1 links of the system it is applied to.
 """
 function move_size end
 

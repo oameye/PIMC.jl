@@ -11,14 +11,16 @@ include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 const INDEPENDENT = [("moves.jl", "measurements.jl")]
 const MAP = joinpath(@__DIR__, "..", "..", "docs", "architecture", "README.md")
 
-# Names declared by `export` and `public` statements in src/PIMC.jl.
-function public_names()
-    names = Set{Symbol}()
-    for m in eachmatch(r"^(?:export|public) (.+)$"m, read(joinpath(SRC, "PIMC.jl"), String))
-        foreach(n -> push!(names, Symbol(strip(n))), split(m.captures[1], ","))
-    end
+# Names declared by `export` and `public` statements in src/PIMC.jl (source_rules.jl forbids
+# them in every other file).
+function public_names!(names::Set{Symbol}, ex)
+    ex isa Expr || return names
+    ex.head in (:export, :public) && return union!(names, ex.args)
+    # the module sits inside its docstring's macro call
+    ex.head in (:toplevel, :macrocall, :module, :block) && foreach(a -> public_names!(names, a), ex.args)
     return names
 end
+public_names() = public_names!(Set{Symbol}(), parse_source("PIMC.jl"))
 
 # Rows of the module map table: file => names in its public-surface column.
 function module_map()
@@ -160,6 +162,7 @@ end
     end
     @testset "module map lists every public name under its owner" begin
         rows, public = module_map(), public_names()
+        @test length(public) > 30
         @test Set(keys(rows)) == Set(files)
         listed = reduce(vcat, [collect(v) for v in values(rows)])
         @test allunique(listed)

@@ -57,6 +57,7 @@ Isotropic trap V(x) = k|x|²/2. With λ = ħ²/2m = 1/2 the trap frequency is �
 """
 struct HarmonicTrap <: AbstractPotential
     k::Float64
+    HarmonicTrap(k::Real) = isfinite(k) ? new(Float64(k)) : throw(ArgumentError("k must be finite"))
 end
 
 confining(V::HarmonicTrap) = V.k > 0
@@ -100,6 +101,8 @@ end
 
 function OpticalLattice(depth::Real, angles::AbstractVector{<:Real}; scale::Real = 1.0)
     isempty(angles) && throw(ArgumentError("an optical lattice needs at least one beam"))
+    isfinite(depth) && all(isfinite, angles) || throw(ArgumentError("depth and angles must be finite"))
+    0 < scale < Inf || throw(ArgumentError("scale must be positive and finite"))
     return OpticalLattice(Float64(depth), [2π * scale * sin(a) for a in angles], [2π * scale * cos(a) for a in angles])
 end
 OpticalLattice(depth::Real, lattice::IntegerLattice.T; scale::Real = 1.0) = OpticalLattice(depth, beam_angles(lattice); scale)

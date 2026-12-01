@@ -43,8 +43,9 @@ end
     τ, λ = 0.1, 0.5
     a, R = hardcore_radius(U), interaction_range(U)
     @test a >= 0 && R > a
-    # a link inside the hard core has zero weight
+    # a link inside the hard core has zero weight, even with its other end beyond the range
     a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
+    a > 0 && isfinite(R) && @test pair_action(U, (1.01R)^2, (a / 2)^2, 1.0, τ, λ) == -Inf
     # a link with either end beyond the range has exactly zero action and derivative
     if isfinite(R)
         for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))

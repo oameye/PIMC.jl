@@ -11,7 +11,8 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   used by the thermodynamic [`Energy`](@ref) estimator;
 - `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
-  its derivative are exactly zero whenever |r| > R or |r′| > R (default `Inf`). A finite range lets the
+  its derivative are exactly zero whenever |r| > R or |r′| > R, unless the other end lies
+  inside the hard core, where the action stays `-Inf` (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
@@ -62,9 +63,11 @@ hardcore_radius(::AbstractInteraction) = 0.0
 A separation R such that the pair action and its derivative are exactly zero for a link
 with |r| > R or |r′| > R, so the moves may skip particle pairs whose worldlines are farther
 apart. Either end suffices because the bounds cover the beads of a worldline but not the bead
-its last link reaches on the next particle of the permutation. A primitive pair potential of
-finite range does not satisfy this (its link action is nonzero while one end is in range) and
-keeps the default `Inf`, which disables pruning.
+its last link reaches on the next particle of the permutation. The one exception is a link
+with its other end inside the hard core, whose action stays `-Inf`: a move must see every
+overlap, and an overlapping pair of beads always starts a link that pruning does not skip.
+A primitive pair potential of finite range does not satisfy the contract (its link action
+is nonzero while one end is in range) and keeps the default `Inf`, which disables pruning.
 """
 interaction_range(::AbstractInteraction) = Inf
 
@@ -101,6 +104,7 @@ The action is Gaussian, so the trapped two-body problem has exact finite-M resul
 """
 struct HarmonicPair <: AbstractInteraction
     κ::Float64
+    HarmonicPair(κ::Real) = isfinite(κ) ? new(Float64(κ)) : throw(ArgumentError("κ must be finite"))
 end
 
 pair_action(U::HarmonicPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
@@ -140,7 +144,8 @@ struct ContactInteraction2D <: AbstractInteraction
 end
 
 function ContactInteraction2D(g0::Real; τ::Real, λ::Real, rmax::Real, ngrid::Integer = 200, rtol::Real = 1.0e-8)
-    g0 > 0 || throw(ArgumentError("g0 must be positive"))
+    0 < g0 < Inf || throw(ArgumentError("g0 must be positive and finite"))
+    rtol > 0 || throw(ArgumentError("rtol must be positive"))
     0 < τ < Inf && 0 < λ < Inf || throw(ArgumentError("τ and λ must be positive and finite"))
     rmax < Inf || throw(ArgumentError("rmax must be finite"))
     ngrid >= 2 || throw(ArgumentError("ngrid must be at least 2"))
@@ -208,7 +213,8 @@ function interpolate_table(U::ContactInteraction2D, table::Matrix{Float64}, r1::
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end
 
-# Most pairs are separated beyond the table, so both tests run on squared distances first.
+# Both tests run on squared distances. The hard core comes first: a bead inside the core of
+# another must make every link it ends or starts impossible, whatever the other end.
 function pair_action(U::ContactInteraction2D, rr, rr′, dd, τ, λ)
     (rr < U.a2 || rr′ < U.a2) && return -Inf
     (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0

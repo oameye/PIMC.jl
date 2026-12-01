@@ -200,6 +200,29 @@ A fresh full audit (correctness, API, duplication, toolchain, docs) produced the
 - Evidence: suite 178/178, quality, strict (golden bit-identical, not re-recorded),
   `make trim` 0 errors, `make trim-exe` PASS.
 
+## Round 13: independent review of round 12 and a fresh scan
+
+The review found no sampling bug and confirmed pruning under the either-end contract for every
+link, the seed handling, the argument swap and `max_distance`. Fixed:
+
+- The contract text now states the hard-core exception the contact propagator relies on: a
+  link with one end inside the core stays `-Inf` even when the other end is beyond R. Testing
+  the core first is required (an overlapping bead may have both of its links reaching beyond
+  R), and pruning loses no overlap (ADR 0004). The contract test covers the case.
+- The module-map gate read `export`/`public` by regex from `PIMC.jl` only; it now walks the
+  syntax tree, and `source_rules.jl` forbids `export`/`public` in every other file. Mutants: a
+  `public` in `system.jl` and a dropped export fail, a multi-line `export` passes.
+- Non-finite parameters of `HarmonicTrap`, `HarmonicPair`, `OpticalLattice` and a negative
+  `rtol` of `ContactInteraction2D` are rejected; before, `HarmonicTrap(NaN)` silently
+  rejected every move.
+- A `FreeSpace` workload (new golden files recorded; the existing ones unchanged), and a test
+  that the workloads cover every exported potential, interaction, move and measurement.
+- Docs: T9 records the retained `stats` field contract (closed set); `pair_distribution`
+  states it is conditioned on r < rmax; `move_size` states the M - 1 clamp; only
+  `CenterOfMass` and `Reshape` tune.
+- Evidence: suite 190/190, quality, strict (golden: existing files bit-identical), `make trim`
+  0 errors, `make trim-exe` PASS.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.

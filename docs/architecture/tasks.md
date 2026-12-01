@@ -16,7 +16,7 @@ says otherwise.
 | T6 | Cache invariants checked only indirectly (golden, pruning test) | | done (round 2): `check_invariants`, `test/system/invariants.jl` |
 | T7 | Two functions named `sample_bridge!` with different contracts; Swap repeats the endpoint handling of the Reshape bridge | `geometry.jl`, `moves.jl` | done (round 2): `propose_bridge!`; `levy_bridge!` takes a view |
 | T8 | Swap computes log Σ twice with copied logsumexp loops | `attempt!(::Swap)` | done (round 2): `shifted_total` |
-| T9 | Move bookkeeping (four counters) copied into every move; `acceptance_ratio` relies on an implicit field contract of the abstract type | `CenterOfMass`, `Reshape`, `Swap` | done (round 2): `MoveStats` |
+| T9 | Move bookkeeping (four counters) copied into every move; `acceptance_ratio` relies on an implicit field contract of the abstract type | `CenterOfMass`, `Reshape`, `Swap` | done (round 2): `MoveStats`; the `stats` field contract is retained because the move set is closed (documented on `MonteCarloMove`, round 12) |
 | T10 | Dead field `PairCorrelation.samples` | `measurements.jl` | done (round 2) |
 | T11 | Extension interface half private: user types must extend `supports_virial`, `check_interaction`, `check_dimension`, which are not `public` | `interactions.jl`, `potentials.jl` | done (round 3): public, documented, `supports_virial` requirement stated |
 | T12 | Interface completeness of package potentials and interactions not checked | | done (round 3): `test/system/interface.jl`; `Docs.undocumented_names` in the Aqua gate |
@@ -44,3 +44,4 @@ says otherwise.
 | T34 | Gate list computed by shell in CI beside the Makefile wildcard; strict environment instantiated twice in CI; TrimTrace and JuliaC unpinned; `test/trim-allow.txt` ignored by `*.txt` | `Quality.yml`, `Makefile`, `.gitignore` | done (round 12): `make gates`, pinned versions, allowlist unignored |
 | T35 | Cycle walk written in `CenterOfMass` and `PermutationCycles` | `moves.jl`, `measurements.jl` | deliberately retained: five lines with different outputs (members and marks against lengths); sharing would add a buffer to the measurement or a closure to the move |
 | T36 | σ = 2λτ written in three functions of `interactions.jl` | `interactions.jl` | deliberately retained: the definition of the relative diffusion scale, stated in the docstring; a helper would name a single product |
+| T37 | Hard-core exception of the range contract unstated; module-map gate blind to `public` outside `PIMC.jl`; non-finite model parameters accepted; `FreeSpace` in no workload | `interactions.jl`, `layering.jl`, `potentials.jl`, `workloads.jl` | done (round 13) |
