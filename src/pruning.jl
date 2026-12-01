@@ -20,13 +20,8 @@
 end
 
 """Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
-function window_radius(s::System, centre::AbstractVector{Float64}, window::Matrix{Float64}, m::Int)
-    R = 0.0
-    for i in 1:(m + 1)
-        R = max(R, torus_distance(s, view(window, :, i), centre))
-    end
-    return R
-end
+window_radius(s::System, centre::AbstractVector{Float64}, window::Matrix{Float64}, m::Int) =
+    max_distance(view(window, :, 1:(m + 1)), centre, s.L)
 
 """
 Mark in `s.work.near` which particles may interact with a window of beads that lies within

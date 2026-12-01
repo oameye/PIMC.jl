@@ -14,10 +14,10 @@ using QuadGK: quadgk
 using Random: AbstractRNG, RandomDevice, Xoshiro
 using SpecialFunctions: besselj0, bessely0
 
-export System, particle_count, bead_count, positions, imaginary_time_step
+export System, particle_count, bead_count, positions, imaginary_time_step, rng_seed
 export AbstractPotential, FreeSpace, HarmonicTrap, OpticalLattice, IntegerLattice
 export AbstractInteraction, NoInteraction, HarmonicPair, ContactInteraction2D
-export MonteCarloMove, CenterOfMass, Reshape, Swap, acceptance_ratio, attempts
+export MonteCarloMove, CenterOfMass, Reshape, Swap, move_size, acceptance_ratio, attempts
 export thermalise!, run!
 export BinningAccumulator, estimate
 export Energy, VirialEnergy, Density, density, PairCorrelation, pair_distribution, PermutationCycles, cycle_distribution

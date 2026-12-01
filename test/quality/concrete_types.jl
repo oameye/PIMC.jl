@@ -3,12 +3,12 @@
 # A field typed by one of the struct's own type parameters is concrete per instance.
 using PIMC, Test
 
-function package_types(mod::Module, found = Set{DataType}())
+function struct_types(mod::Module, found = Set{DataType}())
     for name in names(mod; all = true)
         isdefined(mod, name) || continue
         x = getfield(mod, name)
         if x isa Module && x !== mod && parentmodule(x) === mod
-            package_types(x, found)
+            struct_types(x, found)
         elseif x isa Type
             t = Base.unwrap_unionall(x)
             t isa DataType && parentmodule(t) === mod && isstructtype(t) && push!(found, t.name.wrapper |> Base.unwrap_unionall)
@@ -29,7 +29,7 @@ function deeply_concrete(t)
 end
 
 @testset "concrete fields" begin
-    types = package_types(PIMC)
+    types = struct_types(PIMC)
     @test !isempty(types)
     for T in types, (name, ft) in zip(fieldnames(T), fieldtypes(T))
         ok = deeply_concrete(ft)

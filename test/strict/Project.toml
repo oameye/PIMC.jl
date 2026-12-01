@@ -1,4 +1,4 @@
-# Environment of the StrictMode gates (test/quality/allocations.jl, test/quality/golden.jl).
+# Environment of the StrictMode gates (test/strict/allocations.jl, test/strict/golden.jl).
 # Kept out of the workspace: StrictModeTest requires JET 0.12, the test environment JET 0.13.
 [deps]
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"

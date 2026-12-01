@@ -1,21 +1,69 @@
 # Architecture audit
 
-State of every audited area on branch `next` (round 11), what holds it, and what is left.
+State of every audited area on branch `next` (round 12), what holds it, and what is left.
 "Gate" names the automated check that keeps the result from regressing.
 
 | Area | Finding | Gate |
 |---|---|---|
-| Numerical algorithms, domain model | One implementation per concept: minimum-image distance (`squared_distance`), pair-link geometry (`link_geometry`), free-particle bridge (`levy_bridge!` via `propose_bridge!`), log-sum-exp (`shifted_total`), worldline bound (`worldline_bound`). Every move states its acceptance next to its code and is tested against exact finite-M results. | golden (chains), scenario tests, `interface.jl` |
+| Numerical algorithms, domain model | One implementation per concept: minimum-image distance (`squared_distance`), pair-link geometry (`link_geometry`), free-particle bridge (`levy_bridge!` via `propose_bridge!`), log-sum-exp (`shifted_total`), largest distance to a centre (`max_distance`, for worldline and window bounds). Every move states its acceptance next to its code and is tested against exact finite-M results. | golden (chains), scenario tests, `interface.jl` |
 | Public API, data contracts | Exports and `public` declarations in `PIMC.jl` only; every public name documented; extension interface (potentials, interactions) documented per function with a contract test over every package type. `positions(s)` is a read-only view (ADR 0013). | Aqua plus `Docs.undocumented_names`, ExplicitImports, `interface.jl`, TrimTrace |
 | State management, data flow | Configuration (`r`, `pot`, `radius`, `next`) written only by `write_chain!`, `shift_worldline!`, `exchange_tails!`, `refresh_bounds!` in `system.jl`; read by moves and measurements. Moves and measurements never call each other; the driver in `run.jl` connects them. | `invariants.jl` after every step, `layering.jl` |
 | Caching, preallocated buffers | Two caches (`pot`, `radius`), both verified bit for bit by `check_invariants`. Scratch buffers in one `Workspace` per system (ADR 0006); measurement buffers sized at construction and checked against the system by `run!`. No allocation in steady state. | `invariants.jl`, `compatibility.jl`, allocations |
-| Configuration, parameters | No configuration files or environment variables. Problem data are runtime fields of `System` (ADR 0001). Two internal constants: `TUNE_EVERY` (tuning window) and `NLEVELS` (blocking depth); tuning targets live in each move's `tune!` and its docstring. | source rules (no mutable globals, literal constants only) |
-| Error handling, input validation | Invalid input raises `ArgumentError` at construction or at the start of `thermalise!`/`run!`: `System`, potentials, interactions, moves, measurements, step counts, weights, measurement and system compatibility. The sampling loop does not throw; `check_invariants` raises `ErrorException` on a corrupted configuration. No retries: there is nothing external to retry. | `construction.jl`, `compatibility.jl`, `virial.jl` |
-| Logging, diagnostics | No logging or printing in `src/`, which keeps it trimmable. Diagnostics are return values: `estimate`, `acceptance_ratio`, `attempts`, `check_invariants`. | source rules |
-| Naming, directory structure, module boundaries | One module; nine files in dependency order, each with one responsibility (README module map). Tests mirror `src/`; static gates in `test/quality/` and `test/strict/`. | `layering.jl` |
-| Utility functions, shared infrastructure | Shared code: `geometry.jl` (box arithmetic), `accumulator.jl` (blocking), `test/helpers/` (exact references, scenario drivers), `workloads/` (one corpus for JET, inference, allocations, golden, trim and benchmarks). No duplicated helper remains. | review; workloads feed every gate |
+| Configuration, parameters | No configuration files or environment variables. Problem data are runtime fields of `System` (ADR 0001). Named policy constants: `TUNE_EVERY` (tuning window), `NLEVELS` and `MIN_BLOCKS` (blocking), `PLACEMENT_ATTEMPTS` (initial paths). Tuning targets and factors live in each move's `tune!` and are stated in its docstring. Single-use numerical tolerances stay literal beside the comment that justifies them: the pruning margin 1e-9, the contact compatibility tolerance 1e-12, the quadrature split 1e6 and absolute tolerance 1e-4, the smallest step 1e-3 L. | source rules (no mutable globals, literal constants only) |
+| Error handling, input validation | Invalid input raises `ArgumentError` at construction or at the start of `thermalise!`/`run!`: `System`, potentials, interactions, moves, measurements, step counts, weights, measurement and system compatibility. Inside `thermalise!` and `run!` the sampling loop does not throw; `measure!` called directly on a mismatched system may raise `BoundsError`. Results read before any sample throw. `check_invariants` raises `ErrorException` on a corrupted configuration. No retries: there is nothing external to retry. | `construction.jl`, `compatibility.jl`, `virial.jl` |
+| Logging, diagnostics | No logging or printing in `src/`, which keeps it trimmable. Diagnostics are return values: `estimate`, `acceptance_ratio`, `attempts`, `move_size`, `rng_seed`, `check_invariants`. | source rules |
+| Naming, directory structure, module boundaries | One module; nine files in dependency order, each with one responsibility (README module map). Ordinary tests are grouped as `system/`, `moves/`, `measurements/` and `scenarios/`; static gates in `test/quality/` and `test/strict/`. | `layering.jl` |
+| Utility functions, shared infrastructure | Shared code: `geometry.jl` (box arithmetic), `accumulator.jl` (blocking), `test/helpers/` (exact references, scenario drivers, the source tree for the syntax gates), `workloads/` (one corpus for JET, inference, allocations, golden, trim and benchmarks). The duplicates found and their resolution are listed below. | review; workloads feed every gate |
 | Optional and setup-only dependencies | QuadGK and SpecialFunctions are used only to tabulate the contact propagator at construction; EnumX only at definition time. The sampler depends on Base and Random. The gate follows calls by name and treats `Base` methods and callable objects as reachable, so implicit calls are covered. | `dependencies.jl` |
-| Testing, build, toolchain | Gate commands live only in the Makefile; CI calls `make`. Gate lists are the files in `test/quality/` and `test/strict/`. Formatting by Runic. | Quality workflow listing job, Makefile empty-list guard |
+| Testing, build, toolchain | Gate commands and gate lists live only in the Makefile; the Quality, TrimTrace and Juliac workflows call `make` and read the matrix from `make gates`. Tool versions (Runic, TrimTrace, JuliaC) are pinned there. CI.yml still runs the ordinary suite through `julia-runtest`, the standard action. Formatting by Runic. | `make gates`, Makefile empty-list guard |
+
+## Register of duplicates and deviations
+
+Every duplicate implementation and every deviation from AGENTS.md or from the documented
+architecture found in rounds 1 to 12, with its final state. Task numbers refer to `tasks.md`.
+
+### Duplicates
+
+| Duplicate | Canonical implementation now | Task |
+|---|---|---|
+| minimum-image distance (five copies) | `squared_distance` | T1 |
+| pair-link geometry (moves, energy) | `link_geometry` | T2 |
+| successor of a bead written inline | `successor` | T3 |
+| two `sample_bridge!`, Swap repeating the bridge end handling | `levy_bridge!` via `propose_bridge!` | T7 |
+| log-sum-exp loops in Swap | `shifted_total` | T8 |
+| per-move counters | `MoveStats` | T9 |
+| `haspending`, `rmin`, `ngrid` beside the data they repeat | derived from the data | T17 |
+| `contact_run` in two scenario files | `test/helpers/contact.jl` | T21 |
+| gate lists and commands in Makefile and workflows | Makefile (`quality/%`, `strict/%`, `gates`) | T14, T22, T34 |
+| largest distance to a centre | `max_distance` | T32 |
+| finite-difference virial check; source-tree walking in the gates | `interface.jl`; `test/helpers/source.jl` | T33 |
+| cycle walk in `CenterOfMass` and `PermutationCycles` | retained, see T35 | T35 |
+| σ = 2λτ in three functions | retained, see T36 | T36 |
+| pair-link action and its β derivative | retained: different functions of one geometry, which is shared (`link_geometry`) | |
+| τ and λ in `ContactInteraction2D` and in `System` | retained: the table is tabulated for them; `check_interaction` rejects a mismatch | |
+| Runic version in the Makefile and in the `runic-action` input | retained: the action does not call `make` | |
+
+### Deviations
+
+| Deviation | Resolution | Task |
+|---|---|---|
+| configuration written from moves and the initialiser | single writers in `system.jl` | T5 |
+| cache invariants checked only indirectly | `check_invariants` after every step | T6 |
+| extension interface partly private | public and documented, contract test | T11, T12 |
+| house rules enforced by review only | `source_rules.jl` | T13 |
+| driver used a later file; layering undocumented | `run.jl`; `layering.jl` | T18 |
+| out-of-bounds reads with a mismatched system | `check_measurement` | T19 |
+| uneven validation | boundary checks everywhere | T20, T28 |
+| live position array writable | read-only view | T23 |
+| sampler decoupled from setup-only dependencies by inspection only | `dependencies.jl` | T24 |
+| pruning contract weaker than its use | "either end" | T25 |
+| error estimate below the naive error | floor | T26 |
+| virial estimator on an unconfined system | `confining` | T27 |
+| tests reading private fields | `move_size` | T29 |
+| unseeded runs not reproducible | `rng_seed` | T30 |
+| inconsistent argument order (λ, τ) | (τ, λ) everywhere | T31 |
+| module map out of step with the exports | module-map check in `layering.jl` | round 12 |
+| move scratch buffers in the shared `Workspace` | retained (ADR 0006) | T15 |
 
 ## Deliberately retained
 

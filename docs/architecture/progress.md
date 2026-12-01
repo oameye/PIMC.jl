@@ -180,6 +180,26 @@ A fresh full audit (correctness, API, duplication, toolchain, docs) produced the
   its owning file, checked against `src/PIMC.jl` and the ownership analysis.
 - Evidence: suite 164/164, quality, strict (golden bit-identical), `make trim` 0 errors.
 
+### 12b to 12d: API, duplication, toolchain
+
+- API: `move_size(m)` (exported) replaces test reads of private fields; `System` stores its
+  seed (`rng_seed(s)`, seeds restricted to [0, 2⁶⁴), the same stream as before for every
+  previously valid non-negative seed); `levy_bridge!(rng, bridge, L, τ, λ)` follows the
+  (τ, λ) order of the interaction interface. `MonteCarloMove` is documented as a closed set
+  whose instances belong to one chain.
+- Duplication: `max_distance` in geometry serves the worldline and window bounds; one
+  finite-difference virial check over every lattice; `test/helpers/source.jl` gives the three
+  syntax gates one view of the source tree (the dependency gate now sees subdirectories).
+  Two near-duplicates retained with reasons (T35, T36).
+- Toolchain: `make gates` is the only gate list and feeds the CI matrix; CI no longer
+  instantiates the strict environment twice; TrimTrace and JuliaC are pinned beside Runic;
+  `test/trim-allow.txt` can be committed. `MIN_BLOCKS` and `PLACEMENT_ATTEMPTS` named.
+- Docs: `audit.md` carries the register of every duplicate and deviation found in rounds 1
+  to 12 with its final state; README and audit claims corrected (where `measure!` can throw,
+  where `positions` can be written).
+- Evidence: suite 178/178, quality, strict (golden bit-identical, not re-recorded),
+  `make trim` 0 errors, `make trim-exe` PASS.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.

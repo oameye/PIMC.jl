@@ -32,3 +32,15 @@ says otherwise.
 | T23 | `positions(s)` returns the live position array "read-only by convention"; writing through it silently invalidates the potential cache and the worldline bounds | `system.jl` | done (round 10): read-only view `PIMC.Positions` (ADR 0013) |
 | T24 | Decoupling of the sampler from setup-only dependencies (QuadGK, SpecialFunctions) held by inspection only | `interactions.jl` | done (round 9): `test/quality/dependencies.jl` |
 | T16 | `VirialEnergy` validates the interaction on every `measure!` call instead of at construction | `measurements.jl` | done (round 5): `VirialEnergy(s)` checks once; breaking, `VirialEnergy()` removed |
+| T25 | `interaction_range` contract ("zero when both ends are beyond R") weaker than pruning of the permutation's wrap link needs | `interactions.jl`, `pruning.jl` | done (round 12): "either end" (ADR 0004), contract test checks both one-sided cases |
+| T26 | `estimate` reports error 0 below 32 samples | `accumulator.jl` | done (round 12): never below the naive error |
+| T27 | `VirialEnergy` accepted an unconfined potential, where the virial theorem fails | `measurements.jl` | done (round 12): public `confining` trait |
+| T28 | Infinite β, L, λ, invalid contact τ, λ, rmax, empty move tuples and sample-less results accepted | `system.jl`, `interactions.jl`, `run.jl`, `measurements.jl` | done (round 12) |
+| T29 | Tests read the private fields `step` and `slices` to observe tuning | `test/moves/moves.jl` | done (round 12): public `move_size` |
+| T30 | An unseeded run could not be reproduced | `system.jl` | done (round 12): seed stored, `rng_seed` |
+| T31 | `levy_bridge!` took (λ, τ) while every other kernel takes (τ, λ) | `geometry.jl` | done (round 12): (τ, λ); the bridge depends on λτ only, so chains are unchanged |
+| T32 | Largest distance to a centre written twice | `worldline_bound`, `window_radius` | done (round 12): `max_distance` |
+| T33 | Finite-difference virial check written twice; source-tree walking written in three gates, one of them blind to subdirectories | `test/system/`, `test/quality/` | done (round 12): one check in `interface.jl` over every lattice; `test/helpers/source.jl` |
+| T34 | Gate list computed by shell in CI beside the Makefile wildcard; strict environment instantiated twice in CI; TrimTrace and JuliaC unpinned; `test/trim-allow.txt` ignored by `*.txt` | `Quality.yml`, `Makefile`, `.gitignore` | done (round 12): `make gates`, pinned versions, allowlist unignored |
+| T35 | Cycle walk written in `CenterOfMass` and `PermutationCycles` | `moves.jl`, `measurements.jl` | deliberately retained: five lines with different outputs (members and marks against lengths); sharing would add a buffer to the measurement or a closure to the move |
+| T36 | σ = 2λτ written in three functions of `interactions.jl` | `interactions.jl` | deliberately retained: the definition of the relative diffusion scale, stated in the docstring; a helper would name a single product |

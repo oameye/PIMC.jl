@@ -2,6 +2,9 @@ JULIA ?= julia
 
 # `| tee` returns tee's status, which would hide a failing suite; pipefail keeps it a gate.
 SHELL := /bin/bash
+comma := ,
+empty :=
+space := $(empty) $(empty)
 
 JOBS ?= auto
 TEST_LOG ?= test-run.log
@@ -11,9 +14,12 @@ STRICT := $(basename $(notdir $(wildcard test/strict/*.jl)))
 ifeq ($(and $(QUALITY),$(STRICT)),)
 $(error no gate files found in test/quality/ or test/strict/)
 endif
+# Tool versions, as Pkg version specifiers (a major, or major.minor below 1.0).
 RUNIC_VERSION ?= 1
+TRIMTRACE_VERSION ?= 1
+JULIAC_VERSION ?= 0.3
 
-.PHONY: test test-serial quality strict trim trim-exe benchmark format deps update help
+.PHONY: test test-serial quality strict gates trim trim-exe benchmark format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -40,16 +46,20 @@ quality: ## Run every static contract in test/quality/ (one: make quality/<name>
 strict: ## Run the StrictMode gates in test/strict/ (one: make strict/<name>)
 	@set -e; for f in $(STRICT); do $(MAKE) --no-print-directory strict/$$f; done
 
+gates: ## Print the gate lists as JSON arrays (the CI matrix reads them)
+	@echo 'quality=[$(subst $(space),$(comma),$(patsubst %,"%",$(QUALITY)))]'
+	@echo 'strict=[$(subst $(space),$(comma),$(patsubst %,"%",$(STRICT)))]'
+
 trim: ## Record the suite's public calls and compile them with --trim=safe (TrimTrace)
 	$(JULIA) --project=test -e 'using Pkg; Pkg.instantiate()'
-	$(JULIA) --project=@trimtrace -e 'using Pkg; Pkg.add("TrimTrace"); Pkg.develop(path=".")'
+	$(JULIA) --project=@trimtrace -e 'using Pkg; Pkg.add(name="TrimTrace", version="$(TRIMTRACE_VERSION)"); Pkg.develop(path=".")'
 	$(JULIA) --project=@trimtrace -e 'using TrimTrace, PIMC; \
 	    allow = isfile("test/trim-allow.txt") ? "test/trim-allow.txt" : String[]; \
 	    r = record_and_check(PIMC; allow); display(r); passed(r) || exit(1)'
 
 trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	$(JULIA) --project=examples/trim -e 'using Pkg; Pkg.instantiate()'
-	$(JULIA) --project=@juliac -e 'using Pkg; Pkg.add("JuliaC")' >/dev/null
+	$(JULIA) --project=@juliac -e 'using Pkg; Pkg.add(name="JuliaC", version="$(JULIAC_VERSION)")' >/dev/null
 	rm -rf build/trim
 	$(JULIA) --project=@juliac -e 'using JuliaC; JuliaC.main(ARGS)' -- \
 	    --output-exe pimc_trim --bundle build/trim --trim=safe --experimental \

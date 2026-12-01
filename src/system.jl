@@ -35,7 +35,8 @@ is the identity permutation with free closed paths started at uniform random poi
 start compactly (`initial_extent` of a few trap lengths): particles placed on opposite sides of
 the box are close through the periodic boundary, which a long-range pair potential can turn
 into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
-`seed` (a fresh random seed by default), so a seeded run is reproducible.
+`seed`, an integer in [0, 2⁶⁴) (a fresh random seed by default, returned by
+[`rng_seed`](@ref)), so every run can be reproduced.
 """
 struct System{P <: AbstractPotential, I <: AbstractInteraction}
     dim::Int
@@ -51,6 +52,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
     radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
     next::Vector{Int}
+    seed::UInt64
     rng::Xoshiro
     work::Workspace
 end
@@ -65,12 +67,13 @@ function System(
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
     0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
+    0 <= seed <= typemax(UInt64) || throw(ArgumentError("seed must be an integer in [0, 2^64)"))
     τ = β / M
     check_dimension(potential, Int(dim))
     check_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
     s = System(
         Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, interaction,
-        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Xoshiro(seed), Workspace(Int(dim), Int(M), Int(N)),
+        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), UInt64(seed), Xoshiro(UInt64(seed)), Workspace(Int(dim), Int(M), Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -84,6 +87,9 @@ bead_count(s::System) = s.M
 
 """Imaginary time step τ = β/M."""
 imaginary_time_step(s::System) = s.τ
+
+"""Seed of the random number generator of `s`; `System(...; seed = rng_seed(s))` repeats the run."""
+rng_seed(s::System) = s.seed
 
 """
 Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not
@@ -120,18 +126,21 @@ positions(s::System) = Positions(s.r)
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
 @inline chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (@inbounds(s.next[p]), j - s.M)
 
+# Draws of one initial worldline before a hard-core placement is declared impossible.
+const PLACEMENT_ATTEMPTS = 10_000
+
 function initialise_paths!(s::System, extent::Float64)
     a = hardcore_radius(s.interaction)
     loop = zeros(s.dim, s.M + 1)
     for p in 1:s.N
-        for attempt in 1:10_000
+        for attempt in 1:PLACEMENT_ATTEMPTS
             for d in 1:s.dim
                 loop[d, 1] = extent * (2 * rand(s.rng) - 1)
                 loop[d, s.M + 1] = loop[d, 1]
             end
-            levy_bridge!(s.rng, loop, s.L, s.λ, s.τ)
+            levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             overlaps(s, loop, p, a) || break
-            attempt == 10_000 && throw(ArgumentError("could not place $(s.N) particles with hard-core radius $a in the box"))
+            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(s.N) particles with hard-core radius $a in the box"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
@@ -166,14 +175,7 @@ pruned(s::System) = interacting(s.interaction) && isfinite(interaction_range(s.i
 centre_slice(s::System) = (s.M + 1) ÷ 2
 
 """Largest torus distance from a bead of worldline p to its centre bead."""
-function worldline_bound(s::System, p::Int)
-    c = view(s.r, :, centre_slice(s), p)
-    R = 0.0
-    @inbounds for j in 1:s.M
-        R = max(R, sqrt(squared_distance(view(s.r, :, j, p), c, s.L)))
-    end
-    return R
-end
+worldline_bound(s::System, p::Int) = max_distance(view(s.r, :, :, p), view(s.r, :, centre_slice(s), p), s.L)
 
 """Recompute radius[p] when pruning is active."""
 function refresh_bounds!(s::System, p::Int)

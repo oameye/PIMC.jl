@@ -29,3 +29,15 @@ end
     thermalise!(s, (CenterOfMass(1.0), Reshape(4)), 100)
     @test positions(s) != snapshot
 end
+
+@testset "The seed reproduces the run" begin
+    s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0)
+    @test rng_seed(s) isa UInt64
+    t = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0, seed = rng_seed(s))
+    moves = (CenterOfMass(0.5), Reshape(3))
+    run!(s, moves, 200, ())
+    run!(t, (CenterOfMass(0.5), Reshape(3)), 200, ())
+    @test positions(s) == positions(t)
+    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = 7)) == 7
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = -1)
+end

@@ -8,8 +8,8 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
   # The gates are the files in test/quality/ (environment test/) and test/strict/
-  # (environment test/strict/); exemptions.jl is shared data. Each job runs its gate through
-  # the Makefile, which holds the commands.
+  # (environment test/strict/, instantiated by its make target); the Makefile lists them and
+  # holds the commands.
   list:
     runs-on: ubuntu-latest
     outputs:
@@ -18,10 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: list
-        run: |
-          gates() { ls "$1"/*.jl | xargs -n1 basename | sed 's/\.jl$//' | grep -vx exemptions | jq -R . | jq -sc .; }
-          echo "quality=$(gates test/quality)" >> "$GITHUB_OUTPUT"
-          echo "strict=$(gates test/strict)" >> "$GITHUB_OUTPUT"
+        run: make --no-print-directory gates >> "$GITHUB_OUTPUT"
   quality:
     name: ${{ matrix.check }}
     needs: list
@@ -36,7 +33,7 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      - run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
+      - run: make deps
       - run: make quality/${{ matrix.check }}
   strict:
     name: ${{ matrix.check }}
@@ -52,5 +49,4 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      - run: julia --project=test/strict -e 'using Pkg; Pkg.instantiate()'
       - run: make strict/${{ matrix.check }}

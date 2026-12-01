@@ -14,10 +14,11 @@ end
     s = System(HarmonicTrap(1.0); N = 2, M = 10, β = 1.0, L = 50.0, seed = 2)
     com, reshape = CenterOfMass(40.0), Reshape(9)
     run!(s, (com, reshape), 5_000, ())
-    @test com.step == 40.0
-    @test reshape.slices == 9
+    @test move_size(com) == 40.0
+    @test move_size(reshape) == 9
     thermalise!(s, (com, reshape), 5_000)
-    @test com.step < 40.0
+    @test move_size(com) < 40.0
+    @test move_size(Swap(4)) == 4
 end
 
 @testset "Move weights select moves in proportion" begin

@@ -5,7 +5,10 @@ using PIMC, Test
 using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
     interaction_range, supports_virial
 
-potentials = [FreeSpace(), HarmonicTrap(1.3), OpticalLattice(2.0, IntegerLattice.Square; scale = 0.5)]
+potentials = [
+    FreeSpace(), HarmonicTrap(1.3),
+    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65))...,
+]
 interactions = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; τ = 0.1, λ = 0.5, rmax = 1.5, ngrid = 32)]
 
 # Every non-abstract public type below T, parametric ones included, by type name.

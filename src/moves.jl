@@ -3,10 +3,23 @@
 
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
 and [`run!`](@ref) as a tuple, so selection is statically dispatched. Each move counts its
-attempts and acceptances in a `stats` field; during thermalisation it tunes its size towards
-a target acceptance window, and during measurement its size is frozen.
+attempts and acceptances; during thermalisation it tunes its size ([`move_size`](@ref))
+towards a target acceptance window, and during measurement its size is frozen.
+
+The set of moves is closed: `CenterOfMass`, `Reshape` and `Swap` share the system's scratch
+buffers and their detailed balance is tested against exact results, so `MonteCarloMove` is
+not an extension point. A move instance holds mutable counters and its tuned size, so it
+belongs to one chain; give every system its own moves.
 """
 abstract type MonteCarloMove end
+
+"""
+    move_size(m::MonteCarloMove)
+
+Current size of move `m`: the maximal displacement of [`CenterOfMass`](@ref), the maximal
+window of [`Reshape`](@ref) and the window of [`Swap`](@ref), in links.
+"""
+function move_size end
 
 const TUNE_EVERY = 100
 
@@ -103,7 +116,7 @@ function propose_bridge!(
         bridge[d, 1] = start[d]
         bridge[d, m + 1] = finish[d]
     end
-    levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.λ, s.τ)
+    levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.τ, s.λ)
     @inbounds for d in 1:s.dim      # keep the fixed end bit-identical to the stored bead
         bridge[d, m + 1] = finish[d]
     end
@@ -162,6 +175,8 @@ function CenterOfMass(step::Real)
     0 < step < Inf || throw(ArgumentError("step must be positive and finite, got $step"))
     return CenterOfMass(Float64(step), MoveStats())
 end
+
+move_size(m::CenterOfMass) = m.step
 
 function attempt!(move::CenterOfMass, s::System)
     rng, w = s.rng, s.work
@@ -240,6 +255,8 @@ function Reshape(slices::Integer)
     return Reshape(Int(slices), MoveStats())
 end
 
+move_size(m::Reshape) = m.slices
+
 function attempt!(move::Reshape, s::System)
     rng, w = s.rng, s.work
     m = rand(rng, 2:clamp(move.slices, 2, s.M - 1))
@@ -294,6 +311,8 @@ function Swap(slices::Integer)
     slices >= 2 || throw(ArgumentError("a swap window needs at least two links, got $slices"))
     return Swap(Int(slices), MoveStats())
 end
+
+move_size(m::Swap) = m.slices
 
 tune!(::Swap, ::System) = nothing
 

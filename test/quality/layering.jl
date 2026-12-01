@@ -6,8 +6,8 @@
 # in either direction. The module map in docs/architecture/README.md lists every exported or
 # public name under the file that owns it.
 using Test
+include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
-const SRC = joinpath(@__DIR__, "..", "..", "src")
 const INDEPENDENT = [("moves.jl", "measurements.jl")]
 const MAP = joinpath(@__DIR__, "..", "..", "docs", "architecture", "README.md")
 
@@ -28,10 +28,6 @@ function module_map()
     end
     return rows
 end
-
-includes() = [m.captures[1] for m in eachmatch(r"^include\(\"(.+)\"\)"m, read(joinpath(SRC, "PIMC.jl"), String))]
-
-parsefile(file) = Meta.parseall(read(joinpath(SRC, file), String); filename = file)
 
 # The function name of a definition's signature, through `where`, return types and type
 # parameters. Methods of other modules' functions (`Base.f`) and callable objects define no name.
@@ -136,7 +132,7 @@ end
     files = includes()
     @test length(files) >= 8
     index = Dict(f => i for (i, f) in enumerate(files))
-    parsed = [parsefile(f) for f in files]
+    parsed = [parse_source(f) for f in files]
     defs = [definitions!(Tuple{Symbol, Bool}[], ex) for ex in parsed]
 
     owner = Dict{Symbol, Int}()

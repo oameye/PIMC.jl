@@ -9,14 +9,12 @@
 # counts as a use. The house rules forbid `Function` fields, so no call goes through a stored
 # function value.
 using Test
+include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
-const SRC = joinpath(@__DIR__, "..", "..", "src")
 const SETUP_ONLY = (:QuadGK, :SpecialFunctions)
 # The public entry points of a simulation, and the sampler kernels users may call directly.
 const ROOTS = (:run!, :thermalise!, :measure!, :pair_action, :pair_action_derivative, :pair_virial, :potential, :virial, :levy_bridge!)
 const IMPLICIT = :implicit_calls   # Base methods and callable objects
-
-parsefile(path) = Meta.parseall(read(path, String); filename = path)
 
 # The setup-only modules and every name imported from them.
 function setup_names()
@@ -76,9 +74,7 @@ end
     setup = setup_names()
     @test :quadgk in setup && :besselj0 in setup && :SpecialFunctions in setup
     graph = Dict{Symbol, Set{Symbol}}()
-    for f in readdir(SRC; join = true)
-        endswith(f, ".jl") && bodies!(graph, parsefile(f))
-    end
+    foreach(f -> bodies!(graph, parse_source(f)), source_files())
     @test all(r -> haskey(graph, r), ROOTS)
     seen = reachable(graph, (ROOTS..., IMPLICIT))
     @test :sweep! in seen && :attempt! in seen && :tune! in seen && :check_measurement in seen

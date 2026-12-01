@@ -39,8 +39,17 @@ separations r = a + δ - b and r′ = a′ + δ - b′, the arguments of every p
     return rr, rr′, dd
 end
 
+"""Largest minimum-image distance from `centre` to a column of `points`."""
+function max_distance(points::AbstractMatrix{Float64}, centre::AbstractVector{Float64}, L::Float64)
+    R = 0.0
+    @inbounds for i in axes(points, 2)
+        R = max(R, sqrt(squared_distance(view(points, :, i), centre, L)))
+    end
+    return R
+end
+
 """
-    levy_bridge!(rng, bridge, L, λ, τ)
+    levy_bridge!(rng, bridge, L, τ, λ)
 
 Sample the interior columns of `bridge` (`dim × (m+1)`) as a free-particle Brownian bridge
 between its first and last columns, exactly from the product of free propagators
@@ -48,7 +57,7 @@ between its first and last columns, exactly from the product of free propagators
 the first, the bridge is built in unwrapped coordinates, and all columns are then wrapped
 back into the box.
 """
-function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Float64, λ::Float64, τ::Float64)
+function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Float64, τ::Float64, λ::Float64)
     Base.require_one_based_indexing(bridge)
     dim, npoints = size(bridge)
     @inbounds for d in 1:dim

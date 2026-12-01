@@ -46,6 +46,7 @@ Manifest.toml
 *.csv
 *.mp4
 *.txt
+!test/trim-allow.txt
 *.out.prp
 *.out
 *.prp

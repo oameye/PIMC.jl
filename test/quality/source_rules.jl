@@ -3,8 +3,7 @@
 # are types or enums); every random draw takes an explicit generator and the global one is
 # never named; no printing or logging, no @fastmath; global constants are plain literals.
 using Test
-
-const SRC = joinpath(@__DIR__, "..", "..", "src")
+include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
 const FORBIDDEN_NAMES = (:Union, :Symbol, :Nothing, :Missing, :missing, :default_rng, :GLOBAL_RNG, :TaskLocalRNG)
 const FORBIDDEN_CALLS = (:print, :println, :display, :printstyled, :show)
@@ -62,12 +61,11 @@ function violations(ex, file::String, out::Vector{String}, line::Int = 0, toplev
 end
 
 @testset "source rules" begin
-    files = [joinpath(dir, f) for (dir, _, fs) in walkdir(SRC) for f in fs if endswith(f, ".jl")]
+    files = source_files()
     @test length(files) >= 8
-    for path in files
-        file = relpath(path, SRC)
+    for file in files
         out = String[]
-        violations(Meta.parseall(read(path, String); filename = file), file, out)
+        violations(parse_source(file), file, out)
         @testset "$file" begin
             isempty(out) || foreach(println, out)
             @test isempty(out)

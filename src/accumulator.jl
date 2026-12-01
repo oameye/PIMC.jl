@@ -1,4 +1,6 @@
 const NLEVELS = 40
+# Fewest blocks a level needs for its standard error to count in the estimate.
+const MIN_BLOCKS = 32
 
 """
     BinningAccumulator()
@@ -52,7 +54,7 @@ function estimate(acc::BinningAccumulator)
     err = 0.0
     for level in 1:NLEVELS
         k = acc.counts[level]
-        level == 1 || k >= 32 || break
+        level == 1 || k >= MIN_BLOCKS || break
         μ = acc.sums[level] / k
         variance = max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
         err = max(err, sqrt(variance / k))

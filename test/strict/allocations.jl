@@ -10,7 +10,7 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 @testset "bridge sampler" begin
     rng, bridge = Xoshiro(1), zeros(2, 11)
-    @test (@test_noalloc levy_bridge!(rng, bridge, 4.0, 0.5, 0.1); true)
+    @test (@test_noalloc levy_bridge!(rng, bridge, 4.0, 0.1, 0.5); true)
 end
 
 @testset "action terms" begin

@@ -38,6 +38,7 @@ Use the Makefile:
 make test       # ordinary suite in parallel (ParallelTestRunner)
 make quality    # static contracts in test/quality/, one process per file (one: make quality/<name>)
 make strict     # allocation proofs and golden run in test/strict/ (one: make strict/<name>)
+make gates      # print the gate lists the CI matrix runs
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
 make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
 make benchmark  # runtime benchmarks (benchmark/benchmarks.jl SUITE)
@@ -108,7 +109,7 @@ Tests run via ParallelTestRunner and each test file is self-contained: it loads 
 
 The ordinary suite uses public API alone: exported names plus names declared `public`. A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
 
-The static contracts are excluded from the ordinary suite, one file per kind of check. Every file in `test/quality/` (`aqua`, `explicit_imports`, `jet`, `concrete_types`, `inference`, `source_rules`, `layering`, `dependencies`; `exemptions.jl` is shared data) runs as `julia --project=test test/quality/<file>.jl`. Every file in `test/strict/` (`allocations`, `golden`) runs as `julia --project=test/strict test/strict/<file>.jl`, a separate environment outside the workspace because StrictModeTest requires an older JET than the test environment. The Makefile and the CI matrix list the gates from these directories, so a new gate is a new file and nothing else. Golden results live in `test/golden/`; re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
+The static contracts are excluded from the ordinary suite, one file per kind of check. Every file in `test/quality/` (`aqua`, `explicit_imports`, `jet`, `concrete_types`, `inference`, `source_rules`, `layering`, `dependencies`; `exemptions.jl` is shared data) runs as `julia --project=test test/quality/<file>.jl`. Every file in `test/strict/` (`allocations`, `golden`) runs as `julia --project=test/strict test/strict/<file>.jl`, a separate environment outside the workspace because StrictModeTest requires an older JET than the test environment. The Makefile lists the gates from these directories and the CI matrix reads that list (`make gates`), so a new gate is a new file and nothing else. Golden results live in `test/golden/`; re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
 
 JET accepts runtime dispatch only at call sites listed in `test/quality/exemptions.jl`, each with its reason; an entry that no longer matches anything fails the check. Fix a new dispatch rather than adding an entry, and remove entries as their causes are fixed. Do not weaken one analyzer because another covers a nearby property.
 
