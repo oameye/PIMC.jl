@@ -30,6 +30,7 @@ distance `R` of `centre`, old and new positions included. Without pruning all st
 function mark_near!(s::System, centre::AbstractVector{Float64}, R::Float64)
     pruned(s) || return nothing
     jc = centre_slice(s)
+    # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M, System shape invariant
     @inbounds for q in 1:s.N
         gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
         s.work.near[q] = !beyond_range(s, gap)

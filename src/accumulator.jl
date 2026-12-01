@@ -16,12 +16,12 @@ struct BinningAccumulator
     squares::Vector{Float64}
     counts::Vector{Int}
     pending::Vector{Float64}
+    BinningAccumulator() = new(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS))
 end
-
-BinningAccumulator() = BinningAccumulator(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS))
 
 function Base.push!(acc::BinningAccumulator, x::Float64)
     level = 1
+    # bounds: the only constructor gives every vector NLEVELS entries, and level <= NLEVELS
     @inbounds while level <= NLEVELS
         acc.sums[level] += x
         acc.squares[level] += x * x

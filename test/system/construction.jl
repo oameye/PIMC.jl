@@ -1,4 +1,4 @@
-using PIMC, Test
+using PIMC, Test, Random
 
 @testset "Construction" begin
     s = System(OpticalLattice(8.0, IntegerLattice.Square; scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
@@ -42,4 +42,13 @@ end
     @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = -1)) == -1
     @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = typemax(UInt64))) == typemax(UInt64)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = big(2)^127)
+end
+
+@testset "Constructors fix the shapes that unchecked indexing relies on" begin
+    @test_throws ArgumentError OpticalLattice(1.0, [1.0], [1.0, 2.0])
+    @test_throws BoundsError PIMC.potential(OpticalLattice(1.0, [0.0]), [1.0])
+    @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 2), zeros(3, 2))
+    @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 3), zeros(2, 2))
+    @test_throws MethodError BinningAccumulator(Float64[], Float64[], Int[], Float64[])
+    @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end

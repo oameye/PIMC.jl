@@ -88,7 +88,8 @@ that `mark_near!` has found out of range of the moved window.
 """
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
-    @inbounds for q in 1:s.N
+    checkbounds(s.r, :, j, :)
+    @inbounds for q in 1:s.N # bounds: j checked above, q ∈ 1:N, System shape invariant
         (q == skip1 || q == skip2 || !s.work.near[q]) && continue
         q′, j′ = successor(s, q, j)
         total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
@@ -97,7 +98,8 @@ function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Fl
 end
 
 function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
-    @inbounds for i in 0:m
+    check_window(s, buffer, p0, j0, m)
+    @inbounds for i in 0:m # bounds: check_window
         p, j = chain_bead(s, p0, j0 + i)
         for d in 1:s.dim
             buffer[d, i + 1] = s.r[d, j, p]
@@ -113,12 +115,12 @@ Propose a window of m links: columns 1..m+1 of `bridge` become a free-particle b
 function propose_bridge!(
         s::System, bridge::Matrix{Float64}, start::AbstractVector{Float64}, finish::AbstractVector{Float64}, m::Int,
     )
-    @inbounds for d in 1:s.dim
+    for d in 1:s.dim
         bridge[d, 1] = start[d]
         bridge[d, m + 1] = finish[d]
     end
     levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.τ, s.λ)
-    @inbounds for d in 1:s.dim      # keep the fixed end bit-identical to the stored bead
+    for d in 1:s.dim      # keep the fixed end bit-identical to the stored bead
         bridge[d, m + 1] = finish[d]
     end
     return bridge
@@ -147,7 +149,9 @@ in `pot` for `write_chain!`; the old ones come from the system's cache.
 """
 function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, p0::Int, j0::Int, m::Int)
     ΔV = 0.0
-    @inbounds for i in 2:m
+    check_window(s, new, p0, j0, m)
+    checkbounds(pot, m)
+    @inbounds for i in 2:m # bounds: check_window, and pot holds m entries
         p, j = chain_bead(s, p0, j0 + i - 1)
         v = potential(s.potential, view(new, :, i))
         pot[i] = v
@@ -195,6 +199,8 @@ function attempt!(move::CenterOfMass, s::System)
     end
 
     logratio = 0.0
+    # bounds: here and below, the checked loop above wrote ncycle ≤ N particles of 1:N to
+    # w.cycle; j ∈ 1:M, q ∈ 1:N and the System shape invariant cover the rest
     @inbounds for c in 1:ncycle, j in 1:s.M
         p = w.cycle[c]
         for d in 1:s.dim
@@ -206,7 +212,7 @@ function attempt!(move::CenterOfMass, s::System)
     end
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
-        @inbounds for c in 1:ncycle, q in 1:s.N
+        @inbounds for c in 1:ncycle, q in 1:s.N # bounds: see above
             p = w.cycle[c]
             (w.incycle[q] || apart(s, p, q, δ)) && continue
             for j in 1:s.M
@@ -220,7 +226,7 @@ function attempt!(move::CenterOfMass, s::System)
     end
 
     accepted = metropolis(rng, logratio)
-    @inbounds for c in 1:ncycle
+    @inbounds for c in 1:ncycle # bounds: see above
         p = w.cycle[c]
         w.incycle[p] = false
         accepted && shift_worldline!(s, p, w.shift, view(w.pot_cycle, :, c))

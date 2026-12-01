@@ -97,6 +97,10 @@ struct OpticalLattice <: AbstractPotential
     depth::Float64
     kx::Vector{Float64}
     ky::Vector{Float64}
+    function OpticalLattice(depth::Float64, kx::Vector{Float64}, ky::Vector{Float64})
+        axes(kx) == axes(ky) || throw(ArgumentError("kx and ky need one entry per beam"))
+        return new(depth, kx, ky)
+    end
 end
 
 function OpticalLattice(depth::Real, angles::AbstractVector{<:Real}; scale::Real = 1.0)
@@ -114,8 +118,9 @@ end
 
 function lattice_amplitudes(V::OpticalLattice, x::AbstractVector{Float64})
     s, c = 0.0, 0.0
-    @inbounds for j in eachindex(V.kx)
-        sφ, cφ = sincos(V.kx[j] * x[1] + V.ky[j] * x[2])
+    x1, x2 = x[1], x[2]
+    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+        sφ, cφ = sincos(V.kx[j] * x1 + V.ky[j] * x2)
         s += sφ
         c += cφ
     end
@@ -133,8 +138,9 @@ function virial(V::OpticalLattice, x::AbstractVector{Float64})
     n = length(V.kx)
     # x·∇I = 2s (x·∇s) + 2c (x·∇c) with x·∇s = Σ cos φⱼ (kⱼ·x)/n and x·∇c = -Σ sin φⱼ (kⱼ·x)/n
     xds, xdc = 0.0, 0.0
-    @inbounds for j in eachindex(V.kx)
-        φ = V.kx[j] * x[1] + V.ky[j] * x[2]
+    x1, x2 = x[1], x[2]
+    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+        φ = V.kx[j] * x1 + V.ky[j] * x2
         sφ, cφ = sincos(φ)
         xds += cφ * φ
         xdc -= sφ * φ

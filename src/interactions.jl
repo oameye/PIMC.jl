@@ -169,6 +169,12 @@ struct ContactPropagator2D <: AbstractInteraction
     rmax2::Float64   # squared outer edge of the table
     T::Matrix{Float64}
     dTdσ::Matrix{Float64}
+    function ContactPropagator2D(a, τ, λ, Δr, a2, rmax2, T::Matrix{Float64}, dTdσ::Matrix{Float64})
+        n = size(T, 1)
+        n >= 2 && size(T) == (n, n) && size(dTdσ) == (n, n) ||
+            throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
+        return new(a, τ, λ, Δr, a2, rmax2, T, dTdσ)
+    end
 end
 
 function prepare_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ::Float64)
@@ -233,6 +239,7 @@ function interpolate_table(U::ContactPropagator2D, table::Matrix{Float64}, r1::F
     i = clamp(floor(Int, x), 1, ngrid - 1)
     j = clamp(floor(Int, y), 1, ngrid - 1)
     fx, fy = x - i, y - j
+    # bounds: i, j ∈ 1:ngrid-1 by the clamp, and the constructor makes both tables ngrid × ngrid
     @inbounds return (1 - fx) * (1 - fy) * table[i, j] + fx * (1 - fy) * table[i + 1, j] +
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end

@@ -295,7 +295,23 @@ dropping Σ/Σ′ (exchange 0.411 ± 0.003 against 0.394), using the uncondition
 variance (56 failures), and dropping the `CenterOfMass` pair term (energy 8.56 against 4.92)
 all fail.
 
+## Round 17: bounds arguments for `@inbounds`
+
+Removing every `@inbounds` from `src/` slowed the moves and sweeps by 10 to 90 %, so all
+sites stay. Four could be reached out of range through public API: `BinningAccumulator`'s
+default constructor accepted vectors of any length, `OpticalLattice` and
+`ContactPropagator2D` accepted tables of mismatched shape, `potential(::OpticalLattice, x)`
+read `x[2]` unchecked, and `levy_bridge!` read column 0 of an empty bridge. Inner
+constructors now fix those shapes, the lattice reads its two coordinates checked, and the
+bridge requires its two end points. Internal helpers that take a bead window or a particle
+from their caller check it once at entry (`check_window`, `checkbounds`), so every argument
+is local; `successor` and `chain_bead` propagate the caller's `@inbounds` instead of
+eliding their own check. Every remaining site carries a `# bounds:` comment and
+`source_rules.jl` fails without one. On identical states the entry checks cost nothing
+measurable (run-to-run spread on this machine is up to 1.8×; sweeps within 6 % of the
+baseline). Golden chains are bit-identical.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
-Held by review, not by a gate: `@inbounds` justifications (`audit.md`).
+The truth of each `# bounds:` argument is a review item (`audit.md`).

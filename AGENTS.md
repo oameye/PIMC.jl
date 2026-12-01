@@ -79,7 +79,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 - Preallocate and mutate in hot loops; zero steady-state allocations where contracted.
 - Keep keyword processing and input normalisation at API/setup boundaries, never inside the Monte Carlo loop.
 - Follow column-major access and avoid accidental temporaries; use `@views` for non-copying slices.
-- Use `@inbounds` only with a clear bounds argument; prefer `eachindex`.
+- Use `@inbounds` only with a `# bounds:` comment, on the line or in the comment block above, stating why every index is in range. Rest the argument on `eachindex`/`axes`, on shapes fixed by a constructor, or on caller-supplied indices checked at function entry (`check_window`); never on what callers happen to pass. Keep it only where it measurably speeds up a hot loop.
 - Never use `@fastmath` in acceptance ratios or estimators.
 - Optimise measured end-to-end behaviour (sweeps per second at fixed statistical error), not isolated compiler aesthetics.
 
@@ -118,7 +118,7 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | # | Gate | Tool | Proves | Blocks CI |
 |---|------|------|--------|-----------|
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package`, `Docs.undocumented_names` | package-level cleanliness; every public name documented | yes |
-| 1b | Source rules | `test/quality/source_rules.jl`, a syntax walk over `src/` | no `Union`, `Symbol`, `Nothing` or `missing`; every `rand`/`randn` takes a generator; no printing, `@fastmath` or mutable globals | yes |
+| 1b | Source rules | `test/quality/source_rules.jl`, a syntax walk over `src/` | no `Union`, `Symbol`, `Nothing` or `missing`; every `rand`/`randn` takes a generator; no printing, `@fastmath` or mutable globals; every `@inbounds` carries a `# bounds:` justification | yes |
 | 1c | Layering and module map | `test/quality/layering.jl` | every file of `src/` uses only names defined in itself or earlier includes; moves and measurements are independent; the module map in `docs/architecture/README.md` lists every public name under its owning file | yes |
 | 1d | Dependency reach | `test/quality/dependencies.jl` | no function reachable from the sampler's entry points uses a setup-only dependency (QuadGK, SpecialFunctions) | yes |
 | 1e | Public API of clients | `test/quality/public_api.jl` | tests, workloads, examples and benchmarks import or qualify only exported or `public` names and read no field of a package struct | yes |

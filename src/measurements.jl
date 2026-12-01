@@ -59,6 +59,7 @@ measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 function thermodynamic_energy(s::System)
     kinetic, pot = 0.0, 0.0
+    # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
         kinetic += squared_distance(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
@@ -66,7 +67,7 @@ function thermodynamic_energy(s::System)
     end
     pair = 0.0
     if interacting(s.interaction)
-        @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N
+        @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
             apart(s, p, q, 0.0) && continue
             for j in 1:s.M
                 p′, j′ = successor(s, p, j)
@@ -83,11 +84,12 @@ end
 
 function virial_energy(s::System)
     total = 0.0
+    # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
     end
     if interacting(s.interaction)
-        @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
+        @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
             total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
@@ -181,11 +183,12 @@ check_measurement(::PairCorrelation, s::System) =
 function measure!(g::PairCorrelation, s::System)
     Δ = g.rmax / g.nbins
     total = 0.0
+    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
     @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
         rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L)
         total += rr
         i = floor(Int, sqrt(rr) / Δ) + 1
-        i <= g.nbins && (g.counts[i] += 1)
+        i <= length(g.counts) && (g.counts[i] += 1)
     end
     push!(g.acc, total / (s.M * s.N * (s.N - 1) ÷ 2))
     return nothing

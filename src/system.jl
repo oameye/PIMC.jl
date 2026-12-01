@@ -121,10 +121,10 @@ a snapshot.
 """
 positions(s::System) = Positions(s.r)
 
-@inline successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (@inbounds(s.next[p]), 1)
+Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (s.next[p], 1)
 
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
-@inline chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (@inbounds(s.next[p]), j - s.M)
+Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (s.next[p], j - s.M)
 
 # Draws of one initial worldline before a hard-core placement is declared impossible.
 const PLACEMENT_ATTEMPTS = 10_000
@@ -184,13 +184,32 @@ function refresh_bounds!(s::System, p::Int)
     return nothing
 end
 
+# The System shape invariant, on which the @inbounds loops over a configuration rely: r is
+# dim × M × N, pot is M × N, radius has N entries, next is a permutation of 1:N, and every
+# Workspace array has the size its field comment states. The constructor fixes these sizes
+# and nothing resizes them.
+
+"""
+Check that a window of m links from bead j0 of particle p0 can be gathered into or written
+from `buffer`: p0 ∈ 1:N, j0 ∈ 1:M and 1 ≤ m < M, so chain positions j0..j0+m lie on slices of
+p0 and of next[p0] (see `chain_bead`), and `buffer` holds dim × (m + 1) beads.
+"""
+function check_window(s::System, buffer::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int)
+    checkbounds(s.r, :, j0, p0)
+    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
+    checkbounds(buffer, 1:s.dim, m + 1)
+    return nothing
+end
+
 """
 Write the interior beads 2..m of `buffer` (and their potentials `pot`) to chain positions
 j0+1 .. j0+m-1 of the chain starting at particle `p0`, following the permutation across
 slice M.
 """
 function write_chain!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int)
-    @inbounds for i in 1:(m - 1)
+    check_window(s, buffer, p0, j0, m)
+    checkbounds(pot, m)
+    @inbounds for i in 1:(m - 1) # bounds: check_window, and pot holds m entries
         p, j = chain_bead(s, p0, j0 + i)
         for d in 1:s.dim
             s.r[d, j, p] = buffer[d, i + 1]
@@ -204,7 +223,10 @@ end
 
 """Displace every bead of worldline p by δ (wrapped into the box), with new potentials `pot`."""
 function shift_worldline!(s::System, p::Int, δ::Vector{Float64}, pot::AbstractVector{Float64})
-    @inbounds for j in 1:s.M
+    checkbounds(s.r, :, :, p)
+    checkbounds(δ, s.dim)
+    checkbounds(pot, s.M)
+    @inbounds for j in 1:s.M # bounds: the three checks above and the System shape invariant
         for d in 1:s.dim
             s.r[d, j, p] = wrap(s.r[d, j, p] + δ[d], s.L)
         end
@@ -219,7 +241,9 @@ Exchange the worldline tails of particles n1 and n2 from slice `from` to M (none
 from > M) and their successors in the permutation.
 """
 function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
-    @inbounds for j in from:s.M
+    checkbounds(s.r, :, from:s.M, n1)
+    checkbounds(s.r, :, from:s.M, n2)
+    @inbounds for j in from:s.M # bounds: the two checks above and the System shape invariant
         for d in 1:s.dim
             s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
         end

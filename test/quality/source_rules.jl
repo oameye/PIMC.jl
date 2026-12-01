@@ -3,7 +3,8 @@
 # are types or enums); every random draw takes an explicit generator and the global one is
 # never named; no printing or logging, no @fastmath; global constants are plain literals;
 # `export` and `public` appear only in src/PIMC.jl; only src/system.jl writes the
-# configuration fields of a System (ADR 0005).
+# configuration fields of a System (ADR 0005); every `@inbounds` carries a `# bounds:`
+# justification.
 using Test
 include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
@@ -91,12 +92,32 @@ function violations(ex, file::String, out::Vector{String}, line::Int = 0, toplev
     return
 end
 
+# `@inbounds` removes the index check, so an out-of-range index reads or writes the wrong
+# memory silently. Each use states why its indices are in range: a `# bounds:` comment on
+# the same line or in the comment block directly above. Comments are not in the syntax tree,
+# so this reads text.
+function unjustified_inbounds!(out::Vector{String}, file::String)
+    lines = readlines(joinpath(SRC, file))
+    for (i, line) in enumerate(lines)
+        occursin("@inbounds", first(split(line, '#'; limit = 2))) || continue
+        justified = occursin("# bounds:", line)
+        k = i - 1
+        while !justified && k >= 1 && startswith(lstrip(lines[k]), '#')
+            justified = occursin("# bounds:", lines[k])
+            k -= 1
+        end
+        justified || push!(out, "$file:$i uses @inbounds without a `# bounds:` justification")
+    end
+    return out
+end
+
 @testset "source rules" begin
     files = source_files()
     @test length(files) >= 8
     for file in files
         out = String[]
         violations(parse_source(file), file, out)
+        unjustified_inbounds!(out, file)
         @testset "$file" begin
             isempty(out) || foreach(println, out)
             @test isempty(out)
