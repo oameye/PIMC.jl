@@ -20,7 +20,7 @@ Mutable buffers belong to one `System`/chain/task. Share only immutable setup pr
 
 ## Physics rules
 
-- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios (e.g. the Σ_old/Σ_new factor of a permutation move). State the acceptance formula next to its implementation.
+- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios (e.g. the Σ_old/Σ_new factor of a permutation move). State the acceptance formula next to its implementation, derive it in `docs/derivations.md`, and add a stationarity case for the move in `test/helpers/stationarity.jl` (the move dominating the chain, against an exact finite-M result); `test/moves/detailed_balance.jl` fails for an exported move without one.
 - A truncated, rejected-and-redrawn or otherwise modified proposal needs the matching correction in the acceptance; otherwise reject outright.
 - Adaptive step tuning runs only during thermalisation and is frozen during measurement.
 - Every physics change is tested statistically against an exact finite-M (fixed-Trotter-step) result where one exists, not against the continuum limit.

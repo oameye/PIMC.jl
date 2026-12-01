@@ -277,8 +277,25 @@ match. `check_interaction` is gone. Golden chains are bit-identical (the table i
 the same τ and λ). Evidence: suite 199/199, quality, strict, `make trim` 0 errors,
 `make trim-exe` PASS.
 
+## Round 16: derivations and their validation
+
+`docs/derivations.md` derives every formula the sampler relies on from the thesis: the
+target distribution and the minimum-image condition with its actual margins in the test
+suite, Metropolis–Hastings with path-wise detailed balance and the move mixture, the Lévy
+bridge (conditional Gaussian and telescoping product), `CenterOfMass`, `Reshape`, `Swap`
+(including the Σ(n₁; X)/Σ(n₁; X′) factor the thesis omits), pruning, the thermodynamic and
+virial estimators (the latter exact at finite M for a confined primitive action) and the
+contact propagator's τ derivative. Each result names its validating test.
+
+New validation: `test/moves/detailed_balance.jl` checks the sampled bridge means and full
+covariance and runs `Reshape` and `CenterOfMass` dominating the chain against exact
+finite-M results; `detailed_balance_swap.jl` does the same for `Swap` with and without a
+pair interaction. A coverage check fails for an exported move without a case. Mutants:
+dropping Σ/Σ′ (exchange 0.411 ± 0.003 against 0.394), using the unconditioned bridge
+variance (56 failures), and dropping the `CenterOfMass` pair term (energy 8.56 against 4.92)
+all fail.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
-Held by review, not by a gate: `@inbounds` justifications and the detailed-balance
-derivations, which the scenario tests back statistically (`audit.md`).
+Held by review, not by a gate: `@inbounds` justifications (`audit.md`).
