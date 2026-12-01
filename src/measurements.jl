@@ -29,9 +29,10 @@ Energy() = Energy(BinningAccumulator())
     VirialEnergy(s)
 
 Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2], valid for
-systems confined by the external potential. Throws an `ArgumentError` unless the
-interaction of `s` has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
-`NoInteraction`, `HarmonicPair`).
+systems confined by the external potential. Throws an `ArgumentError` unless the potential
+of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
+a pair virial ([`supports_virial`](@ref PIMC.supports_virial): `NoInteraction`,
+`HarmonicPair`).
 """
 struct VirialEnergy
     acc::BinningAccumulator
@@ -48,8 +49,11 @@ estimate(e::VirialEnergy) = estimate(e.acc)
 
 measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
-check_measurement(::VirialEnergy, s::System) =
-    supports_virial(s.interaction) ? nothing : throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
+function check_measurement(::VirialEnergy, s::System)
+    confining(s.potential) || throw(ArgumentError("the virial estimator needs a confining potential (confining is false)"))
+    supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
+    return nothing
+end
 
 measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
@@ -194,6 +198,7 @@ estimate(g::PairCorrelation) = estimate(g.acc)
 Bin centres and the probability density of the pair distance (per pair and slice).
 """
 function pair_distribution(g::PairCorrelation)
+    length(g.acc) > 0 || throw(ArgumentError("no samples taken"))
     Δ = g.rmax / g.nbins
     r = range(Δ / 2; step = Δ, length = g.nbins)
     total = sum(g.counts)
@@ -240,4 +245,7 @@ end
 estimate(c::PermutationCycles) = estimate(c.acc)
 
 """Fraction of particles in permutation cycles of each length 1..N."""
-cycle_distribution(c::PermutationCycles) = c.counts ./ sum(c.counts)
+function cycle_distribution(c::PermutationCycles)
+    length(c.acc) > 0 || throw(ArgumentError("no samples taken"))
+    return c.counts ./ sum(c.counts)
+end

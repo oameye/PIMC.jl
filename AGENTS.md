@@ -118,7 +118,7 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 |---|------|------|--------|-----------|
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package`, `Docs.undocumented_names` | package-level cleanliness; every public name documented | yes |
 | 1b | Source rules | `test/quality/source_rules.jl`, a syntax walk over `src/` | no `Union`, `Symbol`, `Nothing` or `missing`; every `rand`/`randn` takes a generator; no printing, `@fastmath` or mutable globals | yes |
-| 1c | Layering | `test/quality/layering.jl` | every file of `src/` uses only names defined in itself or earlier includes | yes |
+| 1c | Layering and module map | `test/quality/layering.jl` | every file of `src/` uses only names defined in itself or earlier includes; moves and measurements are independent; the module map in `docs/architecture/README.md` lists every public name under its owning file | yes |
 | 1d | Dependency reach | `test/quality/dependencies.jl` | no function reachable from the sampler's entry points uses a setup-only dependency (QuadGK, SpecialFunctions) | yes |
 | 2 | Concrete fields | `test/quality/concrete_types.jl` over all package structs | no abstract, `Function` or `Union` fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |

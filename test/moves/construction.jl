@@ -11,4 +11,8 @@ using PIMC, Test
     @test_throws ArgumentError run!(s, moves, -1, ())
     @test_throws ArgumentError run!(s, moves, 10, (); every = 0)
     @test_throws ArgumentError run!(s, moves, 10, (); weights = (1.0,))
+    @test_throws ArgumentError run!(s, (), 10, ())
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = Inf, L = 6.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = Inf)
+    @test_throws ArgumentError ContactInteraction2D(1.0; τ = -0.1, λ = 0.5, rmax = 1.0)
 end

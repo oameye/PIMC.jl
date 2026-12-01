@@ -3,11 +3,31 @@
 # the file that declares it (`function f end`) or, without a declaration, to the first file
 # defining a method, type, constant, enum or macro for it; no earlier file may define a
 # method for a declared function. Files listed in INDEPENDENT may not use each other's names
-# in either direction.
+# in either direction. The module map in docs/architecture/README.md lists every exported or
+# public name under the file that owns it.
 using Test
 
 const SRC = joinpath(@__DIR__, "..", "..", "src")
 const INDEPENDENT = [("moves.jl", "measurements.jl")]
+const MAP = joinpath(@__DIR__, "..", "..", "docs", "architecture", "README.md")
+
+# Names declared by `export` and `public` statements in src/PIMC.jl.
+function public_names()
+    names = Set{Symbol}()
+    for m in eachmatch(r"^(?:export|public) (.+)$"m, read(joinpath(SRC, "PIMC.jl"), String))
+        foreach(n -> push!(names, Symbol(strip(n))), split(m.captures[1], ","))
+    end
+    return names
+end
+
+# Rows of the module map table: file => names in its public-surface column.
+function module_map()
+    rows = Dict{String, Set{Symbol}}()
+    for m in eachmatch(r"^\| `([\w.]+\.jl)` \|[^|]*\|([^|]*)\|$"m, read(MAP, String))
+        rows[m.captures[1]] = Set(Symbol(x.captures[1]) for x in eachmatch(r"`([^`]+)`", m.captures[2]))
+    end
+    return rows
+end
 
 includes() = [m.captures[1] for m in eachmatch(r"^include\(\"(.+)\"\)"m, read(joinpath(SRC, "PIMC.jl"), String))]
 
@@ -141,6 +161,21 @@ end
             isempty(later) || println(file, " uses names from later files: ", join(later, ", "))
             @test isempty(later)
         end
+    end
+    @testset "module map lists every public name under its owner" begin
+        rows, public = module_map(), public_names()
+        @test Set(keys(rows)) == Set(files)
+        listed = reduce(vcat, [collect(v) for v in values(rows)])
+        @test allunique(listed)
+        @test Set(listed) == public
+        wrong = sort!(
+            [
+                "$n listed under $f, owned by $(get(files, get(owner, n, 0), "no file"))"
+                    for (f, ns) in rows for n in ns if get(owner, n, 0) != index[f]
+            ]
+        )
+        foreach(println, wrong)
+        @test isempty(wrong)
     end
     for (a, b) in INDEPENDENT
         i, j = index[a], index[b]

@@ -23,3 +23,13 @@ using Random: Xoshiro, randn
     naive = sqrt(1 / (1 - ϕ^2) / 400_000)
     @test err / naive ≈ sqrt((1 + ϕ) / (1 - ϕ)) rtol = 0.25
 end
+
+@testset "Few samples report at least the naive error" begin
+    acc = BinningAccumulator()
+    for x in (1.0, 3.0, 2.0, 5.0, 4.0)
+        push!(acc, x)
+    end
+    m, err = estimate(acc)
+    @test m == 3.0
+    @test err ≈ sqrt(2.5 / 5)          # sample variance 2.5 over 5 samples
+end

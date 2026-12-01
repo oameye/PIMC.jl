@@ -160,6 +160,26 @@ was not sound. Fixed:
 - ADR 0006 states the real obstacle to lazily sized per-move buffers (the static allocation
   proof), and ADR 0013 no longer claims `System` enforces the invariant against `parent`.
 
+## Round 12: independent audit of every area
+
+A fresh full audit (correctness, API, duplication, toolchain, docs) produced the work below.
+
+### 12a: correctness and validation
+
+- Pruning contract stated as "zero when either end is beyond R" (ADR 0004). The old text
+  ("both ends") was weaker than pruning needs: the wrap link of a permutation may be skipped
+  while its far end is in range. The contact propagator already met the stronger contract, so
+  no result changes; the contract test now checks both one-sided cases.
+- `estimate` never reports less than the naive error. Before, with fewer than 32 samples no
+  level qualified and the error was 0.
+- `VirialEnergy` requires `confining(potential)`, a new public trait (`HarmonicTrap` with k > 0);
+  on `FreeSpace` the virial theorem does not hold.
+- Validation: infinite β, L or λ; contact τ, λ and rmax; an empty move tuple; results read
+  before any sample (`pair_distribution`, `cycle_distribution`) now throw like `density`.
+- Module-map gate (layering.jl): the README table lists every exported or public name under
+  its owning file, checked against `src/PIMC.jl` and the ownership analysis.
+- Evidence: suite 164/164, quality, strict (golden bit-identical), `make trim` 0 errors.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.

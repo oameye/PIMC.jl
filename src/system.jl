@@ -62,7 +62,7 @@ function System(
     )
     N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
     M >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $M"))
-    β > 0 && L > 0 && λ > 0 || throw(ArgumentError("β, L and λ must be positive"))
+    0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
     0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
     τ = β / M

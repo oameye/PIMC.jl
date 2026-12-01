@@ -32,3 +32,16 @@ end
     @test_throws BoundsError measure!(d, s3)
     @test_throws BoundsError measure!(PermutationCycles(system()), system(N = 3))
 end
+
+@testset "VirialEnergy needs a confining potential" begin
+    free = System(FreeSpace(); N = 2, M = 8, β = 1.0, L = 6.0, seed = 1)
+    @test_throws ArgumentError VirialEnergy(free)
+end
+
+@testset "Results without samples throw" begin
+    s = system()
+    @test_throws ArgumentError estimate(Energy())
+    @test_throws ArgumentError density(Density(s))
+    @test_throws ArgumentError pair_distribution(PairCorrelation(s))
+    @test_throws ArgumentError cycle_distribution(PermutationCycles(s))
+end

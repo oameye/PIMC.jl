@@ -40,7 +40,10 @@ Base.length(acc::BinningAccumulator) = acc.counts[1]
 """
     estimate(acc::BinningAccumulator) -> (mean, error)
 
-Mean of all samples and its standard error corrected for autocorrelation by blocking.
+Mean of all samples and its standard error corrected for autocorrelation by blocking: the
+largest standard error over the levels that hold at least 32 blocks, and never less than the
+naive error of the samples themselves. With few samples it is only that naive error, which
+underestimates a correlated series.
 """
 function estimate(acc::BinningAccumulator)
     n = acc.counts[1]
@@ -49,7 +52,7 @@ function estimate(acc::BinningAccumulator)
     err = 0.0
     for level in 1:NLEVELS
         k = acc.counts[level]
-        k >= 32 || break
+        level == 1 || k >= 32 || break
         μ = acc.sums[level] / k
         variance = max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
         err = max(err, sqrt(variance / k))

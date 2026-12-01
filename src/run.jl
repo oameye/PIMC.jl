@@ -18,6 +18,7 @@ end
 end
 
 function cumulative_weights(moves::Tuple, weights::Tuple)
+    isempty(moves) && throw(ArgumentError("need at least one move"))
     length(weights) == length(moves) || throw(ArgumentError("need one weight per move"))
     all(w -> w >= 0, weights) && sum(weights) > 0 || throw(ArgumentError("weights must be non-negative and not all zero"))
     c = accumulate(+, map(Float64, weights))

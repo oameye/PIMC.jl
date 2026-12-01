@@ -5,6 +5,8 @@ External one-body potential. A subtype implements
 
 - `potential(V, x::AbstractVector{Float64}) -> Float64`, the value V(x);
 - `virial(V, x::AbstractVector{Float64}) -> Float64`, x·∇V(x), used by [`VirialEnergy`](@ref);
+- optionally `confining(V) = true` for a potential that confines the particles, which enables
+  [`VirialEnergy`](@ref);
 - optionally `check_dimension(V, dim)`, throwing an `ArgumentError` for unsupported `dim`.
 
 `System` is parameterised on the potential type, so evaluation is statically dispatched.
@@ -25,6 +27,14 @@ x·∇V(x) at one bead, used by [`VirialEnergy`](@ref). Required for every
 [`AbstractPotential`](@ref).
 """
 function virial end
+
+"""
+    confining(V::AbstractPotential) -> Bool
+
+Whether `V` confines the particles, so that the virial theorem behind
+[`VirialEnergy`](@ref) holds. Default `false`.
+"""
+confining(::AbstractPotential) = false
 
 """
     check_dimension(V::AbstractPotential, dim)
@@ -49,6 +59,7 @@ struct HarmonicTrap <: AbstractPotential
     k::Float64
 end
 
+confining(V::HarmonicTrap) = V.k > 0
 potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x)
 virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
 

@@ -11,7 +11,7 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   used by the thermodynamic [`Energy`](@ref) estimator;
 - `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
-  its derivative are exactly zero whenever |r| > R and |r′| > R (default `Inf`). A finite range lets the
+  its derivative are exactly zero whenever |r| > R or |r′| > R (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
@@ -60,8 +60,11 @@ hardcore_radius(::AbstractInteraction) = 0.0
     interaction_range(U::AbstractInteraction) -> Float64
 
 A separation R such that the pair action and its derivative are exactly zero for a link
-with |r| > R and |r′| > R, so the moves may skip particle pairs whose worldlines are farther
-apart. Default `Inf`.
+with |r| > R or |r′| > R, so the moves may skip particle pairs whose worldlines are farther
+apart. Either end suffices because the bounds cover the beads of a worldline but not the bead
+its last link reaches on the next particle of the permutation. A primitive pair potential of
+finite range does not satisfy this (its link action is nonzero while one end is in range) and
+keeps the default `Inf`, which disables pruning.
 """
 interaction_range(::AbstractInteraction) = Inf
 
@@ -138,6 +141,8 @@ end
 
 function ContactInteraction2D(g0::Real; τ::Real, λ::Real, rmax::Real, ngrid::Integer = 200, rtol::Real = 1.0e-8)
     g0 > 0 || throw(ArgumentError("g0 must be positive"))
+    0 < τ < Inf && 0 < λ < Inf || throw(ArgumentError("τ and λ must be positive and finite"))
+    rmax < Inf || throw(ArgumentError("rmax must be finite"))
     ngrid >= 2 || throw(ArgumentError("ngrid must be at least 2"))
     a = exp(-2π / g0)
     rmax > a || throw(ArgumentError("rmax must exceed the scattering length $a"))

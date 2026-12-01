@@ -1,8 +1,10 @@
 # Pair pruning. Every bead of worldline p lies within torus distance radius[p] of its centre
 # bead (maintained by refresh_bounds! in system.jl). By the triangle inequality on the torus,
 # two bead sets whose centres are farther apart than the sum of their radii plus the
-# interaction range have no pair within range, so every pair action between them is exactly
-# zero and can be skipped without changing any sum.
+# interaction range have no pair within range. Every link of p against q then starts out of
+# range (the link from slice M ends on the next particle of the permutation, which the bounds
+# do not cover, but its start is bounded), so by the interaction_range contract (zero when
+# either end is beyond R) its pair action is exactly zero and can be skipped.
 
 # The relative margin covers rounding in the bound; skipped terms must be exact zeros.
 @inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
