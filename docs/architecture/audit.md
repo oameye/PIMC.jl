@@ -68,11 +68,12 @@ architecture found in rounds 1 to 12, with its final state. Task numbers refer t
 
 ## Public API changes
 
-`main` still carries the thesis code, whose API (`System(V; dV, T)`, `Update`,
-`ZMeasurement`, `levy!`) the revival replaced in PR #7; nothing below exists on `main` or in a
-release. Within the revival stack these are the deliberate changes to names already
-introduced, each a correction rather than a preference. Every other public name and every
-numerical result (golden chains) is preserved.
+The package has no release, and the maintainer's policy is that breaking changes are welcome
+whenever they give a better API: no compatibility shims are kept, callers are migrated and
+the old form is deleted. `main` still carries the thesis code, whose API (`System(V; dV, T)`,
+`Update`, `ZMeasurement`, `levy!`) the revival replaced in PR #7. The table lists the breaking
+changes made to names the revival introduced, so users of the branch can follow them.
+Numerical results are preserved: the golden chains are bit-identical across them.
 
 | Change | Round | Reason |
 |---|---|---|
