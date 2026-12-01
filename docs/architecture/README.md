@@ -8,7 +8,7 @@ statically dispatched, allocation-free and trimmable (gates 3 to 6).
 ## Module map
 
 One Julia module, `PIMC`, split into files with a strict include order. Each file depends
-only on files above it.
+only on itself and files above it; `test/quality/layering.jl` enforces this.
 
 | File | Owns | Public surface |
 |---|---|---|
@@ -18,18 +18,17 @@ only on files above it.
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
 | `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` (public, not exported) |
 | `pruning.jl` | worldline bounds; which particle pairs can interact | none |
-| `moves.jl` | Metropolis–Hastings moves, their bookkeeping (`MoveStats`), the sweep loop | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `thermalise!`, `run!`, `acceptance_ratio`, `attempts` |
-| `measurements.jl` | estimators | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
+| `moves.jl` | Metropolis–Hastings moves and their bookkeeping (`MoveStats`) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `acceptance_ratio`, `attempts` |
+| `measurements.jl` | estimators, and the check that a measurement fits a system | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |
+| `run.jl` | the driver: move selection, measurement schedule, argument validation | `thermalise!`, `run!` |
 
 ```
-geometry ─┬─────────────► system ──► pruning ──► moves
-          │                ▲  ▲                    │
-accumulator│     potentials┘  └interactions        ▼
-          └─────────────────────────────────► measurements
+geometry, accumulator ──► potentials, interactions ──► system ──► pruning ──┬──► moves ────────┬──► run
+                                                                            └──► measurements ─┘
 ```
 
-No file reaches back up the chain. Moves and measurements read the configuration; only
-`system.jl` writes it.
+Moves and measurements are independent of each other and read the configuration; only
+`system.jl` writes it. The driver `run.jl` is the only file that knows both.
 
 ## State ownership
 

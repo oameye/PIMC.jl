@@ -7,6 +7,12 @@ are passed to [`run!`](@ref) as a tuple and each is called through this function
 function measure! end
 
 """
+Throw an `ArgumentError` unless measurement `m`, built for one system, can measure `s`.
+Measurements that size buffers from their system implement it; [`run!`](@ref) calls it once.
+"""
+check_measurement(m, s::System) = nothing
+
+"""
     Energy()
 
 Thermodynamic energy estimator, -∂ ln Z/∂β at fixed M:
@@ -100,6 +106,12 @@ function Density(s::System; nbins::Integer = 100)
     return Density(Int(nbins), s.dim, s.L, s.M, zeros(Int(nbins)^s.dim), 0)
 end
 
+function check_measurement(h::Density, s::System)
+    h.dim == s.dim && h.M == s.M && h.L == s.L ||
+        throw(ArgumentError("Density was built for a different box, dimension or bead count"))
+    return nothing
+end
+
 function measure!(h::Density, s::System)
     Δ = 2h.L / h.nbins
     @inbounds for p in 1:s.N, j in 1:s.M
@@ -147,8 +159,13 @@ end
 
 function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L)
     s.N >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    rmax > 0 || throw(ArgumentError("rmax must be positive"))
     return PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
 end
+
+check_measurement(::PairCorrelation, s::System) =
+    s.N >= 2 ? nothing : throw(ArgumentError("pair correlations need at least two particles"))
 
 function measure!(g::PairCorrelation, s::System)
     Δ = g.rmax / g.nbins
@@ -191,6 +208,9 @@ struct PermutationCycles
 end
 
 PermutationCycles(s::System) = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
+
+check_measurement(c::PermutationCycles, s::System) =
+    length(c.visited) == s.N ? nothing : throw(ArgumentError("PermutationCycles was built for a different particle number"))
 
 function measure!(c::PermutationCycles, s::System)
     fill!(c.visited, false)

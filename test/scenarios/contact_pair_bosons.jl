@@ -6,16 +6,6 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 
-function contact_run(g0, moves, seed)
-    β, M, λ = 1.0, 20, 0.5
-    U = ContactInteraction2D(g0; τ = β / M, λ, rmax = 2.5, ngrid = 160)
-    s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 8.0, λ, seed, initial_extent = 2.0)
-    energy, cycles = Energy(), PermutationCycles(s)
-    thermalise!(s, moves, 50_000)
-    run!(s, moves, 3_000_000, (energy, cycles); every = 10)
-    return estimate(energy), estimate(cycles)
-end
-
 @testset "contact interaction, bosons (g0 = 1)" begin
     E, Pex = contact_run(1.0, (CenterOfMass(1.0), Reshape(10), Swap(10)), 82)
     exact, exact_ex = exact_contact_energy(1.0, 1.0; bosons = true), exact_contact_exchange(1.0, 1.0)

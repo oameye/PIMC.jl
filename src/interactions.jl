@@ -129,9 +129,7 @@ struct ContactInteraction2D <: AbstractInteraction
     a::Float64
     τ::Float64
     λ::Float64
-    rmin::Float64
-    Δr::Float64
-    ngrid::Int
+    Δr::Float64      # grid step; the grid starts at a
     a2::Float64      # a², hard-core test on squared distances
     rmax2::Float64   # squared outer edge of the table
     T::Matrix{Float64}
@@ -152,7 +150,7 @@ function ContactInteraction2D(g0::Real; τ::Real, λ::Real, rmax::Real, ngrid::I
         T[j, i], dTdσ[j, i] = T[i, j], dTdσ[i, j]
     end
     rlast = a + (ngrid - 1) * step(rs)
-    return ContactInteraction2D(Float64(g0), a, Float64(τ), Float64(λ), a, step(rs), Int(ngrid), a^2, rlast^2, T, dTdσ)
+    return ContactInteraction2D(Float64(g0), a, Float64(τ), Float64(λ), step(rs), a^2, rlast^2, T, dTdσ)
 end
 
 # t(k) of the 2D T-matrix, 1/((2/π)(γ + ln(k a/2))), written with ln a = -2π/g0.
@@ -193,12 +191,13 @@ end
 hardcore_radius(U::ContactInteraction2D) = U.a
 interaction_range(U::ContactInteraction2D) = sqrt(U.rmax2)
 
-# Bilinear interpolation on the uniform table; callers guarantee rmin ≤ r1, r2 ≤ rmax.
+# Bilinear interpolation on the uniform table; callers guarantee a ≤ r1, r2 ≤ rmax.
 function interpolate_table(U::ContactInteraction2D, table::Matrix{Float64}, r1::Float64, r2::Float64)
-    x = (r1 - U.rmin) / U.Δr + 1
-    y = (r2 - U.rmin) / U.Δr + 1
-    i = clamp(floor(Int, x), 1, U.ngrid - 1)
-    j = clamp(floor(Int, y), 1, U.ngrid - 1)
+    ngrid = size(table, 1)
+    x = (r1 - U.a) / U.Δr + 1
+    y = (r2 - U.a) / U.Δr + 1
+    i = clamp(floor(Int, x), 1, ngrid - 1)
+    j = clamp(floor(Int, y), 1, ngrid - 1)
     fx, fy = x - i, y - j
     @inbounds return (1 - fx) * (1 - fy) * table[i, j] + fx * (1 - fy) * table[i + 1, j] +
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]

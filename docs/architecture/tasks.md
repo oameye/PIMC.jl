@@ -23,4 +23,9 @@ says otherwise.
 | T13 | House rules (no `Union`, no `Symbol` options, explicit RNG, no printing in `src`) enforced only by review | AGENTS.md | done (round 3): `test/quality/source_rules.jl` |
 | T14 | Gate lists duplicated in the Makefile and the CI matrix; StrictMode gate files live in `test/quality` but run in `test/strict` | `Makefile`, `Quality.yml` | done (round 3): `test/strict/`, wildcard lists, CI listing job |
 | T15 | Move scratch buffers live in the shared `Workspace`, so a new move edits `system.jl` | `Workspace` | pending (ADR 0006) |
+| T17 | `BinningAccumulator.haspending` duplicates the parity of `counts`; `ContactInteraction2D.rmin` duplicates `a` and `ngrid` the table size | `accumulator.jl`, `interactions.jl` | done (round 6) |
+| T18 | The sweep driver in `moves.jl` called `measure!` from a later file, contradicting the documented dependency order | `moves.jl` | done (round 6): `run.jl`; `test/quality/layering.jl` |
+| T19 | `Density` and `PermutationCycles` index under `@inbounds` with sizes from the system they were built for; a different system in `run!` read out of bounds | `measurements.jl` | done (round 6): `check_measurement`, called once by `run!` |
+| T20 | Validation uneven: `PairCorrelation`, move constructors and step counts unchecked while `Density` checks | `measurements.jl`, `moves.jl` | done (round 6) |
+| T21 | `contact_run` copied into two scenario files; dead `binned_error` kept Statistics in the test environment | `test/` | done (round 6) |
 | T16 | `VirialEnergy` validates the interaction on every `measure!` call instead of at construction | `measurements.jl` | done (round 5): `VirialEnergy(s)` checks once; breaking, `VirialEnergy()` removed |

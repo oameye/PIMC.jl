@@ -1,0 +1,66 @@
+# The Monte Carlo driver: move selection, measurement scheduling and the public entry points.
+# It depends on moves.jl and measurements.jl and nothing depends on it.
+
+@inline function step!(move::MonteCarloMove, s::System, tune::Bool)
+    record!(move.stats, attempt!(move, s))
+    tune && tune!(move, s)
+    return nothing
+end
+
+@inline select_and_step!(::Tuple{}, ::Tuple{}, u::Float64, s::System, tune::Bool) = nothing
+@inline function select_and_step!(moves::Tuple, cumulative::Tuple, u::Float64, s::System, tune::Bool)
+    if u <= first(cumulative) || length(moves) == 1
+        step!(first(moves), s, tune)
+    else
+        select_and_step!(Base.tail(moves), Base.tail(cumulative), u, s, tune)
+    end
+    return nothing
+end
+
+function cumulative_weights(moves::Tuple, weights::Tuple)
+    length(weights) == length(moves) || throw(ArgumentError("need one weight per move"))
+    all(w -> w >= 0, weights) && sum(weights) > 0 || throw(ArgumentError("weights must be non-negative and not all zero"))
+    c = accumulate(+, map(Float64, weights))
+    return map(x -> x / last(c), c)
+end
+
+measure_all!(::Tuple{}, ::System) = nothing
+function measure_all!(measurements::Tuple, s::System)
+    measure!(first(measurements), s)
+    return measure_all!(Base.tail(measurements), s)
+end
+
+function sweep!(s::System, moves::Tuple, cumulative::Tuple, nsteps::Int, measurements::Tuple, every::Int, tune::Bool)
+    for step in 1:nsteps
+        select_and_step!(moves, cumulative, rand(s.rng), s, tune)
+        step % every == 0 && measure_all!(measurements, s)
+    end
+    return s
+end
+
+"""
+    thermalise!(s, moves::Tuple, nsteps; weights = ones)
+
+Apply `nsteps` moves, each chosen with probability proportional to its weight, tuning move
+sizes as they go. Take no measurements.
+"""
+function thermalise!(s::System, moves::Tuple, nsteps::Integer; weights::Tuple = map(_ -> 1.0, moves))
+    nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
+    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), (), typemax(Int), true)
+end
+
+"""
+    run!(s, moves::Tuple, nsteps, measurements::Tuple; every = 10, weights = ones)
+
+Apply `nsteps` moves with frozen move sizes and call every measurement after each `every`
+moves. Each measurement must have been built for a system of the same shape as `s`.
+"""
+function run!(
+        s::System, moves::Tuple, nsteps::Integer, measurements::Tuple;
+        every::Integer = 10, weights::Tuple = map(_ -> 1.0, moves),
+    )
+    nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
+    every >= 1 || throw(ArgumentError("every must be positive"))
+    foreach(m -> check_measurement(m, s), measurements)
+    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), measurements, Int(every), false)
+end

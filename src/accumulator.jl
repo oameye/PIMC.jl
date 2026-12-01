@@ -4,21 +4,19 @@ const NLEVELS = 40
     BinningAccumulator()
 
 Online blocking analysis of a correlated time series in constant memory. Level `l` holds
-the running sum and sum of squares of block means over blocks of `2^(l-1)` samples. The
+the running sum and sum of squares of block means over blocks of `2^(l-1)` samples; while
+its count is odd it also holds the last block mean, waiting for a partner. The
 error estimate is the largest standard error over levels that still hold at least 32
 blocks, which is the plateau value once blocks are longer than the autocorrelation time.
 """
-mutable struct BinningAccumulator
-    const sums::Vector{Float64}
-    const squares::Vector{Float64}
-    const counts::Vector{Int}
-    const pending::Vector{Float64}
-    const haspending::Vector{Bool}
+struct BinningAccumulator
+    sums::Vector{Float64}
+    squares::Vector{Float64}
+    counts::Vector{Int}
+    pending::Vector{Float64}
 end
 
-BinningAccumulator() = BinningAccumulator(
-    zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), falses(NLEVELS) |> collect,
-)
+BinningAccumulator() = BinningAccumulator(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS))
 
 function Base.push!(acc::BinningAccumulator, x::Float64)
     level = 1
@@ -26,13 +24,11 @@ function Base.push!(acc::BinningAccumulator, x::Float64)
         acc.sums[level] += x
         acc.squares[level] += x * x
         acc.counts[level] += 1
-        if acc.haspending[level]
-            x = (acc.pending[level] + x) / 2
-            acc.haspending[level] = false
+        if iseven(acc.counts[level])
+            x = (acc.pending[level] + x) / 2   # completes a block of the next level
             level += 1
         else
             acc.pending[level] = x
-            acc.haspending[level] = true
             break
         end
     end

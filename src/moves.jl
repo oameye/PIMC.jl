@@ -158,7 +158,10 @@ mutable struct CenterOfMass <: MonteCarloMove
     const stats::MoveStats
 end
 
-CenterOfMass(step::Real) = CenterOfMass(Float64(step), MoveStats())
+function CenterOfMass(step::Real)
+    0 < step < Inf || throw(ArgumentError("step must be positive and finite, got $step"))
+    return CenterOfMass(Float64(step), MoveStats())
+end
 
 function attempt!(move::CenterOfMass, s::System)
     rng, w = s.rng, s.work
@@ -232,7 +235,10 @@ mutable struct Reshape <: MonteCarloMove
     const stats::MoveStats
 end
 
-Reshape(slices::Integer) = Reshape(Int(slices), MoveStats())
+function Reshape(slices::Integer)
+    slices >= 2 || throw(ArgumentError("a reshape window needs at least two links, got $slices"))
+    return Reshape(Int(slices), MoveStats())
+end
 
 function attempt!(move::Reshape, s::System)
     rng, w = s.rng, s.work
@@ -284,7 +290,10 @@ struct Swap <: MonteCarloMove
     stats::MoveStats
 end
 
-Swap(slices::Integer) = Swap(Int(slices), MoveStats())
+function Swap(slices::Integer)
+    slices >= 2 || throw(ArgumentError("a swap window needs at least two links, got $slices"))
+    return Swap(Int(slices), MoveStats())
+end
 
 tune!(::Swap, ::System) = nothing
 
@@ -364,67 +373,4 @@ function attempt!(move::Swap, s::System)
     write_chain!(s, newA, w.pot_a, n1, j0, m)
     write_chain!(s, newB, w.pot_b, n2, j0, m)
     return true
-end
-
-# ---------------------------------------------------------------------------------------------
-
-@inline function step!(move::MonteCarloMove, s::System, tune::Bool)
-    record!(move.stats, attempt!(move, s))
-    tune && tune!(move, s)
-    return nothing
-end
-
-@inline select_and_step!(::Tuple{}, ::Tuple{}, u::Float64, s::System, tune::Bool) = nothing
-@inline function select_and_step!(moves::Tuple, cumulative::Tuple, u::Float64, s::System, tune::Bool)
-    if u <= first(cumulative) || length(moves) == 1
-        step!(first(moves), s, tune)
-    else
-        select_and_step!(Base.tail(moves), Base.tail(cumulative), u, s, tune)
-    end
-    return nothing
-end
-
-function cumulative_weights(moves::Tuple, weights::Tuple)
-    length(weights) == length(moves) || throw(ArgumentError("need one weight per move"))
-    all(w -> w >= 0, weights) && sum(weights) > 0 || throw(ArgumentError("weights must be non-negative and not all zero"))
-    c = accumulate(+, map(Float64, weights))
-    return map(x -> x / last(c), c)
-end
-
-measure_all!(::Tuple{}, ::System) = nothing
-function measure_all!(measurements::Tuple, s::System)
-    measure!(first(measurements), s)
-    return measure_all!(Base.tail(measurements), s)
-end
-
-function sweep!(s::System, moves::Tuple, cumulative::Tuple, nsteps::Int, measurements::Tuple, every::Int, tune::Bool)
-    for step in 1:nsteps
-        select_and_step!(moves, cumulative, rand(s.rng), s, tune)
-        step % every == 0 && measure_all!(measurements, s)
-    end
-    return s
-end
-
-"""
-    thermalise!(s, moves::Tuple, nsteps; weights = ones)
-
-Apply `nsteps` moves, each chosen with probability proportional to its weight, tuning move
-sizes as they go. Take no measurements.
-"""
-function thermalise!(s::System, moves::Tuple, nsteps::Integer; weights::Tuple = map(_ -> 1.0, moves))
-    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), (), typemax(Int), true)
-end
-
-"""
-    run!(s, moves::Tuple, nsteps, measurements::Tuple; every = 10, weights = ones)
-
-Apply `nsteps` moves with frozen move sizes and call every measurement after each `every`
-moves.
-"""
-function run!(
-        s::System, moves::Tuple, nsteps::Integer, measurements::Tuple;
-        every::Integer = 10, weights::Tuple = map(_ -> 1.0, moves),
-    )
-    every >= 1 || throw(ArgumentError("every must be positive"))
-    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), measurements, Int(every), false)
 end

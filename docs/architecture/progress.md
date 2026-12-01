@@ -74,6 +74,22 @@ five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
   scenario tests, the trim program) migrated. Approved by the maintainer.
 - `test/measurements/virial.jl` checks acceptance and rejection at construction.
 
+## Round 6: derived state, layering, validation (T17 to T21)
+
+- Redundant stored state derived instead: the accumulator's pending flag is the parity of its
+  count, the contact table starts at `a` and knows its own size.
+- The driver (`step!`, move selection, measurement schedule, `thermalise!`, `run!`) moved to
+  `src/run.jl`, included last; moves and measurements no longer depend on each other.
+  `test/quality/layering.jl` checks that every file uses only names from itself and earlier
+  files; it reports the old `moves.jl` to `measure!` dependency when run on the previous tree.
+- `run!` checks once that every measurement fits the system (`check_measurement`), which
+  closes an out-of-bounds write under `@inbounds`. Move constructors, `PairCorrelation` and
+  step counts reject invalid arguments. Previously accepted degenerate windows
+  (`Reshape(1)`, `Swap(1)`, silently widened to 2) now throw.
+- Test duplication removed; the test environment no longer depends on Statistics.
+- Evidence: golden 8/8 bit-identical (chains and energies), suite 145/145, quality and strict
+  gates green.
+
 ## Remaining
 
 T15 pending: to be decided with the design of the worm moves, which add open-worldline state

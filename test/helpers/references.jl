@@ -1,10 +1,9 @@
-# Exact finite-M references for the primitive action, and correlated-error estimation.
+# Exact finite-M references for the primitive action, and agreement within error bars.
 #
 # Units ħ = m = 1 (λ = 1/2), harmonic trap V = r²/2. A Gaussian ring polymer mode with mass
 # m and frequency ω has action Σⱼ [m (xⱼ₊₁ - xⱼ)²/2τ + τ m ω² xⱼ²/2]; its partition function,
 # energy and ⟨x²⟩ depend on the boundary condition only through the mode angles θ:
 # periodic θₖ = 2πk/M (closed ring), antiperiodic θₖ = (2k+1)π/M (ring closed onto -x).
-using Statistics: mean, var
 
 periodic(M) = (2π * k / M for k in 0:(M - 1))
 antiperiodic(M) = ((2k + 1) * π / M for k in 0:(M - 1))
@@ -51,24 +50,6 @@ function exact_pair_r2(β, M, d; κ = 0.0, bosons::Bool)
     bosons || return x2_per
     p = exchange_probability(β, M, d, κ)
     return (1 - p) * x2_per + p * d * mode_x2(antiperiodic(M), τ, ω, M, 0.5)
-end
-
-"""
-    binned_error(x) -> (mean, error)
-
-Standard error of the mean of a correlated series by blocking: the largest
-block-mean standard error over block sizes that keep at least 32 blocks.
-"""
-function binned_error(x::AbstractVector{<:Real})
-    err = sqrt(var(x) / length(x))
-    b = 2
-    while length(x) ÷ b >= 32
-        nblocks = length(x) ÷ b
-        blocks = [mean(@view x[((i - 1) * b + 1):(i * b)]) for i in 1:nblocks]
-        err = max(err, sqrt(var(blocks) / nblocks))
-        b *= 2
-    end
-    return mean(x), err
 end
 
 """`true` when an estimate `(value, error)` lies within `nσ` standard errors of `exact`."""

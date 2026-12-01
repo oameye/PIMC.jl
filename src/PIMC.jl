@@ -35,5 +35,6 @@ include("system.jl")
 include("pruning.jl")
 include("moves.jl")
 include("measurements.jl")
+include("run.jl")
 
 end # module
