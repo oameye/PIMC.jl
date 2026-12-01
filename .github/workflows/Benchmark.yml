@@ -29,7 +29,8 @@ jobs:
           echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
       - name: Benchmark base and head, each with its own script
         run: |
+          mkdir -p "$RUNNER_TEMP/results"
           for rev in "$BASE" "$HEAD"; do
-            benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir=results/
+            benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir="$RUNNER_TEMP/results"
           done
-          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir=results/ >> "$GITHUB_STEP_SUMMARY"
+          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir="$RUNNER_TEMP/results" >> "$GITHUB_STEP_SUMMARY"
