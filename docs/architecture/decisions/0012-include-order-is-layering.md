@@ -18,8 +18,8 @@ direction. `test/quality/layering.jl` enforces this from the syntax of `src/`.
 
 ## Consequences
 
-A new move touches `moves.jl` and a new measurement `measurements.jl`; neither touches the
-other. A name belongs to the file declaring it with `function f end`, otherwise to the first
+A new move touches `moves.jl` (and the `Workspace` in `system.jl` if it needs scratch
+buffers, ADR 0006) and a new measurement `measurements.jl`; neither touches the other. A name belongs to the file declaring it with `function f end`, otherwise to the first
 file defining it; a method of a declared function in an earlier file is reported, so a stub
 cannot smuggle a later dependency in. Qualified uses (`PIMC.f`), macros and definitions
 inside top-level conditionals count. Local variables, arguments and field names are not

@@ -18,7 +18,7 @@ each under the file that defines it. `test/quality/layering.jl` enforces both.
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `confining`, `check_dimension` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
 | `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `particle_count`, `bead_count`, `imaginary_time_step`, `rng_seed`, `positions`, `check_invariants` |
-| `pruning.jl` | worldline bounds; which particle pairs can interact | none |
+| `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `move_size`, `acceptance_ratio`, `attempts` |
 | `measurements.jl` | estimators, and the check that a measurement fits a system | `Energy`, `VirialEnergy`, `Density`, `density`, `PairCorrelation`, `pair_distribution`, `PermutationCycles`, `cycle_distribution`, `measure!` |
 | `run.jl` | the driver: move selection, measurement schedule, argument validation | `thermalise!`, `run!` |
@@ -39,9 +39,9 @@ configuration, and the driver `run.jl` is the only file that knows both.
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L, L) up to rounding | `System` | every coordinate in the closed box [-L, L] | `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
+| bead positions `r` (dim × M × N), wrapped into [-L, L) up to rounding | `System` | every coordinate in the closed box [-L, L] | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
-| potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same mutators that write `r` |
+| potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
 | RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |

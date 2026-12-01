@@ -12,4 +12,4 @@ A `Vector{MonteCarloMove}` dispatches dynamically on every step and blocks `--tr
 
 ## Consequences
 
-Adding a move is a new type with `attempt!`, `tune!` and a `stats::MoveStats` field. The set of moves in one run is fixed at the call site.
+Adding a move is a new type in `moves.jl` with `attempt!`, `tune!`, `move_size` and a `stats::MoveStats` field, plus any scratch buffers it needs in the `Workspace` of `system.jl` (ADR 0006). The set of moves in one run is fixed at the call site.

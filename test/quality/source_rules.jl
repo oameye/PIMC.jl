@@ -2,7 +2,8 @@
 # `Nothing` or `missing`, and no symbol literals except as field names (absence and options
 # are types or enums); every random draw takes an explicit generator and the global one is
 # never named; no printing or logging, no @fastmath; global constants are plain literals;
-# `export` and `public` appear only in src/PIMC.jl.
+# `export` and `public` appear only in src/PIMC.jl; only src/system.jl writes the
+# configuration fields of a System (ADR 0005).
 using Test
 include(joinpath(@__DIR__, "..", "helpers", "source.jl"))
 
@@ -22,6 +23,29 @@ is_method(lhs) = lhs isa Expr && (lhs.head in (:call, :where) || (lhs.head === :
 is_doc(ex::Expr) = ex.head === :macrocall && ex.args[1] == GlobalRef(Core, Symbol("@doc"))
 is_literal(x) = x isa Number || x isa String
 
+# The configuration of a System, written only by the mutators in system.jl.
+const CONFIGURATION = (:r, :pot, :radius, :next)
+const ASSIGNMENTS = Symbol.(("=", ".=", "+=", "-=", "*=", "/=", ".+=", ".-=", ".*=", "./="))
+is_field(x) = x isa Expr && x.head === :. && length(x.args) == 2 && x.args[2] isa QuoteNode && x.args[2].value in CONFIGURATION
+# `x.r`, `x.r[...]`, `view(x.r, ...)` or `@view x.r[...]`.
+configuration_target(x) = x isa Expr && (
+    is_field(x) || (x.head === :ref && configuration_target(x.args[1])) ||
+        (x.head === :call && x.args[1] === :view && configuration_target(x.args[2])) ||
+        (x.head === :macrocall && bare(x.args[1]) === Symbol("@view") && configuration_target(x.args[end]))
+)
+elements(x) = x isa Expr && x.head === :tuple ? x.args : (x,)
+# An assignment to a configuration target (tuple swaps included), a binding that aliases a
+# configuration field (`r = s.r`), or a mutating `!` call that receives a configuration target.
+function writes_configuration(ex::Expr)
+    if ex.head in ASSIGNMENTS
+        any(configuration_target, elements(ex.args[1])) && return true
+        return ex.head === :(=) && any(is_field, elements(ex.args[2]))
+    end
+    ex.head === :call || return false
+    f = bare(ex.args[1])
+    return f isa Symbol && endswith(string(f), "!") && any(configuration_target, ex.args[2:end])
+end
+
 function violations(ex, file::String, out::Vector{String}, line::Int = 0, toplevel::Bool = true)
     report(msg) = push!(out, "$file:$line $msg")
     if ex isa Symbol
@@ -34,6 +58,7 @@ function violations(ex, file::String, out::Vector{String}, line::Int = 0, toplev
         return
     end
     args = ex.args
+    file != "system.jl" && writes_configuration(ex) && report("writes the configuration of a System outside src/system.jl")
     if ex.head === :.
         # field access and qualified names: `x.field`, `Base.name`
         if length(args) == 2 && args[2] isa QuoteNode

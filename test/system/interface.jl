@@ -3,7 +3,7 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
-    interaction_range, supports_virial
+    interaction_range, supports_virial, check_interaction
 
 potentials = [
     FreeSpace(), HarmonicTrap(1.3),
@@ -55,6 +55,19 @@ end
     end
     @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
     @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+    # the derivative matches a finite difference in τ, for interactions not fixed to one τ
+    h = 1.0e-6
+    τ_free = try
+        check_interaction(U, 2, τ - h, λ); check_interaction(U, 2, τ + h, λ); true
+    catch
+        false
+    end
+    if τ_free
+        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.9, 0.4, 0.2))
+            fd = (pair_action(U, rr, rr′, dd, τ + h, λ) - pair_action(U, rr, rr′, dd, τ - h, λ)) / 2h
+            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ fd atol = 1.0e-7 rtol = 1.0e-6
+        end
+    end
     if supports_virial(U)
         # a primitive pair potential: the link action is -τ U(r) when r = r′
         Upot(rr) = -pair_action(U, rr, rr, 0.0, τ, λ) / τ

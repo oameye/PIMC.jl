@@ -223,6 +223,33 @@ link, the seed handling, the argument swap and `max_distance`. Fixed:
 - Evidence: suite 190/190, quality, strict (golden: existing files bit-identical), `make trim`
   0 errors, `make trim-exe` PASS.
 
+## Round 14: fresh full scan and convergence check
+
+An independent scan of the whole codebase against the acceptance criteria found no sampling
+bug, no cycle, no new duplicate and no setup-only dependency on the hot path, and verified
+every retained item's reason. Fixed:
+
+- The single-writer rule (ADR 0005) was claimed as gated but was not: a write to `s.r` from
+  `moves.jl` passed every gate. `source_rules.jl` now rejects, outside `system.jl`,
+  assignments to the configuration fields (indexed, broadcast, through views, tuple swaps),
+  aliasing bindings and `!` calls receiving them. Six mutants (direct write, tuple swap, alias
+  and write, `levy_bridge!` on a view, `@view` broadcast, aliased swap of `next`) all fail.
+- The workload coverage test derives the measurement types from the methods of `measure!`.
+- `PairCorrelation(s)` reuses `check_measurement`.
+- `pair_action_derivative` is checked against a finite difference in τ for every interaction
+  whose `check_interaction` accepts any τ.
+- Docs: `pruning.jl` owns the queries, not the bounds; `initialise_paths!` is a writer; ADRs
+  0002 and 0012 say what a new move touches; the top-level README no longer lists gates.
+  `audit.md` records the Julia version in the workflows and the rules held by review.
+- The Benchmark workflow compares each PR with its base, so stacked PRs are benchmarked.
+- Evidence: suite 195/195, quality, strict (golden unchanged), `make trim` 0 errors,
+  `make trim-exe` PASS; PR #13 CI 16/16.
+
+Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
+open item (swap and alias writes) is fixed and verified by its six mutants.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
+Held by review, not by a gate: public-API-only tests, `@inbounds` justifications and the
+detailed-balance derivations (`audit.md`).

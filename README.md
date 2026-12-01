@@ -50,7 +50,7 @@ julia --project=examples examples/ring_lattice_density.jl
 
 ```sh
 make test      # ordinary suite, in parallel with ParallelTestRunner
-make quality   # Aqua, ExplicitImports, concrete fields, inference, JET
+make quality   # static contracts in test/quality/ (list: make gates)
 ```
 
 The scenario tests compare against exact finite-bead results of the primitive action (energies,

@@ -8,7 +8,7 @@ Positions, the potential cache, worldline bounds and the permutation were writte
 
 ## Decision
 
-`write_chain!`, `shift_worldline!` and `exchange_tails!` in `system.jl` are the only writers. Each leaves every cache consistent with the positions. `PIMC.check_invariants` (public, not exported) verifies the invariants.
+`initialise_paths!` (at construction), `write_chain!`, `shift_worldline!`, `exchange_tails!` and `refresh_bounds!` in `system.jl` are the only writers; `test/quality/source_rules.jl` rejects, in any other file, an assignment to `r`, `pot`, `radius` or `next` (indexed, broadcast, through `view`/`@view`, or in a tuple swap), a binding that aliases one of them (`r = s.r`), and a `!` call that receives one. A view bound to a local name and written later is beyond a syntax check; `check_invariants` catches it when it leaves a cache stale. Each leaves every cache consistent with the positions. `PIMC.check_invariants` (public, not exported) verifies the invariants.
 
 ## Consequences
 

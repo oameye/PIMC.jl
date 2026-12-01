@@ -168,10 +168,11 @@ struct PairCorrelation
 end
 
 function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L)
-    s.N >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
-    return PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
+    g = PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
+    check_measurement(g, s)
+    return g
 end
 
 check_measurement(::PairCorrelation, s::System) =

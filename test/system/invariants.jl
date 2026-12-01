@@ -55,6 +55,7 @@ end
     @test exported(AbstractPotential) ⊆ used
     @test exported(AbstractInteraction) ⊆ used
     @test exported(MonteCarloMove) ⊆ used
-    measurement_types = Set(getfield(PIMC, n) for n in (:Energy, :VirialEnergy, :Density, :PairCorrelation, :PermutationCycles))
+    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.measure!))
+    @test length(measurement_types) >= 5
     @test measurement_types ⊆ used
 end
