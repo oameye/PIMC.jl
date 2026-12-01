@@ -6,7 +6,7 @@ using PIMC
 function main(; N = 4, M = 16, β = 2.0, κ = 0.5, seed = 1)
     s = System(HarmonicTrap(1.0), HarmonicPair(κ); N, M, β, L = 10.0, seed, initial_extent = 2.0)
     moves = (CenterOfMass(1.0), Reshape(6), Swap(6))
-    energy, virial = Energy(), VirialEnergy()
+    energy, virial = Energy(), VirialEnergy(s)
     pairs, cycles = PairCorrelation(s; rmax = 5.0), PermutationCycles(s)
 
     thermalise!(s, moves, 100_000)

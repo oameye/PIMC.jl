@@ -7,7 +7,7 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 @testset "Harmonic trap, two bosons" begin
     β, M = 1.0, 10
     s = System(HarmonicTrap(1.0); N = 2, M, β, L = 100.0, dim = 2, λ = 0.5, seed = 2, initial_extent = 2.0)
-    E, Ev, C = sample!(s, (CenterOfMass(1.0), Reshape(5), Swap(5)), (Energy(), VirialEnergy(), PermutationCycles(s)))
+    E, Ev, C = sample!(s, (CenterOfMass(1.0), Reshape(5), Swap(5)), (Energy(), VirialEnergy(s), PermutationCycles(s)))
     exact = exact_energy_2bosons(β, M, 2)
     @info "N=2 bosons" exact thermodynamic = estimate(E) virial = estimate(Ev) exchange = estimate(C) exact_exchange = exchange_probability(β, M, 2)
     @test agrees(estimate(E), exact)

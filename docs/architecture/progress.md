@@ -66,6 +66,15 @@ than documented. Fixed:
 Runtime against the base branch: equal within run-to-run noise on all four workloads (best of
 five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
 
+## Round 5: validate measurements at construction (T16)
+
+- `VirialEnergy(s)` checks once that the interaction has a pair virial, so `measure!` is a
+  plain accumulation and the hot path no longer carries an error branch with string
+  interpolation. Breaking: `VirialEnergy()` is removed; all callers (workloads, examples,
+  scenario tests, the trim program) migrated. Approved by the maintainer.
+- `test/measurements/virial.jl` checks acceptance and rejection at construction.
+
 ## Remaining
 
-T15 and T16 pending a decision (see `tasks.md`).
+T15 pending: to be decided with the design of the worm moves, which add open-worldline state
+to `System` and seven moves (see ADR 0006).

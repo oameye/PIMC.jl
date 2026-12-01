@@ -52,8 +52,8 @@ after every workload.
 The package has no UI, network API, persistence, authentication, configuration files,
 environment variables, logging or retry logic. Invalid input raises an `ArgumentError`
 at the API boundary, and `check_invariants` raises an `ErrorException` on a corrupted
-configuration. Moves do not throw; `measure!(::VirialEnergy)` throws for an interaction
-without a pair virial (T16).
+configuration. Moves and measurements do not throw; `VirialEnergy(s)` rejects an
+interaction without a pair virial at construction.
 
 See `decisions/` for the records behind these choices, `tasks.md` for the task pool and
 `progress.md` for the log of governance rounds.

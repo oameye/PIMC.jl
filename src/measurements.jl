@@ -20,27 +20,28 @@ end
 Energy() = Energy(BinningAccumulator())
 
 """
-    VirialEnergy()
+    VirialEnergy(s)
 
 Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2], valid for
-systems confined by the external potential. Requires an interaction with a pair virial
-(`NoInteraction`, `HarmonicPair`).
+systems confined by the external potential. Throws an `ArgumentError` unless the
+interaction of `s` has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
+`NoInteraction`, `HarmonicPair`).
 """
 struct VirialEnergy
     acc::BinningAccumulator
 end
-VirialEnergy() = VirialEnergy(BinningAccumulator())
+
+function VirialEnergy(s::System)
+    supports_virial(s.interaction) || throw(ArgumentError("$(typeof(s.interaction)) has no pair virial"))
+    return VirialEnergy(BinningAccumulator())
+end
 
 estimate(e::Energy) = estimate(e.acc)
 estimate(e::VirialEnergy) = estimate(e.acc)
 
 measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
-function measure!(e::VirialEnergy, s::System)
-    supports_virial(s.interaction) || throw(ArgumentError("$(typeof(s.interaction)) has no pair virial"))
-    push!(e.acc, virial_energy(s))
-    return nothing
-end
+measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 function thermodynamic_energy(s::System)
     kinetic, pot = 0.0, 0.0

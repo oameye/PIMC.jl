@@ -12,4 +12,4 @@ Proposed: each move owns its buffers, sized when `thermalise!` or `run!` first s
 
 ## Consequences
 
-Not implemented. Recorded as T15.
+Not implemented. Recorded as T15, to be decided together with the worm-algorithm design: its seven moves (insert, remove, open, close, advance, recede, worm swap) would bring the move count to ten, and the open-worldline state they need lives in `System` regardless.

@@ -10,7 +10,7 @@ const EXACT = 4.024946382350162   # test/helpers/references.jl: exact_energy_2bo
 function simulate(seed::Int)
     s = System(HarmonicTrap(1.0); N = 2, M = 10, β = 1.0, L = 8.0, seed, initial_extent = 2.0)
     moves = (CenterOfMass(1.0), Reshape(5), Swap(5))
-    energy, virial = Energy(), VirialEnergy()
+    energy, virial = Energy(), VirialEnergy(s)
     thermalise!(s, moves, 20_000)
     run!(s, moves, 300_000, (energy, virial))
     return estimate(energy), estimate(virial)
