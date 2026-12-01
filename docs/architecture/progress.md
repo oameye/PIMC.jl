@@ -250,6 +250,12 @@ every retained item's reason. Fixed:
   access, a private `import` in the workloads all fail). AGENTS.md points at `make gates`
   instead of repeating the gate list.
 
+- The scan's re-verification found three remaining holes, now closed and each verified by
+  its mutant: property destructuring (`(; r) = s`) in the single-writer check, and `as`
+  aliases and dotted imports (`import PIMC.x`) in `public_api.jl`. A view bound to a local
+  name and written later stays beyond a syntax check (ADR 0005); `check_invariants` catches it
+  when it leaves a cache stale.
+
 Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
 open item (swap and alias writes) is fixed and verified by its six mutants.
 

@@ -34,12 +34,15 @@ configuration_target(x) = x isa Expr && (
         (x.head === :macrocall && bare(x.args[1]) === Symbol("@view") && configuration_target(x.args[end]))
 )
 elements(x) = x isa Expr && x.head === :tuple ? x.args : (x,)
+# `(; r, pot) = s` binds the fields of that name.
+destructures_configuration(x) = any(e -> e isa Expr && e.head === :parameters && any(in(CONFIGURATION), e.args), elements(x))
 # An assignment to a configuration target (tuple swaps included), a binding that aliases a
-# configuration field (`r = s.r`), or a mutating `!` call that receives a configuration target.
+# configuration field (`r = s.r`, `(; r) = s`), or a mutating `!` call that receives a
+# configuration target.
 function writes_configuration(ex::Expr)
     if ex.head in ASSIGNMENTS
         any(configuration_target, elements(ex.args[1])) && return true
-        return ex.head === :(=) && any(is_field, elements(ex.args[2]))
+        return ex.head === :(=) && (any(is_field, elements(ex.args[2])) || destructures_configuration(ex.args[1]))
     end
     ex.head === :call || return false
     f = bare(ex.args[1])

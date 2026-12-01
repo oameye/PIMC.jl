@@ -14,12 +14,23 @@ client_files() = sort!(
     ]
 )
 
-# Names a file takes from PIMC: `using PIMC: a, b`, `import PIMC: a`, `PIMC.a`.
+# The imported name of an import item, before any `as` alias.
+unaliased(item) = item isa Expr && item.head === :as ? item.args[1] : item
+
+# Names a file takes from PIMC: `using PIMC: a, b as c`, `import PIMC: a`, `import PIMC.a`,
+# `PIMC.a`.
 function pimc_names!(names::Vector{Symbol}, ex)
     ex isa Expr || return names
-    if ex.head in (:using, :import) && length(ex.args) == 1 && ex.args[1] isa Expr && ex.args[1].head === :(:)
-        path, items = ex.args[1].args[1], ex.args[1].args[2:end]
-        path == Expr(:., :PIMC) && foreach(i -> push!(names, i.args[end]), items)
+    if ex.head in (:using, :import)
+        for clause in ex.args
+            if clause isa Expr && clause.head === :(:)
+                clause.args[1] == Expr(:., :PIMC) || continue
+                foreach(i -> push!(names, unaliased(i).args[end]), clause.args[2:end])
+            else
+                path = unaliased(clause)   # `import PIMC.a`; plain `using PIMC` names nothing
+                path isa Expr && length(path.args) >= 2 && path.args[1] === :PIMC && push!(names, path.args[2])
+            end
+        end
         return names
     elseif ex.head === :. && length(ex.args) == 2 && ex.args[1] === :PIMC && ex.args[2] isa QuoteNode
         push!(names, ex.args[2].value)
