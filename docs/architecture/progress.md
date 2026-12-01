@@ -256,11 +256,14 @@ every retained item's reason. Fixed:
   name and written later stays beyond a syntax check (ADR 0005); `check_invariants` catches it
   when it leaves a cache stale.
 
+- `public_api.jl` also rejects reads of package struct fields in clients (`c.step`, `s.N` in a
+  test fail; none exist today).
+
 Verdict of the independent scan after these fixes: every acceptance criterion holds; the last
 open item (swap and alias writes) is fixed and verified by its six mutants.
 
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
-Held by review, not by a gate: field reads in tests, `@inbounds` justifications and the
-detailed-balance derivations, which the scenario tests back statistically (`audit.md`).
+Held by review, not by a gate: `@inbounds` justifications and the detailed-balance
+derivations, which the scenario tests back statistically (`audit.md`).
