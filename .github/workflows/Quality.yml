@@ -8,7 +8,8 @@ concurrency:
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
   # The gates are the files in test/quality/ (environment test/) and test/strict/
-  # (environment test/strict/), as in the Makefile; exemptions.jl is shared data.
+  # (environment test/strict/); exemptions.jl is shared data. Each job runs its gate through
+  # the Makefile, which holds the commands.
   list:
     runs-on: ubuntu-latest
     outputs:
@@ -36,7 +37,7 @@ jobs:
           version: '1.13'
       - uses: julia-actions/cache@v3
       - run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
-      - run: julia --project=test test/quality/${{ matrix.check }}.jl
+      - run: make quality/${{ matrix.check }}
   strict:
     name: ${{ matrix.check }}
     needs: list
@@ -52,4 +53,4 @@ jobs:
           version: '1.13'
       - uses: julia-actions/cache@v3
       - run: julia --project=test/strict -e 'using Pkg; Pkg.instantiate()'
-      - run: julia --project=test/strict test/strict/${{ matrix.check }}.jl
+      - run: make strict/${{ matrix.check }}

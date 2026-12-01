@@ -90,6 +90,13 @@ five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
 - Evidence: golden 8/8 bit-identical (chains and energies), suite 145/145, quality and strict
   gates green.
 
+## Round 7: one home for gate commands (T22)
+
+- The Makefile holds every gate command; `make quality/<name>` and `make strict/<name>` run
+  one gate, and the Quality and TrimTrace workflows call these targets instead of repeating
+  the commands. `make trim` instantiates the test environment itself. `make jet` is removed
+  in favour of `make quality/jet`.
+
 ## Remaining
 
 T15 pending: to be decided with the design of the worm moves, which add open-worldline state

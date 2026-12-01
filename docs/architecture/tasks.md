@@ -28,4 +28,5 @@ says otherwise.
 | T19 | `Density` and `PermutationCycles` index under `@inbounds` with sizes from the system they were built for; a different system in `run!` read out of bounds | `measurements.jl` | done (round 6): `check_measurement`, called once by `run!` |
 | T20 | Validation uneven: `PairCorrelation`, move constructors and step counts unchecked while `Density` checks | `measurements.jl`, `moves.jl` | done (round 6) |
 | T21 | `contact_run` copied into two scenario files; dead `binned_error` kept Statistics in the test environment | `test/` | done (round 6) |
+| T22 | Gate commands written twice: the TrimTrace workflow repeats `make trim`, the Quality matrix repeats the per-gate commands, `make jet` repeats `quality/jet` | `Makefile`, workflows | done (round 7): `make quality/<name>`, `make strict/<name>`; CI calls `make` |
 | T16 | `VirialEnergy` validates the interaction on every `measure!` call instead of at construction | `measurements.jl` | done (round 5): `VirialEnergy(s)` checks once; breaking, `VirialEnergy()` removed |

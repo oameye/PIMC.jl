@@ -36,9 +36,8 @@ Use the Makefile:
 
 ```sh
 make test       # ordinary suite in parallel (ParallelTestRunner)
-make quality    # static contracts in test/quality/, one process per file
-make strict     # allocation proofs and golden run in test/strict/
-make jet        # JET package and workload analysis
+make quality    # static contracts in test/quality/, one process per file (one: make quality/<name>)
+make strict     # allocation proofs and golden run in test/strict/ (one: make strict/<name>)
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
 make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
 make benchmark  # runtime benchmarks (benchmark/benchmarks.jl SUITE)
