@@ -58,5 +58,6 @@ at the API boundary, and `check_invariants` raises an `ErrorException` on a corr
 configuration. Moves and measurements do not throw; `VirialEnergy(s)` rejects an
 interaction without a pair virial at construction.
 
-See `decisions/` for the records behind these choices, `tasks.md` for the task pool and
-`progress.md` for the log of governance rounds.
+See `decisions/` for the records behind these choices, `audit.md` for the state of every
+audited area and its gate, `tasks.md` for the task pool and `progress.md` for the log of
+governance rounds.

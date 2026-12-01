@@ -85,7 +85,15 @@ bead_count(s::System) = s.M
 """Imaginary time step τ = β/M."""
 imaginary_time_step(s::System) = s.τ
 
-"""Bead positions as a `dim × M × N` array. Read-only by convention."""
+"""
+    positions(s::System) -> Array{Float64, 3}
+
+Bead positions as a `dim × M × N` array, without copying: bead `j` of particle `p` is
+`positions(s)[:, j, p]`, and the array follows the system as it is updated. The array must
+not be written: the system caches the external potential and the worldline bounds of every
+bead, and only its moves keep them consistent. [`PIMC.check_invariants`](@ref) detects a
+configuration changed from outside. Copy it to keep a snapshot.
+"""
 positions(s::System) = s.r
 
 @inline successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (@inbounds(s.next[p]), 1)

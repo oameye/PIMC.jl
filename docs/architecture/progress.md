@@ -116,8 +116,17 @@ said. Fixed:
 - `make strict/<name>` instantiates its environment; ADR 0012, the README dependency diagram
   and the round 6 evidence line now say what the code does.
 
+## Round 9: full audit, open items closed
+
+- Fresh audit of every area in `audit.md`, with evidence and the gate that holds each result.
+- `test/quality/dependencies.jl` follows calls by name from the sampler's entry points and
+  fails if any reaches QuadGK or SpecialFunctions; a seeded Bessel call in the contact pair
+  action is reported.
+- T23 resolved without an API change: `positions(s)` documents that the array is live and
+  must not be written, and how violations are detected.
+- T15 resolved as retained (ADR 0006): per-move buffers would break either the move
+  constructors or the zero-allocation contract; reopened with the worm design.
+
 ## Remaining
 
-T23 pending: whether `positions(s)` should stop exposing the mutable array (see `tasks.md`).
-T15 pending: to be decided with the design of the worm moves, which add open-worldline state
-to `System` and seven moves (see ADR 0006).
+None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
