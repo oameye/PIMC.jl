@@ -20,3 +20,12 @@ end
     b = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
     @test positions(a) == positions(b)
 end
+
+@testset "positions is a read-only view that follows the system" begin
+    s = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
+    @test_throws CanonicalIndexError positions(s)[1, 1, 1] = 0.0
+    snapshot = copy(positions(s))
+    @test snapshot isa Array{Float64, 3} && snapshot == positions(s)
+    thermalise!(s, (CenterOfMass(1.0), Reshape(4)), 100)
+    @test positions(s) != snapshot
+end

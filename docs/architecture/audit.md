@@ -1,12 +1,12 @@
 # Architecture audit
 
-State of every audited area on branch `next` (round 9), what holds it, and what is left.
+State of every audited area on branch `next` (round 10), what holds it, and what is left.
 "Gate" names the automated check that keeps the result from regressing.
 
 | Area | Finding | Gate |
 |---|---|---|
 | Numerical algorithms, domain model | One implementation per concept: minimum-image distance (`squared_distance`), pair-link geometry (`link_geometry`), free-particle bridge (`levy_bridge!` via `propose_bridge!`), log-sum-exp (`shifted_total`), worldline bound (`worldline_bound`). Every move states its acceptance next to its code and is tested against exact finite-M results. | golden (chains), scenario tests, `interface.jl` |
-| Public API, data contracts | Exports and `public` declarations in `PIMC.jl` only; every public name documented; extension interface (potentials, interactions) documented per function with a contract test over every package type. `positions(s)` is a live array with a documented no-write contract. | Aqua plus `Docs.undocumented_names`, ExplicitImports, `interface.jl`, TrimTrace |
+| Public API, data contracts | Exports and `public` declarations in `PIMC.jl` only; every public name documented; extension interface (potentials, interactions) documented per function with a contract test over every package type. `positions(s)` is a read-only view (ADR 0013). | Aqua plus `Docs.undocumented_names`, ExplicitImports, `interface.jl`, TrimTrace |
 | State management, data flow | Configuration (`r`, `pot`, `radius`, `next`) written only by `write_chain!`, `shift_worldline!`, `exchange_tails!`, `refresh_bounds!` in `system.jl`; read by moves and measurements. Moves and measurements never call each other; the driver in `run.jl` connects them. | `invariants.jl` after every step, `layering.jl` |
 | Caching, preallocated buffers | Two caches (`pot`, `radius`), both verified bit for bit by `check_invariants`. Scratch buffers in one `Workspace` per system (ADR 0006); measurement buffers sized at construction and checked against the system by `run!`. No allocation in steady state. | `invariants.jl`, `compatibility.jl`, allocations |
 | Configuration, parameters | No configuration files or environment variables. Problem data are runtime fields of `System` (ADR 0001). Two internal constants: `TUNE_EVERY` (tuning window) and `NLEVELS` (blocking depth); tuning targets live in each move's `tune!` and its docstring. | source rules (no mutable globals, literal constants only) |

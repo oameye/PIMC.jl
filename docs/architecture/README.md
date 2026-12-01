@@ -16,7 +16,7 @@ only on itself and files above it; `test/quality/layering.jl` enforces this.
 | `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `check_dimension` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `check_interaction` |
-| `system.jl` | the configuration and every write to it | `System`, accessors, `check_invariants` (public, not exported) |
+| `system.jl` | the configuration and every write to it | `System`, accessors (`positions` is a read-only view), `check_invariants` (public, not exported) |
 | `pruning.jl` | worldline bounds; which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (`MoveStats`) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `acceptance_ratio`, `attempts` |
 | `measurements.jl` | estimators, and the check that a measurement fits a system (`VirialEnergy` included) | `Energy`, `VirialEnergy`, `Density`, `PairCorrelation`, `PermutationCycles`, `measure!` and the result accessors |

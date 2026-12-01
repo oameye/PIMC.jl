@@ -49,7 +49,7 @@ estimate(e::VirialEnergy) = estimate(e.acc)
 measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
 check_measurement(::VirialEnergy, s::System) =
-    supports_virial(s.interaction) ? nothing : throw(ArgumentError("$(typeof(s.interaction)) has no pair virial"))
+    supports_virial(s.interaction) ? nothing : throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
 
 measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 

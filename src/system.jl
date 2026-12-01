@@ -86,15 +86,32 @@ bead_count(s::System) = s.M
 imaginary_time_step(s::System) = s.τ
 
 """
-    positions(s::System) -> Array{Float64, 3}
-
-Bead positions as a `dim × M × N` array, without copying: bead `j` of particle `p` is
-`positions(s)[:, j, p]`, and the array follows the system as it is updated. The array must
-not be written: the system caches the external potential and the worldline bounds of every
-bead, and only its moves keep them consistent. [`PIMC.check_invariants`](@ref) detects a
-configuration changed from outside. Copy it to keep a snapshot.
+Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not
+defined: the system caches the external potential and the worldline bounds of every bead,
+and only its moves keep them consistent with the positions.
 """
-positions(s::System) = s.r
+struct Positions <: AbstractArray{Float64, 3}
+    r::Array{Float64, 3}
+end
+
+Base.size(x::Positions) = size(x.r)
+Base.IndexStyle(::Type{Positions}) = IndexLinear()
+Base.@propagate_inbounds Base.getindex(x::Positions, i::Int) = x.r[i]
+
+"""
+The position array itself. Writing to it bypasses the system's caches and leaves a
+configuration that [`PIMC.check_invariants`](@ref) rejects; it exists for such tests.
+"""
+Base.parent(x::Positions) = x.r
+
+"""
+    positions(s::System) -> AbstractArray{Float64, 3}
+
+Bead positions as a read-only `dim × M × N` array, without copying: bead `j` of particle `p`
+is `positions(s)[:, j, p]`, and the array follows the system as it is updated. Copy it to keep
+a snapshot.
+"""
+positions(s::System) = Positions(s.r)
 
 @inline successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (@inbounds(s.next[p]), 1)
 

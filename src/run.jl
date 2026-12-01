@@ -24,6 +24,12 @@ function cumulative_weights(moves::Tuple, weights::Tuple)
     return map(x -> x / last(c), c)
 end
 
+check_all(::Tuple{}, ::System) = nothing
+function check_all(measurements::Tuple, s::System)
+    check_measurement(first(measurements), s)
+    return check_all(Base.tail(measurements), s)
+end
+
 measure_all!(::Tuple{}, ::System) = nothing
 function measure_all!(measurements::Tuple, s::System)
     measure!(first(measurements), s)
@@ -61,6 +67,6 @@ function run!(
     )
     nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    foreach(m -> check_measurement(m, s), measurements)
+    check_all(measurements, s)
     return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), measurements, Int(every), false)
 end

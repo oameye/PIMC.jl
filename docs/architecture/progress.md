@@ -122,10 +122,24 @@ said. Fixed:
 - `test/quality/dependencies.jl` follows calls by name from the sampler's entry points and
   fails if any reaches QuadGK or SpecialFunctions; a seeded Bessel call in the contact pair
   action is reported.
-- T23 resolved without an API change: `positions(s)` documents that the array is live and
-  must not be written, and how violations are detected.
+- T23 first resolved by documenting the no-write rule; superseded in round 10.
 - T15 resolved as retained (ADR 0006): per-move buffers would break either the move
   constructors or the zero-allocation contract; reopened with the worm design.
+
+## Round 10: design decisions taken
+
+The maintainer delegated the open design decisions, to be taken on their merits.
+
+- T23: `positions(s)` returns a read-only view (ADR 0013, options weighed there). Writing
+  raises `CanonicalIndexError`; `parent` is the documented escape hatch, used only by the
+  invariant tests. Behaviour change: the return type is an `AbstractArray`, not an `Array`.
+- T15: the shared workspace is kept (ADR 0006, reasons recorded); revisited with the worm moves.
+- Trim regression from round 8 found and fixed: `run!` checked measurements with `foreach`
+  over a closure, and for a measurement whose check always throws (`VirialEnergy` on a contact
+  system) `foldl` cannot be inferred, which `--trim=safe` rejects. The check now recurses over
+  the tuple like `measure_all!`. The error messages of the boundary checks no longer
+  interpolate types. Round 8 had skipped the local trim run; every round now runs `make trim`.
+- Evidence: suite 151/151, quality, strict, `make trim` (0 errors) and `make trim-exe` (PASS).
 
 ## Remaining
 

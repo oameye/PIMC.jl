@@ -1,6 +1,6 @@
 # 0006: Per-move scratch buffers
 
-Status: rejected for now; revisit with the worm-algorithm design
+Status: rejected (shared workspace retained); revisit when the worm algorithm adds moves
 
 ## Context
 
@@ -13,8 +13,11 @@ Proposed: each move owns its buffers, sized when `thermalise!` or `run!` first s
 ## Consequences
 
 Retained: one `Workspace` per `System`. Per-move buffers need the system's sizes, so they
-would either change how moves are constructed (a breaking API change) or be allocated in
-`thermalise!`/`run!`, which breaks the zero-allocation contract for repeated short runs. The
+would either bind each move to one system at construction (a breaking API change that also
+stops one move tuple from driving several systems) or be allocated or resized inside
+`thermalise!`/`run!`, which breaks the zero-allocation contract for repeated short runs. Moves
+already carry mutable counters, so moving buffers into them would not make a move tuple
+shareable across threads either. The
 shared workspace costs a few kilobytes per system and one file edit per new move; the deletion
 test favours keeping it. The worm algorithm adds open-worldline state to `System` in any case,
 so the question is reopened with that design.

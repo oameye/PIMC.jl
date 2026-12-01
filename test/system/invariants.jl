@@ -18,7 +18,7 @@ end
 @testset "check_invariants detects corruption without repairing it" begin
     @testset "stale potential cache" begin
         s, _, _ = trap_N1_M10(; seed = 3)
-        positions(s)[1, 1, 1] += 0.25
+        parent(positions(s))[1, 1, 1] += 0.25
         @test_throws ErrorException PIMC.check_invariants(s)
     end
     # A free contact gas: the cached potential stays exact, so only the bound can be stale.
@@ -28,13 +28,13 @@ end
     @testset "stale worldline bound" begin
         s = contact_gas()
         x = positions(s)[1, 4, 1]
-        positions(s)[1, 1, 1] = x > 0 ? x - 2.5 : x + 2.5   # far from the centre bead, inside the box
+        parent(positions(s))[1, 1, 1] = x > 0 ? x - 2.5 : x + 2.5   # far from the centre bead, inside the box
         @test_throws "worldline bound" PIMC.check_invariants(s)
         @test_throws "worldline bound" PIMC.check_invariants(s)   # still detected: nothing repaired
     end
     @testset "bead outside the box" begin
         s = contact_gas()
-        positions(s)[2, 3, 2] = 7.0
+        parent(positions(s))[2, 3, 2] = 7.0
         @test_throws "outside the box" PIMC.check_invariants(s)
     end
 end
