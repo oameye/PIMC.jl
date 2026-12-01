@@ -1,8 +1,9 @@
 name: Benchmark
-# Gate 8: AirspeedVelocity runs the PR's benchmark/benchmarks.jl on the PR's base and head
-# and writes the table to the job summary. Comparing against the base, not the default
-# branch, keeps stacked PRs comparable while the default branch has an older API.
-# Report only; it never fails a PR.
+# Gate 8: AirspeedVelocity benchmarks the PR's base and head and writes the table to the job
+# summary. Each revision runs its own benchmark/benchmarks.jl, so a PR that changes the public
+# API is still compared with its base; the workload and benchmark names stay stable across
+# revisions. Comparing against the base, not the default branch, keeps stacked PRs
+# comparable. Report only; it never fails a PR.
 on:
   pull_request:
 concurrency:
@@ -12,10 +13,23 @@ jobs:
   benchmark:
     runs-on: ubuntu-latest
     continue-on-error: true
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      URL: ${{ github.event.repository.clone_url }}
     steps:
-      - uses: MilesCranmer/AirspeedVelocity.jl@action-v1
+      - uses: julia-actions/setup-julia@v3
         with:
-          julia-version: '1.13'
-          job-summary: 'true'
-          rev: ${{ github.event.pull_request.base.sha }},${{ github.event.pull_request.head.sha }}
-          bench-on: ${{ github.event.pull_request.head.sha }}
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - name: Install AirspeedVelocity
+        run: |
+          julia -e 'ENV["JULIA_PKG_PRECOMPILE_AUTO"] = 0; using Pkg; Pkg.add(name = "AirspeedVelocity", version = "0.6")'
+          julia -e 'import Pkg; Pkg.build("AirspeedVelocity")'
+          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
+      - name: Benchmark base and head, each with its own script
+        run: |
+          for rev in "$BASE" "$HEAD"; do
+            benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir=results/
+          done
+          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir=results/ >> "$GITHUB_STEP_SUMMARY"

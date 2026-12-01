@@ -311,6 +311,11 @@ eliding their own check. Every remaining site carries a `# bounds:` comment and
 measurable (run-to-run spread on this machine is up to 1.8×; sweeps within 6 % of the
 baseline). Golden chains are bit-identical.
 
+The benchmark job had failed since round 15: the AirspeedVelocity action freezes one script
+for every revision, and the head's script used the new contact API on a base without it. The
+workflow now calls `benchpkg` once per revision with that revision's own script and merges
+the results with `benchpkgtable`, so breaking API changes stay comparable with their base.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
