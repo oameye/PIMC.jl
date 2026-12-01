@@ -29,4 +29,5 @@ says otherwise.
 | T20 | Validation uneven: `PairCorrelation`, move constructors and step counts unchecked while `Density` checks | `measurements.jl`, `moves.jl` | done (round 6) |
 | T21 | `contact_run` copied into two scenario files; dead `binned_error` kept Statistics in the test environment | `test/` | done (round 6) |
 | T22 | Gate commands written twice: the TrimTrace workflow repeats `make trim`, the Quality matrix repeats the per-gate commands, `make jet` repeats `quality/jet` | `Makefile`, workflows | done (round 7): `make quality/<name>`, `make strict/<name>`; CI calls `make` |
+| T23 | `positions(s)` returns the live position array "read-only by convention"; writing through it silently invalidates the potential cache and the worldline bounds | `system.jl` | pending: a read-only view, a copy, or a documented contract; changes a public return type or cost |
 | T16 | `VirialEnergy` validates the interaction on every `measure!` call instead of at construction | `measurements.jl` | done (round 5): `VirialEnergy(s)` checks once; breaking, `VirialEnergy()` removed |

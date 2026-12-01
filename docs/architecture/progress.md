@@ -99,5 +99,6 @@ five runs of 50 000 steps; lattice at most 2 % slower, contact equal).
 
 ## Remaining
 
+T23 pending: whether `positions(s)` should stop exposing the mutable array (see `tasks.md`).
 T15 pending: to be decided with the design of the worm moves, which add open-worldline state
 to `System` and seven moves (see ADR 0006).
