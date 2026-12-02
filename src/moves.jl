@@ -571,7 +571,9 @@ w sets the time spent in the G sector and leaves the Z-sector distribution uncha
 does m̄. During thermalisation w moves up or down by a factor 1.25 after every 100 attempts,
 down when more than half of them found a worm open, and [`thermalise!`](@ref) leaves the
 median of the values it went through, which one long stay in the G sector does not move.
-[`sector_weight`](@ref) returns the current value.
+If the middle half of those values spans more than a factor of about 100, no weight has been
+found and `thermalise!` throws instead of leaving one; thermalising further continues the
+search. [`sector_weight`](@ref) returns the current value.
 
 In a confining potential keep m̄ at or below about three quarters of M. A worm that is short
 of nearly a whole worldline is held by the potential of its few remaining beads only, so it
@@ -632,23 +634,39 @@ function tune!(move::OpenClose, s::System)
     return nothing
 end
 
+# Level below which a fraction `q` of the tuning windows lies.
+function level_quantile(move::OpenClose, q::Float64)
+    total = sum(move.visits)
+    seen = 0
+    for (i, n) in pairs(move.visits)
+        seen += n
+        seen >= q * total && return i - SECTOR_LEVELS - 1
+    end
+    return SECTOR_LEVELS
+end
+
+# Largest spread, in levels, of the middle half of the tuning windows for which their median
+# counts as a tuned weight: a factor of about 100.
+const SECTOR_SPREAD = 21
+
 """
 Leave tuning: the sector weight becomes the median of the levels visited over all tuning
 windows. One long stay in the G sector drives the level down for as long as it lasts and the
 level then climbs back, so the level at which thermalisation happens to end can be off by
 many orders of magnitude; the median moves only by the share of the windows spent that way.
+
+When the middle half of the windows spans more than a factor of about 100, the median is not
+a tuned value either: the weight was still on its way from its first value, or most of the
+thermalisation was one such stay. A measurement with that weight could stay in one sector
+throughout, so this throws, and leaves the level where it is for a further `thermalise!`.
 """
 function settle!(move::OpenClose)
-    total = sum(move.visits)
-    total == 0 && return nothing
-    seen = 0
-    for (i, n) in pairs(move.visits)
-        seen += n
-        if 2 * seen >= total
-            set_level!(move, i - SECTOR_LEVELS - 1)
-            break
-        end
-    end
+    sum(move.visits) == 0 && return nothing
+    spread = level_quantile(move, 0.75) - level_quantile(move, 0.25)
+    spread <= SECTOR_SPREAD || error(
+        "the sector weight of OpenClose did not settle: the middle half of its tuning windows spans a factor of $(SECTOR_STEP^spread). Call thermalise! again to continue, or build OpenClose with a sector_weight nearer to $(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5))"
+    )
+    set_level!(move, level_quantile(move, 0.5))
     return nothing
 end
 

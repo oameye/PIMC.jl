@@ -68,7 +68,9 @@ end
 
 Apply `steps` moves, each chosen with probability proportional to its weight (the `weight`
 keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
-every move at its tuned size. Observe nothing.
+every move at its tuned size. Observe nothing. Throws an `ErrorException` after the steps if
+the sector weight of an [`OpenClose`](@ref) did not settle; the steps taken are kept, and a
+further call continues from them.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))

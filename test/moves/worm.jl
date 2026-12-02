@@ -2,6 +2,7 @@
 # argument validation, which moves act in which sector, and that measurements are taken in
 # the Z sector only.
 using PIMC, Test
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 trap_system(N; seed) = System(HarmonicTrap(1.0); N, M = 10, β = 1.0, L = 100.0, seed, initial_extent = 2.0)
 
@@ -90,6 +91,42 @@ end
         open += sector(s) == Sector.G
     end
     @test 0.25 < open / 20_000 < 0.75
+end
+
+# Two bosons whose worm could stay open through a short thermalisation: the weight left
+# behind then let no worm open again, and the measured exchange fraction was zero with a zero
+# error (seed 1198). Every seed must leave a weight near the others, and that seed must
+# sample the exact exchange probability.
+@testset "A short thermalisation leaves a usable sector weight on every seed" begin
+    β, M, κ = 1.0, 10, 2.0
+    build(seed) = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
+    weights = map(1001:1400) do seed
+        s = build(seed)
+        moves = worm_moves(s)
+        thermalise!(s, moves; steps = 20_000)
+        sector_weight(moves[3])
+    end
+    @test maximum(weights) < 3 * minimum(weights)
+    s = build(1198)
+    moves = worm_moves(s)
+    thermalise!(s, moves; steps = 20_000)
+    C = PermutationCycles(s)
+    measure!(s, moves, (C,); steps = 200_000)
+    @test acceptance_ratio(moves[3]) > 0.1
+    @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
+end
+
+# A weight that is still on its way from a first value twelve orders of magnitude off is not
+# a tuned weight: thermalise! says so instead of leaving it, and a further call continues.
+@testset "thermalise! refuses a sector weight that did not settle" begin
+    s = trap_system(1; seed = 5)
+    moves = (OpenClose(4; sector_weight = 1.0e12), AdvanceRecede(3), Reshape(5))
+    @test_throws ErrorException thermalise!(s, moves; steps = 20_000)
+    w = sector_weight(moves[1])
+    @test w < 1.0e12
+    thermalise!(s, moves; steps = 400_000)
+    @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
+    @test sector_weight(moves[1]) < w
 end
 
 @testset "Configurations stay consistent across sector changes" begin
