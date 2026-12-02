@@ -31,6 +31,22 @@ end
         radial = (potential(V, (1 + h) .* x) - potential(V, (1 - h) .* x)) / 2h
         @test virial(V, x) ≈ radial rtol = 1.0e-6
     end
+    # which beam sets are recognised as paired, so that the half sum is what the lines above test
+    using PIMC: inversion_symmetric
+    @test all(n -> inversion_symmetric(OpticalLattice(1.0, integer_lattice(n); scale = 0.37)), (1, 2, 5, 25, 65, 325))
+    @test inversion_symmetric(OpticalLattice(1.0, [2π * k / 6 for k in 0:5]))
+    @test inversion_symmetric(OpticalLattice(1.0, [1.0, -1.0, 0.0, 0.0], [2.0, -2.0, 0.0, 0.0]))
+    @test !inversion_symmetric(OpticalLattice(1.0, [2π * k / 3 for k in 0:2]))
+    @test !inversion_symmetric(OpticalLattice(1.0, [0.3, 1.1, 2.9, 4.0]))
+    @test !inversion_symmetric(OpticalLattice(1.0, [1.0, 1.0, -1.0], [2.0, 2.0, -2.0]))   # odd count
+    # opposite only to 5e-13, far beyond rounding: summed in full, not replaced by an exact pair
+    @test !inversion_symmetric(OpticalLattice(1.0, [1.0, -(1 + 5.0e-13)], [2.0, -2 * (1 + 5.0e-13)]))
+    # the constructor copies its wave vectors
+    kx, ky = [1.0, 0.5], [0.0, 2.0]
+    V = OpticalLattice(1.0, kx, ky)
+    before = potential(V, [0.3, 0.2])
+    push!(kx, 3.0); push!(ky, 1.0); kx[1] = 7.0
+    @test potential(V, [0.3, 0.2]) == before
     hex = OpticalLattice(1.0, [2π * k / 3 for k in 0:2])
     @test potential(hex, [2 / √3, 0.0]) ≈ 1.0
     @test potential(hex, [0.0, 2 / 3]) ≈ 1.0

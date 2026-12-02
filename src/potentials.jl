@@ -102,6 +102,16 @@ Two-dimensional interference pattern of plane waves with wave vectors 2π·scale
 for each beam angle `a`, normalised to unit peak intensity:
 V(x) = depth · |Σⱼ exp(i kⱼ·x)|² / n². A negative `depth` attracts atoms to the intensity maxima.
 [`integer_lattice`](@ref) gives the beam angles of the lattices of the Integer Lattice Method.
+
+    OpticalLattice(depth, kx, ky)
+
+The same pattern from the wave vectors (kx[j], ky[j]) of the beams; the vectors are copied.
+
+When every beam has a partner whose wave vector is its negative to within rounding (eight
+units in the last place of |k|), the partner is taken as exactly opposite and the pattern is
+evaluated as (2 Σ cos(kⱼ·x))² over one beam of each pair, which is what
+[`inversion_symmetric`](@ref PIMC.inversion_symmetric) reports. Every lattice of
+[`integer_lattice`](@ref) is of this kind. Any other beam set is summed in full.
 """
 struct OpticalLattice <: AbstractPotential
     depth::Float64
@@ -111,21 +121,30 @@ struct OpticalLattice <: AbstractPotential
     paired::Bool           # every beam has a partner at -k, and kx, ky hold one of each pair
     function OpticalLattice(depth::Float64, kx::Vector{Float64}, ky::Vector{Float64})
         axes(kx) == axes(ky) || throw(ArgumentError("kx and ky need one entry per beam"))
-        Base.require_one_based_indexing(kx)
         half = inversion_half(kx, ky)
-        isempty(half) && return new(depth, kx, ky, length(kx), false)
+        isempty(half) && return new(depth, copy(kx), copy(ky), length(kx), false)
         return new(depth, kx[half], ky[half], length(kx), true)
     end
 end
 
+"""
+    inversion_symmetric(V::OpticalLattice) -> Bool
+
+Whether every beam of `V` has a partner at the opposite wave vector, so that `V` is
+evaluated over one beam of each pair (see [`OpticalLattice`](@ref)).
+"""
+inversion_symmetric(V::OpticalLattice) = V.paired
+
 # Indices of one beam from every pair (k, -k), or none when some beam has no partner. A lattice
 # with inversion symmetry has Σ exp(i k·x) = 2 Σ cos(k·x) over these, which halves the work
-# and needs no sine.
+# and needs no sine. Two wave vectors count as opposite when their sum is within eight units
+# in the last place of their length, the rounding of the sines and cosines that built them;
+# each beam takes the first free partner in the order given.
 function inversion_half(kx::Vector{Float64}, ky::Vector{Float64})
     half, taken = Int[], fill(false, length(kx))
     for i in eachindex(kx)
         taken[i] && continue
-        tol = 1.0e-12 * hypot(kx[i], ky[i])
+        tol = 8 * eps(hypot(kx[i], ky[i]))
         j = 0
         for k in eachindex(kx)
             k != i && !taken[k] && abs(kx[k] + kx[i]) <= tol && abs(ky[k] + ky[i]) <= tol && (j = k; break)
@@ -159,7 +178,7 @@ function lattice_amplitudes(V::OpticalLattice, x::AbstractVector{Float64})
         end
         return 0.0, 2c / V.nbeams
     end
-    @inbounds for j in eachindex(V.kx) # bounds: see above
+    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
         sφ, cφ = sincos(V.kx[j] * x1 + V.ky[j] * x2)
         s += sφ
         c += cφ
@@ -184,7 +203,7 @@ function virial(V::OpticalLattice, x::AbstractVector{Float64})
             xdc -= 2 * sin(φ) * φ
         end
     else
-        @inbounds for j in eachindex(V.kx) # bounds: see above
+        @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
             φ = V.kx[j] * x1 + V.ky[j] * x2
             sφ, cφ = sincos(φ)
             xds += cφ * φ

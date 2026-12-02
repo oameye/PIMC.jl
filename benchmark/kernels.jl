@@ -14,6 +14,8 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
     for (label, V) in (
             ("HarmonicTrap", HarmonicTrap(1.0)),
             ("OpticalLattice", OpticalLattice(4.0, integer_lattice(1); scale = 0.5)),
+            ("OpticalLattice, ring lattice n=25", OpticalLattice(4.0, integer_lattice(25); scale = 0.5)),
+            ("OpticalLattice, three beams (full sum)", OpticalLattice(4.0, [2π * k / 3 for k in 0:2]; scale = 0.5)),
         )
         SUITE["Kernels"]["potential"][label] = @benchmarkable potential($V, $x) seconds = 1
     end
