@@ -1,8 +1,23 @@
 name: CI
+# The test suite. It reads the package, the tests and the shared workloads, so it runs when
+# one of them changes, on a pull request and again on main (coverage, and the merged state).
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/CI.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
   pull_request:
+    paths:
+      - '.github/workflows/CI.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
@@ -28,14 +43,3 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: lcov.info
           fail_ci_if_error: false
-  format:
-    name: Runic
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: fredrikekre/runic-action@v1
-        with:
-          version: '1'
