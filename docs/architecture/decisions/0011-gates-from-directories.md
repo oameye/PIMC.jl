@@ -8,7 +8,7 @@ The list of quality gates was written in the Makefile and again in the CI matrix
 
 ## Decision
 
-A gate is a file in `test/quality/` or `test/strict/`. The Makefile uses a wildcard and CI builds the matrix in a listing job; `exemptions.jl` is excluded as shared data.
+A gate is a file in `test/quality/` or `test/strict/`. The Makefile uses a wildcard and CI builds the matrix in a listing job.
 
 ## Consequences
 

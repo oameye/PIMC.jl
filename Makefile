@@ -8,8 +8,8 @@ space := $(empty) $(empty)
 
 JOBS ?= auto
 TEST_LOG ?= test-run.log
-# Every file in test/quality/ and test/strict/ is a gate, except the shared exemption list.
-QUALITY := $(filter-out exemptions,$(basename $(notdir $(wildcard test/quality/*.jl))))
+# Every file in test/quality/ and test/strict/ is a gate.
+QUALITY := $(basename $(notdir $(wildcard test/quality/*.jl)))
 STRICT := $(basename $(notdir $(wildcard test/strict/*.jl)))
 ifeq ($(and $(QUALITY),$(STRICT)),)
 $(error no gate files found in test/quality/ or test/strict/)

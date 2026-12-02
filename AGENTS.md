@@ -93,8 +93,6 @@ A gate is a file in `test/quality/` (environment `test/`) or `test/strict/` (its
 | `juliac --trim=safe end to end` | JuliaC (`make trim-exe`) | `examples/trim/main.jl` compiles, runs and gives the right energy |
 | `benchmark` (report only) | AirspeedVelocity on PRs; github-action-benchmark history of `main` at `/benchmark/` on gh-pages | speed and memory against the base |
 
-`inference` accepts runtime dispatch only at call sites listed in `test/quality/exemptions.jl`, each with its reason; an entry that no longer matches anything fails the check. Fix a new dispatch rather than adding an entry.
-
 Golden results live in `test/golden/`. Re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. They cannot cover a rewrite that changes the order of random draws; the statistical tests remain the correctness gate.
 
 Tools considered and not used are recorded in `docs/architecture/decisions/0015-tools-not-used.md`.
