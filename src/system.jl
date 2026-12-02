@@ -54,7 +54,8 @@ end
            initial_extent)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
-in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
+in the periodic box [-L/2, L/2)^dim of side `L`, which must be a whole multiple of the
+[`periods`](@ref PIMC.periods) of the potential. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
@@ -100,6 +101,21 @@ function bead_count(β::Real, M::Integer, τ::Real)::Int
     return beads
 end
 
+# The box is periodic, so a potential that repeats along the axes must repeat across it: L a
+# whole multiple of each of its periods to a relative 10⁻⁸, or the boundary is a seam in V.
+function check_box(V::AbstractPotential, L::Float64, dim::Int)
+    p = periods(V)
+    isempty(p) || length(p) == dim || throw(ArgumentError("periods(V) must have one entry per axis or none, got $(length(p)) for dim = $dim"))
+    for d in eachindex(p)
+        p[d] == 0 && continue
+        isfinite(p[d]) || throw(ArgumentError("the potential has no period along axis $d, so every periodic box cuts it with a seam"))
+        k = round(L / p[d])
+        k >= 1 && abs(L - k * p[d]) <= 1.0e-8 * L && continue
+        throw(ArgumentError("the box side L = $L is not a whole multiple of the period $(p[d]) of the potential along axis $d, so the periodic box cuts it with a seam; $(max(k, 1) * p[d]) fits"))
+    end
+    return nothing
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
@@ -115,6 +131,7 @@ function System(
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     step = convert(Float64, β) / beads
     check_dimension(potential, Int(dim))
+    check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
         Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
