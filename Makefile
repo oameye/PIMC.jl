@@ -18,7 +18,7 @@ RUNIC_VERSION ?= 1
 TRIMTRACE_VERSION ?= 1
 JULIAC_VERSION ?= 0.3
 
-.PHONY: test test-serial quality gates trim trim-exe benchmark format deps update help
+.PHONY: test test-serial quality gates trim trim-exe examples benchmark format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -55,6 +55,17 @@ trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	    --output-exe pimc_trim --bundle build/trim --trim=safe --experimental \
 	    --project examples/trim examples/trim/main.jl
 	./build/trim/bin/pimc_trim
+
+# The example scripts read PIMC_EXAMPLE_FRACTION, the share of their step counts to run. They
+# run in build/examples, which receives their plots.
+EXAMPLE_FRACTION ?= 0.01
+examples: ## Run every script in examples/ with 1 % of its steps (plots in build/examples)
+	$(JULIA) --project=examples -e 'using Pkg; Pkg.instantiate()'
+	mkdir -p build/examples
+	@set -e; for f in $(wildcard examples/*.jl); do \
+	    echo "== $$f"; \
+	    (cd build/examples && PIMC_EXAMPLE_FRACTION=$(EXAMPLE_FRACTION) $(JULIA) --project=$(CURDIR)/examples $(CURDIR)/$$f); \
+	done
 
 benchmark: ## Run the benchmarks, save them under benchmark/results/ and compare with the previous run
 	$(JULIA) --project=benchmark benchmark/run.jl
