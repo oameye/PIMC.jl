@@ -39,6 +39,14 @@ function worm_N4_M16(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# Worm moves on a hard-core gas with a finite range: open links next to pruned pairs.
+function worm_contact_N4_M12(; seed::Integer = 1234)
+    U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 4, M = 12, β = 1.5, L = 16.0, seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), OpenClose(11; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 # The setup a user writes first: a time step instead of a bead count, the default start and
 # the default move set.
 function defaults_N3_M12(; seed::Integer = 1234)
@@ -46,7 +54,7 @@ function defaults_N3_M12(; seed::Integer = 1234)
     return s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
 end
 
-const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16, defaults_N3_M12)
+const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16, worm_contact_N4_M12, defaults_N3_M12)
 
 """A workload after `steps` thermalisation steps."""
 function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)

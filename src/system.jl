@@ -269,8 +269,9 @@ end
 
 # The System shape invariant, on which the @inbounds loops over a configuration rely: r is
 # dim × M × N, pot is M × N, radius has N entries, next is a permutation of 1:N, and every
-# Workspace array has the size its field comment states. The constructor fixes these sizes
-# and nothing resizes them.
+# Workspace array has the size its field comment states. For an interacting system pairs is
+# N × N × M and pair_trial N × M × N; otherwise both are empty and every use sits behind
+# `interacting`. The constructor fixes these sizes and nothing resizes them.
 
 """
 Check that a window of m links from bead j0 of particle p0 can be gathered into or written
@@ -358,9 +359,14 @@ function commit_pairs!(s::System, p0::Int, j0::Int, m::Int, slot::Int, a::Int, b
     checkbounds(s.pairs, :, p0, j0)
     1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
     checkbounds(s.work.pair_trial, :, m, slot)
-    @inbounds for i in 1:m # bounds: the checks above; chain_bead stays in 1:N × 1:M
+    a == b == 0 || checkbounds(s.work.pair_trial, a, m, slot)
+    a == b == 0 || checkbounds(s.work.pair_trial, b, m, slot)
+    # bounds: the checks above cover p0, j0, m, slot and the labels a and b; chain_bead stays
+    # in 1:N × 1:M, and q, source ∈ 1:N
+    @inbounds for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
-        exchanged = j0 + i - 1 <= s.M && j >= from
+        # past slice M the chain is on j = j0 + i - 1 - M < j0, below any `from` a move passes
+        exchanged = j >= from && j0 + i - 1 <= s.M
         for q in 1:s.N
             q == p && continue
             source = exchanged ? (q == a ? b : (q == b ? a : q)) : q
