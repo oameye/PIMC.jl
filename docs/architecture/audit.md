@@ -14,7 +14,7 @@ State of every audited area on branch `next` (round 12), what holds it, and what
 | Logging, diagnostics | No logging or printing in `src/`, which keeps it trimmable. Diagnostics are return values: `estimate`, `acceptance_ratio`, `attempts`, `move_size`, `rng_seed`, `check_invariants`. | review; trim gates |
 | Naming, directory structure, module boundaries | One module; nine files in dependency order, each with one responsibility (README module map). Ordinary tests are grouped as `system/`, `moves/`, `measurements/` and `scenarios/`; static gates in `test/quality/` and `test/strict/`. | review |
 | Utility functions, shared infrastructure | Shared code: `geometry.jl` (box arithmetic), `accumulator.jl` (blocking), `test/helpers/` (exact references, scenario drivers), `workloads/` (one corpus for JET, inference, allocations, golden, trim and benchmarks). The duplicates found and their resolution are listed below. | review; workloads feed every gate |
-| Optional and setup-only dependencies | QuadGK and SpecialFunctions are used only to tabulate the contact propagator at construction; EnumX only at definition time. The sampler depends on Base and Random. The gate reads the optimised call graph of every workload's run, thermalisation and measurements. | `test/strict/reach.jl` |
+| Optional and setup-only dependencies | QuadGK and SpecialFunctions are used only to tabulate the contact propagator at construction; EnumX only at definition time. The sampler depends on Base and Random. A leak into the sampling loop would allocate (QuadGK) or show as a slowdown in the benchmarks. | allocations; benchmarks; review |
 | Testing, build, toolchain | Gate commands and gate lists live only in the Makefile; the Quality, TrimTrace and Juliac workflows call `make` and read the matrix from `make gates`. Tool versions (Runic, TrimTrace, JuliaC) are pinned there. Every gate rests on a maintained package; rules no package checks are review rules. Tests, workloads, examples and benchmarks use only public names and read no field of a package struct. Every `@inbounds` carries a `# bounds:` justification; whether the stated argument is true is a review item, kept small by resting each one on `eachindex`, a constructor-fixed shape or an entry check. The detailed-balance derivations are written out in `docs/derivations.md` and validated per move by `test/moves/detailed_balance*.jl` (each move dominating the chain against exact finite-M results; dropping the Σ/Σ′ factor of `Swap`, a wrong bridge variance or the pair term of `CenterOfMass` fails them). CI.yml still runs the ordinary suite through `julia-runtest`, the standard action. Formatting by Runic. | `make gates`, Makefile empty-list guard |
 
 ## Register of duplicates and deviations
@@ -56,7 +56,7 @@ architecture found in rounds 1 to 12, with its final state. Task numbers refer t
 | out-of-bounds reads with a mismatched system | `check_measurement` | T19 |
 | uneven validation | boundary checks everywhere | T20, T28 |
 | live position array writable | read-only view | T23 |
-| sampler decoupled from setup-only dependencies by inspection only | `test/strict/reach.jl` | T24 |
+| sampler decoupled from setup-only dependencies by inspection only | retained: a speed property, covered by the allocation gate and the benchmarks (round 20) | T24 |
 | pruning contract weaker than its use | "either end" | T25 |
 | error estimate below the naive error | floor | T26 |
 | virial estimator on an unconfined system | `confining` | T27 |

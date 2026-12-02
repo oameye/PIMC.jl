@@ -118,7 +118,6 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | # | Gate | Tool | Proves | Blocks CI |
 |---|------|------|--------|-----------|
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package`, `Docs.undocumented_names` | package-level cleanliness; every public name documented | yes |
-| 1b | Dependency reach | `StrictMode.reach_report` in `test/strict/reach.jl` over the run, thermalisation and measurements of every workload | the optimised call graph of the sampler holds no function of a setup-only dependency (QuadGK, SpecialFunctions) | yes |
 | 2 | Concrete fields | CheckConcreteStructs `all_concrete(PIMC)` | no abstractly typed struct fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |
 | 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) in `test/strict` on `levy_bridge!`, every action term, each move alone, each measurement and a full sweep of every workload | steady-state MC allocates nothing | yes, exact compat pin |
@@ -130,6 +129,6 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 
 The statistical scenario tests remain the correctness gate; gate 7 cannot cover optimisation rewrites that change the order of random draws.
 
-Every gate rests on a maintained package. A rule no package checks (no `Union`, enums over symbols, explicit `rng`, no printing, the `# bounds:` comment, the single writer of the configuration, the include order, public API in tests) is a review rule, not a hand-written syntax walk; its consequences on the hot path still surface in gates 3 to 7.
+Every gate rests on a maintained package. A rule no package checks (no `Union`, enums over symbols, explicit `rng`, no printing, the `# bounds:` comment, the single writer of the configuration, the include order, public API in tests, setup-only dependencies off the hot path) is a review rule, not a hand-written syntax walk; its consequences on the hot path still surface in gates 3 to 7.
 
 Deliberately not used: DispatchDoctor (gate 3 covers it at a fraction of the CI time), TrimCheck and the StrictMode trim proof (broken on Julia 1.13.2), JET `@report_trim` as a gate (misses real failures; fine as a local check), TypeContracts (a closed set of move types makes it unnecessary), JETLS check (no 1.13 support yet), StaticCompiler.jl (replaced by JuliaC).

@@ -362,12 +362,10 @@ time and commit and prints the ratio to the previous run.
 
 The four gates written as syntax walks over the source (`source_rules.jl`, `layering.jl`,
 `dependencies.jl`, `public_api.jl`) and the hand-written field check are gone. A gate now
-exists only where a maintained package performs the check:
-
-- concrete fields: CheckConcreteStructs `all_concrete(PIMC)`;
-- setup-only dependencies off the sampling path: `StrictMode.reach_report` on the optimised
-  call graph of every workload (`test/strict/reach.jl`), with the propagator setup as the
-  positive control. It reads what the compiler resolved, where the old gate matched names.
+exists only where a maintained package performs the check and nothing else covers the
+property. Concrete fields are checked by CheckConcreteStructs `all_concrete(PIMC)`. The reach
+of setup-only dependencies has no gate: it is a speed property, and a leak into the sampling
+loop fails the allocation gate (QuadGK) or shows in the benchmarks.
 
 The house rules of AGENTS.md that no package checks (no `Union`, enums over symbols, explicit
 `rng`, no printing, `# bounds:` comments, the single writer, the include order, the module
