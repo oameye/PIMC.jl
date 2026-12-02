@@ -67,7 +67,7 @@ function thermodynamic_energy(s::System)
         p′, j′ = successor(s, p, j)
         rr, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         kinetic += rr
-        reach = max(reach, far)
+        reach = ifelse(far > reach, far, reach) # as in squared_distance_and_reach
         pot += s.pot[j, p]
     end
     # the links are longer than their minimum image when another image has weight

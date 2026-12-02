@@ -106,7 +106,9 @@ of their minimum-image difference in absolute value.
     @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
         Δ = min_image(x[d] - y[d], L)
         rr += Δ^2
-        reach = max(reach, abs(Δ))
+        # not `max`, whose NaN and signed-zero handling costs a branch: Δ is finite, and
+        # abs(Δ) and reach are never -0.0
+        reach = ifelse(abs(Δ) > reach, abs(Δ), reach)
     end
     return rr, reach
 end
