@@ -105,12 +105,36 @@ V(x) = depth · |Σⱼ exp(i kⱼ·x)|² / n². A negative `depth` attracts atom
 """
 struct OpticalLattice <: AbstractPotential
     depth::Float64
-    kx::Vector{Float64}
+    kx::Vector{Float64}    # the beams that are summed: all of them, or one of each ±k pair
     ky::Vector{Float64}
+    nbeams::Int
+    paired::Bool           # every beam has a partner at -k, and kx, ky hold one of each pair
     function OpticalLattice(depth::Float64, kx::Vector{Float64}, ky::Vector{Float64})
         axes(kx) == axes(ky) || throw(ArgumentError("kx and ky need one entry per beam"))
-        return new(depth, kx, ky)
+        Base.require_one_based_indexing(kx)
+        half = inversion_half(kx, ky)
+        isempty(half) && return new(depth, kx, ky, length(kx), false)
+        return new(depth, kx[half], ky[half], length(kx), true)
     end
+end
+
+# Indices of one beam from every pair (k, -k), or none when some beam has no partner. A lattice
+# with inversion symmetry has Σ exp(i k·x) = 2 Σ cos(k·x) over these, which halves the work
+# and needs no sine.
+function inversion_half(kx::Vector{Float64}, ky::Vector{Float64})
+    half, taken = Int[], fill(false, length(kx))
+    for i in eachindex(kx)
+        taken[i] && continue
+        tol = 1.0e-12 * hypot(kx[i], ky[i])
+        j = 0
+        for k in eachindex(kx)
+            k != i && !taken[k] && abs(kx[k] + kx[i]) <= tol && abs(ky[k] + ky[i]) <= tol && (j = k; break)
+        end
+        j == 0 && return Int[]
+        taken[i] = taken[j] = true
+        push!(half, i)
+    end
+    return half
 end
 
 function OpticalLattice(depth::Real, angles::AbstractVector{<:Real}; scale::Real = 1.0)
@@ -125,16 +149,22 @@ function check_dimension(::OpticalLattice, dim::Int)
     return nothing
 end
 
+# (S, C)/n with Σⱼ exp(i kⱼ·x) = C + iS; S vanishes for a paired lattice.
 function lattice_amplitudes(V::OpticalLattice, x::AbstractVector{Float64})
     s, c = 0.0, 0.0
     x1, x2 = x[1], x[2]
-    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+    if V.paired
+        @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+            c += cos(V.kx[j] * x1 + V.ky[j] * x2)
+        end
+        return 0.0, 2c / V.nbeams
+    end
+    @inbounds for j in eachindex(V.kx) # bounds: see above
         sφ, cφ = sincos(V.kx[j] * x1 + V.ky[j] * x2)
         s += sφ
         c += cφ
     end
-    n = length(V.kx)
-    return s / n, c / n
+    return s / V.nbeams, c / V.nbeams
 end
 
 function potential(V::OpticalLattice, x::AbstractVector{Float64})
@@ -144,15 +174,22 @@ end
 
 function virial(V::OpticalLattice, x::AbstractVector{Float64})
     s, c = lattice_amplitudes(V, x)
-    n = length(V.kx)
     # x·∇I = 2s (x·∇s) + 2c (x·∇c) with x·∇s = Σ cos φⱼ (kⱼ·x)/n and x·∇c = -Σ sin φⱼ (kⱼ·x)/n
     xds, xdc = 0.0, 0.0
     x1, x2 = x[1], x[2]
-    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
-        φ = V.kx[j] * x1 + V.ky[j] * x2
-        sφ, cφ = sincos(φ)
-        xds += cφ * φ
-        xdc -= sφ * φ
+    if V.paired
+        # the beams at k and -k contribute equally to x·∇c, and s = 0
+        @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+            φ = V.kx[j] * x1 + V.ky[j] * x2
+            xdc -= 2 * sin(φ) * φ
+        end
+    else
+        @inbounds for j in eachindex(V.kx) # bounds: see above
+            φ = V.kx[j] * x1 + V.ky[j] * x2
+            sφ, cφ = sincos(φ)
+            xds += cφ * φ
+            xdc -= sφ * φ
+        end
     end
-    return V.depth * 2 * (s * xds + c * xdc) / n
+    return V.depth * 2 * (s * xds + c * xdc) / V.nbeams
 end

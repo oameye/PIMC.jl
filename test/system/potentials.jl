@@ -20,6 +20,17 @@ end
     @test atan(4, 3) in integer_lattice(25)
     @test_throws ArgumentError integer_lattice(3)
     @test_throws ArgumentError integer_lattice(0)
+    # a lattice with a beam at -k for every k is summed over half the beams: same values as
+    # the full sum over all beams, here written out for both a paired and an unpaired set
+    full(depth, angles, x) = depth * abs2(sum(cis(2π * (sin(a) * x[1] + cos(a) * x[2])) for a in angles)) / length(angles)^2
+    x = [0.37, -0.81]
+    for angles in (integer_lattice(1), integer_lattice(25), integer_lattice(65), [2π * k / 6 for k in 0:5], [2π * k / 3 for k in 0:2], [0.3, 1.1, 2.9, 4.0])
+        V = OpticalLattice(-2.5, angles)
+        @test potential(V, x) ≈ full(-2.5, angles, x)
+        h = 1.0e-6
+        radial = (potential(V, (1 + h) .* x) - potential(V, (1 - h) .* x)) / 2h
+        @test virial(V, x) ≈ radial rtol = 1.0e-6
+    end
     hex = OpticalLattice(1.0, [2π * k / 3 for k in 0:2])
     @test potential(hex, [2 / √3, 0.0]) ≈ 1.0
     @test potential(hex, [0.0, 2 / 3]) ≈ 1.0
