@@ -9,7 +9,7 @@ statically dispatched, allocation-free and trimmable (gates 3 to 6).
 
 One Julia module, `PIMC`, split into files with a strict include order. Each file depends
 only on itself and files above it. The last column lists every exported or `public` name,
-each under the file that defines it. `test/quality/layering.jl` enforces both.
+each under the file that defines it. Both are review rules.
 
 | File | Owns | Public surface |
 |---|---|---|

@@ -14,7 +14,7 @@ dependency graph false.
 `src/PIMC.jl` includes files in dependency order and each file uses only names it defines
 or that earlier files define. The driver lives in `run.jl`, included last, as the one place
 that combines moves and measurements, which may not use each other's names in either
-direction. `test/quality/layering.jl` enforces this from the syntax of `src/`.
+direction. It is a review rule; no gate checks it.
 
 ## Consequences
 

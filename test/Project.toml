@@ -1,5 +1,6 @@
 [deps]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+CheckConcreteStructs = "73c92db5-9da6-4938-911a-6443a7e94a58"
 ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
@@ -13,6 +14,7 @@ PIMC = {path = ".."}
 
 [compat]
 Aqua = "0.8"
+CheckConcreteStructs = "0.1"
 ExplicitImports = "1.15"
 JET = "0.13"
 ParallelTestRunner = "2"

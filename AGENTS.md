@@ -107,7 +107,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 
 Tests run via ParallelTestRunner and each test file is self-contained: it loads its own packages and includes the helpers it needs from `test/helpers/`, which the runner skips. Test folders mirror `src/` (`system/`, `moves/`, `measurements/`), plus `scenarios/` for end-to-end physics. Test files carry no `_test` suffix; a slow file is split along its testsets so the workers stay balanced.
 
-The ordinary suite uses public API alone: exported names plus names declared `public` (gate 1e checks imports, qualified names and field reads). A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
+The ordinary suite uses public API alone: exported names plus names declared `public`, and no field of a package struct. A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
 
 The static contracts are excluded from the ordinary suite, one file per kind of check. Every file in `test/quality/` (`make gates` lists them; `exemptions.jl` is shared data) runs as `julia --project=test test/quality/<file>.jl`. Every file in `test/strict/` (also listed by `make gates`) runs as `julia --project=test/strict test/strict/<file>.jl`, a separate environment outside the workspace because StrictModeTest requires an older JET than the test environment. The Makefile lists the gates from these directories and the CI matrix reads that list (`make gates`), so a new gate is a new file and nothing else. Golden results live in `test/golden/`; re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
 
@@ -118,11 +118,8 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | # | Gate | Tool | Proves | Blocks CI |
 |---|------|------|--------|-----------|
 | 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package`, `Docs.undocumented_names` | package-level cleanliness; every public name documented | yes |
-| 1b | Source rules | `test/quality/source_rules.jl`, a syntax walk over `src/` | no `Union`, `Symbol`, `Nothing` or `missing`; every `rand`/`randn` takes a generator; no printing, `@fastmath` or mutable globals; every `@inbounds` carries a `# bounds:` justification | yes |
-| 1c | Layering and module map | `test/quality/layering.jl` | every file of `src/` uses only names defined in itself or earlier includes; moves and measurements are independent; the module map in `docs/architecture/README.md` lists every public name under its owning file | yes |
-| 1d | Dependency reach | `test/quality/dependencies.jl` | no function reachable from the sampler's entry points uses a setup-only dependency (QuadGK, SpecialFunctions) | yes |
-| 1e | Public API of clients | `test/quality/public_api.jl` | tests, workloads, examples and benchmarks import or qualify only exported or `public` names and read no field of a package struct | yes |
-| 2 | Concrete fields | `test/quality/concrete_types.jl` over all package structs | no abstract, `Function` or `Union` fields | yes |
+| 1b | Dependency reach | `StrictMode.reach_report` in `test/strict/reach.jl` over the run, thermalisation and measurements of every workload | the optimised call graph of the sampler holds no function of a setup-only dependency (QuadGK, SpecialFunctions) | yes |
+| 2 | Concrete fields | CheckConcreteStructs `all_concrete(PIMC)` | no abstractly typed struct fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |
 | 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) in `test/strict` on `levy_bridge!`, every action term, each move alone, each measurement and a full sweep of every workload | steady-state MC allocates nothing | yes, exact compat pin |
 | 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes |
@@ -132,5 +129,7 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | 9 | Formatting | Runic | one style | yes |
 
 The statistical scenario tests remain the correctness gate; gate 7 cannot cover optimisation rewrites that change the order of random draws.
+
+Every gate rests on a maintained package. A rule no package checks (no `Union`, enums over symbols, explicit `rng`, no printing, the `# bounds:` comment, the single writer of the configuration, the include order, public API in tests) is a review rule, not a hand-written syntax walk; its consequences on the hot path still surface in gates 3 to 7.
 
 Deliberately not used: DispatchDoctor (gate 3 covers it at a fraction of the CI time), TrimCheck and the StrictMode trim proof (broken on Julia 1.13.2), JET `@report_trim` as a gate (misses real failures; fine as a local check), TypeContracts (a closed set of move types makes it unnecessary), JETLS check (no 1.13 support yet), StaticCompiler.jl (replaced by JuliaC).

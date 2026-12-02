@@ -358,6 +358,21 @@ interaction against a pruned finite-range one) and in M, the primitive kernels a
 propagator-table setup cost. `make benchmark` saves each run under `benchmark/results/` with its
 time and commit and prints the ratio to the previous run.
 
+## Round 20: gates rest on packages
+
+The four gates written as syntax walks over the source (`source_rules.jl`, `layering.jl`,
+`dependencies.jl`, `public_api.jl`) and the hand-written field check are gone. A gate now
+exists only where a maintained package performs the check:
+
+- concrete fields: CheckConcreteStructs `all_concrete(PIMC)`;
+- setup-only dependencies off the sampling path: `StrictMode.reach_report` on the optimised
+  call graph of every workload (`test/strict/reach.jl`), with the propagator setup as the
+  positive control. It reads what the compiler resolved, where the old gate matched names.
+
+The house rules of AGENTS.md that no package checks (no `Union`, enums over symbols, explicit
+`rng`, no printing, `# bounds:` comments, the single writer, the include order, the module
+map, public API in tests) are review rules.
+
 ## Remaining
 
 G-sector mixing (#16), the grand-canonical worm (#17) and G-sector estimators (#18).
