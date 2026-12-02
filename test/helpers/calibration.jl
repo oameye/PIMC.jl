@@ -4,26 +4,25 @@
 using PIMC
 
 """
-    pulls(build, moves, observables, exact; seeds, thermalisation, steps, every = 10)
+    estimates(build, moves, observables; seeds, thermalisation, steps, every = 10)
 
-Pulls of independent chains. For every seed, `build(seed)` makes a system, `moves(s)` its
-moves and `observables(s)` a tuple of observables; `exact` holds the exact value of each.
-Returns one vector of pulls per observable.
+Estimates of independent chains. For every seed, `build(seed)` makes a system, `moves(s)`
+its moves and `observables(s)` a tuple of observables. Returns one vector of
+`(; mean, error, effective_samples)` per observable, one entry per seed.
 """
-function pulls(build, moves, observables, exact; seeds, thermalisation, steps, every = 10)
-    result = [Float64[] for _ in exact]
-    for seed in seeds
+function estimates(build, moves, observables; seeds, thermalisation, steps, every = 10)
+    runs = map(seeds) do seed
         s = build(seed)
         m, o = moves(s), observables(s)
         thermalise!(s, m; steps = thermalisation)
         measure!(s, m, o; steps, every)
-        for i in eachindex(result)
-            est = estimate(o[i])
-            push!(result[i], (est.mean - exact[i]) / est.error)
-        end
+        return map(estimate, o)
     end
-    return result
+    return [getindex.(runs, i) for i in eachindex(first(runs))]
 end
+
+"""Pulls (mean - exact)/error of a vector of estimates."""
+pulls(e, exact) = [(x.mean - exact) / x.error for x in e]
 
 pull_variance(p) = sum(abs2, p) / length(p)
 pull_mean(p) = sum(p) / length(p)
