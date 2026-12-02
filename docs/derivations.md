@@ -185,11 +185,18 @@ the other images cannot change the sum and could never be drawn, and the code ev
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
 
-The ring lattice of the thesis (Ch. 6) is in that regime: L = 16, λ = 1/π² and τ = 0.025
-give L²/(4λmτ) = 2527 for a window of m = 10 links and 1263 for m = 20, so another image
-enters only for end points more than 7.7 apart, 24 standard deviations of the window. Runs
-with the parameters of `examples/ring_lattice_density.jl`, with and without the image sum,
-are identical bit for bit, for the canonical and the worm moves.
+The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
+lattice of norm 25 and L = 10 for norm 65) are not in that regime for every window. With
+fixed windows of 5 and 20 links another image enters only for end points more than 3.49
+apart in one coordinate, 11 standard deviations of the free bridge. `Reshape` however tunes
+its window, to between 49 and 171 links for these parameters, and there the image sum is
+evaluated. Its weight stays negligible: the probability that a bridge coordinate takes
+another image, averaged over the sampled windows, is at most 10⁻¹¹ (L = 8, V₀ = 4, g = 2,
+the shallowest and weakest case) and below 10⁻¹⁶ for the others. A free particle would give
+erfc(L/(4√(λmτ))), which is 5·10⁻⁷ at m = 125 and 7·10⁻⁵ at m = M - 1 for L = 8. Sampling with
+and without the image sum agrees within the statistical error in the density, the energy
+and the exchange fraction (16 and 48 independent seeds at L = 8 and L = 10). Neither box is
+a multiple of the lattice period, which is a separate matter.
 
 The marginals of B follow from the Brownian bridge. Bead k has mean
 y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m per coordinate.
