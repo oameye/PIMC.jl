@@ -61,4 +61,4 @@ Contributions and suggestions are welcome! Please open issues or pull requests o
 
 ## License
 
-This project is licensed under the MIT License.
+This project is licensed under the [MIT License](LICENSE).
