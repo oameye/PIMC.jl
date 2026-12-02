@@ -80,8 +80,9 @@ A gate is a file in `test/quality/` (environment `test/`) or `test/strict/` (its
 
 | CI job | Tool | Proves |
 |---|---|---|
-| `Julia 1.13` | the ordinary suite | the physics: every move and estimator against exact finite-M results |
+| `Julia 1.13` | the ordinary suite; coverage to Codecov (report only) | the physics: every move and estimator against exact finite-M results |
 | `Runic` | Runic | one style |
+| `typos` | typos | spelling in code, comments and docs |
 | `aqua` | Aqua, `Docs.undocumented_names` | package hygiene; every public name documented |
 | `explicit_imports` | ExplicitImports | no implicit or stale imports, no access to non-public names of dependencies |
 | `jet` | `JET.test_package` | no errors JET can find in the package |
