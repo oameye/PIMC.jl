@@ -49,6 +49,23 @@ distribution(obs.n)     # (bin centres, number density)
 
 See the [`examples`](examples) folder for complete scripts, and [`docs/derivations.md`](docs/derivations.md) for the theory behind every move and estimator.
 
+## Citation
+
+If you use PIMC.jl in your work, please cite the thesis it was written for ([`CITATION.bib`](CITATION.bib)):
+
+```bibtex
+@misc{Ameye2024PIMC,
+    title = {Path Integral Monte Carlo Simulation of Superfluid Ring Lattices},
+    author = {Ameye, Orjan},
+    year = {2024},
+    eprint = {2406.03959},
+    archivePrefix = {arXiv},
+    primaryClass = {cond-mat.quant-gas},
+    doi = {10.48550/arXiv.2406.03959},
+    note = {Master thesis}
+}
+```
+
 ## Related packages
 
 - [DelMaestroGroup/pimc](https://github.com/DelMaestroGroup/pimc)
