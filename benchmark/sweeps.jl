@@ -5,7 +5,7 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 function benchmark_sweeps!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
         s, moves, measurements = thermalised(build)
-        SUITE["Sweeps"][string(name)] = @benchmarkable run!($s, $moves, 1_000, $measurements) seconds = 1
+        SUITE["Sweeps"][string(name)] = @benchmarkable measure!($s, $moves, $measurements; steps = 1_000) seconds = 1
     end
     return SUITE
 end

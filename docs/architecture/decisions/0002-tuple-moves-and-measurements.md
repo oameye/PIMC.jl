@@ -4,11 +4,11 @@ Status: accepted
 
 ## Context
 
-A `Vector{MonteCarloMove}` dispatches dynamically on every step and blocks `--trim=safe`.
+A `Vector{AbstractMove}` dispatches dynamically on every step and blocks `--trim=safe`.
 
 ## Decision
 
-`thermalise!` and `run!` take tuples. `select_and_step!` and `measure_all!` recurse over the tuple, so every call is resolved at compile time.
+`thermalise!` and `measure!` take tuples. `select_and_step!` and `observe_all!` recurse over the tuple, so every call is resolved at compile time.
 
 ## Consequences
 

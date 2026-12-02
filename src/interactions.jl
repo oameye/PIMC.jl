@@ -8,7 +8,7 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   of the relative pair propagator over its free counterpart, with `rr = |r|²`, `rr′ = |r′|²`
   and `dd = |r - r′|²`; `-Inf` where the propagator vanishes;
 - `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
-  used by the thermodynamic [`Energy`](@ref) estimator;
+  used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator;
 - `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
   its derivative are exactly zero whenever |r| > R or |r′| > R, unless the other end lies
@@ -36,7 +36,7 @@ function pair_action end
 """
     pair_action_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
 
-∂τ of [`pair_action`](@ref), used by the thermodynamic [`Energy`](@ref) estimator.
+∂τ of [`pair_action`](@ref), used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator.
 Required for every [`AbstractInteraction`](@ref).
 """
 function pair_action_derivative end

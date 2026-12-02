@@ -15,22 +15,22 @@ each under the file that defines it. Both are review rules.
 |---|---|---|
 | `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
 | `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
-| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `confining`, `check_dimension` |
+| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `NoPotential`, `HarmonicTrap`, `OpticalLattice`, `integer_lattice`, `potential`, `virial`, `confining`, `cloud_size`, `check_dimension` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `prepare_interaction`, `ContactPropagator2D` |
-| `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `particle_count`, `bead_count`, `imaginary_time_step`, `rng_seed`, `positions`, `check_invariants`, `Sector`, `sector` |
+| `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `nparticles`, `nslices`, `timestep`, `rng_seed`, `positions`, `check_invariants`, `Sector`, `sector` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
-| `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `OpenClose`, `AdvanceRecede`, `WormSwap`, `move_size`, `sector_weight`, `acceptance_ratio`, `attempts` |
-| `measurements.jl` | estimators, and the check that a measurement fits a system | `Energy`, `VirialEnergy`, `Density`, `density`, `PairCorrelation`, `pair_distribution`, `PermutationCycles`, `cycle_distribution`, `measure!` |
-| `run.jl` | the driver: move selection, measurement schedule, argument validation | `thermalise!`, `run!` |
+| `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_ratio`, `attempts` |
+| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `distribution`, `observe!` |
+| `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!` |
 
 ```
 potentials ──┐
 interactions ┼──► system ──► pruning ──┬──► moves ─────────┬──► run
-geometry ────┘                         └──► measurements ◄─┤
-accumulator ───────────────────────────────────────────────┘ (measurements only)
+geometry ────┘                         └──► observables ◄──┤
+accumulator ───────────────────────────────────────────────┘ (observables only)
 ```
 
-`system.jl` uses geometry, potentials and interactions; `measurements.jl` also uses the
+`system.jl` uses geometry, potentials and interactions; `observables.jl` also uses the
 accumulator and the pruning queries. Moves and measurements read the configuration and use
 none of each other's names; only `system.jl` writes the
 configuration, and the driver `run.jl` is the only file that knows both.
@@ -47,7 +47,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
 | RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
 | move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
-| accumulated samples | each measurement | | `measure!` |
+| accumulated samples | each observable | | `observe!` |
 
 `PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
 after every workload.
@@ -57,9 +57,9 @@ after every workload.
 The package has no UI, network API, persistence, authentication, configuration files,
 environment variables, logging or retry logic. Invalid input raises an `ArgumentError`
 at the API boundary, and `check_invariants` raises an `ErrorException` on a corrupted
-configuration. Inside `thermalise!` and `run!` neither moves nor measurements throw: the
+configuration. Inside `thermalise!` and `measure!` neither moves nor observables throw: the
 boundary checks rule out every mismatch first, and `VirialEnergy(s)` rejects an unconfined
-potential or an interaction without a pair virial at construction. `measure!` called
+potential or an interaction without a pair virial at construction. `observe!` called
 directly with a system its measurement was not built for may raise a `BoundsError`.
 
 See `decisions/` for the records behind these choices.

@@ -1,7 +1,7 @@
-# The Monte Carlo driver: move selection, measurement scheduling and the public entry points.
-# It depends on moves.jl and measurements.jl and nothing depends on it.
+# The Monte Carlo driver: move selection, observable scheduling and the public entry points.
+# It depends on moves.jl and observables.jl and nothing depends on it.
 
-@inline function step!(move::MonteCarloMove, s::System, tune::Bool)
+@inline function step!(move::AbstractMove, s::System, tune::Bool)
     applicable(move, s) || return nothing
     record!(move.stats, attempt!(move, s))
     tune && tune!(move, s)
@@ -18,79 +18,80 @@ end
     return nothing
 end
 
-function cumulative_weights(moves::Tuple, weights::Tuple)
+weight(move::AbstractMove) = move.weight
+
+function cumulative_weights(moves::Tuple)
     isempty(moves) && throw(ArgumentError("need at least one move"))
     # each OpenClose defines the G-sector constant C; two would define two targets
     count(m -> m isa OpenClose, moves) <= 1 || throw(ArgumentError("at most one OpenClose move per tuple"))
-    length(weights) == length(moves) || throw(ArgumentError("need one weight per move"))
-    all(w -> w >= 0, weights) && sum(weights) > 0 || throw(ArgumentError("weights must be non-negative and not all zero"))
-    c = accumulate(+, map(Float64, weights))
+    c = accumulate(+, map(weight, moves))
     return map(x -> x / last(c), c)
 end
 
-# Whether a move with positive weight acts in the current sector; otherwise every step of the
-# run would be skipped.
-acts(::Tuple{}, ::Tuple{}, ::System) = false
-acts(moves::Tuple, weights::Tuple, s::System) =
-    (first(weights) > 0 && applicable(first(moves), s)) || acts(Base.tail(moves), Base.tail(weights), s)
+# Whether a move acts in the current sector; otherwise every step of the run would be skipped.
+acts(::Tuple{}, ::System) = false
+acts(moves::Tuple, s::System) = applicable(first(moves), s) || acts(Base.tail(moves), s)
 
-function check_sector(s::System, moves::Tuple, weights::Tuple)
-    acts(moves, weights, s) || throw(ArgumentError("no selectable move acts in the current sector; an open worm needs OpenClose, AdvanceRecede or WormSwap, a closed configuration a canonical move or OpenClose"))
+function check_sector(s::System, moves::Tuple)
+    acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs OpenClose, AdvanceRecede or Swap, a closed configuration a canonical move or OpenClose"))
     return nothing
 end
 
 check_all(::Tuple{}, ::System) = nothing
-function check_all(measurements::Tuple, s::System)
-    check_measurement(first(measurements), s)
-    return check_all(Base.tail(measurements), s)
+function check_all(observables::Tuple, s::System)
+    check_observable(first(observables), s)
+    return check_all(Base.tail(observables), s)
 end
 
-measure_all!(::Tuple{}, ::System) = nothing
-function measure_all!(measurements::Tuple, s::System)
-    measure!(first(measurements), s)
-    return measure_all!(Base.tail(measurements), s)
+observe_all!(::Tuple{}, ::System) = nothing
+function observe_all!(observables::Tuple, s::System)
+    observe!(first(observables), s)
+    return observe_all!(Base.tail(observables), s)
 end
 
-function sweep!(s::System, moves::Tuple, cumulative::Tuple, nsteps::Int, measurements::Tuple, every::Int, tune::Bool)
-    for step in 1:nsteps
+function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observables::Tuple, every::Int, tune::Bool)
+    for step in 1:steps
         select_and_step!(moves, cumulative, rand(s.rng), s, tune)
-        step % every == 0 && !worm_open(s) && measure_all!(measurements, s)
+        step % every == 0 && !worm_open(s) && observe_all!(observables, s)
     end
     return s
 end
 
 """
-    thermalise!(s, moves::Tuple, nsteps; weights = ones)
+    thermalise!(s, moves::Tuple; steps)
 
-Apply `nsteps` moves, each chosen with probability proportional to its weight, tuning move
-sizes as they go. Take no measurements.
+Apply `steps` moves, each chosen with probability proportional to its weight (the `weight`
+keyword of every move constructor, 1 by default), tuning move sizes as they go. Observe
+nothing.
 """
-function thermalise!(s::System, moves::Tuple, nsteps::Integer; weights::Tuple = map(_ -> 1.0, moves))
-    nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
-    cumulative = cumulative_weights(moves, weights)
-    check_sector(s, moves, weights)
-    return sweep!(s, moves, cumulative, Int(nsteps), (), typemax(Int), true)
+function thermalise!(s::System, moves::Tuple; steps::Integer)
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    cumulative = cumulative_weights(moves)
+    check_sector(s, moves)
+    return sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
 end
 
 """
-    run!(s, moves::Tuple, nsteps, measurements::Tuple; every = 10, weights = ones)
+    measure!(s, moves::Tuple, observables; steps, every = 10)
 
-Apply `nsteps` moves with frozen move sizes and call every measurement after each `every`
-moves. Each measurement must have been built for a system of the same shape as `s`.
-Measurements are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
-scheduled measurement is skipped, and moves that do not act in the current sector (the
-canonical moves in the G sector, the worm moves other than [`OpenClose`](@ref) in the Z
-sector) leave the configuration unchanged and are not counted as attempts. If no move with a
-positive weight acts in the current sector, the run would change nothing, and this throws.
+Apply `steps` moves with frozen move sizes, each chosen with probability proportional to its
+weight, and take one sample of every observable after each `every` moves. `observables` is a
+tuple or a named tuple, so results can be read by name; each must have been built for a
+system of the same shape as `s`. Pass `()` to advance the chain without observing.
+
+Samples are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
+scheduled sample is skipped, and moves that do not act in the current sector (the canonical
+moves in the G sector, the worm moves other than [`OpenClose`](@ref) in the Z sector) leave
+the configuration unchanged and are not counted as attempts. If no move acts in the current
+sector, the run would change nothing, and this throws.
 """
-function run!(
-        s::System, moves::Tuple, nsteps::Integer, measurements::Tuple;
-        every::Integer = 10, weights::Tuple = map(_ -> 1.0, moves),
-    )
-    nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
+function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    check_all(measurements, s)
-    cumulative = cumulative_weights(moves, weights)
-    check_sector(s, moves, weights)
-    return sweep!(s, moves, cumulative, Int(nsteps), measurements, Int(every), false)
+    check_all(observables, s)
+    cumulative = cumulative_weights(moves)
+    check_sector(s, moves)
+    return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)
 end
+measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = 10) =
+    measure!(s, moves, values(observables); steps, every)

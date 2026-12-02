@@ -22,32 +22,40 @@ PIMC.jl requires Julia 1.13. Start the Julia REPL and run:
 using PIMC
 
 # two bosons in a 2D harmonic trap with a harmonic pair interaction U = κr²/2
-s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M = 10, β = 1.0, L = 8.0, seed = 1)
-moves = (CenterOfMass(1.0), Reshape(5), Swap(5))
-energy, cycles = Energy(), PermutationCycles(s)
+s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, β = 1.0, τ = 0.1, L = 8.0, seed = 1)
+moves = canonical_moves(s)                    # (Displace, Reshape, Permute) sized for s
+obs = (E = ThermodynamicEnergy(s), cycles = PermutationCycles(s), n = Density(s))
 
-thermalise!(s, moves, 20_000)                  # tunes move sizes, no measurements
-run!(s, moves, 300_000, (energy, cycles))      # frozen move sizes, measures every 10 moves
+thermalise!(s, moves; steps = 20_000)         # tunes move sizes, observes nothing
+measure!(s, moves, obs; steps = 300_000)      # frozen move sizes, one sample every 10 moves
 
-estimate(energy)    # (mean, error corrected for autocorrelation)
-estimate(cycles)    # fraction of particles in exchange cycles
+estimate(obs.E)         # (; mean, error), the error corrected for autocorrelation
+estimate(obs.cycles)    # fraction of particles in exchange cycles
+distribution(obs.n)     # (bin centres, number density)
 ```
 
-A `System` combines an external potential (`FreeSpace`, `HarmonicTrap`, `OpticalLattice`,
+The time step `τ` fixes the bead count M = β/τ; give `M` instead to set it directly. Moves
+can also be built one by one, each with a selection `weight`:
+
+```julia
+moves = (Displace(1.0), Reshape(5; weight = 2), Permute(5))
+```
+
+A `System` combines an external potential (`NoPotential`, `HarmonicTrap`, `OpticalLattice`,
 or a user subtype of `AbstractPotential`) with a pair interaction (`NoInteraction`,
 `HarmonicPair`, `ContactInteraction2D`, or a user subtype of `AbstractInteraction`). Moves
-and measurements are passed as tuples, so the Monte Carlo loop is statically dispatched and
+and observables are passed as tuples, so the Monte Carlo loop is statically dispatched and
 allocation-free.
 
 Permutations can also be sampled with the canonical worm algorithm, which opens one
 worldline and reconnects its head locally:
 
 ```julia
-moves = (CenterOfMass(1.0), Reshape(5), OpenClose(9), AdvanceRecede(3), WormSwap(5))
+moves = worm_moves(s)    # (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
 ```
 
-Measurements are then taken only while every worldline is closed (`sector(s) == Sector.Z`);
-the sector weight of `OpenClose` is tuned during `thermalise!` and frozen in `run!`. The
+Samples are then taken only while every worldline is closed (`sector(s) == Sector.Z`);
+the sector weight of `OpenClose` is tuned during `thermalise!` and frozen in `measure!`. The
 derivations of every acceptance are in `docs/derivations.md`.
 
 The `examples` folder has its own environment:

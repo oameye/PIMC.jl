@@ -1,6 +1,6 @@
 # Numerical validation of the derivations in docs/derivations.md: the free bridge sampled by
-# levy_bridge! (§3), and the stationarity of Reshape and CenterOfMass (§4, §5) with each
-# dominating the chain. Swap (§6) runs in detailed_balance_swap.jl. Every exported move needs
+# levy_bridge! (§3), and the stationarity of Reshape and Displace (§4, §5) with each
+# dominating the chain. Permute (§6) runs in detailed_balance_permute.jl. Every exported move needs
 # a case in test/helpers/stationarity.jl.
 using PIMC, Test, Random
 using PIMC: levy_bridge!
@@ -41,12 +41,12 @@ end
 @testset "Every exported move has a stationarity case" begin
     exported = Set(
         x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
-            !isabstracttype(x) && x <: MonteCarloMove
+            !isabstracttype(x) && x <: AbstractMove
     )
     @test !isempty(exported)
     @test exported ⊆ keys(cases)
 end
 
-@testset "$(nameof(T)) leaves the exact distribution invariant" for T in (Reshape, CenterOfMass)
+@testset "$(nameof(T)) leaves the exact distribution invariant" for T in (Reshape, Displace)
     cases[T]()
 end

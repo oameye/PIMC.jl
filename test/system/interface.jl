@@ -6,7 +6,7 @@ using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial,
     interaction_range, supports_virial, prepare_interaction
 
 potentials = [
-    FreeSpace(), HarmonicTrap(1.3),
+    NoPotential(), HarmonicTrap(1.3),
     (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65))...,
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.

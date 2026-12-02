@@ -10,9 +10,9 @@ const GOLDEN = joinpath(@__DIR__, "..", "golden")
 
 @testset "golden $name" for (name, build) in pairs(WORKLOADS)
     s, moves, measurements = build(; seed = 42)
-    thermalise!(s, moves, 2_000)
-    energy = Energy()
-    run!(s, moves, 2_000, (energy,))
+    thermalise!(s, moves; steps = 2_000)
+    energy = ThermodynamicEnergy(s)
+    measure!(s, moves, (energy,); steps = 2_000)
     chain = vcat(vec(positions(s)), map(Float64 ∘ attempts, collect(moves)))
     @test (@golden "$(name)_chain" chain dir = GOLDEN) == chain
     E = first(estimate(energy))

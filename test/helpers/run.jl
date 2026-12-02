@@ -2,7 +2,7 @@
 using PIMC
 
 function sample!(s, moves, measurements; thermalisation = 20_000, steps = 300_000, every = 10)
-    thermalise!(s, moves, thermalisation)
-    run!(s, moves, steps, measurements; every)
+    thermalise!(s, moves; steps = thermalisation)
+    measure!(s, moves, measurements; steps = steps, every)
     return measurements
 end

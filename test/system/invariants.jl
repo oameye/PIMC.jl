@@ -5,10 +5,10 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     @testset "$name" for (name, build) in pairs(WORKLOADS)
         s, moves, measurements = build(; seed = 7)
         @test PIMC.check_invariants(s)
-        thermalise!(s, moves, 1_000)
+        thermalise!(s, moves; steps = 1_000)
         holds = true
         for _ in 1:1_000
-            run!(s, moves, 1, measurements; every = 1)
+            measure!(s, moves, measurements; steps = 1, every = 1)
             holds &= PIMC.check_invariants(s)
         end
         @test holds
@@ -24,7 +24,7 @@ end
     # A free contact gas: the cached potential stays exact, so only the bound can be stale.
     β, M, λ = 1.0, 8, 0.5
     U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
-    contact_gas() = System(FreeSpace(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
+    contact_gas() = System(NoPotential(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
     @testset "stale worldline bound" begin
         s = contact_gas()
         x = positions(s)[1, 4, 1]
@@ -55,8 +55,8 @@ end
     @test exported(AbstractPotential) ⊆ used
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
     @test all(T -> T in used || prepared(T) in used, exported(AbstractInteraction))
-    @test exported(MonteCarloMove) ⊆ used
-    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.measure!))
+    @test exported(AbstractMove) ⊆ used
+    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!))
     @test length(measurement_types) >= 5
     @test measurement_types ⊆ used
 end

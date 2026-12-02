@@ -12,4 +12,4 @@ Positions, the potential cache, worldline bounds and the permutation were writte
 
 ## Consequences
 
-Swap refreshes some bounds twice, an O(M) cost against its O(MN) acceptance. Bounds are deterministic in the positions, so the redundancy cannot change a chain.
+Permute refreshes some bounds twice, an O(M) cost against its O(MN) acceptance. Bounds are deterministic in the positions, so the redundancy cannot change a chain.

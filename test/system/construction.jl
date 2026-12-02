@@ -2,14 +2,14 @@ using PIMC, Test, Random
 
 @testset "Construction" begin
     s = System(OpticalLattice(8.0, IntegerLattice.Square; scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
-    @test particle_count(s) == 5
-    @test bead_count(s) == 20
+    @test nparticles(s) == 5
+    @test nslices(s) == 20
     @test all(abs.(positions(s)) .<= 4.0)
     @test size(positions(s)) == (2, 20, 5)
 
     s1 = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 10.0, dim = 1, seed = 1)
     @test size(positions(s1)) == (1, 8, 2)
-    @test imaginary_time_step(s1) ≈ 0.25
+    @test timestep(s1) ≈ 0.25
 
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 1.0)
     @test_throws ArgumentError System(OpticalLattice(1.0, IntegerLattice.N25); N = 2, M = 10, β = 1.0, L = 1.0, dim = 3)
@@ -26,7 +26,7 @@ end
     @test_throws CanonicalIndexError positions(s)[1, 1, 1] = 0.0
     snapshot = copy(positions(s))
     @test snapshot isa Array{Float64, 3} && snapshot == positions(s)
-    thermalise!(s, (CenterOfMass(1.0), Reshape(4)), 100)
+    thermalise!(s, (Displace(1.0), Reshape(4)); steps = 100)
     @test positions(s) != snapshot
 end
 
@@ -34,9 +34,9 @@ end
     s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0)
     @test rng_seed(s) isa Int128
     t = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0, seed = rng_seed(s))
-    moves = (CenterOfMass(0.5), Reshape(3))
-    run!(s, moves, 200, ())
-    run!(t, (CenterOfMass(0.5), Reshape(3)), 200, ())
+    moves = (Displace(0.5), Reshape(3))
+    measure!(s, moves, (); steps = 200)
+    measure!(t, (Displace(0.5), Reshape(3)), (); steps = 200)
     @test positions(s) == positions(t)
     @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = 7)) == 7
     @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = -1)) == -1

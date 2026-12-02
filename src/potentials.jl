@@ -7,6 +7,8 @@ External one-body potential. A subtype implements
 - `virial(V, x::AbstractVector{Float64}) -> Float64`, x·∇V(x), used by [`VirialEnergy`](@ref);
 - optionally `confining(V) = true` for a potential that confines the particles, which enables
   [`VirialEnergy`](@ref);
+- optionally `cloud_size(V, λ, β)`, the width of the thermal cloud of one particle, from which
+  a [`System`](@ref) chooses where its worldlines start;
 - optionally `check_dimension(V, dim)`, throwing an `ArgumentError` for unsupported `dim`.
 
 `System` is parameterised on the potential type, so evaluation is statically dispatched.
@@ -37,6 +39,15 @@ Whether `V` confines the particles, so that the virial theorem behind
 confining(::AbstractPotential) = false
 
 """
+    cloud_size(V::AbstractPotential, λ, β) -> Float64
+
+Standard deviation of one coordinate of a single particle in `V` at inverse temperature `β`
+and kinetic scale `λ`, or `Inf` (the default) when `V` does not confine. A [`System`](@ref)
+starts its worldlines within three cloud sizes of the origin.
+"""
+cloud_size(::AbstractPotential, ::Float64, ::Float64) = Inf
+
+"""
     check_dimension(V::AbstractPotential, dim)
 
 Throw an `ArgumentError` if `V` is not defined in `dim` dimensions. Called by the
@@ -45,10 +56,10 @@ Throw an `ArgumentError` if `V` is not defined in `dim` dimensions. Called by th
 check_dimension(::AbstractPotential, ::Int) = nothing
 
 """Zero potential."""
-struct FreeSpace <: AbstractPotential end
+struct NoPotential <: AbstractPotential end
 
-potential(::FreeSpace, x::AbstractVector{Float64}) = 0.0
-virial(::FreeSpace, x::AbstractVector{Float64}) = 0.0
+potential(::NoPotential, x::AbstractVector{Float64}) = 0.0
+virial(::NoPotential, x::AbstractVector{Float64}) = 0.0
 
 """
     HarmonicTrap(k)
@@ -61,6 +72,9 @@ struct HarmonicTrap <: AbstractPotential
 end
 
 confining(V::HarmonicTrap) = V.k > 0
+# ⟨x²⟩ = (ħ/2mω) coth(βħω/2) with ħω = √(2λk) and ħ/mω = √(2λ/k)
+cloud_size(V::HarmonicTrap, λ::Float64, β::Float64) =
+    V.k > 0 && λ > 0 && β > 0 ? sqrt(sqrt(2λ / V.k) / (2 * tanh(β * sqrt(2λ * V.k) / 2))) : Inf
 potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x)
 virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
 

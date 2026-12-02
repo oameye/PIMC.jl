@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 @testset "Harmonic trap, one particle" begin
     β, M = 1.0, 10
     s = System(HarmonicTrap(1.0); N = 1, M, β, L = 100.0, dim = 2, λ = 0.5, seed = 1, initial_extent = 2.0)
-    E, Ev = sample!(s, (CenterOfMass(1.0), Reshape(5)), (Energy(), VirialEnergy(s)))
+    E, Ev = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), VirialEnergy(s)))
     exact = exact_energy_1(β, M, 2)
     @info "N=1" exact thermodynamic = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact)

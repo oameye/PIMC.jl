@@ -28,7 +28,7 @@ is the free propagator with |·| the minimum-image distance, and
 is ln(ρ_rel/ρ₀_rel) for the relative displacements r and r′ of the pair's link on slice j.
 
 For bosons every permutation has weight +1, so P is sampled as a variable. Distinguishable
-particles are sampled by leaving out `Swap`, which keeps P the identity.
+particles are sampled by leaving out `Permute`, which keeps P the identity.
 
 **Minimum image.** The exact propagator on the torus (side 2L) is a sum over images. π keeps
 only the nearest one. For a link displacement Δ in one coordinate, the next image lies at
@@ -55,17 +55,18 @@ as in the thesis, section "Markov Chain Monte Carlo"
 
 which satisfies π(X) T(X → X′) A(X → X′) = π(X′) T(X′ → X) A(X′ → X).
 
-When several proposal paths lead from X to the same X′ (as in `Swap`, §5), it is enough
+When several proposal paths lead from X to the same X′ (as in `Permute`, §5), it is enough
 that each path k is accepted with its own ratio π(X′) T_k̄(X′ → X)/(π(X) T_k(X → X′)),
 where k̄ is the reverse path of k. Then detailed balance holds path by path, and so does
 the sum over paths.
 
-`run!` picks move i with probability wᵢ/Σw, independently of X (`select_and_step!`).
+`measure!` picks move i with probability wᵢ/Σw, independently of X (`select_and_step!`),
+where wᵢ is the `weight` the move was built with.
 The kernel Σᵢ (wᵢ/Σw) Kᵢ is a mixture of kernels that each satisfy detailed balance with
 respect to π, so it satisfies it too.
 
-The move sizes (the `CenterOfMass` step and the `Reshape` window) adapt only inside
-`thermalise!`. In `run!` they are fixed, so the measured chain is a homogeneous Markov chain
+The move sizes (the `Displace` step and the `Reshape` window) adapt only inside
+`thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
 with the kernels below. `test/moves/moves.jl` checks that the sizes are frozen.
 
 ## 3. Free-particle bridge (`levy_bridge!`)
@@ -104,7 +105,7 @@ y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m p
 **Validated by** `test/moves/detailed_balance.jl` ("Lévy bridge samples the free bridge"),
 which compares the sampled means and the full covariance matrix with these formulas.
 
-## 4. `CenterOfMass`
+## 4. `Displace`
 
 **Proposal.**
 1. Pick a particle uniformly, so its permutation cycle C is chosen with probability |C|/N.
@@ -131,7 +132,7 @@ So
 
 as in the thesis (section "Center-of-mass update") and the docstring.
 
-**Validated by** `test/moves/detailed_balance.jl` ("CenterOfMass", with `CenterOfMass` at 90 %
+**Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
 weight on two particles with a harmonic pair interaction, against the exact finite-M energy
 and ⟨r₁₂²⟩).
 
@@ -170,7 +171,7 @@ probability zero, so the reverse path is unique almost surely.
 **Validated by** `test/moves/detailed_balance.jl` ("Reshape", with `Reshape` alone, which is
 ergodic for one particle, against the exact finite-M energy of the trapped particle).
 
-## 6. `Swap`
+## 6. `Permute`
 
 **Proposal.**
 1. Pick n₁ uniformly and j₀ uniformly. The window is m = clamp(slices, 2, M - 1) links,
@@ -217,7 +218,7 @@ these weights but states the acceptance as min(1, e^{τΔS}), the same as `Resha
 omits Σ(n₁; X)/Σ(n₁; X′). The factor is not one in general, because the end beads of n₁
 and n₂ trade places. Without it the exchange probability is biased. The code includes it.
 
-**Validated by** `test/moves/detailed_balance_swap.jl` (with `Swap` at 80 % weight on two
+**Validated by** `test/moves/detailed_balance_permute.jl` (with `Permute` at 80 % weight on two
 bosons in the trap, with and without a harmonic pair interaction, against the exact
 finite-M exchange probability and energy).
 
@@ -230,7 +231,7 @@ bit.
 
 **Validated by** `test/moves/pruning.jl` (identical chains with and without pruning).
 
-## 8. Thermodynamic energy (`Energy`)
+## 8. Thermodynamic energy (`ThermodynamicEnergy`)
 
 The partition function at fixed M is Z = ∫ dX π(X). Its logarithm has the τ dependence
 
@@ -240,7 +241,7 @@ With E = -∂ ln Z/∂β and ∂/∂β = (1/M) ∂/∂τ at fixed M:
 
     E = ⟨ dN/(2τ) - Σ|Δ|²/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
 
-This is the docstring of `Energy` and `thermodynamic_energy`. `pair_action_derivative` is
+This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`. `pair_action_derivative` is
 ∂_τ u at fixed positions.
 
 For `HarmonicPair`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
@@ -305,7 +306,7 @@ ring-polymer determinant and reaches the continuum results as M → ∞.
 
 The thesis (sections "Worm algorithm" and "Worms algorithm in the Canonical ensemble")
 extends the configuration space by open worldlines. The code implements the canonical
-variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm Swap.
+variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm Permute.
 Insert/Remove and the chemical potential belong to the grand-canonical ensemble and are not
 implemented.
 
@@ -319,7 +320,7 @@ weight of Y is the product of §1 over the present beads and links only:
 
 with a constant C > 0. Any C leaves the Z-sector conditional distribution equal to §1,
 because Z and G configurations are disjoint and C multiplies only the latter. Measurements
-are therefore taken in the Z sector only (`run!` skips the G sector), and C only controls
+are therefore taken in the Z sector only (`measure!` skips the G sector), and C only controls
 how long the chain stays in G. The code writes
 
     C = w (4πλm̄τ)^{-d/2} / (N M m̄)
@@ -375,7 +376,7 @@ needs k < g + k. Both directions are picked with probability (1/2)(1/K), and
 because the walk density cancels the kinetic weight of the new links. In the thesis the two
 also carry e^{±kτμ}, which is one at μ = 0.
 
-### 12.3 `WormSwap`
+### 12.3 `Swap`
 
 With m = min(slices, M - 1) links, for each particle k ≠ p_h let δ_k be its bead on slice
 j_h and α_k the bead m links further on its chain (`chain_end`), with
@@ -426,9 +427,9 @@ implementation is validated directly.
 **Validated by** `test/moves/detailed_balance_worm.jl`: `OpenClose` and `AdvanceRecede`
 dominating the chain on one trapped particle, against the exact energy and the exact
 G-sector probability P(G)/P(Z) = C·M·Σ_g w(M - g)^d / z^d (open-chain weights w by a
-tridiagonal determinant, `test/helpers/references.jl`); `WormSwap` dominating on two
+tridiagonal determinant, `test/helpers/references.jl`); `Swap` dominating on two
 trapped bosons with κ = 0 and κ = 2, the only move that changes the permutation there,
 against the exact exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close,
-drop Σ/Σ′ from `WormSwap`, double the walk variance or drop the potential of the new beads
+drop Σ/Σ′ from `Swap`, double the walk variance or drop the potential of the new beads
 each fail these tests. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.

@@ -7,7 +7,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 
 @testset "contact interaction, distinguishable (g0 = 2)" begin
-    E, _ = contact_run(2.0, (CenterOfMass(1.0), Reshape(10)), 81)
+    E, _ = contact_run(2.0, (Displace(1.0), Reshape(10)), 81)
     exact = exact_contact_energy(1.0, 2.0; bosons = false)
     @info "contact g0=2 distinguishable" E exact free = 2 / tanh(0.5)
     @test agrees(E, exact)

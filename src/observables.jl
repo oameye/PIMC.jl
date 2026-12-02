@@ -1,29 +1,30 @@
 """
-    measure!(m, s::System)
+    observe!(o, s::System)
 
-Accumulate one sample of measurement `m` from the current configuration of `s`. Measurements
-are passed to [`run!`](@ref) as a tuple and each is called through this function.
+Accumulate one sample of observable `o` from the current configuration of `s`.
+[`measure!`](@ref) calls it for every observable it is given. A user-defined observable is a
+type with a method of this function.
 """
-function measure! end
-
-"""
-Throw an `ArgumentError` unless measurement `m`, built for one system, can measure `s`.
-Measurements that size buffers from their system implement it; [`run!`](@ref) calls it once.
-"""
-check_measurement(m, s::System) = nothing
+function observe! end
 
 """
-    Energy()
+Throw an `ArgumentError` unless observable `o`, built for one system, fits `s`. Observables
+that size buffers from their system implement it; [`measure!`](@ref) calls it once.
+"""
+check_observable(o, s::System) = nothing
+
+"""
+    ThermodynamicEnergy(s)
 
 Thermodynamic energy estimator, -∂ ln Z/∂β at fixed M:
 E = dN/2τ - Σ|Δx|²/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
 summed over all links, beads and pair links. `estimate(e)` returns the mean and its
 autocorrelation-corrected error.
 """
-struct Energy
+struct ThermodynamicEnergy
     acc::BinningAccumulator
 end
-Energy() = Energy(BinningAccumulator())
+ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 
 """
     VirialEnergy(s)
@@ -40,22 +41,22 @@ end
 
 function VirialEnergy(s::System)
     e = VirialEnergy(BinningAccumulator())
-    check_measurement(e, s)
+    check_observable(e, s)
     return e
 end
 
-estimate(e::Energy) = estimate(e.acc)
+estimate(e::ThermodynamicEnergy) = estimate(e.acc)
 estimate(e::VirialEnergy) = estimate(e.acc)
 
-measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
+observe!(e::ThermodynamicEnergy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
-function check_measurement(::VirialEnergy, s::System)
+function check_observable(::VirialEnergy, s::System)
     confining(s.potential) || throw(ArgumentError("the virial estimator needs a confining potential (confining is false)"))
     supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
     return nothing
 end
 
-measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
+observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 function thermodynamic_energy(s::System)
     kinetic, pot = 0.0, 0.0
@@ -100,7 +101,7 @@ end
     Density(s; nbins = 100)
 
 Histogram of bead positions on a regular grid of `nbins` per dimension over the box.
-`density(d)` returns the bin-centre axes and the number density, which integrates to N.
+`distribution(d)` returns the bin-centre axes and the number density, which integrates to N.
 """
 mutable struct Density
     const nbins::Int
@@ -116,15 +117,15 @@ function Density(s::System; nbins::Integer = 100)
     return Density(Int(nbins), s.dim, s.L, s.M, zeros(Int(nbins)^s.dim), 0)
 end
 
-function check_measurement(h::Density, s::System)
+function check_observable(h::Density, s::System)
     h.dim == s.dim && h.M == s.M && h.L == s.L ||
         throw(ArgumentError("Density was built for a different box, dimension or bead count"))
     return nothing
 end
 
-# The histogram index stays bounds-checked: `measure!` is public and may be called with a
+# The histogram index stays bounds-checked: `observe!` is public and may be called with a
 # system other than the one the histogram was sized for.
-function measure!(h::Density, s::System)
+function observe!(h::Density, s::System)
     Δ = 2h.L / h.nbins
     for p in 1:s.N, j in 1:s.M
         index, stride = 1, 1
@@ -140,14 +141,23 @@ function measure!(h::Density, s::System)
 end
 
 """
-    density(d::Density) -> (axis, n)
+    distribution(o) -> (axis, values)
+
+The histogram an observable has accumulated, as bin centres and normalised values. Throws an
+`ArgumentError` before the first sample. The scalar summary of an observable, with its
+error, is [`estimate`](@ref).
+"""
+function distribution end
+
+"""
+    distribution(d::Density) -> (axis, n)
 
 Bin centres along each coordinate (the same for every dimension) and the number density on
 the `nbins^dim` grid as a vector in column-major order, so that
 `reshape(n, ntuple(_ -> length(axis), dim))` is `n[i₁, …, i_dim]`. It is normalised so that
 its integral over the box is the particle number.
 """
-function density(h::Density)
+function distribution(h::Density)
     h.samples > 0 || throw(ArgumentError("no samples taken"))
     Δ = 2h.L / h.nbins
     axis = range(-h.L + Δ / 2; step = Δ, length = h.nbins)
@@ -155,32 +165,32 @@ function density(h::Density)
 end
 
 """
-    PairCorrelation(s; nbins = 100, rmax = s.L)
+    PairDistance(s; nbins = 100, rmax = s.L)
 
 Histogram of minimum-image pair distances over all slices and pairs, and the mean square
 pair distance ⟨|rₚ - r_q|²⟩ per configuration. `estimate(g)` returns the mean square
-distance with its error; `pair_distribution(g)` returns bin centres and the normalised
+distance with its error; `distribution(g)` returns bin centres and the normalised
 distance distribution.
 """
-struct PairCorrelation
+struct PairDistance
     nbins::Int
     rmax::Float64
     counts::Vector{Float64}
     acc::BinningAccumulator
 end
 
-function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L)
+function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
-    g = PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
-    check_measurement(g, s)
+    g = PairDistance(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
+    check_observable(g, s)
     return g
 end
 
-check_measurement(::PairCorrelation, s::System) =
+check_observable(::PairDistance, s::System) =
     s.N >= 2 ? nothing : throw(ArgumentError("pair correlations need at least two particles"))
 
-function measure!(g::PairCorrelation, s::System)
+function observe!(g::PairDistance, s::System)
     Δ = g.rmax / g.nbins
     total = 0.0
     # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
@@ -194,16 +204,16 @@ function measure!(g::PairCorrelation, s::System)
     return nothing
 end
 
-estimate(g::PairCorrelation) = estimate(g.acc)
+estimate(g::PairDistance) = estimate(g.acc)
 
 """
-    pair_distribution(g) -> (r, P)
+    distribution(g::PairDistance) -> (r, P)
 
 Bin centres and the probability density of the pair distance (per pair and slice),
 conditioned on a distance below `rmax`: pairs farther apart are not counted. On the torus
 distances reach L√dim, so the default `rmax = L` cuts off the corners of the box.
 """
-function pair_distribution(g::PairCorrelation)
+function distribution(g::PairDistance)
     length(g.acc) > 0 || throw(ArgumentError("no samples taken"))
     Δ = g.rmax / g.nbins
     r = range(Δ / 2; step = Δ, length = g.nbins)
@@ -215,8 +225,8 @@ end
     PermutationCycles(s)
 
 Distribution of permutation cycle lengths. `estimate(c)` returns the fraction of particles
-in exchange cycles (length ≥ 2) with its error; `cycle_distribution(c)` returns the
-fraction of particles in cycles of each length 1..N.
+in exchange cycles (length ≥ 2) with its error; `distribution(c)` returns the lengths
+1..N and the fraction of particles in cycles of each length.
 """
 struct PermutationCycles
     counts::Vector{Float64}
@@ -226,10 +236,10 @@ end
 
 PermutationCycles(s::System) = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
 
-check_measurement(c::PermutationCycles, s::System) =
+check_observable(c::PermutationCycles, s::System) =
     length(c.visited) == s.N ? nothing : throw(ArgumentError("PermutationCycles was built for a different particle number"))
 
-function measure!(c::PermutationCycles, s::System)
+function observe!(c::PermutationCycles, s::System)
     fill!(c.visited, false)
     exchanged = 0
     for p in 1:s.N
@@ -250,8 +260,12 @@ end
 
 estimate(c::PermutationCycles) = estimate(c.acc)
 
-"""Fraction of particles in permutation cycles of each length 1..N."""
-function cycle_distribution(c::PermutationCycles)
+"""
+    distribution(c::PermutationCycles) -> (lengths, fractions)
+
+The cycle lengths 1..N and the fraction of particles in permutation cycles of each length.
+"""
+function distribution(c::PermutationCycles)
     length(c.acc) > 0 || throw(ArgumentError("no samples taken"))
-    return c.counts ./ sum(c.counts)
+    return eachindex(c.counts), c.counts ./ sum(c.counts)
 end
