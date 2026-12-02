@@ -102,16 +102,25 @@ least 32 blocks of the error of (a - R b)/⟨b⟩, and never less than its naive
 function estimate(acc::RatioAccumulator)
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    b̄ = acc.denominator.sums[1] / n
+    ā, b̄ = estimate(acc.numerator).mean, estimate(acc.denominator).mean
     b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
-    R = acc.numerator.sums[1] / acc.denominator.sums[1]
+    R = ā / b̄
     err = 0.0
     for level in 1:NLEVELS
         k = acc.numerator.counts[level]
         level == 1 || k >= MIN_BLOCKS || break
-        va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
-        covariance = (block_variance(acc.sum, level) - va - vb) / 2
-        err = max(err, sqrt(max(va - 2R * covariance + R^2 * vb, 0.0) / k) / abs(b̄))
+        err = max(err, sqrt(linearised_variance(acc, level, R) / k) / abs(b̄))
     end
     return (; mean = R, error = err)
+end
+
+"""
+Variance of the block means of a - R b at `level`, from the block variances of a, b and
+a + b: Var(a) - 2R Cov(a, b) + R² Var(b), with Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2.
+Clamped at zero, which rounding can undershoot when a - R b barely fluctuates.
+"""
+function linearised_variance(acc::RatioAccumulator, level::Int, R::Float64)
+    va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
+    covariance = (block_variance(acc.sum, level) - va - vb) / 2
+    return max(va - 2R * covariance + R^2 * vb, 0.0)
 end
