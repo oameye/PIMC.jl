@@ -572,8 +572,12 @@ does m̄. During thermalisation w moves up or down by a factor 1.25 after every 
 down when more than half of them found a worm open, and [`thermalise!`](@ref) leaves the
 median of the values it went through, which one long stay in the G sector does not move.
 If the middle half of those values spans more than a factor of about 100, no weight has been
-found and `thermalise!` throws instead of leaving one; thermalising further continues the
-search. [`sector_weight`](@ref) returns the current value.
+found and `thermalise!` throws an `ErrorException` instead of leaving one. That happens when
+the thermalisation is short against the approach from the first weight, which is far from
+the tuned one in large or strongly interacting systems. The configuration and the tuning so
+far are kept: call `thermalise!` again, which continues the search, or build `OpenClose`
+with the first `sector_weight` that the error message suggests. [`sector_weight`](@ref)
+returns the current value.
 
 In a confining potential keep m̄ at or below about three quarters of M. A worm that is short
 of nearly a whole worldline is held by the potential of its few remaining beads only, so it
@@ -663,9 +667,13 @@ throughout, so this throws, and leaves the level where it is for a further `ther
 function settle!(move::OpenClose)
     sum(move.visits) == 0 && return nothing
     spread = level_quantile(move, 0.75) - level_quantile(move, 0.25)
-    spread <= SECTOR_SPREAD || error(
-        "the sector weight of OpenClose did not settle: the middle half of its tuning windows spans a factor of $(SECTOR_STEP^spread). Call thermalise! again to continue, or build OpenClose with a sector_weight nearer to $(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5))"
-    )
+    if spread > SECTOR_SPREAD
+        factor = round(SECTOR_STEP^spread; sigdigits = 2)
+        median = round(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5); sigdigits = 2)
+        error(
+            "thermalise! ended before the sector weight of OpenClose settled: the middle half of its tuning windows still spans a factor of $factor, more than 100. The configuration and the tuning so far are kept. Call thermalise! again to continue, with more steps, or build OpenClose with a first sector_weight near $median, the median so far."
+        )
+    end
     set_level!(move, level_quantile(move, 0.5))
     return nothing
 end

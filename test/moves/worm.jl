@@ -129,6 +129,26 @@ end
     @test sector_weight(moves[1]) < w
 end
 
+# The message says what to do, and following it works: a move built with the first weight it
+# suggests settles within the same short thermalisation that failed before.
+@testset "The unsettled-weight error names a weight that settles" begin
+    moves = (OpenClose(4; sector_weight = 1.0e4), AdvanceRecede(3), Reshape(5))
+    err = try
+        thermalise!(trap_system(1; seed = 6), moves; steps = 20_000)
+    catch e
+        e
+    end
+    @test err isa ErrorException
+    @test occursin("thermalise! again", err.msg)
+    found = match(r"first sector_weight near ([0-9.eE+-]+),", err.msg)
+    @test found !== nothing
+    suggested = parse(Float64, found[1])
+    @test suggested < 1.0e4
+    moves = (OpenClose(4; sector_weight = suggested), AdvanceRecede(3), Reshape(5))
+    thermalise!(trap_system(1; seed = 6), moves; steps = 20_000)
+    @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
+end
+
 @testset "Configurations stay consistent across sector changes" begin
     s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
     moves = (Reshape(4), Displace(1.0), Permute(4), OpenClose(11; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
