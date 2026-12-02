@@ -71,6 +71,6 @@ end
     @test_throws BoundsError PIMC.potential(OpticalLattice(1.0, [0.0]), [1.0])
     @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 2), zeros(3, 2))
     @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 3), zeros(2, 2))
-    @test_throws MethodError BinningAccumulator(Float64[], Float64[], Int[], Float64[])
+    @test_throws MethodError PIMC.BinningAccumulator(Float64[], Float64[], Int[], Float64[])
     @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end

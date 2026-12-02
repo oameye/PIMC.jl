@@ -42,8 +42,8 @@ moves = (Displace(1.0), Reshape(5; weight = 2), Permute(5))
 ```
 
 A `System` combines an external potential (`NoPotential`, `HarmonicTrap`, `OpticalLattice`,
-or a user subtype of `AbstractPotential`) with a pair interaction (`NoInteraction`,
-`HarmonicPair`, `ContactInteraction2D`, or a user subtype of `AbstractInteraction`). Moves
+or a user subtype of `PIMC.AbstractPotential`) with a pair interaction (`NoInteraction`,
+`HarmonicPair`, `ContactInteraction2D`, or a user subtype of `PIMC.AbstractInteraction`). Moves
 and observables are passed as tuples, so the Monte Carlo loop is statically dispatched and
 allocation-free.
 

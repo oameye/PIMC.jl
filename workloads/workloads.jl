@@ -56,7 +56,7 @@ function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
 end
 
 """The sector in which `move` acts on its own: G for the moves that need an open worm."""
-home_sector(::AbstractMove) = Sector.Z
+home_sector(::PIMC.AbstractMove) = Sector.Z
 home_sector(::AdvanceRecede) = Sector.G
 home_sector(::Swap) = Sector.G
 

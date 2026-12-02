@@ -17,6 +17,7 @@ Setup APIs of other packages were compared: Molly.jl (`System`, a simulator, nam
 - Every observable is built from the system: `ThermodynamicEnergy(s)`, `VirialEnergy(s)`, `Density(s)`, `PairDistance(s)`, `PermutationCycles(s)`.
 - `System` takes the bead count `M` or the time step `τ`, and starts its worldlines within three cloud sizes of a confining potential (`cloud_size`).
 - `canonical_moves(s)` and `worm_moves(s)` build fresh move sets sized from the system.
+- Exports are the names a user types to set up, run and read a simulation. The abstract types and `BinningAccumulator` are `public` and not exported: a user names them only when extending the package.
 - `integer_lattice(n)` computes the beam angles for any field norm, so the norm is runtime data.
 
 Considered and not adopted:

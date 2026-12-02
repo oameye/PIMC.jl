@@ -27,9 +27,9 @@ end
 covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances)
 
 @testset "Every package potential and interaction is covered" begin
-    @test !isempty(package_types(AbstractPotential))
-    @test package_types(AbstractPotential) == covered(potentials)
-    @test package_types(AbstractInteraction) == covered(specified) ∪ covered(interactions)
+    @test !isempty(package_types(PIMC.AbstractPotential))
+    @test package_types(PIMC.AbstractPotential) == covered(potentials)
+    @test package_types(PIMC.AbstractInteraction) == covered(specified) ∪ covered(interactions)
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials

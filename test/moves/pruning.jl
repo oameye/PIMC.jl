@@ -3,7 +3,7 @@ import PIMC: pair_action, pair_action_derivative, hardcore_radius
 
 # The contact interaction with its finite range, forwarded through a user-defined type that
 # keeps the default infinite range, so no particle pair is ever skipped.
-struct Unpruned <: AbstractInteraction
+struct Unpruned <: PIMC.AbstractInteraction
     U::PIMC.ContactPropagator2D
 end
 pair_action(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)

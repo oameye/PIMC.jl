@@ -52,10 +52,10 @@ end
         push!(used, P, I)
         foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
     end
-    @test exported(AbstractPotential) ⊆ used
+    @test exported(PIMC.AbstractPotential) ⊆ used
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
-    @test all(T -> T in used || prepared(T) in used, exported(AbstractInteraction))
-    @test exported(AbstractMove) ⊆ used
+    @test all(T -> T in used || prepared(T) in used, exported(PIMC.AbstractInteraction))
+    @test exported(PIMC.AbstractMove) ⊆ used
     measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!))
     @test length(measurement_types) >= 5
     @test measurement_types ⊆ used

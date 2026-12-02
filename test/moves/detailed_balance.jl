@@ -41,7 +41,7 @@ end
 @testset "Every exported move has a stationarity case" begin
     exported = Set(
         x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
-            !isabstracttype(x) && x <: AbstractMove
+            !isabstracttype(x) && x <: PIMC.AbstractMove
     )
     @test !isempty(exported)
     @test exported ⊆ keys(cases)

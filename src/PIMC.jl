@@ -16,15 +16,16 @@ using Random: AbstractRNG, RandomDevice, Xoshiro
 using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, timestep, rng_seed, Sector, sector
-export AbstractPotential, NoPotential, HarmonicTrap, OpticalLattice, integer_lattice
-export AbstractInteraction, NoInteraction, HarmonicPair, ContactInteraction2D
-export AbstractMove, Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
+export NoPotential, HarmonicTrap, OpticalLattice, integer_lattice
+export NoInteraction, HarmonicPair, ContactInteraction2D
+export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_ratio, attempts
 export thermalise!, measure!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles
-export BinningAccumulator, estimate, distribution
+export estimate, distribution
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
+public AbstractPotential, AbstractInteraction, AbstractMove, BinningAccumulator
 public potential, virial, confining, cloud_size, check_dimension
 public pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range, supports_virial, prepare_interaction, ContactPropagator2D
 public observe!, levy_bridge!, check_invariants
