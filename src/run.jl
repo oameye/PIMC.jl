@@ -28,6 +28,25 @@ function cumulative_weights(moves::Tuple, weights::Tuple)
     return map(x -> x / last(c), c)
 end
 
+# Whether the selectable moves can close the open worm: an OpenClose whose largest gap covers
+# the current one, or one together with AdvanceRecede, which can shrink the gap.
+can_close(::Tuple{}, ::Tuple{}, ::System) = (false, false)
+function can_close(moves::Tuple, weights::Tuple, s::System)
+    closes, shrinks = can_close(Base.tail(moves), Base.tail(weights), s)
+    m, w = first(moves), first(weights)
+    w > 0 || return closes, shrinks
+    m isa OpenClose && return true, shrinks || s.worm.gap <= clamp(move_size(m), 1, s.M - 1)
+    m isa AdvanceRecede && return closes, true
+    return closes, shrinks
+end
+
+function check_sector(s::System, moves::Tuple, weights::Tuple)
+    worm_open(s) || return nothing
+    closes, shrinks = can_close(moves, weights, s)
+    closes && shrinks || throw(ArgumentError("the system has an open worm that these moves cannot close: include OpenClose, and AdvanceRecede if its gap exceeds the largest OpenClose gap"))
+    return nothing
+end
+
 check_all(::Tuple{}, ::System) = nothing
 function check_all(measurements::Tuple, s::System)
     check_measurement(first(measurements), s)
@@ -56,7 +75,9 @@ sizes as they go. Take no measurements.
 """
 function thermalise!(s::System, moves::Tuple, nsteps::Integer; weights::Tuple = map(_ -> 1.0, moves))
     nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
-    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), (), typemax(Int), true)
+    cumulative = cumulative_weights(moves, weights)
+    check_sector(s, moves, weights)
+    return sweep!(s, moves, cumulative, Int(nsteps), (), typemax(Int), true)
 end
 
 """
@@ -67,7 +88,9 @@ moves. Each measurement must have been built for a system of the same shape as `
 Measurements are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
 scheduled measurement is skipped, and moves that do not act in the current sector (the
 canonical moves in the G sector, the worm moves other than [`OpenClose`](@ref) in the Z
-sector) leave the configuration unchanged and are not counted as attempts.
+sector) leave the configuration unchanged and are not counted as attempts. A system left
+with an open worm needs moves that can close it: `OpenClose` with a positive weight, and
+`AdvanceRecede` when the gap exceeds the largest `OpenClose` gap; otherwise this throws.
 """
 function run!(
         s::System, moves::Tuple, nsteps::Integer, measurements::Tuple;
@@ -76,5 +99,7 @@ function run!(
     nsteps >= 0 || throw(ArgumentError("nsteps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     check_all(measurements, s)
-    return sweep!(s, moves, cumulative_weights(moves, weights), Int(nsteps), measurements, Int(every), false)
+    cumulative = cumulative_weights(moves, weights)
+    check_sector(s, moves, weights)
+    return sweep!(s, moves, cumulative, Int(nsteps), measurements, Int(every), false)
 end

@@ -338,7 +338,11 @@ function check_invariants(s::System)
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
     (; head, slice, gap) = s.worm
     0 <= gap < s.M || error("the worm gap $gap is not in 0:M-1")
-    gap == 0 || (1 <= head <= s.N && 1 <= slice <= s.M) || error("the worm head lies outside the system")
+    if gap == 0
+        head == slice == 0 || error("a closed configuration records a worm head")
+    else
+        1 <= head <= s.N && 1 <= slice <= s.M || error("the worm head lies outside the system")
+    end
     for p in 1:s.N, j in 1:s.M
         s.pot[j, p] === potential(s.potential, view(s.r, :, j, p)) ||
             error("cached potential of bead $j of particle $p is stale")

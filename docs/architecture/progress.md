@@ -334,9 +334,12 @@ and without a pair interaction. Four mutants fail the tests. Pruned and unpruned
 are bit-identical. A finding along the way: the open ratio has infinite variance for small
 gaps, so G sojourns are heavy-tailed and a single chain's binning error of the G fraction is
 unreliable; the test uses independent replicas. Existing golden chains are unchanged; the
-new `worm_N4_M16` workload has new golden files.
+new `worm_N4_M16` workload has new golden files. An independent review found no
+detailed-balance or bookkeeping defect; `run!` and `thermalise!` now reject a system left
+with an open worm when the selectable moves cannot close it, and `check_invariants` requires
+a closed configuration to record no worm head.
 
 ## Remaining
 
-None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.
+G-sector mixing (#16), the grand-canonical worm (#17) and G-sector estimators (#18).
 The truth of each `# bounds:` argument is a review item (`audit.md`).

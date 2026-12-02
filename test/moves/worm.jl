@@ -42,6 +42,10 @@ end
     @test attempts(moves[2]) == 0 && attempts(moves[3]) == 0
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
     @test PIMC.check_invariants(s)
+
+    # left open, the worm needs moves that can close it
+    @test_throws ArgumentError run!(s, (Reshape(4), CenterOfMass(1.0)), 10, ())
+    @test_throws ArgumentError thermalise!(s, (OpenClose(9), Reshape(4)), 10; weights = (0.0, 1.0))
 end
 
 @testset "Thermalisation tunes the sector weight; measurement freezes it" begin

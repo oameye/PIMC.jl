@@ -40,8 +40,8 @@ weight buffers and add none.
 ## Consequences
 
 The worm adds three exported moves, `Sector`/`sector` and `sector_weight`. Existing moves,
-measurements and golden chains are unchanged. Not covered: the grand-canonical ensemble,
-G-sector estimators (Green's function, one-body density matrix), and moves that act on the
-present part of an open worldline; the tail moves only through the Z sector, so G-sector
-mixing is slow when the head rarely moves (docs/derivations.md §12.4). Each is a separate
-change on top of this state.
+measurements and golden chains are unchanged. Not covered: the grand-canonical ensemble
+(issue #17), G-sector estimators such as the Green's function and one-body density matrix
+(issue #18), and moves that act on the present part of an open worldline; the tail moves
+only through the Z sector, so G-sector mixing is slow when the head rarely moves
+(docs/derivations.md §12.4, issue #16). Each is a separate change on top of this state.
