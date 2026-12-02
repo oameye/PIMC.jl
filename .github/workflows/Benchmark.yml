@@ -1,5 +1,5 @@
 name: Benchmark
-# Gate 8: AirspeedVelocity benchmarks the PR's base and head and writes the table to the job
+# AirspeedVelocity benchmarks the PR's base and head and writes the table to the job
 # summary. Each revision runs its own benchmark/benchmarks.jl, so a PR that changes the public
 # API is still compared with its base; the workload and benchmark names stay stable across
 # revisions. Comparing against the base, not the default branch, keeps stacked PRs

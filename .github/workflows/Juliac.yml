@@ -1,5 +1,5 @@
 name: Juliac
-# Gate 6: compile examples/trim/main.jl with juliac --trim=safe, run the binary, and fail
+# Compile examples/trim/main.jl with juliac --trim=safe, run the binary, and fail
 # unless its energies agree with the exact finite-M value (the program checks 4σ itself).
 on:
   push:

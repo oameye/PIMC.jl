@@ -1,0 +1,16 @@
+version: 2
+enable-beta-ecosystems: true
+updates:
+  - package-ecosystem: "julia"
+    directories:
+      - "/"
+      - "/test"
+      - "/benchmark"
+      - "/examples"
+      - "/examples/trim"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

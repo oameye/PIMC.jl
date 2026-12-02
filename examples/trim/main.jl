@@ -1,4 +1,4 @@
-# Gate 6: a complete simulation compiled with `juliac --trim=safe`. Two bosons in a 2D
+# A complete simulation compiled with `juliac --trim=safe`. Two bosons in a 2D
 # harmonic trap at β = 1 with M = 10 beads; the program prints the thermodynamic and
 # virial energies and exits with status 1 unless both lie within 4σ of the exact
 # finite-M value of the primitive action.

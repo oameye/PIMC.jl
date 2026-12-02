@@ -12,4 +12,4 @@ The core keeps its own allocation-free, trimmable loop. Carlo integration, when 
 
 ## Consequences
 
-Gates 4 to 6 keep applying to the core.
+The allocation and trim gates keep applying to the core.

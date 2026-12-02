@@ -1,5 +1,5 @@
 name: Benchmark tracking
-# Gate 8, history: every push to main runs benchmark/benchmarks.jl and appends the minimum time
+# Every push to main runs benchmark/benchmarks.jl and appends the minimum time
 # of each benchmark to benchmark/data.js on the gh-pages branch, served as a chart per
 # benchmark at https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with
 # their own base by Benchmark.yml instead, so stacked PRs and API changes stay comparable.

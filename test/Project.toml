@@ -1,11 +1,14 @@
 [deps]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+CheckConcreteStructs = "73c92db5-9da6-4938-911a-6443a7e94a58"
 ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
 ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
+StrictMode = "0e98b4f4-d0e6-42ac-af0a-707c24852f32"
+StrictModeTest = "a64655d1-1e86-453c-b761-1219f9f51c2b"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
@@ -13,9 +16,12 @@ PIMC = {path = ".."}
 
 [compat]
 Aqua = "0.8"
+CheckConcreteStructs = "0.1"
 ExplicitImports = "1.15"
-JET = "0.13"
+JET = "0.12"
 ParallelTestRunner = "2"
 Random = "1"
 SpecialFunctions = "2"
+StrictMode = "=0.5.24"
+StrictModeTest = "=0.5.21"
 Test = "1"
