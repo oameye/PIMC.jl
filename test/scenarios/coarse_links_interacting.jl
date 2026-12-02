@@ -1,0 +1,63 @@
+# Interacting particles on a ring so short against a time step that the periodic images of
+# every link carry weight (docs/derivations.md §1), against the exact transfer matrix of the
+# sampled weight: image-summed links, and the pair and external potentials of the wrapped
+# positions. The pair action of `HarmonicPair` is a function of the minimum-image separation
+# on each slice, so it does not depend on the image a link takes, and the pair distance is an
+# equal-time quantity; neither needs an average over the images (§1, §9, §11).
+using PIMC, Test
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "ring_transfer.jl"))
+
+const L, λ, M = 2.0, 0.5, 4
+
+# A pair on the ring without a trap, β = 1: a link reaches half way round the ring with
+# probability 0.05, and the pair potential κr²/2 of the minimum-image separation has its
+# cusp at r = L/2 inside the sampled region (`pair_on_ring` extrapolates the grid).
+worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(3), Displace(0.5))
+
+@testset "Harmonic pair on a ring with coarse links, $name" for (name, bosons, build, seed) in (
+        ("distinguishable", false, s -> (Displace(0.5), Reshape(3)), 51),
+        ("bosons, Permute", true, s -> (Displace(0.5), Reshape(3), Permute(2)), 52),
+        ("bosons, worm", true, worm_exchange, 53),
+    )
+    β, κ = 1.0, 1.0
+    s = System(NoPotential(), HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed)
+    E, G, C = sample!(s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 1_500_000)
+    exact = pair_on_ring(x -> 0.0, r -> κ * r^2 / 2, L, λ, β / M, M; n = 32, bosons)
+    @info "harmonic pair, coarse links, $name" exact energy = estimate(E) r2 = estimate(G) exchange = estimate(C)
+    @test agrees(estimate(E), exact.energy)
+    @test agrees(estimate(G), exact.r2)
+    bosons && @test agrees(estimate(C), exact.exchange)
+end
+
+# A stiff trap on the same ring at β = 4: the beads stay far from the edge of the box, as the
+# virial estimator needs, while a link takes another image with probability 0.2. The virial
+# of such a link falls short of its squared length; without that correction the virial
+# estimator would read 0.9945 for one particle against the exact 0.5521. The trap confines
+# the beads to |x| < 0.5, so the pair separations are their minimum images.
+@testset "Trapped particles on a ring with coarse links, $name" for (name, N, bosons, build, seed) in (
+        ("one particle", 1, false, s -> (Displace(0.2), Reshape(3)), 54),
+        ("pair, distinguishable", 2, false, s -> (Displace(0.2), Reshape(3)), 55),
+        ("pair, bosons", 2, true, s -> (Displace(0.2), Reshape(3), Permute(2)), 56),
+    )
+    β, k, κ = 4.0, 40.0, 1.0
+    V(x) = k * x^2 / 2
+    s = System(HarmonicTrap(k), HarmonicPair(κ); N, M, β, L, λ, dim = 1, seed)
+    observables = N == 1 ? (ThermodynamicEnergy(s), VirialEnergy(s)) :
+        (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s), PermutationCycles(s))
+    results = sample!(s, build(s), observables; steps = 1_500_000)
+    E, Ev = results
+    exact = N == 1 ? (; energy = particle_on_ring(V, L, λ, β / M, M; n = 32)) :
+        pair_on_ring(V, r -> κ * r^2 / 2, L, λ, β / M, M; n = 32, bosons)
+    @info "trapped, coarse links, $name" exact thermodynamic = estimate(E) virial = estimate(Ev)
+    @test agrees(estimate(E), exact.energy)
+    @test agrees(estimate(Ev), exact.energy)
+    N == 1 && @test !agrees(estimate(Ev), 0.9945)
+    if N == 2
+        G, C = results[3], results[4]
+        @info "trapped pair, coarse links, $name" exact.r2 r2 = estimate(G) exact.exchange exchange = estimate(C)
+        @test agrees(estimate(G), exact.r2)
+        bosons && @test agrees(estimate(C), exact.exchange)
+    end
+end

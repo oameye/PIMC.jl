@@ -65,36 +65,45 @@ It reduces to -|Δ|²/4λt when no other image contributes.
 end
 
 """
-Mean of (Δ + nL)² over the images n of a minimum-image coordinate difference Δ, weighted by
-the Gaussian exp(-c (Δ + nL)²): the squared length a link of the torus propagator has on
-average, given its end points. It is Δ² when the other images vanish, and the sum stops
-once a term no longer changes the total weight.
+First and second moments, ⟨Δ + nL⟩ and ⟨(Δ + nL)²⟩, over the images n of a minimum-image
+coordinate difference Δ, weighted by the Gaussian exp(-c (Δ + nL)²): the mean displacement
+and squared length a link of the torus propagator has given its end points. They are Δ and
+Δ² when the other images vanish, and the sum stops once a term no longer changes the total
+weight.
 """
-function image_mean_square(Δ::Float64, L::Float64, c::Float64)
-    images_vanish(abs(Δ), L, c) && return Δ^2
-    weight, square = 1.0, Δ^2
+function image_moments(Δ::Float64, L::Float64, c::Float64)
+    images_vanish(abs(Δ), L, c) && return Δ, Δ^2
+    weight, first, square = 1.0, Δ, Δ^2
     for n in 1:MAX_IMAGES
         up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
         weight + up + down == weight && break
         weight += up + down
+        first += up * (Δ + n * L) + down * (Δ - n * L)
         square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
     end
-    return square / weight
+    return first / weight, square / weight
 end
 
 """
-Mean squared length of the link between two points of the box under the torus propagator
-over a time t: Σₐ ⟨(Δₐ + nL)²⟩ with the images n of every coordinate weighted by
-exp(-(Δₐ + nL)²/4λt). It is the squared minimum-image distance when no other image
-contributes.
+Image sums of the link between two points of the box under the torus propagator over a
+time t, with the images n of every coordinate weighted by exp(-(Δₐ + nL)²/4λt):
+
+- `square = Σₐ ⟨(Δₐ + nL)²⟩`, the mean squared length of the link (thermodynamic energy);
+- `excess = Σₐ ⟨nL (Δₐ + nL)⟩ = Σₐ [⟨(Δₐ + nL)²⟩ - Δₐ ⟨Δₐ + nL⟩]`, the part of it that the
+  virial of the link, Δ·∇ of its action, does not contain (virial energy).
+
+They are the squared minimum-image distance and zero when no other image contributes.
 """
-function mean_squared_link(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
     c = 1 / (4 * λ * t)
-    rr = 0.0
+    square, excess = 0.0, 0.0
     @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
-        rr += image_mean_square(min_image(x[d] - y[d], L), L, c)
+        Δ = min_image(x[d] - y[d], L)
+        first, second = image_moments(Δ, L, c)
+        square += second
+        excess += second - Δ * first
     end
-    return rr
+    return square, excess
 end
 
 """

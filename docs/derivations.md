@@ -52,7 +52,12 @@ contribute, and three places have to account for them:
   afterwards, so that a wrapped link has the density ρ_T, images included (§3, §12);
 - the weights of segments in the acceptance ratios, which are ρ_T(x, y; mτ) (§6, §12);
 - the estimators that depend on the length of a link, which take its average over the
-  images given the end points (§8).
+  images given the end points (§8, §9).
+
+Quantities of one slice, such as the potential, the density and the pair distance
+(`PairDistance`), are functions of the wrapped positions: the distance between two beads of
+the same slice is their minimum-image distance on the torus, and no link enters it. They
+need no image average.
 
 A closed path can also wind around the box through many short links, and so can a segment
 of several links between two fixed beads: every image n of ρ_T(x, y; mτ) is a different way
@@ -60,12 +65,37 @@ round the box, and for mτ of order L²/λ several of them carry weight. Using t
 image there instead would never propose a winding segment, and would bias the chain
 against winding and long permutation cycles in a box comparable to the thermal wavelength.
 
-The pair action keeps the nearest image of the pair: r and r′ are minimum-image separations
-and u is a function of the wrapped configuration. This needs an interaction range below
-L/2 and is independent of the images of the links.
+**Pair action.** u is a function of the wrapped configuration: r and r′ are the
+minimum-image separations of the pair on the two slices of the link, and dd = |r - r′|².
+No move or estimator assigns a link an image, so the chain samples π with this u exactly at
+any time step. What the images of the links decide is how close π comes to the density
+matrix of the torus, and that depends on the kind of pair action.
+
+- A primitive pair potential (`HarmonicPair`), u = -τ(U(r) + U(r′))/2, depends on the
+  separations of single slices only. It is the primitive action of the periodic potential
+  U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
+  image a link takes does not enter it. The exact finite-M reference is the transfer matrix
+  with image-summed links and U of the minimum-image separation.
+- A pair-product factor (`ContactInteraction2D`) is ρ_rel/ρ₀_rel of the relative link from
+  r to r′. With image-summed links the relative link ends at r′ + mL, m = n_p - n_q, for the
+  images n_p and n_q the two links take. With the scattering correction zero beyond the
+  interaction range R < L/2 (`interaction_range`), every m ≠ 0 term is free, and the factor
+  consistent with the image-summed links is 1 + P₀ (e^u - 1), with P₀ the probability under
+  the free link weights, given the four end points, that the relative link ends at r′. π
+  takes P₀ = 1, an error (1 - P₀)(e^u - 1) of the pair-product approximation, not of the
+  sampling. Inside the range 1 - P₀ is bounded by the image weights of the two links,
+  exp(-L(L - 2|Δ|)/(4λτ)) per coordinate, and by the weight of a link of length L/2 - R or
+  more (below that length r′ - r is the difference of the two minimum-image links). Both
+  are negligible when L/2 - R spans several link lengths √(2λτ), which is the condition for
+  using the contact interaction in a box; no test covers it with coarse links.
 
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
-a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum.
+a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
+at four beads, where a link reaches half way round the ring with probability 0.05.
+`test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicPair` on the same
+ring at four beads, distinguishable and bosons, and particles in a stiff trap where a link
+takes another image with probability 0.2: energy, virial energy, pair distance and exchange
+against the transfer matrix of π.
 
 ## 2. Metropolis–Hastings, the move mixture and tuning
 
@@ -346,9 +376,9 @@ the squared length of the link given its wrapped end points. With E = -∂ ln Z/
 
     E = ⟨ dN/(2τ) - Σ_links Σ_a ⟨(Δ_a + nL)²⟩/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
 
-This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`;
-`mean_squared_link` is Σ_a ⟨(Δ_a + nL)²⟩ and reduces to the squared minimum-image distance
-when the other images have no weight (§3). The minimum-image distance alone would
+This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`; the first value
+of `link_image_moments` is Σ_a ⟨(Δ_a + nL)²⟩ and reduces to the squared minimum-image
+distance when the other images have no weight (§3). The minimum-image distance alone would
 overestimate the energy, because the longer images of a link are left out: for one free
 particle on a ring with L = 2, β = 1 and M = 16 it gives 0.07175 against the exact 0.06997.
 `pair_action_derivative` is ∂_τ u at fixed positions.
@@ -361,30 +391,52 @@ as in the code.
 
 ## 9. Virial energy (`VirialEnergy`)
 
-Let S = -ln π with the primitive action, plus a primitive pair potential if there is one.
-The kinetic part K = Σ|Δ|²/(4λτ) is homogeneous of degree 2 in the bead coordinates. Take
-the identity
+Let S = -ln π with a primitive pair potential if there is one. Take the identity
 
     Σ_{p,j} ∫ ∂/∂r_{p,j} · (r_{p,j} e^{-S}) dX = 0
 
-It holds when the density vanishes at the box boundary, which needs a confining potential
-(`confining`); this is why `VirialEnergy` requires one. It gives
+over the box. It holds when the density vanishes at the faces of the box, which needs a
+confining potential (`confining`); this is why `VirialEnergy` requires one. It gives
+dNM = ⟨Σ r·∇S⟩.
 
-    dNM = ⟨Σ r·∇S⟩ = ⟨2K⟩ + τ⟨Σ_{p,j} r·∇V⟩ + τ⟨Σ_{j,p<q} r_{pq}·∇U(r_{pq})⟩
+The kinetic part of S is Σ_links f(D), with f(D) = -Σ_a ln Σ_n exp(-(D_a + nL)²/(4λτ)) for
+the coordinate difference D of the two end points (§1). Every bead is the end of two links,
+so Σ r·∇ of the kinetic part is Σ_links D·∇f(D), and
 
-using Euler's theorem for K and translation invariance of U, which turns
-r_p·∇_p U + r_q·∇_q U into r_pq·∇U. Substituting ⟨Σ|Δ|²/(4λτ²M)⟩ = ⟨2K⟩/(2τM) into §8
-cancels dN/(2τ) and gives
+    D_a ∂f/∂D_a = D_a ⟨D_a + nL⟩ / (2λτ),
 
-    E = ⟨ (1/M) Σ_{p,j} [V + r·∇V/2] + (1/M) Σ_{j,p<q} [U + r·∇U/2] ⟩
+with ⟨·⟩ the image average of §8. The density vanishes at the faces, so a link with weight
+has D equal to its minimum-image difference Δ. For the potential, r·∇V, and for the pair,
+translation invariance turns r_p·∇_p U + r_q·∇_q U into r_pq·∇U(r_pq), with r_pq the
+minimum-image separation when the beads stay within L/4 of the centre of the trap. Hence
+
+    dNM = ⟨ Σ_links Σ_a Δ_a⟨Δ_a + nL⟩/(2λτ) ⟩ + τ⟨Σ_{p,j} r·∇V⟩ + τ⟨Σ_{j,p<q} r_pq·∇U⟩.
+
+The kinetic term of §8 contains ⟨(Δ_a + nL)²⟩ = Δ_a⟨Δ_a + nL⟩ + X_a, with the excess
+
+    X_a = ⟨nL (Δ_a + nL)⟩ = ⟨(Δ_a + nL)²⟩ - Δ_a⟨Δ_a + nL⟩.
+
+Substituting the identity for the first part into §8 cancels dN/(2τ) and gives
+
+    E = ⟨ (1/M) Σ_{p,j} [V + r·∇V/2] + (1/M) Σ_{j,p<q} [U + r·∇U/2] - Σ_links Σ_a X_a/(4λτ²M) ⟩
+
+The excess is zero when a link has no weight in another image, and the estimator is then
+the familiar one without a kinetic term. When one time step can carry a particle across the
+box it is not: the images n ≠ 0 add to the squared length of the link and not to its virial
+Δ·∇f, and leaving X out overestimates the energy (by 0.44 for one particle in the test
+below, against an energy of 0.55). `link_image_moments` returns Σ_a X_a with the squared
+length, and `virial_energy` evaluates it only when an image of some link can contribute,
+the rule of §8, so in a large box the estimator is unchanged bit for bit.
 
 This is exact at finite M for the primitive action. Permutations do not change it, because
-K stays homogeneous of degree 2 for any `next`. The derivation needs a primitive pair
+every link enters in the same way for any `next`. The derivation needs a primitive pair
 potential, so `supports_virial` is false for the pair-product contact propagator.
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
 
-**Validated by** the harmonic scenario tests (virial estimate against the exact energy) and
-`test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
+**Validated by** the harmonic scenario tests (virial estimate against the exact energy),
+`test/scenarios/coarse_links_interacting.jl` (a stiff trap on a ring where a link takes
+another image with probability 0.2, one particle and a pair, against the transfer matrix)
+and `test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
 
 ## 10. Contact propagator derivative
 

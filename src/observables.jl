@@ -31,9 +31,11 @@ ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 """
     VirialEnergy(s)
 
-Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2], valid for
-systems confined by the external potential. Throws an `ArgumentError` unless the potential
-of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
+Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2] - Σ X/(4λτ²M),
+valid for systems confined by the external potential. X is the part of the squared length
+of a link that its other periodic images add and its virial does not contain; it vanishes
+unless one time step can carry a particle half way across the box. Throws an
+`ArgumentError` unless the potential of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
 a pair virial ([`supports_virial`](@ref PIMC.supports_virial): `NoInteraction`,
 `HarmonicPair`).
 """
@@ -71,7 +73,7 @@ function thermodynamic_energy(s::System)
         pot += s.pot[j, p]
     end
     # the links are longer than their minimum image when another image has weight
-    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = mean_squared_links(s))
+    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
     pair = 0.0
     if interacting(s.interaction)
         @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
@@ -90,31 +92,38 @@ function thermodynamic_energy(s::System)
 end
 
 """
-Σ over the links of their mean squared length under the torus propagator
-(`mean_squared_link`): the kinetic sum of the thermodynamic energy in a box that one link
-can cross.
+Σ over the links of their image sums under the torus propagator (`link_image_moments`):
+the mean squared length, for the thermodynamic energy, and the excess over the virial of the
+links, for the virial energy, in a box that one link can cross.
 """
-function mean_squared_links(s::System)
-    total = 0.0
+function link_image_sums(s::System)
+    square, excess = 0.0, 0.0
     @inbounds for p in 1:s.N, j in 1:s.M # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
-        total += mean_squared_link(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
+        rr, ex = link_image_moments(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
+        square += rr
+        excess += ex
     end
-    return total
+    return square, excess
 end
 
 function virial_energy(s::System)
-    total = 0.0
+    total, reach = 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
+        p′, j′ = successor(s, p, j)
+        _, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        reach = ifelse(far > reach, far, reach)
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
             total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
-    return total / s.M
+    # the virial of a link that another image can take falls short of its squared length
+    excess = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) ? 0.0 : link_image_sums(s)[2]
+    return total / s.M - excess / (4 * s.λ * s.τ^2 * s.M)
 end
 
 """
