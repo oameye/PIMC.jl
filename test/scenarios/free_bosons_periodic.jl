@@ -1,20 +1,24 @@
 # Four free bosons in a periodic box against the exact energy and cycle-length fractions.
 # The box is comparable to the thermal wavelength, so paths that wind around it and long
-# permutation cycles both carry weight.
+# permutation cycles both carry weight. The default move sets run next to an explicit one, so
+# the worm moves are checked where periodic images matter.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
-@testset "Free bosons in a periodic box" begin
+explicit_moves(s) = (Displace(1.0), Reshape(8), Permute(6))
+
+@testset "Free bosons in a periodic box, $name moves" for (name, build, seed) in
+    (("explicit", explicit_moves, 33), ("canonical", canonical_moves, 35), ("worm", worm_moves, 36))
     N, M, β, L, λ = 4, 16, 1.0, 4.0, 0.5
-    s = System(NoPotential(); N, M, β, L, λ, seed = 33)
+    s = System(NoPotential(); N, M, β, L, λ, seed)
     E, C = sample!(
-        s, (Displace(1.0), Reshape(8), Permute(6)), (ThermodynamicEnergy(s), PermutationCycles(s));
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s));
         thermalisation = 50_000, steps = 1_500_000,
     )
     exact, fractions = free_bosons(β, L, λ, 2, N)
     _, sampled = distribution(C)
-    @info "free bosons" exact energy = estimate(E) exchange = estimate(C) exact_exchange = 1 - fractions[1] fractions sampled
+    @info "free bosons, $name moves" exact energy = estimate(E) exchange = estimate(C) exact_exchange = 1 - fractions[1] fractions sampled
     @test agrees(estimate(E), exact)
     @test agrees(estimate(C), 1 - fractions[1])
     @test sampled ≈ fractions atol = 0.02
