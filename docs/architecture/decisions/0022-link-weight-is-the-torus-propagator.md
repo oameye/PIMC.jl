@@ -26,4 +26,4 @@ Considered and not adopted:
 
 - Free particles are exact at every M, also when one time step crosses the box, and the tests check this at M = 4 on a ring of L = 2, where 5 % of the link weight is in other images.
 - Any quantity that depends on which way a link goes round the box is not a function of the configuration and must be estimated with the images of each link averaged or summed. The winding number is the main case: the sum of minimum-image link displacements is the winding only when no link has weight in another image.
-- The cost in the energy estimator is one comparison per link coordinate when the box is large.
+- In a large box the energy estimator is unchanged bit for bit: it tracks the longest link coordinate of the configuration and sums images only when one can contribute.

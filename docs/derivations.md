@@ -356,7 +356,8 @@ particle on a ring with L = 2, β = 1 and M = 16 it gives 0.07175 against the ex
 For `HarmonicPair`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
 as in the code.
 
-**Validated by** every scenario test (exact finite-M energies).
+**Validated by** every scenario test (exact finite-M energies); the image average by
+`test/scenarios/free_bosons_periodic.jl` ("Links that reach across the box").
 
 ## 9. Virial energy (`VirialEnergy`)
 
