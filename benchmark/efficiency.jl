@@ -19,11 +19,11 @@ function efficiency_setup(build)
     return s, moves, ThermodynamicEnergy(s)
 end
 
-# Efficiency / <workload>: time for the default move set to bring the energy of the
+# Efficiency / Energy to 1 % / <workload>: time for the default move set to bring the energy of the
 # workload's system to 1 %, from a thermalised start.
 function benchmark_efficiency!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
-        SUITE["Efficiency"][string(name)] =
+        SUITE["Efficiency"]["Energy to 1 %"][string(name)] =
             @benchmarkable converge!(x[1], x[2], x[3]) setup = (x = efficiency_setup($build)) evals = 1 samples = 5 seconds = 20
     end
     return SUITE
