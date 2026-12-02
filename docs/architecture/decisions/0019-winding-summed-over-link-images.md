@@ -24,5 +24,5 @@ Considered and not adopted:
 ## Consequences
 
 - ⟨W²⟩ and P(W) are exact at every time step, also when one link crosses the box, and are tested there against the exact distribution of ideal bosons.
-- P(W | X) is carried on the windings up to wmax + 8. Weight that leaves that window through partial sums is dropped.
+- P(W | X) is exact: the convolution is held on W - W⁰ in buffers of 2 N M r + 1 entries, with r the image reach of the box (one unless a time step crosses the box), which no partial sum can leave. A window of wmax plus a margin was not adopted: partial sums of the link images leave it and return, and a margin of 8 lost about 1 % of P(W) on a ring where every link has image weight. The buffers grow with N M; the convolution costs in proportion to the range the distribution covers, and nothing in a box where no link has image weight.
 - An observable that needs W beyond its second moment or its distribution (a higher moment, a correlation with another quantity) needs its own conditional expectation.

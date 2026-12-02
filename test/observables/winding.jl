@@ -68,3 +68,22 @@ end
     @test sum(P) ≈ 1
     @test sum(w^2 * p for (w, p) in zip(windings, P)) ≈ estimate(all_windings).mean
 end
+
+# Every link of this ring has weight in several images (L²/4λτ = 2), so given the beads the
+# winding spreads over far more than -wmax..wmax, and partial sums of the link images leave
+# any window around it and come back. The distribution on -wmax..wmax is the same whatever
+# wmax: no weight is lost on the way. (A window of wmax + 8 lost about 1 % of P(-2) here.)
+@testset "The winding distribution does not depend on the window it is reported on" begin
+    s = System(NoPotential(); N = 1, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11)
+    moves = (Displace(0.5), Reshape(128))
+    thermalise!(s, moves; steps = 2_000)
+    narrow, wide = WindingNumber(s; wmax = 2), WindingNumber(s; wmax = 40)
+    measure!(s, moves, (narrow, wide); steps = 2_000)
+    @test estimate(narrow) == estimate(wide)
+    windings, P = distribution(wide)
+    @test sum(P) ≈ 1
+    @test sum(P[abs.(windings) .> 10]) > 0.1    # beyond wmax + 8 for wmax = 2
+    inner = P[abs.(windings) .<= 2]
+    @test last(distribution(narrow)) ≈ inner ./ sum(inner) rtol = 1.0e-12
+    @test_throws ArgumentError measure!(System(NoPotential(); N = 2, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11), moves, (narrow,); steps = 10)
+end

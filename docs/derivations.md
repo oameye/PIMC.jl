@@ -642,9 +642,19 @@ drawing them leaves the mean unchanged and can only lower the variance.
 In a box much larger than √(λτ) every p_l is one at n = 0 in double precision, W = W⁰, and
 a sample is the integer winding of the stored path. The code finds the longest link
 coordinate while it sums the displacements and takes that branch when no image can
-contribute (`images_vanish`, the rule of §3), so the image terms cost nothing there. The
-convolution is carried on the windings up to wmax + 8, so that partial sums that leave
--wmax..wmax and return are counted; weight beyond that window is dropped.
+contribute (`images_vanish`, the rule of §3), so the image terms cost nothing there.
+
+The convolution is carried on W - W⁰ and is exact. Each link moves it by at most the image
+reach r of the box, the largest |n| whose weight can change a sum of at least one in double
+precision (`image_reach`): the image terms n are largest at |Δ| = L/2, where they are
+exp(-cL²n(n-1)) + exp(-cL²n(n+1)) with c = 1/(4λτ). The N M links of one coordinate
+therefore keep W - W⁰ within ± N M r, and the buffers of `WindingNumber` have that length,
+so no partial sum leaves them; the convolution runs over the range the distribution
+actually covers. Only at the end are the windings outside -wmax..wmax left out, so the
+reported P(W) does not depend on wmax beyond that conditioning. A fixed window around
+-wmax..wmax would not do: partial sums of the link images leave it and come back, and on a
+ring with L²/(4λτ) = 2 and M = 256 a margin of 8 windings lost about 1 % of P(-2) for
+wmax = 2.
 
 The nearest-image winding alone is biased when links carry image weight. For one free
 particle on a ring with L = 2, β = 1 and M = 4 (5 % per link) it reads ⟨W²⟩ = 0.171 and
@@ -677,4 +687,6 @@ a box of the size of the thermal wavelength with the explicit, the canonical and
 move sets, of one particle on a short ring, and of one, two and three bosons at M = 4,
 where every link carries image weight, with canonical and worm moves.
 `test/observables/winding.jl` checks that a sample is an integer in a large box and an
-image average in a small one, that `Displace` keeps it, and that a trapped path has W = 0.
+image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
+that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
+ring where the winding given the beads spreads over ±10 and beyond.

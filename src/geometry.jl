@@ -107,29 +107,52 @@ function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float6
 end
 
 """
-Convolve the distribution `from` of an integer with the distribution of the image index n
-of a minimum-image coordinate difference Δ (weights exp(-c (Δ + nL)²)) and write the result
-to `to`: `to[k + n] += p(n) from[k]`. Both hold the same range of integers; weight shifted
-beyond its ends is dropped. `to` is a copy of `from` when the other images vanish.
+Largest image index |n| in which a minimum-image coordinate difference can have weight under
+a Gaussian exp(-c x²) in a box of side L. The image sums stop at the first n whose two terms
+no longer change a total of at least one, and for |Δ| ≤ L/2 those terms,
+exp(-cn²L²) 2cosh(2cnLΔ), are largest at |Δ| = L/2, where they are
+exp(-cL²n(n-1)) + exp(-cL²n(n+1)). The reach is the last n before that sum falls to 2⁻⁵⁴,
+half an ulp of one. It is at least one: a difference of L/2 has equal weight in two images.
 """
-function spread_over_images!(to::Vector{Float64}, from::Vector{Float64}, Δ::Float64, L::Float64, c::Float64)
-    eachindex(to) == eachindex(from) || throw(ArgumentError("the two distributions cover different ranges"))
-    others = image_weight(Δ, L, c)
-    others == 0.0 && return copyto!(to, from)
-    norm = 1 + others
-    # bounds: k runs over the shared indices of to and from, and k ± n is checked against them
-    @inbounds for k in eachindex(to, from)
+function image_reach(L::Float64, c::Float64)
+    a = c * L^2
+    for n in 2:MAX_IMAGES
+        exp(-a * n * (n - 1)) + exp(-a * n * (n + 1)) <= 2.0^-54 && return n - 1
+    end
+    return MAX_IMAGES
+end
+
+"""
+Convolve the distribution `from` of an integer, held on the indices lo:hi, with the
+distribution of the image index n of a minimum-image coordinate difference Δ (weights
+exp(-c (Δ + nL)²), |n| ≤ `reach`), and write the result to `to`: `to[k + n] = Σ p(n) from[k]`.
+Returns the range `(lo - n, hi + n)` the result is held on, with n the largest image that
+has weight; `to` is not written outside it. No weight is dropped when `reach` is the
+`image_reach` of the box.
+"""
+function spread_over_images!(
+        to::Vector{Float64}, from::Vector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
+    )
+    checkbounds(from, lo:hi)
+    checkbounds(to, (lo - reach):(hi + reach))
+    norm = 1 + image_weight(Δ, L, c)
+    # bounds: here and below k ∈ lo:hi and k ± n with 1 ≤ n ≤ reach, checked above
+    @inbounds for k in lo:hi
         to[k] = from[k] / norm
     end
-    for n in 1:MAX_IMAGES
-        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+    n = 0
+    while n < reach
+        up, down = exp(-c * (n + 1) * L * ((n + 1) * L + 2Δ)), exp(-c * (n + 1) * L * ((n + 1) * L - 2Δ))
         norm + up + down == norm && break
-        @inbounds for k in eachindex(from) # bounds: see above
-            k + n <= lastindex(to) && (to[k + n] += from[k] * up / norm)
-            k - n >= firstindex(to) && (to[k - n] += from[k] * down / norm)
+        n += 1
+        @inbounds to[hi + n] = 0.0 # bounds: see above
+        @inbounds to[lo - n] = 0.0 # bounds: see above
+        @inbounds for k in lo:hi # bounds: see above
+            to[k + n] += from[k] * up / norm
+            to[k - n] += from[k] * down / norm
         end
     end
-    return to
+    return lo - n, hi + n
 end
 
 """

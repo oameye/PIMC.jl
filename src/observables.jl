@@ -381,11 +381,6 @@ function mean_square_winding!(total::Vector{Float64}, s::System)
     return squared
 end
 
-# The distribution of the winding along one coordinate is built on the windings up to
-# wmax + WINDING_MARGIN, so that partial sums of the link images that leave -wmax..wmax and
-# come back are counted.
-const WINDING_MARGIN = 8
-
 """
     WindingNumber(s; wmax = 8)
 
@@ -398,25 +393,37 @@ coordinate.
 The configuration stores wrapped positions, and a link may have gone to any periodic image
 of its end point. Each sample is therefore the average over those images given the beads.
 Unless one time step can carry a particle half way across the box, only the nearest image
-has weight and the sample is the integer winding of the stored path.
+has weight and the sample is the integer winding of the stored path. `wmax` bounds the
+windings that `distribution` reports and nothing else: `estimate` does not depend on it,
+and the distribution within -wmax..wmax is exact for every wmax.
 """
 struct WindingNumber
     wmax::Int
     counts::Vector{Float64}   # 2 wmax + 1: windings -wmax..wmax, over all coordinates
     total::Vector{Float64}    # dim: link displacement sums of the current sample
-    work::Vector{Float64}     # 2 (wmax + WINDING_MARGIN) + 1: winding distribution of one coordinate
+    work::Vector{Float64}     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
     scratch::Vector{Float64}  # as work
     acc::BinningAccumulator
 end
 
+"""
+Length of the buffers that hold the distribution of W - W⁰ given the beads: each of the N M
+links of one coordinate moves it by at most the image reach of the box, so it lies within
+± N M reach.
+"""
+winding_span(s::System) = 2 * s.N * s.M * image_reach(s.L, 1 / (4 * s.λ * s.τ)) + 1
+
 function WindingNumber(s::System; wmax::Integer = 8)
     wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
-    window = 2 * (Int(wmax) + WINDING_MARGIN) + 1
-    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), zeros(window), zeros(window), BinningAccumulator())
+    span = winding_span(s)
+    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), zeros(span), zeros(span), BinningAccumulator())
 end
 
-check_observable(w::WindingNumber, s::System) =
-    length(w.total) == s.dim ? nothing : throw(ArgumentError("WindingNumber was built for a different dimension"))
+function check_observable(w::WindingNumber, s::System)
+    length(w.total) == s.dim && length(w.work) >= winding_span(s) ||
+        throw(ArgumentError("WindingNumber was built for a different dimension, particle number, bead count or box"))
+    return nothing
+end
 
 function observe!(w::WindingNumber, s::System)
     reach = winding_sum!(w.total, s)
@@ -439,25 +446,28 @@ end
 """
 Add to the histogram the distribution of the winding along coordinate `d` given the
 configuration: a unit weight at the nearest-image winding, convolved with the image
-distribution of every link.
+distribution of every link. The convolution is held on W - W⁰, whose range grows by at
+most the image reach per link and so never leaves the buffers (`winding_span`): no weight
+is dropped on the way, and the windings outside -wmax..wmax are left out only at the end.
 """
 function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
-    half = w.wmax + WINDING_MARGIN
-    abs(nearest) <= half || return nothing
     checkbounds(s.r, d, :, :)
     c = 1 / (4 * s.λ * s.τ)
+    reach = image_reach(s.L, c)
+    centre = s.N * s.M * reach + 1   # index of W - W⁰ = 0
     from, to = w.work, w.scratch
-    fill!(from, 0.0)
-    from[nearest + half + 1] = 1.0
+    from[centre] = 1.0
+    lo, hi = centre, centre
     @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
         Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
         images_vanish(abs(Δ), s.L, c) && continue
-        spread_over_images!(to, from, Δ, s.L, c)
+        lo, hi = spread_over_images!(to, from, lo, hi, Δ, s.L, c, reach)
         from, to = to, from
     end
-    for i in eachindex(w.counts)
-        w.counts[i] += from[i + WINDING_MARGIN]
+    for (i, W) in zip(eachindex(w.counts), (-w.wmax):w.wmax)
+        k = centre + W - nearest
+        lo <= k <= hi && (w.counts[i] += from[k])
     end
     return nothing
 end
