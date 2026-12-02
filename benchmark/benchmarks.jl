@@ -1,19 +1,22 @@
-# Benchmark suite in the AirspeedVelocity/PkgBenchmark format: defines `SUITE`.
-# Local run: make benchmark
-using BenchmarkTools
+# Benchmark suite in the AirspeedVelocity/PkgBenchmark format: defines `SUITE`, grouped as
+# category / scenario / parameter. One file per category, each adding its group through a
+# `benchmark_<category>!` function. Workloads come from the shared corpus in workloads/.
+# Local run and comparison with earlier runs: make benchmark
+using BenchmarkTools: BenchmarkGroup
 using PIMC
+
 include(joinpath(@__DIR__, "..", "workloads", "workloads.jl"))
+include("moves.jl")
+include("sweeps.jl")
+include("measurements.jl")
+include("scaling.jl")
+include("kernels.jl")
+include("setup.jl")
 
 const SUITE = BenchmarkGroup()
-
-for (name, w) in pairs(WORKLOADS)
-    g = SUITE[string(name)] = BenchmarkGroup()
-    s, moves = thermalised(w)
-    for (_, u) in moves
-        g["move/" * string(nameof(typeof(u)))] = @benchmarkable $u($s)
-    end
-    g["sweep/1000_steps"] = @benchmarkable run!($s, 1_000, $moves)
-    g["measure/Energy"] = @benchmarkable e($s) setup = (e = Energy($s, 2)) evals = 1
-    g["measure/Density"] = @benchmarkable d($s) setup = (d = Density($s)) evals = 1
-    g["construct/System"] = @benchmarkable build_system($w)
-end
+benchmark_moves!(SUITE)
+benchmark_sweeps!(SUITE)
+benchmark_measurements!(SUITE)
+benchmark_scaling!(SUITE)
+benchmark_kernels!(SUITE)
+benchmark_setup!(SUITE)

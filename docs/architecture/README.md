@@ -1,0 +1,66 @@
+# Architecture
+
+PIMC.jl samples the imaginary-time path integral of N bosons in continuous space. Everything
+below serves two contracts: the sampled distribution is exact for the chosen action
+(detailed balance, tested against exact finite-M results), and the Monte Carlo loop is
+statically dispatched, allocation-free and trimmable (gates 3 to 6).
+
+## Module map
+
+One Julia module, `PIMC`, split into files with a strict include order. Each file depends
+only on itself and files above it. The last column lists every exported or `public` name,
+each under the file that defines it. `test/quality/layering.jl` enforces both.
+
+| File | Owns | Public surface |
+|---|---|---|
+| `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
+| `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
+| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `FreeSpace`, `HarmonicTrap`, `OpticalLattice`, `IntegerLattice`, `potential`, `virial`, `confining`, `check_dimension` |
+| `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `prepare_interaction`, `ContactPropagator2D` |
+| `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `particle_count`, `bead_count`, `imaginary_time_step`, `rng_seed`, `positions`, `check_invariants`, `Sector`, `sector` |
+| `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
+| `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `MonteCarloMove`, `CenterOfMass`, `Reshape`, `Swap`, `OpenClose`, `AdvanceRecede`, `WormSwap`, `move_size`, `sector_weight`, `acceptance_ratio`, `attempts` |
+| `measurements.jl` | estimators, and the check that a measurement fits a system | `Energy`, `VirialEnergy`, `Density`, `density`, `PairCorrelation`, `pair_distribution`, `PermutationCycles`, `cycle_distribution`, `measure!` |
+| `run.jl` | the driver: move selection, measurement schedule, argument validation | `thermalise!`, `run!` |
+
+```
+potentials ──┐
+interactions ┼──► system ──► pruning ──┬──► moves ─────────┬──► run
+geometry ────┘                         └──► measurements ◄─┤
+accumulator ───────────────────────────────────────────────┘ (measurements only)
+```
+
+`system.jl` uses geometry, potentials and interactions; `measurements.jl` also uses the
+accumulator and the pruning queries. Moves and measurements read the configuration and use
+none of each other's names (enforced in both directions); only `system.jl` writes the
+configuration, and the driver `run.jl` is the only file that knows both.
+
+## State ownership
+
+| State | Owner | Invariant | Writers |
+|---|---|---|---|
+| bead positions `r` (dim × M × N), wrapped into [-L, L) up to rounding | `System` | every coordinate in the closed box [-L, L] | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
+| permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
+| potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
+| worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
+| scratch buffers | `Workspace` in `System` | none across moves | moves |
+| RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
+| move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
+| accumulated samples | each measurement | | `measure!` |
+
+`PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
+after every workload.
+
+## Not applicable
+
+The package has no UI, network API, persistence, authentication, configuration files,
+environment variables, logging or retry logic. Invalid input raises an `ArgumentError`
+at the API boundary, and `check_invariants` raises an `ErrorException` on a corrupted
+configuration. Inside `thermalise!` and `run!` neither moves nor measurements throw: the
+boundary checks rule out every mismatch first, and `VirialEnergy(s)` rejects an unconfined
+potential or an interaction without a pair virial at construction. `measure!` called
+directly with a system its measurement was not built for may raise a `BoundsError`.
+
+See `decisions/` for the records behind these choices, `audit.md` for the state of every
+audited area and its gate, `tasks.md` for the task pool and `progress.md` for the log of
+governance rounds.

@@ -4,6 +4,8 @@ PIMC.jl is a continuous-space path integral Monte Carlo package for bosons at fi
 
 ## Architecture
 
+`docs/architecture/` holds the module map, state ownership, decision records (`decisions/`), the task pool and the governance log. Configuration state (`r`, `pot`, `radius`, `next`) is written only by the mutators in `src/system.jl`; `PIMC.check_invariants` verifies it.
+
 Core rule: **problem data stays data.** Particle number, bead count, β, τ, box size, λ, coupling constants, step sizes and seeds are runtime values, never type parameters. Spatial dimension is the only bounded candidate for specialization, and only when measurement justifies it.
 
 **Model choices are types.** Potentials, interaction propagators, update moves, measurements and estimators are concrete package-owned types. `System` is parameterised on its potential and interaction types. Arbitrary closures and `Function` fields are not accepted on hot paths; a user-defined potential subtypes the abstract potential type and implements its small interface, which is the one extension boundary.
@@ -18,7 +20,7 @@ Mutable buffers belong to one `System`/chain/task. Share only immutable setup pr
 
 ## Physics rules
 
-- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios (e.g. the Σ_old/Σ_new factor of a permutation move). State the acceptance formula next to its implementation.
+- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios (e.g. the Σ_old/Σ_new factor of a permutation move). State the acceptance formula next to its implementation, derive it in `docs/derivations.md`, and add a stationarity case for the move in `test/helpers/stationarity.jl` (the move dominating the chain, against an exact finite-M result); `test/moves/detailed_balance.jl` fails for an exported move without one.
 - A truncated, rejected-and-redrawn or otherwise modified proposal needs the matching correction in the acceptance; otherwise reject outright.
 - Adaptive step tuning runs only during thermalisation and is frozen during measurement.
 - Every physics change is tested statistically against an exact finite-M (fixed-Trotter-step) result where one exists, not against the continuum limit.
@@ -34,9 +36,11 @@ Use the Makefile:
 
 ```sh
 make test       # ordinary suite in parallel (ParallelTestRunner)
-make quality    # static contracts in test/quality/, one process per file
-make jet        # JET package and workload analysis
+make quality    # static contracts in test/quality/, one process per file (one: make quality/<name>)
+make strict     # allocation proofs and golden run in test/strict/ (one: make strict/<name>)
+make gates      # print the gate lists the CI matrix runs
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
+make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
 make benchmark  # runtime benchmarks (benchmark/benchmarks.jl SUITE)
 make format     # Runic
 make deps       # instantiate the workspace
@@ -75,7 +79,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 - Preallocate and mutate in hot loops; zero steady-state allocations where contracted.
 - Keep keyword processing and input normalisation at API/setup boundaries, never inside the Monte Carlo loop.
 - Follow column-major access and avoid accidental temporaries; use `@views` for non-copying slices.
-- Use `@inbounds` only with a clear bounds argument; prefer `eachindex`.
+- Use `@inbounds` only with a `# bounds:` comment, on the line or in the comment block above, stating why every index is in range. Rest the argument on `eachindex`/`axes`, on shapes fixed by a constructor, or on caller-supplied indices checked at function entry (`check_window`); never on what callers happen to pass. Keep it only where it measurably speeds up a hot loop.
 - Never use `@fastmath` in acceptance ratios or estimators.
 - Optimise measured end-to-end behaviour (sweeps per second at fixed statistical error), not isolated compiler aesthetics.
 
@@ -88,7 +92,7 @@ Only after this audit should correctness, quality, performance and trim evidence
 
 ### Dependencies
 
-- Hot-path code depends only on Base and stdlibs where a few lines suffice. Setup-only dependencies (QuadGK, Interpolations, Roots) stay out of the hot path.
+- Hot-path code depends only on Base and stdlibs where a few lines suffice. Setup-only dependencies (QuadGK, SpecialFunctions) stay out of the hot path.
 - Every new dependency justifies itself against binary size, load time and trim compatibility.
 
 ### Imports, formatting, comments
@@ -101,11 +105,11 @@ Only after this audit should correctness, quality, performance and trim evidence
 
 ## Tests
 
-Tests run via ParallelTestRunner and each test file is self-contained: it loads its own packages and includes the helpers it needs from `test/helpers/`, which the runner skips. Test folders mirror `src/` (`system/`, `updates/`, `measurement/`), plus `scenarios/` for end-to-end physics. Test files carry no `_test` suffix; a slow file is split along its testsets so the workers stay balanced.
+Tests run via ParallelTestRunner and each test file is self-contained: it loads its own packages and includes the helpers it needs from `test/helpers/`, which the runner skips. Test folders mirror `src/` (`system/`, `moves/`, `measurements/`), plus `scenarios/` for end-to-end physics. Test files carry no `_test` suffix; a slow file is split along its testsets so the workers stay balanced.
 
-The ordinary suite uses public API alone: exported names plus names declared `public`. A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
+The ordinary suite uses public API alone: exported names plus names declared `public` (gate 1e checks imports, qualified names and field reads). A primitive worth testing directly gets a sensible `public` declaration rather than a private test.
 
-The static contracts live in `test/quality/`, one file per kind of check, and are excluded from the ordinary suite: `aqua`, `explicit_imports`, `jet`, `concrete_types`, `inference`, `allocations`. Run one as `julia --project=test test/quality/<file>.jl`. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
+The static contracts are excluded from the ordinary suite, one file per kind of check. Every file in `test/quality/` (`make gates` lists them; `exemptions.jl` is shared data) runs as `julia --project=test test/quality/<file>.jl`. Every file in `test/strict/` (also listed by `make gates`) runs as `julia --project=test/strict test/strict/<file>.jl`, a separate environment outside the workspace because StrictModeTest requires an older JET than the test environment. The Makefile lists the gates from these directories and the CI matrix reads that list (`make gates`), so a new gate is a new file and nothing else. Golden results live in `test/golden/`; re-record them only for an intended change of the physics or of the random-draw order, and say so in the commit. The workloads in `workloads/` are the shared corpus that JET, the inference and allocation checks, the trim entry point and the benchmarks all read, so a new public feature gets a workload.
 
 JET accepts runtime dispatch only at call sites listed in `test/quality/exemptions.jl`, each with its reason; an entry that no longer matches anything fails the check. Fix a new dispatch rather than adding an entry, and remove entries as their causes are fixed. Do not weaken one analyzer because another covers a nearby property.
 
@@ -113,14 +117,18 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 
 | # | Gate | Tool | Proves | Blocks CI |
 |---|------|------|--------|-----------|
-| 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package` | package-level cleanliness | yes |
+| 1 | Hygiene | Aqua, ExplicitImports, `JET.test_package`, `Docs.undocumented_names` | package-level cleanliness; every public name documented | yes |
+| 1b | Source rules | `test/quality/source_rules.jl`, a syntax walk over `src/` | no `Union`, `Symbol`, `Nothing` or `missing`; every `rand`/`randn` takes a generator; no printing, `@fastmath` or mutable globals; every `@inbounds` carries a `# bounds:` justification | yes |
+| 1c | Layering and module map | `test/quality/layering.jl` | every file of `src/` uses only names defined in itself or earlier includes; moves and measurements are independent; the module map in `docs/architecture/README.md` lists every public name under its owning file | yes |
+| 1d | Dependency reach | `test/quality/dependencies.jl` | no function reachable from the sampler's entry points uses a setup-only dependency (QuadGK, SpecialFunctions) | yes |
+| 1e | Public API of clients | `test/quality/public_api.jl` | tests, workloads, examples and benchmarks import or qualify only exported or `public` names and read no field of a package struct | yes |
 | 2 | Concrete fields | `test/quality/concrete_types.jl` over all package structs | no abstract, `Function` or `Union` fields | yes |
 | 3 | Type stability | JET `@test_opt`/`@test_call` over `workloads/` (each move, each measurement, one sweep) with `exemptions.jl` | no runtime dispatch on hot paths | yes |
-| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) on `levy!`, each move's propose/accept, action terms, measurement accumulation, one warmed-up sweep | steady-state MC allocates nothing | yes, exact compat pin |
-| 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes, once the allowlist is empty |
+| 4 | Allocations | StrictModeTest `@test_noalloc` (AllocCheck) in `test/strict` on `levy_bridge!`, every action term, each move alone, each measurement and a full sweep of every workload | steady-state MC allocates nothing | yes, exact compat pin |
+| 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes |
 | 6 | Trim, end to end | `juliac --trim=safe` on `examples/trim/main.jl`; run it and check the energy against its error bar | the real program compiles and gives correct physics | yes |
-| 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run | pure refactors are bit-identical | yes; re-record only for intended physics changes |
-| 8 | Performance | AirspeedVelocity on PRs, Chairmarks locally | no speed regressions | no, report only |
+| 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run of every workload (`test/golden/`) | pure refactors are bit-identical | yes; re-record only for intended physics changes |
+| 8 | Performance | AirspeedVelocity on PRs (job summary); github-action-benchmark history of `main` on gh-pages (`/benchmark/`); BenchmarkTools locally (`make benchmark`) | no speed regressions | no, report only |
 | 9 | Formatting | Runic | one style | yes |
 
 The statistical scenario tests remain the correctness gate; gate 7 cannot cover optimisation rewrites that change the order of random draws.

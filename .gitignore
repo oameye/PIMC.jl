@@ -46,6 +46,7 @@ Manifest.toml
 *.csv
 *.mp4
 *.txt
+!test/trim-allow.txt
 *.out.prp
 *.out
 *.prp
@@ -71,3 +72,6 @@ Store
 # test logs
 test-run.log
 benchmark/results/
+
+# juliac output
+build/

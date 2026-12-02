@@ -1,0 +1,257 @@
+"""
+    measure!(m, s::System)
+
+Accumulate one sample of measurement `m` from the current configuration of `s`. Measurements
+are passed to [`run!`](@ref) as a tuple and each is called through this function.
+"""
+function measure! end
+
+"""
+Throw an `ArgumentError` unless measurement `m`, built for one system, can measure `s`.
+Measurements that size buffers from their system implement it; [`run!`](@ref) calls it once.
+"""
+check_measurement(m, s::System) = nothing
+
+"""
+    Energy()
+
+Thermodynamic energy estimator, -∂ ln Z/∂β at fixed M:
+E = dN/2τ - Σ|Δx|²/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
+summed over all links, beads and pair links. `estimate(e)` returns the mean and its
+autocorrelation-corrected error.
+"""
+struct Energy
+    acc::BinningAccumulator
+end
+Energy() = Energy(BinningAccumulator())
+
+"""
+    VirialEnergy(s)
+
+Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2], valid for
+systems confined by the external potential. Throws an `ArgumentError` unless the potential
+of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
+a pair virial ([`supports_virial`](@ref PIMC.supports_virial): `NoInteraction`,
+`HarmonicPair`).
+"""
+struct VirialEnergy
+    acc::BinningAccumulator
+end
+
+function VirialEnergy(s::System)
+    e = VirialEnergy(BinningAccumulator())
+    check_measurement(e, s)
+    return e
+end
+
+estimate(e::Energy) = estimate(e.acc)
+estimate(e::VirialEnergy) = estimate(e.acc)
+
+measure!(e::Energy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
+
+function check_measurement(::VirialEnergy, s::System)
+    confining(s.potential) || throw(ArgumentError("the virial estimator needs a confining potential (confining is false)"))
+    supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
+    return nothing
+end
+
+measure!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
+
+function thermodynamic_energy(s::System)
+    kinetic, pot = 0.0, 0.0
+    # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:s.N, j in 1:s.M
+        p′, j′ = successor(s, p, j)
+        kinetic += squared_distance(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        pot += s.pot[j, p]
+    end
+    pair = 0.0
+    if interacting(s.interaction)
+        @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
+            apart(s, p, q, 0.0) && continue
+            for j in 1:s.M
+                p′, j′ = successor(s, p, j)
+                q′, _ = successor(s, q, j)
+                rr, rr′, dd = link_geometry(
+                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+                )
+                pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
+            end
+        end
+    end
+    return s.dim * s.N / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
+end
+
+function virial_energy(s::System)
+    total = 0.0
+    # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:s.N, j in 1:s.M
+        total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
+    end
+    if interacting(s.interaction)
+        @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
+            total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+        end
+    end
+    return total / s.M
+end
+
+"""
+    Density(s; nbins = 100)
+
+Histogram of bead positions on a regular grid of `nbins` per dimension over the box.
+`density(d)` returns the bin-centre axes and the number density, which integrates to N.
+"""
+mutable struct Density
+    const nbins::Int
+    const dim::Int
+    const L::Float64
+    const M::Int
+    const counts::Vector{Float64}
+    samples::Int
+end
+
+function Density(s::System; nbins::Integer = 100)
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    return Density(Int(nbins), s.dim, s.L, s.M, zeros(Int(nbins)^s.dim), 0)
+end
+
+function check_measurement(h::Density, s::System)
+    h.dim == s.dim && h.M == s.M && h.L == s.L ||
+        throw(ArgumentError("Density was built for a different box, dimension or bead count"))
+    return nothing
+end
+
+# The histogram index stays bounds-checked: `measure!` is public and may be called with a
+# system other than the one the histogram was sized for.
+function measure!(h::Density, s::System)
+    Δ = 2h.L / h.nbins
+    for p in 1:s.N, j in 1:s.M
+        index, stride = 1, 1
+        for d in 1:s.dim
+            i = clamp(floor(Int, (s.r[d, j, p] + h.L) / Δ), 0, h.nbins - 1)
+            index += i * stride
+            stride *= h.nbins
+        end
+        h.counts[index] += 1
+    end
+    h.samples += 1
+    return nothing
+end
+
+"""
+    density(d::Density) -> (axis, n)
+
+Bin centres along each coordinate (the same for every dimension) and the number density on
+the `nbins^dim` grid as a vector in column-major order, so that
+`reshape(n, ntuple(_ -> length(axis), dim))` is `n[i₁, …, i_dim]`. It is normalised so that
+its integral over the box is the particle number.
+"""
+function density(h::Density)
+    h.samples > 0 || throw(ArgumentError("no samples taken"))
+    Δ = 2h.L / h.nbins
+    axis = range(-h.L + Δ / 2; step = Δ, length = h.nbins)
+    return axis, h.counts ./ (h.samples * h.M * Δ^h.dim)
+end
+
+"""
+    PairCorrelation(s; nbins = 100, rmax = s.L)
+
+Histogram of minimum-image pair distances over all slices and pairs, and the mean square
+pair distance ⟨|rₚ - r_q|²⟩ per configuration. `estimate(g)` returns the mean square
+distance with its error; `pair_distribution(g)` returns bin centres and the normalised
+distance distribution.
+"""
+struct PairCorrelation
+    nbins::Int
+    rmax::Float64
+    counts::Vector{Float64}
+    acc::BinningAccumulator
+end
+
+function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L)
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    rmax > 0 || throw(ArgumentError("rmax must be positive"))
+    g = PairCorrelation(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
+    check_measurement(g, s)
+    return g
+end
+
+check_measurement(::PairCorrelation, s::System) =
+    s.N >= 2 ? nothing : throw(ArgumentError("pair correlations need at least two particles"))
+
+function measure!(g::PairCorrelation, s::System)
+    Δ = g.rmax / g.nbins
+    total = 0.0
+    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
+    @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
+        rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+        total += rr
+        i = floor(Int, sqrt(rr) / Δ) + 1
+        i <= length(g.counts) && (g.counts[i] += 1)
+    end
+    push!(g.acc, total / (s.M * s.N * (s.N - 1) ÷ 2))
+    return nothing
+end
+
+estimate(g::PairCorrelation) = estimate(g.acc)
+
+"""
+    pair_distribution(g) -> (r, P)
+
+Bin centres and the probability density of the pair distance (per pair and slice),
+conditioned on a distance below `rmax`: pairs farther apart are not counted. On the torus
+distances reach L√dim, so the default `rmax = L` cuts off the corners of the box.
+"""
+function pair_distribution(g::PairCorrelation)
+    length(g.acc) > 0 || throw(ArgumentError("no samples taken"))
+    Δ = g.rmax / g.nbins
+    r = range(Δ / 2; step = Δ, length = g.nbins)
+    total = sum(g.counts)
+    return r, total > 0 ? g.counts ./ (total * Δ) : copy(g.counts)
+end
+
+"""
+    PermutationCycles(s)
+
+Distribution of permutation cycle lengths. `estimate(c)` returns the fraction of particles
+in exchange cycles (length ≥ 2) with its error; `cycle_distribution(c)` returns the
+fraction of particles in cycles of each length 1..N.
+"""
+struct PermutationCycles
+    counts::Vector{Float64}
+    acc::BinningAccumulator
+    visited::Vector{Bool}
+end
+
+PermutationCycles(s::System) = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
+
+check_measurement(c::PermutationCycles, s::System) =
+    length(c.visited) == s.N ? nothing : throw(ArgumentError("PermutationCycles was built for a different particle number"))
+
+function measure!(c::PermutationCycles, s::System)
+    fill!(c.visited, false)
+    exchanged = 0
+    for p in 1:s.N
+        c.visited[p] && continue
+        len = 0
+        q = p
+        while !c.visited[q]
+            c.visited[q] = true
+            len += 1
+            q = s.next[q]
+        end
+        c.counts[len] += len
+        len >= 2 && (exchanged += len)
+    end
+    push!(c.acc, exchanged / s.N)
+    return nothing
+end
+
+estimate(c::PermutationCycles) = estimate(c.acc)
+
+"""Fraction of particles in permutation cycles of each length 1..N."""
+function cycle_distribution(c::PermutationCycles)
+    length(c.acc) > 0 || throw(ArgumentError("no samples taken"))
+    return c.counts ./ sum(c.counts)
+end

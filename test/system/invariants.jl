@@ -1,0 +1,62 @@
+using PIMC, Test
+include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
+
+@testset "Configuration invariants hold after every step of every workload" begin
+    @testset "$name" for (name, build) in pairs(WORKLOADS)
+        s, moves, measurements = build(; seed = 7)
+        @test PIMC.check_invariants(s)
+        thermalise!(s, moves, 1_000)
+        holds = true
+        for _ in 1:1_000
+            run!(s, moves, 1, measurements; every = 1)
+            holds &= PIMC.check_invariants(s)
+        end
+        @test holds
+    end
+end
+
+@testset "check_invariants detects corruption without repairing it" begin
+    @testset "stale potential cache" begin
+        s, _, _ = trap_N1_M10(; seed = 3)
+        parent(positions(s))[1, 1, 1] += 0.25
+        @test_throws ErrorException PIMC.check_invariants(s)
+    end
+    # A free contact gas: the cached potential stays exact, so only the bound can be stale.
+    β, M, λ = 1.0, 8, 0.5
+    U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
+    contact_gas() = System(FreeSpace(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
+    @testset "stale worldline bound" begin
+        s = contact_gas()
+        x = positions(s)[1, 4, 1]
+        parent(positions(s))[1, 1, 1] = x > 0 ? x - 2.5 : x + 2.5   # far from the centre bead, inside the box
+        @test_throws "worldline bound" PIMC.check_invariants(s)
+        @test_throws "worldline bound" PIMC.check_invariants(s)   # still detected: nothing repaired
+    end
+    @testset "bead outside the box" begin
+        s = contact_gas()
+        parent(positions(s))[2, 3, 2] = 7.0
+        @test_throws "outside the box" PIMC.check_invariants(s)
+    end
+end
+
+# The corpus promise of workloads.jl: every exported model type appears in a workload.
+@testset "Workloads cover every exported potential, interaction, move and measurement" begin
+    exported(T) = Set(
+        x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
+            Base.unwrap_unionall(x) isa DataType && !isabstracttype(x) && Base.unwrap_unionall(x) <: T
+    )
+    used = Set{Any}()
+    for build in WORKLOADS
+        s, moves, measurements = build()
+        P, I = typeof(s).parameters
+        push!(used, P, I)
+        foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
+    end
+    @test exported(AbstractPotential) ⊆ used
+    prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
+    @test all(T -> T in used || prepared(T) in used, exported(AbstractInteraction))
+    @test exported(MonteCarloMove) ⊆ used
+    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.measure!))
+    @test length(measurement_types) >= 5
+    @test measurement_types ⊆ used
+end

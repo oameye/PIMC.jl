@@ -1,20 +1,14 @@
 # One particle in a 2D harmonic trap against the exact finite-M primitive-action energy.
-using PIMC, Test, Random
-include(joinpath(@__DIR__, "..", "helpers", "potentials.jl"))
+using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 @testset "Harmonic trap, one particle" begin
     β, M = 1.0, 10
+    s = System(HarmonicTrap(1.0); N = 1, M, β, L = 100.0, dim = 2, λ = 0.5, seed = 1, initial_extent = 2.0)
+    E, Ev = sample!(s, (CenterOfMass(1.0), Reshape(5)), (Energy(), VirialEnergy(s)))
     exact = exact_energy_1(β, M, 2)
-    Random.seed!(1)
-    s = System(harmonic; dV = identity, dim = 2, λ = 0.5, M, N = 1, L = 100.0, T = 1 / β, length_measurement_cycle = 10)
-    updates = [(1, SingleCenterOfMass(s, 1.0)), (1, ReshapeLinear(s, 5))]
-    run!(s, 30_000, updates)
-    e = Energy(s, 30_001)
-    run!(s, 300_000, updates; Zmeasurements = ZMeasurement[e])
-    thermo = binned_error(collect(skipmissing(e.energy[1])))
-    virial = binned_error(collect(skipmissing(e.energy_virial[1])))
-    @info "N=1" exact thermo virial
-    @test abs(thermo[1] - exact) < 4 * thermo[2]
-    @test abs(virial[1] - exact) < 4 * virial[2]
+    @info "N=1" exact thermodynamic = estimate(E) virial = estimate(Ev)
+    @test agrees(estimate(E), exact)
+    @test agrees(estimate(Ev), exact)
 end

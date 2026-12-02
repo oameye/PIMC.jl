@@ -1,17 +1,54 @@
-# Run the suite locally and print median time, memory and allocations per benchmark.
+# Run the suite, print the minimum time, memory and allocations of every benchmark, and save
+# the minimum estimates. Without an argument the results go to benchmark/results/ under the
+# time and commit of the run, and the table also shows the ratio to the previous saved run, so
+# local changes are compared run to run. With an output path (the benchmark tracker) only
+# that file is written.
 # Usage: julia --project=benchmark benchmark/run.jl [output.json]
-using BenchmarkTools
+using BenchmarkTools: BenchmarkTools, allocs, leaves, memory, prettymemory, prettytime, ratio, tune!
+using Dates: format, now
 
 include(joinpath(@__DIR__, "benchmarks.jl"))
 
-results = run(SUITE; verbose = false, seconds = 5)
-for (path, trial) in sort(collect(BenchmarkTools.leaves(results)); by = first)
-    m = median(trial)
-    println(
-        rpad(join(path, " / "), 50),
-        lpad(BenchmarkTools.prettytime(time(m)), 12),
-        lpad(BenchmarkTools.prettymemory(memory(m)), 12),
-        lpad(string(allocs(m)), 10), " allocs",
-    )
+const RESULTS = joinpath(@__DIR__, "results")
+
+function previous_result()
+    isdir(RESULTS) || return nothing
+    files = sort(filter(f -> occursin(r"^\d{4}-\d{2}-\d{2}_\d{6}_.*\.json$", basename(f)), readdir(RESULTS; join = true)))
+    return isempty(files) ? nothing : (basename(last(files)), only(BenchmarkTools.load(last(files))))
 end
-isempty(ARGS) || BenchmarkTools.save(ARGS[1], results)
+
+# The estimate at `path` in a saved group, or nothing when the benchmark is new.
+function lookup(group, path)
+    for key in path
+        haskey(group, key) || return nothing
+        group = group[key]
+    end
+    return group
+end
+
+function report(estimates, previous)
+    isnothing(previous) || println("ratio to ", first(previous))
+    for (path, est) in sort(collect(leaves(estimates)); by = first)
+        line = rpad(join(path, " / "), 60) * lpad(prettytime(BenchmarkTools.time(est)), 12) *
+            lpad(prettymemory(memory(est)), 12) * lpad(string(allocs(est)), 8) * " allocs"
+        old = isnothing(previous) ? nothing : lookup(last(previous), path)
+        if !isnothing(old)
+            line *= lpad(string(round(BenchmarkTools.time(ratio(est, old)); digits = 2)), 8)
+        end
+        println(line)
+    end
+    return nothing
+end
+
+tune!(SUITE)
+estimates = minimum(BenchmarkTools.run(SUITE; verbose = false))
+if isempty(ARGS)
+    previous = previous_result()
+    report(estimates, previous)
+    commit = readchomp(Cmd(`git rev-parse --short HEAD`; dir = @__DIR__))
+    mkpath(RESULTS)
+    BenchmarkTools.save(joinpath(RESULTS, format(now(), "yyyy-mm-dd_HHMMSS") * "_" * commit * ".json"), estimates)
+else
+    report(estimates, nothing)
+    BenchmarkTools.save(ARGS[1], estimates)
+end

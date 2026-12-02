@@ -1,0 +1,81 @@
+# Generic contract of the two extension points, checked for every concrete potential and
+# interaction the package exports. A new package type fails the coverage testset until it
+# gets an instance here.
+using PIMC, Test
+using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
+    interaction_range, supports_virial, prepare_interaction
+
+potentials = [
+    FreeSpace(), HarmonicTrap(1.3),
+    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65))...,
+]
+# Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
+specified = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; rmax = 1.5, ngrid = 32)]
+interactions = [prepare_interaction(U, 2, 0.1, 0.5) for U in specified]
+
+# Every non-abstract public type below T, parametric ones included, by type name.
+function package_types(T)
+    found = Set{Core.TypeName}()
+    for n in names(PIMC)
+        x = getfield(PIMC, n)
+        x isa Type || continue
+        u = Base.unwrap_unionall(x)
+        u isa DataType && !isabstracttype(u) && u <: T && push!(found, u.name)
+    end
+    return found
+end
+covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances)
+
+@testset "Every package potential and interaction is covered" begin
+    @test !isempty(package_types(AbstractPotential))
+    @test package_types(AbstractPotential) == covered(potentials)
+    @test package_types(AbstractInteraction) == covered(specified) ∪ covered(interactions)
+end
+
+@testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
+    h = 1.0e-6
+    for x in ([0.3, -0.2], [1.1, 0.4], [-0.7, 2.3])
+        @test potential(V, x) isa Float64
+        fd = sum(x[i] * (potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2)
+        @test virial(V, x) ≈ fd atol = 1.0e-6 rtol = 1.0e-6
+    end
+end
+
+@testset "Interaction contract: $(nameof(typeof(U)))" for U in interactions
+    τ, λ = 0.1, 0.5
+    a, R = hardcore_radius(U), interaction_range(U)
+    @test a >= 0 && R > a
+    # a link inside the hard core has zero weight, even with its other end beyond the range
+    a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
+    a > 0 && isfinite(R) && @test pair_action(U, (1.01R)^2, (a / 2)^2, 1.0, τ, λ) == -Inf
+    # a link with either end beyond the range has exactly zero action and derivative
+    if isfinite(R)
+        for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))
+            @test pair_action(U, rr, rr′, 0.3, τ, λ) === 0.0
+            @test pair_action_derivative(U, rr, rr′, 0.3, τ, λ) === 0.0
+        end
+    end
+    @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+    @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+    # the derivative matches a finite difference in τ, for interactions not fixed to one τ
+    h = 1.0e-6
+    τ_free = try
+        prepare_interaction(U, 2, τ - h, λ) === U && prepare_interaction(U, 2, τ + h, λ) === U
+    catch
+        false
+    end
+    if τ_free
+        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.9, 0.4, 0.2))
+            fd = (pair_action(U, rr, rr′, dd, τ + h, λ) - pair_action(U, rr, rr′, dd, τ - h, λ)) / 2h
+            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ fd atol = 1.0e-7 rtol = 1.0e-6
+        end
+    end
+    if supports_virial(U)
+        # a primitive pair potential: the link action is -τ U(r) when r = r′
+        Upot(rr) = -pair_action(U, rr, rr, 0.0, τ, λ) / τ
+        h = 1.0e-6
+        for r in (0.3, 0.8, 1.4)
+            @test pair_virial(U, r^2) ≈ Upot(r^2) + r * (Upot((r + h)^2) - Upot((r - h)^2)) / 4h atol = 1.0e-8 rtol = 1.0e-6
+        end
+    end
+end

@@ -17,27 +17,66 @@ PIMC.jl requires Julia 1.13. Start the Julia REPL and run:
 ```
 
 ## Usage
-To use PIMC, simply import the package in your Julia script:
+
 ```julia
 using PIMC
+
+# two bosons in a 2D harmonic trap with a harmonic pair interaction U = κr²/2
+s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M = 10, β = 1.0, L = 8.0, seed = 1)
+moves = (CenterOfMass(1.0), Reshape(5), Swap(5))
+energy, cycles = Energy(), PermutationCycles(s)
+
+thermalise!(s, moves, 20_000)                  # tunes move sizes, no measurements
+run!(s, moves, 300_000, (energy, cycles))      # frozen move sizes, measures every 10 moves
+
+estimate(energy)    # (mean, error corrected for autocorrelation)
+estimate(cycles)    # fraction of particles in exchange cycles
 ```
 
-See the `examples` folder. The examples have their own environment:
+A `System` combines an external potential (`FreeSpace`, `HarmonicTrap`, `OpticalLattice`,
+or a user subtype of `AbstractPotential`) with a pair interaction (`NoInteraction`,
+`HarmonicPair`, `ContactInteraction2D`, or a user subtype of `AbstractInteraction`). Moves
+and measurements are passed as tuples, so the Monte Carlo loop is statically dispatched and
+allocation-free.
+
+Permutations can also be sampled with the canonical worm algorithm, which opens one
+worldline and reconnects its head locally:
+
+```julia
+moves = (CenterOfMass(1.0), Reshape(5), OpenClose(9), AdvanceRecede(3), WormSwap(5))
+```
+
+Measurements are then taken only while every worldline is closed (`sector(s) == Sector.Z`);
+the sector weight of `OpenClose` is tuned during `thermalise!` and frozen in `run!`. The
+derivations of every acceptance are in `docs/derivations.md`.
+
+The `examples` folder has its own environment:
 
 ```sh
-julia --project=examples examples/energy_2d_harmonically_trapped_bose_gas.jl
+julia --project=examples examples/harmonic_trap.jl
+julia --project=examples examples/ring_lattice_density.jl
 ```
 
 ## Tests
 
 ```sh
-julia --project -e 'using Pkg; Pkg.test()'
+make test      # ordinary suite, in parallel with ParallelTestRunner
+make quality   # static contracts in test/quality/ (list: make gates)
 ```
 
-The suite runs in parallel with ParallelTestRunner. Pass test names to run a subset, e.g.
-`Pkg.test(test_args = ["harmonic_trap"])`. The harmonic-trap tests compare against exact
-finite-bead energies of the primitive action, so they detect sampling bias independently of
-the Trotter error.
+The scenario tests compare against exact finite-bead results of the primitive action (energies,
+pair distances and exchange probabilities of trapped particles with and without a harmonic
+pair interaction), so they detect sampling bias independently of the Trotter error.
+
+## Benchmarks
+
+The suite in `benchmark/` is grouped as category / scenario / parameter: `Moves` (each move
+alone, per workload), `Sweeps` (the full move set with measurements), `Measurements`,
+`Scaling` (particle number with and without pair pruning, bead number), `Kernels` (bridge,
+potentials, pair actions) and `Setup` (system construction, propagator tables). The history of
+`main` is charted at <https://oameye.github.io/PIMC.jl/benchmark/>; pull requests are compared
+with their base in the job summary of the Benchmark workflow. Locally, `make benchmark` saves
+each run under `benchmark/results/` and prints its ratio to the previous run.
 
 ## Contributing
 We welcome contributions to PIMC! If you'd like to contribute, please follow these steps:

@@ -1,0 +1,36 @@
+name: Benchmark
+# Gate 8: AirspeedVelocity benchmarks the PR's base and head and writes the table to the job
+# summary. Each revision runs its own benchmark/benchmarks.jl, so a PR that changes the public
+# API is still compared with its base; the workload and benchmark names stay stable across
+# revisions. Comparing against the base, not the default branch, keeps stacked PRs
+# comparable. Report only; it never fails a PR.
+on:
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      URL: ${{ github.event.repository.clone_url }}
+    steps:
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - name: Install AirspeedVelocity
+        run: |
+          julia -e 'ENV["JULIA_PKG_PRECOMPILE_AUTO"] = 0; using Pkg; Pkg.add(name = "AirspeedVelocity", version = "0.6")'
+          julia -e 'import Pkg; Pkg.build("AirspeedVelocity")'
+          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
+      - name: Benchmark base and head, each with its own script
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          for rev in "$BASE" "$HEAD"; do
+            benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir="$RUNNER_TEMP/results"
+          done
+          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir="$RUNNER_TEMP/results" --mode=time,memory --ratio >> "$GITHUB_STEP_SUMMARY"
