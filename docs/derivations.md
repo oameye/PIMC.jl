@@ -132,12 +132,22 @@ best weight grows with M, and no cost argument is claimed for the rule: the defa
 is itself M/4 beads, so the cost of a window move relative to a displacement does not depend
 on M.
 
-For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4, M from 8 to
-128), the energy gain is between 1.0 and 1.4 for every k from 2 to 64 and shows no trend in
-k. The gain in the error of the exchange fraction is between 1.0 and 1.6 with relative
-errors of 10 to 25 %. Two of its entries are undefined, because a run returned a zero error
-estimate. The worm weights are therefore known not to lose on this system, and nothing
-more.
+For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4), four seeds
+of 1.5 s each:
+
+| M | energy: k = 2 | 4 | 8 | 16 | 32 | 64 | exchange fraction: k = 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 1.05 | 1.11 | 1.17 | 1.12 | 1.14 | 1.18 | 0.98 | 1.12 | 1.14 | 1.28 | 1.29 | 1.26 |
+| 16 | 1.13 | 1.24 | 1.23 | 1.38 | 1.40 | 1.47 | 1.24 | 1.40 | 1.39 | 1.60 | 1.52 | 1.59 |
+| 32 | 1.23 | 1.27 | 1.66 | 1.52 | 1.60 | 1.74 | 1.26 | 1.46 | 1.60 | 1.60 | 1.71 | 1.75 |
+| 64 | 1.30 | 1.43 | 1.53 | 1.51 | 1.75 | 1.61 | 1.18 | 1.53 | 1.53 | 1.83 | 1.71 | 1.48 |
+| 128 | 1.30 | 1.46 | 1.63 | 1.69 | 1.83 | 1.88 | 1.35 | 1.53 | 1.51 | 1.52 | 1.95 | 1.92 |
+
+The relative errors are 2 to 20 %. The picture is that of the harmonic systems with the
+canonical set: no entry loses, and the gain levels off between 1.5 and 1.9 from k ≈ 8 on. At
+its own k = M/4 the rule gains between 1.0 (M = 8) and 1.9 (M = 128) in both observables.
+The scan is of one system and varies the worm moves together, so separate weights per worm
+move are not resolved.
 
 The move sizes (the `Displace` step and the `Reshape` window) and the sector weight of
 `OpenClose` (§12.4) adapt only inside `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
@@ -572,6 +582,14 @@ instead (`settle!`), which such a stay moves only by its share of the windows. O
 the tuned weights then differ by a factor of at most 1.3 in every system of the table. The
 weight that acts while tuning is still the current one: falling during a long stay is what
 ends it.
+
+The median fails when more than half of the windows belong to one such stay, or to the
+approach from a first value far away. Both show in the spread of the levels: when the middle
+half of the windows spans more than 21 levels, a factor of about 100, `thermalise!` throws
+instead of leaving a weight, and a further call continues the search. On two trapped bosons
+with a harmonic pair interaction (κ = 2, β = 1, M = 10), where the previous rule left 7 of
+400 chains after 2·10⁴ thermalisation steps with weights near 10⁻⁴ and exchange fractions as
+low as zero, the weights of the same 400 chains now lie between 0.26 and 0.41.
 
 The target of one half is taken from the same cost measure at m̄ = M/2:
 

@@ -38,6 +38,10 @@ Measured causes (docs/derivations.md §12.4):
 - **The sector weight left by `thermalise!` is the median** of the values it went through,
   on the grid w₀ · 1.25^k, with a target of half of the `OpenClose` attempts in G. The acting
   weight during thermalisation is still the current one.
+- **`thermalise!` throws when the weight did not settle**: when the middle half of its tuning
+  windows spans more than a factor of about 100, the median is not a tuned value. The
+  steps are kept and a further call continues. A measurement therefore cannot start from a
+  weight that was only passing through (#70).
 
 Considered and not adopted:
 
@@ -61,6 +65,8 @@ Considered and not adopted:
 - **One vote per completed stay instead of per window** (by argument, not measured). It bounds the influence of a long
   stay, but a weight that is far too large or too small completes no stay and so casts no
   vote, which needs a second, time-based rule.
+- **A check in `measure!` that a worm opened or closed at all.** It would report the failure
+  only after the measurement, and a weight that is merely ten times off would pass it.
 - **`Displace` in G.** `Reshape` already relaxes every worldline away from the gap; a rigid
   shift of a cycle that carries the worm needs its own weight change over present beads only.
   Left open in #16.
