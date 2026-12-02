@@ -29,8 +29,8 @@ end
     @test sector(s) == Sector.Z
     @test attempts(moves[1]) > 0 && attempts(moves[2]) == 0 && attempts(moves[3]) == 0
 
-    # an overwhelming sector weight opens a worm at once and never closes it: the canonical
-    # moves are then skipped and no measurement is taken
+    # an overwhelming sector weight opens a worm at once and never closes it: Displace is
+    # then skipped, Reshape acts on the windows away from the gap and no measurement is taken
     s = trap_system(2; seed = 2)
     moves = (OpenClose(9; sector_weight = 1.0e90), Reshape(4), Displace(1.0), AdvanceRecede(3), Swap(4))
     measure!(s, (moves[1],), (); steps = 1)
@@ -39,13 +39,18 @@ end
     measure!(s, moves, (E,); steps = 2_000, every = 1)
     @test sector(s) == Sector.G
     @test_throws ArgumentError estimate(E)
-    @test attempts(moves[2]) == 0 && attempts(moves[3]) == 0
+    @test attempts(moves[2]) > 0 && acceptance_ratio(moves[2]) > 0 && attempts(moves[3]) == 0
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
+    @test PIMC.check_invariants(s)
+    # Reshape alone moves beads and leaves the worm open
+    before = copy(positions(s))
+    measure!(s, (Reshape(4),), (); steps = 500)
+    @test sector(s) == Sector.G && positions(s) != before
     @test PIMC.check_invariants(s)
 
     # a run in which no selectable move acts in the current sector is rejected
-    @test_throws ArgumentError measure!(s, (Reshape(4), Displace(1.0)), (); steps = 10)
-    @test_throws ArgumentError thermalise!(s, (Reshape(4),); steps = 10)
+    @test_throws ArgumentError measure!(s, (Permute(4), Displace(1.0)), (); steps = 10)
+    @test_throws ArgumentError thermalise!(s, (Displace(1.0),); steps = 10)
     # a G-sector move alone is a valid kernel on the open worm
     n = attempts(moves[5])
     measure!(s, (moves[5],), (); steps = 100)
@@ -63,6 +68,28 @@ end
     @test w != 1.0
     measure!(s, moves, (); steps = 10_000)
     @test sector_weight(moves[1]) == w
+end
+
+# The weight that thermalisation leaves is the median over its tuning windows, so chains that
+# differ only in their seed agree on it, and the G sector then takes the targeted share.
+@testset "The tuned sector weight is reproducible across seeds" begin
+    build(seed) = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed)
+    weights = map(1:12) do seed
+        s = build(seed)
+        moves = worm_moves(s)
+        thermalise!(s, moves; steps = 60_000)
+        sector_weight(moves[3])
+    end
+    @test maximum(weights) < 3 * minimum(weights)
+    s = build(13)
+    moves = worm_moves(s)
+    thermalise!(s, moves; steps = 60_000)
+    open = 0
+    for _ in 1:20_000
+        measure!(s, moves, (); steps = 5)
+        open += sector(s) == Sector.G
+    end
+    @test 0.25 < open / 20_000 < 0.75
 end
 
 @testset "Configurations stay consistent across sector changes" begin

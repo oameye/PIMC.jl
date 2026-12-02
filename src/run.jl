@@ -33,7 +33,7 @@ acts(::Tuple{}, ::System) = false
 acts(moves::Tuple, s::System) = applicable(first(moves), s) || acts(Base.tail(moves), s)
 
 function check_sector(s::System, moves::Tuple)
-    acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs OpenClose, AdvanceRecede or Swap, a closed configuration a canonical move or OpenClose"))
+    acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs OpenClose, AdvanceRecede, Swap or Reshape, a closed configuration a canonical move or OpenClose"))
     return nothing
 end
 
@@ -41,6 +41,12 @@ check_all(::Tuple{}, ::System) = nothing
 function check_all(observables::Tuple, s::System)
     check_observable(first(observables), s)
     return check_all(Base.tail(observables), s)
+end
+
+settle_all!(::Tuple{}) = nothing
+function settle_all!(moves::Tuple)
+    settle!(first(moves))
+    return settle_all!(Base.tail(moves))
 end
 
 observe_all!(::Tuple{}, ::System) = nothing
@@ -61,14 +67,16 @@ end
     thermalise!(s, moves::Tuple; steps)
 
 Apply `steps` moves, each chosen with probability proportional to its weight (the `weight`
-keyword of every move constructor, 1 by default), tuning move sizes as they go. Observe
-nothing.
+keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
+every move at its tuned size. Observe nothing.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     cumulative = cumulative_weights(moves)
     check_sector(s, moves)
-    return sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
+    sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
+    settle_all!(moves)
+    return s
 end
 
 """
@@ -80,9 +88,10 @@ tuple or a named tuple, so results can be read by name; each must have been buil
 system of the same shape as `s`. Pass `()` to advance the chain without observing.
 
 Samples are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
-scheduled sample is skipped, and moves that do not act in the current sector (the canonical
-moves in the G sector, the worm moves other than [`OpenClose`](@ref) in the Z sector) leave
-the configuration unchanged and are not counted as attempts. If no move acts in the current
+scheduled sample is skipped, and moves that do not act in the current sector
+([`Displace`](@ref) and [`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and
+[`Swap`](@ref) in the Z sector) leave the configuration unchanged and are not counted as
+attempts. [`Reshape`](@ref) acts in both, on windows away from the gap of an open worm. If no move acts in the current
 sector, the run would change nothing, and this throws.
 """
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)

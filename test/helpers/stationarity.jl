@@ -34,6 +34,16 @@ end
 trap(N; interaction = NoInteraction(), seed) =
     System(HarmonicTrap(1.0), interaction; N, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
 
+# One trapped particle with worm moves: the Z-sector energy and the probability of the G
+# sector, both exact at finite M.
+function worm_case(moves, mbar, seed)
+    s = trap(1; seed)
+    (E,) = dominated_run(s, moves(mbar), (ThermodynamicEnergy(s),))
+    @test agrees(estimate(E), exact_energy_1(β, M, 2))
+    g = g_fraction(r -> trap(1; seed = 100 * seed + r), moves(mbar))
+    return @test agrees(g, worm_sector_probability(β, M, 2; weight = 0.3, mbar))
+end
+
 cases = Dict{Type, Function}(
     Reshape => function ()
         s = trap(1; seed = 21)
@@ -47,23 +57,20 @@ cases = Dict{Type, Function}(
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
         return @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
     end,
+    # the largest gap is the whole worldline but one link, and a third of it: the G sector ends
+    # at that gap, so the exact probability of the sector tests the limit too
     OpenClose => function ()
-        moves = (OpenClose(M - 1; sector_weight = 0.3, weight = 4), AdvanceRecede(3), Reshape(5))
-        s = trap(1; seed = 25)
-        (E,) = dominated_run(s, moves, (ThermodynamicEnergy(s),))
-        @test agrees(estimate(E), exact_energy_1(β, M, 2))
-        moves = (OpenClose(M - 1; sector_weight = 0.3, weight = 4), AdvanceRecede(3), Reshape(5))
-        g = g_fraction(r -> trap(1; seed = 100 + r), moves)
-        return @test agrees(g, worm_sector_probability(β, M, 2; weight = 0.3, mbar = M - 1, gmax = M - 1))
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3, weight = 4), AdvanceRecede(3), Reshape(5)), M - 1, 25)
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3, weight = 4), AdvanceRecede(3), Reshape(5)), 3, 35)
+        return
     end,
+    # grows and shrinks the worm at the head and at the tail; in the last case Reshape, which
+    # acts on the present windows of the open worldline, carries the weight
     AdvanceRecede => function ()
-        moves = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5))
-        s = trap(1; seed = 26)
-        (E,) = dominated_run(s, moves, (ThermodynamicEnergy(s),))
-        @test agrees(estimate(E), exact_energy_1(β, M, 2))
-        moves = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5))
-        g = g_fraction(r -> trap(1; seed = 200 + r), moves)
-        return @test agrees(g, worm_sector_probability(β, M, 2; weight = 0.3, mbar = M - 1, gmax = M - 1))
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5)), M - 1, 26)
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5)), 4, 36)
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3), Reshape(5; weight = 4)), 4, 46)
+        return
     end,
     Swap => function ()
         # no Permute: permutations change only through the worm

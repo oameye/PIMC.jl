@@ -40,13 +40,15 @@ closed configurations of the partition function, `Sector.G` those with one open 
 Open worldline of the canonical worm algorithm. In the G sector (`gap > 0`) the head is bead
 `slice` of particle `head`; the `gap` links that follow it along the chain, and the `gap - 1`
 beads between them, are absent, so the tail is the bead `gap` links after the head. Their
-storage keeps stale positions and potentials. `gap == 0` is the Z sector, and `gap < M`
-always, so the absent links lie on distinct slices.
+storage keeps stale positions and potentials. `gap == 0` is the Z sector. The G sector holds
+the worms with `gap ≤ limit`, the largest gap of the move that opened the worm, and
+`limit < M`, so the absent links lie on distinct slices.
 """
 mutable struct Worm
     head::Int
     slice::Int
     gap::Int
+    limit::Int
 end
 
 """
@@ -118,7 +120,7 @@ function System(
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
         Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
-        zeros(dim, beads, N), zeros(beads, N), zeros(N), interacting(U) ? zeros(N, N, beads) : zeros(0, 0, 0), collect(1:N), Worm(0, 0, 0),
+        zeros(dim, beads, N), zeros(beads, N), zeros(N), interacting(U) ? zeros(N, N, beads) : zeros(0, 0, 0), collect(1:N), Worm(0, 0, 0, 0),
         Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N), interacting(U)),
     )
     initialise_paths!(s, Float64(initial_extent))
@@ -286,19 +288,23 @@ function check_window(s::System, buffer::AbstractMatrix{Float64}, p0::Int, j0::I
 end
 
 """
-Write the interior beads 2..m of `buffer` (and their potentials `pot`) to chain positions
-j0+1 .. j0+m-1 of the chain starting at particle `p0`, following the permutation across
-slice M.
+Write columns `cols` of `buffer` (and their potentials `pot`), by default the interior beads
+2..m of a window of m links, to chain positions j0 + i - 1, i ∈ `cols`, of the chain starting
+at particle `p0`, following the permutation across slice M.
 """
-function write_chain!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int)
+function write_chain!(
+        s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int,
+        cols::UnitRange{Int} = 2:m,
+    )
     check_window(s, buffer, p0, j0, m)
     checkbounds(pot, m)
-    @inbounds for i in 1:(m - 1) # bounds: check_window, and pot holds m entries
-        p, j = chain_bead(s, p0, j0 + i)
+    isempty(cols) || 1 <= first(cols) <= last(cols) <= m || throw(ArgumentError("columns $cols lie outside the window"))
+    @inbounds for i in cols # bounds: check_window, cols ⊆ 1:m, and pot holds m entries
+        p, j = chain_bead(s, p0, j0 + i - 1)
         for d in 1:s.dim
-            s.r[d, j, p] = buffer[d, i + 1]
+            s.r[d, j, p] = buffer[d, i]
         end
-        s.pot[j, p] = pot[i + 1]
+        s.pot[j, p] = pot[i]
     end
     refresh_bounds!(s, p0)
     s.next[p0] == p0 || refresh_bounds!(s, s.next[p0])
@@ -306,14 +312,15 @@ function write_chain!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, 
 end
 
 """
-Set the worm: head at bead `slice` of particle `head` with `gap` absent links, or the Z
-sector for `gap = 0`. Moves write bead positions before or after through `write_chain!` and
-`exchange_tails!`; this only changes which links are present.
+Set the worm: head at bead `slice` of particle `head` with `gap` absent links out of at most
+`limit`, or the Z sector for `gap = 0`. A move of an open worm keeps its limit. Moves write
+bead positions before or after through `write_chain!` and `exchange_tails!`; this only
+changes which links are present.
 """
-function set_worm!(s::System, head::Int, slice::Int, gap::Int)
-    0 <= gap < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap < M"))
+function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.worm.limit)
+    0 <= gap <= limit < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap ≤ limit < M"))
     gap == 0 || checkbounds(s.r, :, slice, head)
-    s.worm.head, s.worm.slice, s.worm.gap = gap == 0 ? (0, 0, 0) : (head, slice, gap)
+    s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit = gap == 0 ? (0, 0, 0, 0) : (head, slice, gap, limit)
     return nothing
 end
 
@@ -461,16 +468,16 @@ L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, so does the cached pair action of every pair of present links,
 the worldline bounds used for pair pruning are exact, and a
-worm, if open, has a head inside the system and a gap below M. Positions and potentials are
+worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x <= s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2]")
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
-    (; head, slice, gap) = s.worm
-    0 <= gap < s.M || error("the worm gap $gap is not in 0:M-1")
+    (; head, slice, gap, limit) = s.worm
+    0 <= gap <= limit < s.M || error("the worm gap $gap is not in 0:limit with limit $limit below M")
     if gap == 0
-        head == slice == 0 || error("a closed configuration records a worm head")
+        head == slice == limit == 0 || error("a closed configuration records a worm head")
     else
         1 <= head <= s.N && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end

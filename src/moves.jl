@@ -4,8 +4,8 @@
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
 and [`measure!`](@ref) as a tuple, so selection is statically dispatched; a move is chosen
 with probability proportional to its `weight`. Each move counts its attempts and acceptances. `Displace` and `Reshape` tune their size ([`move_size`](@ref))
-towards a target acceptance window, and `OpenClose` its sector weight towards a target time
-in the G sector, during thermalisation; during measurement they are frozen.
+towards a target acceptance window, and `OpenClose` its sector weight towards half of the
+time in the G sector, during thermalisation; during measurement they are frozen.
 
 The set of moves is closed: `Displace`, `Reshape`, `Permute` and the worm moves
 `OpenClose`, `AdvanceRecede` and `Swap` share the system's scratch buffers and their detailed
@@ -21,13 +21,16 @@ abstract type AbstractMove end
 Current size of move `m`: the maximal displacement of [`Displace`](@ref), the maximal
 window of [`Reshape`](@ref), the window of [`Permute`](@ref) and [`Swap`](@ref), the
 largest gap of [`OpenClose`](@ref) and the largest step of [`AdvanceRecede`](@ref), in links.
-A window is used clamped to at most M - 1 links (M - 2 for `AdvanceRecede`) of the system
-it is applied to.
+A window is used clamped to at most M - 1 links of the system it is applied to, and a step of
+`AdvanceRecede` to one link less than the largest gap of the open worm.
 """
 function move_size end
 
+"""Leave tuning: a move whose tuned size is not the last one tried sets it here."""
+settle!(::AbstractMove) = nothing
+
 """
-Whether `move` acts on the current sector of `s`. The canonical moves act on closed
+Whether `move` acts on the current sector of `s`. `Displace` and `Permute` act on closed
 configurations only; in the G sector the driver skips them, which is the identity kernel.
 """
 applicable(::AbstractMove, s::System) = !worm_open(s)
@@ -371,7 +374,8 @@ Regrows the interior of a window of `m` links, `m` uniform in 2..slices (at most
 starting at a uniformly chosen bead and following the permutation across slice M. The
 interior is sampled exactly from the free-particle bridge ([`levy_bridge!`](@ref)), so the
 kinetic action cancels against the proposal and the acceptance is
-exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the window. Tuned towards 60–80 % acceptance.
+exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the window. Acts in both sectors; a window that meets the
+gap of an open worm is left as it is. Tuned towards 60–80 % acceptance.
 """
 mutable struct Reshape <: AbstractMove
     slices::Int
@@ -385,12 +389,28 @@ function Reshape(slices::Integer; weight::Real = 1.0)
 end
 
 move_size(m::Reshape) = m.slices
+applicable(::Reshape, ::System) = true
+
+"""
+Whether the `m` links of the chain from particle `p0`, slice `j0`, are all present. A window
+that meets the gap of an open worm is not reshaped; the move leaves the worm as it is, so
+the same windows are refused before and after it.
+"""
+function window_present(s::System, p0::Int, j0::Int, m::Int)
+    worm_open(s) || return true
+    for i in 1:m
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        link_present(s, p, j) || return false
+    end
+    return true
+end
 
 function attempt!(move::Reshape, s::System)
     rng, w = s.rng, s.work
     m = rand(rng, 2:clamp(move.slices, 2, s.M - 1))
     p0 = rand(rng, 1:s.N)
     j0 = rand(rng, 1:s.M)
+    window_present(s, p0, j0, m) || return false
     old, new = w.old_a, w.bridge_a
     gather_chain!(old, s, p0, j0, m)
     propose_bridge!(s, new, view(old, :, 1), view(old, :, m + 1), m)
@@ -538,29 +558,50 @@ end
 Moves between the Z and the G sector. In the Z sector it opens a worm: head at a uniformly
 chosen bead (one of N·M), gap g uniform in 1..m̄ with m̄ = slices (at most M-1), removing the
 g links and g-1 beads after the head. In the G sector it closes a worm whose gap g ≤ m̄ by
-regrowing the gap as a free bridge from head to tail. The G sector carries the weight
+regrowing the gap as a free bridge from head to tail. m̄ is the largest gap of the worm for
+as long as it stays open: the G sector holds the worms with 1 ≤ g ≤ m̄, and
+[`AdvanceRecede`](@ref) does not grow a gap beyond it. The G sector carries the weight
 C = w · (4πλm̄τ)^(-d/2) / (N M m̄) relative to the Z sector, with w the sector weight, so
 with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances are
 
     close: min(1, (m̄/g)^(d/2) exp(-|h - t|²/4λgτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
     open:  the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links.
 
-w sets the time spent in the G sector and leaves the Z-sector distribution unchanged. During
-thermalisation it is tuned so that a quarter to a half of the attempts find a worm open;
+w sets the time spent in the G sector and leaves the Z-sector distribution unchanged, and so
+does m̄. During thermalisation w moves up or down by a factor 1.25 after every 100 attempts,
+down when more than half of them found a worm open, and [`thermalise!`](@ref) leaves the
+median of the values it went through, which one long stay in the G sector does not move.
 [`sector_weight`](@ref) returns the current value.
+
+In a confining potential keep m̄ at or below about three quarters of M. A worm that is short
+of nearly a whole worldline is held by the potential of its few remaining beads only, so it
+spreads far beyond the thermal cloud, where it cannot close.
 """
 mutable struct OpenClose <: AbstractMove
     const slices::Int
     sector_weight::Float64
-    window_open::Int       # attempts in the current tuning window that found a worm open
+    const first_weight::Float64   # the weight the move was built with: level 0 of the tuning
+    level::Int                    # sector_weight = first_weight · SECTOR_STEP^level
+    const visits::Vector{Int}     # tuning windows spent at each level, at index level + SECTOR_LEVELS + 1
+    window_open::Int              # attempts in the current tuning window that found a worm open
     const weight::Float64
     const stats::MoveStats
 end
 
+# The tuning moves the sector weight on the grid first_weight · SECTOR_STEP^level; the levels
+# span the factor 10^±100.
+const SECTOR_STEP = 1.25
+const SECTOR_LEVELS = 1032
+# Fraction of the attempts of a tuning window that should find a worm open. The error of the
+# energy does not depend on it between 0.15 and 0.5, and that of the exchange fraction falls
+# towards 0.5 (docs/derivations.md §12.4).
+const G_TARGET = 0.5
+
 function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.0)
     slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
     0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
-    return OpenClose(Int(slices), Float64(sector_weight), 0, selection_weight(weight), MoveStats())
+    w = Float64(sector_weight)
+    return OpenClose(Int(slices), w, w, 0, zeros(Int, 2 * SECTOR_LEVELS + 1), 0, selection_weight(weight), MoveStats())
 end
 
 move_size(m::OpenClose) = m.slices
@@ -573,14 +614,41 @@ Current weight w of the G sector relative to the Z sector (see [`OpenClose`](@re
 """
 sector_weight(m::OpenClose) = m.sector_weight
 
+function set_level!(move::OpenClose, level::Int)
+    move.level = clamp(level, -SECTOR_LEVELS, SECTOR_LEVELS)
+    move.sector_weight = move.first_weight * SECTOR_STEP^move.level
+    return nothing
+end
+
+# One step down the grid after a window with more than the target fraction of its attempts
+# in the G sector, one step up otherwise, and a record of the level the window was taken at.
 function tune!(move::OpenClose, s::System)
     window_full(move.stats) || return nothing
-    open_fraction = move.window_open / move.stats.window_attempted
+    too_heavy = move.window_open > G_TARGET * move.stats.window_attempted
     window_rate!(move.stats)
     move.window_open = 0
-    open_fraction > 0.5 && (move.sector_weight *= 0.8)
-    open_fraction < 0.25 && (move.sector_weight *= 1.25)
-    move.sector_weight = clamp(move.sector_weight, 1.0e-100, 1.0e100)
+    move.visits[move.level + SECTOR_LEVELS + 1] += 1
+    set_level!(move, move.level + (too_heavy ? -1 : 1))
+    return nothing
+end
+
+"""
+Leave tuning: the sector weight becomes the median of the levels visited over all tuning
+windows. One long stay in the G sector drives the level down for as long as it lasts and the
+level then climbs back, so the level at which thermalisation happens to end can be off by
+many orders of magnitude; the median moves only by the share of the windows spent that way.
+"""
+function settle!(move::OpenClose)
+    total = sum(move.visits)
+    total == 0 && return nothing
+    seen = 0
+    for (i, n) in pairs(move.visits)
+        seen += n
+        if 2 * seen >= total
+            set_level!(move, i - SECTOR_LEVELS - 1)
+            break
+        end
+    end
     return nothing
 end
 
@@ -620,7 +688,7 @@ function attempt!(move::OpenClose, s::System)
     logratio = -log_close_weight(s, move, mbar, g, logρ) + s.τ * cached_potential(s, p, j, 2:g) -
         cached_window_action(s, p, j, g)
     metropolis(rng, logratio) || return false
-    set_worm!(s, p, j, g)
+    set_worm!(s, p, j, g, mbar)
     return true
 end
 
@@ -643,12 +711,14 @@ end
 """
     AdvanceRecede(slices; weight = 1)
 
-Grows or shrinks the worm at its head, each with probability 1/2, by k links with k uniform
-in 1..slices (at most M-2). Advance appends a free random walk of k links to the head and
-needs k < gap; recede removes the last k links and beads and needs gap + k < M, so the two
-are inverse to each other. The kinetic action cancels against the walk, and the acceptance
-is min(1, exp(∓τ ΣV ± Σ ln ρ_pair)) over the added (advance) or removed (recede) beads and
-links. Acts in the G sector only. Not tuned.
+Grows or shrinks the worm at its head or at its tail, each end and each direction with
+probability 1/2, by k links with k uniform in 1..slices (at most m̄ - 1, with m̄ the largest
+gap of the open worm, see [`OpenClose`](@ref)). Advance fills k absent beads next to the end
+with a free random walk that starts there, forwards in imaginary time from the head and
+backwards from the tail, and needs k < gap; recede removes the k links and beads at the end
+and needs gap + k ≤ m̄, so the two are inverse to each other. The kinetic action cancels
+against the walk, and the acceptance is min(1, exp(∓τ ΣV ± Σ ln ρ_pair)) over the added
+(advance) or removed (recede) beads and links. Acts in the G sector only. Not tuned.
 """
 struct AdvanceRecede <: AbstractMove
     slices::Int
@@ -667,9 +737,15 @@ applicable(::AdvanceRecede, s::System) = worm_open(s)
 
 function attempt!(move::AdvanceRecede, s::System)
     rng = s.rng
-    advance = rand(rng, Bool)
-    k = rand(rng, 1:clamp(move.slices, 1, s.M - 2))
-    return advance ? advance_worm!(s, k) : recede_worm!(s, k)
+    K = min(move.slices, s.worm.limit - 1)
+    K >= 1 || return false   # a worm of one link can neither grow nor shrink
+    at_head, advance = rand(rng, Bool), rand(rng, Bool)
+    k = rand(rng, 1:K)
+    if at_head
+        return advance ? advance_worm!(s, k) : recede_worm!(s, k)
+    else
+        return advance ? advance_tail!(s, k) : recede_tail!(s, k)
+    end
 end
 
 function advance_worm!(s::System, k::Int)
@@ -692,12 +768,47 @@ end
 
 function recede_worm!(s::System, k::Int)
     p, j, g = s.worm.head, s.worm.slice, s.worm.gap
-    g + k < s.M || return false
+    g + k <= s.worm.limit || return false
     # new head: k beads back along the chain, on the predecessor of p past slice 1
     p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
     logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p′, j′, g + k)
+    return true
+end
+
+# The tail grows backwards in imaginary time: the k absent beads before it are filled by a
+# free walk that starts at the tail, and the head stays where it is.
+function advance_tail!(s::System, k::Int)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    k < g || return false
+    w = s.work
+    walk = view(w.old_a, :, 1:(k + 1))
+    pt, jt = chain_bead(s, p, j + g)
+    for d in 1:s.dim
+        walk[d, 1] = s.r[d, jt, pt]
+    end
+    free_walk!(s.rng, walk, s.L, s.τ, s.λ)
+    # in chain order: column 1 is the new tail, column k+1 the old one
+    for i in 1:(k + 1), d in 1:s.dim
+        w.bridge_a[d, i] = walk[d, k + 2 - i]
+    end
+    p0, j0 = chain_bead(s, p, j + g - k)
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k)
+    metropolis(s.rng, logratio) || return false
+    write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
+    set_worm!(s, p, j, g - k)
+    commit_pairs!(s, p0, j0, k, 1, 0, 0, 1)
+    return true
+end
+
+function recede_tail!(s::System, k::Int)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    g + k <= s.worm.limit || return false
+    pt, jt = chain_bead(s, p, j + g)   # the tail and the k - 1 beads after it leave
+    logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k)
+    metropolis(s.rng, logratio) || return false
+    set_worm!(s, p, j, g + k)
     return true
 end
 
@@ -813,12 +924,12 @@ end
 
 A fresh set for the worm algorithm with sizes and weights taken from `s` as in
 [`canonical_moves`](@ref): permutations are sampled by [`Swap`](@ref) in the G sector, which
-[`OpenClose`](@ref) enters and leaves.
+[`OpenClose`](@ref) enters and leaves with gaps of up to half the worldline.
 """
 function worm_moves(s::System)
     m, weight = default_window(s), local_weight(s)
     return (
-        Displace(default_step(s)), Reshape(m; weight), OpenClose(s.M - 1; weight),
+        Displace(default_step(s)), Reshape(m; weight), OpenClose(max(1, s.M ÷ 2); weight),
         AdvanceRecede(m; weight), Swap(m; weight),
     )
 end

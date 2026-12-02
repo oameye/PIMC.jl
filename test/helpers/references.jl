@@ -107,13 +107,13 @@ end
 
 """
 Exact probability of the G sector for one particle in the d-dimensional trap, with
-`OpenClose(mbar; weight)` and gaps up to `gmax`: P(G)/P(Z) = C·M·Σ_g w(M-g)^d / z^d, where
-C = weight (4πλ m̄ τ)^(-d/2) / (M m̄), w the open-chain and z the closed-chain weight.
+`OpenClose(mbar; weight)`, whose worms have gaps 1..m̄: P(G)/P(Z) = C·M·Σ_g w(M-g)^d / z^d,
+where C = weight (4πλ m̄ τ)^(-d/2) / (M m̄), w the open-chain and z the closed-chain weight.
 """
-function worm_sector_probability(β, M, d; weight, mbar, gmax)
+function worm_sector_probability(β, M, d; weight, mbar)
     τ = β / M
     z = exp(mode_lnz(periodic(M), τ, 1.0))
-    r = weight * (2π * mbar * τ)^(-d / 2) / mbar * sum(open_chain_weight(M - g, τ, 1.0)^d for g in 1:gmax) / z^d
+    r = weight * (2π * mbar * τ)^(-d / 2) / mbar * sum(open_chain_weight(M - g, τ, 1.0)^d for g in 1:mbar) / z^d
     return r / (1 + r)
 end
 

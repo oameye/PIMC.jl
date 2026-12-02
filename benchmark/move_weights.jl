@@ -2,11 +2,13 @@
 # statistical efficiency, (energy error)² × CPU time at equal weights divided by the same at
 # weight k for every window move, as a function of the bead count M at a fixed system.
 # Each entry is the geometric mean over seeds, with the spread of its logarithm as the error.
-# Usage: julia --project=benchmark benchmark/move_weights.jl [seconds per run] [seeds]
+# Usage: julia --project=benchmark benchmark/move_weights.jl [seconds per run] [seeds] [canonical|worm|all]
 using PIMC, Printf
 
 const BUDGET = length(ARGS) >= 1 ? parse(Float64, ARGS[1]) : 2.0
 const SEEDS = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 6
+const SETS = length(ARGS) >= 3 ? ARGS[3] : "all"
+SETS in ("canonical", "worm", "all") || error("the move set is canonical, worm or all, got $SETS")
 const WEIGHTS = (1, 2, 4, 8, 16, 32, 64)
 
 systems = (
@@ -68,9 +70,13 @@ function scan(name, build, Ms, moves, which, label)
 end
 
 cost(systems[4][2](8, 1), canonical(systems[4][2](8, 1), 1))   # compile
-for (name, build, Ms) in systems
-    scan(name, build, Ms, canonical, 1, "canonical moves, energy")
+if SETS != "worm"
+    for (name, build, Ms) in systems
+        scan(name, build, Ms, canonical, 1, "canonical moves, energy")
+    end
 end
-name, build, Ms = systems[4]
-scan(name, build, Ms, worm, 1, "worm moves, energy")
-scan(name, build, Ms, worm, 2, "worm moves, exchange fraction")
+if SETS != "canonical"
+    name, build, Ms = systems[4]
+    scan(name, build, Ms, worm, 1, "worm moves, energy")
+    scan(name, build, Ms, worm, 2, "worm moves, exchange fraction")
+end
