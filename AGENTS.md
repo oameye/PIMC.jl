@@ -4,13 +4,13 @@ PIMC.jl is a continuous-space path integral Monte Carlo package for bosons at fi
 
 ## Architecture
 
-`docs/architecture/` holds the module map, state ownership, decision records (`decisions/`), the task pool and the governance log. Configuration state (`r`, `pot`, `radius`, `next`) is written only by the mutators in `src/system.jl`; `PIMC.check_invariants` verifies it.
+`docs/architecture/` holds the module map, state ownership, decision records (`decisions/`), the task pool and the governance log. Configuration state (`r`, `pot`, `radius`, `next`, `worm`) is written only by the mutators in `src/system.jl`; `PIMC.check_invariants` verifies it.
 
 Core rule: **problem data stays data.** Particle number, bead count, β, τ, box size, λ, coupling constants, step sizes and seeds are runtime values, never type parameters. Spatial dimension is the only bounded candidate for specialization, and only when measurement justifies it.
 
 **Model choices are types.** Potentials, interaction propagators, update moves, measurements and estimators are concrete package-owned types. `System` is parameterised on its potential and interaction types. Arbitrary closures and `Function` fields are not accepted on hot paths; a user-defined potential subtypes the abstract potential type and implements its small interface, which is the one extension boundary.
 
-The Monte Carlo path (proposal, action evaluation, accept/reject, nearest-neighbour bookkeeping, measurement accumulation) is concrete, unboxed, directly dispatched and allocation-free after warm-up. An update set is a tuple of concrete move types selected type-stably, never a vector of abstract moves.
+The Monte Carlo path (proposal, action evaluation, accept/reject, pair pruning, measurement accumulation) is concrete, unboxed, directly dispatched and allocation-free after warm-up. An update set is a tuple of concrete move types selected type-stably, never a vector of abstract moves.
 
 Beads are stored column-major with the spatial coordinate fastest (`dim × M` per worldline), so one bead is one contiguous column.
 
@@ -41,7 +41,7 @@ make strict     # allocation proofs and golden run in test/strict/ (one: make st
 make gates      # print the gate lists the CI matrix runs
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
 make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
-make benchmark  # runtime benchmarks (benchmark/benchmarks.jl SUITE)
+make benchmark  # run the suite, save it under benchmark/results/, compare with the previous run
 make format     # Runic
 make deps       # instantiate the workspace
 make update     # update the workspace
@@ -72,7 +72,6 @@ Only after this audit should correctness, quality, performance and trim evidence
 - Struct fields are concrete. Parameterise instead of using abstract, `Any` or `Function` fields; no abstract-element containers such as `Vector{Worldline}`.
 - Prefer concrete internal signatures. Use abstract types only at genuine public/extension boundaries.
 - A return annotation states a contract. Do not use annotations or assertions to hide an upstream inference defect; fix the source.
-- Keep `Val` internal and bounded.
 
 ### Performance
 
