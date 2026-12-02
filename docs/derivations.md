@@ -696,3 +696,42 @@ its tolerance.
 image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
 that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
 ring where the winding given the beads spreads over ±10 and beyond.
+
+## 14. Superfluid fraction (`SuperfluidFraction`)
+
+Let the walls of the box move with a small velocity v. The normal component follows them
+and the superfluid stays at rest, so the superfluid fraction is the part of the mass that
+does not respond: ρ_s/ρ = (∂²F_v/∂v²)/(Nm) with F_v the free energy in the frame of the
+walls (Pollock and Ceperley, Phys. Rev. B 36, 8343 (1987)). In that frame the density matrix
+is the one at rest with a phase: a path that ends at an image of its start, displaced by
+LW, carries the factor e^{i m v·LW/ħ}. Hence
+
+    e^{-β(F_v - F_0)} = ⟨e^{i m v·WL/ħ}⟩ ,    β (F_v - F_0) = (m²L²/2ħ²) ⟨(v·W)²⟩ + O(v⁴)
+
+and, with ⟨(v·W)²⟩ = v²⟨W²⟩/d for a cubic box and λ = ħ²/2m,
+
+    ρ_s/ρ = m L² ⟨W²⟩ / (ħ² β d N) = L² ⟨W²⟩ / (2 d λ β N)
+
+with W the winding vector of §13. This is the docstring of `SuperfluidFraction`. W enters
+through ⟨W²⟩ alone, so every sample is the conditional mean square E[W² | X] of §13, with
+the images of the links summed over; in a box much larger than √(λτ) it is the squared
+integer winding of the stored path. The
+phase factor is the twist φ = m v L/ħ of §13, so the estimator is the curvature of
+ln Z_N(φ) at φ = 0 and the exact reference of §13 applies unchanged.
+
+The estimator needs the translation of the walls to be a symmetry of the paths' boundary
+condition only: an external potential that is periodic in the box moves with the walls and
+is allowed, and then ρ_s/ρ is below one even at zero temperature. A confining potential
+keeps the paths away from the boundary, every W is zero and the estimator returns zero
+whatever the system does; the constructor rejects it. A trapped system needs the area
+estimator of the non-classical moment of inertia instead.
+
+In a finite box the fraction is positive at every temperature. For one free particle on a
+ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
+4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
+dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
+fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
+and worm moves, where the squared nearest-image winding would read 0.686 for one particle. `test/observables/winding.jl` checks the prefactor against
+`WindingNumber` with d = 3 and λ ≠ 1/2, and the rejection of a trap.

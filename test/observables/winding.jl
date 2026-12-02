@@ -87,3 +87,25 @@ end
     @test last(distribution(narrow)) ≈ inner ./ sum(inner) rtol = 1.0e-12
     @test_throws ArgumentError measure!(System(NoPotential(); N = 2, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11), moves, (narrow,); steps = 10)
 end
+
+@testset "SuperfluidFraction is the scaled mean square winding and needs an unconfined system" begin
+    for M in (64, 4)                            # nearest image only, and links with images
+        s = System(NoPotential(); N = 3, M, β = 1.0, L = 3.0, dim = 3, λ = 0.7, seed = 5)
+        window = max(2, M ÷ 2)
+        w, f = WindingNumber(s), SuperfluidFraction(s)
+        measure!(s, (Displace(1.0), Reshape(window), Permute(window)), (w, f); steps = 50_000)
+        scale = 3.0^2 / (2 * 3 * 0.7 * 1.0 * 3)
+        @test estimate(w).mean > 0
+        @test estimate(f).mean ≈ scale * estimate(w).mean
+        @test estimate(f).error ≈ scale * estimate(w).error
+    end
+    f = SuperfluidFraction(System(NoPotential(); N = 3, M = 16, β = 1.0, L = 3.0, dim = 3, seed = 5))
+    trap = System(HarmonicTrap(1.0); N = 3, M = 16, β = 1.0, L = 16.0, dim = 3, seed = 5, initial_extent = 2.0)
+    @test_throws ArgumentError SuperfluidFraction(trap)
+    @test_throws ArgumentError measure!(trap, (Reshape(12),), (f,); steps = 10)
+    flat = System(NoPotential(); N = 3, M = 16, β = 1.0, L = 3.0, seed = 5)
+    @test_throws ArgumentError measure!(flat, (Reshape(12),), (f,); steps = 10)
+    @test_throws ArgumentError estimate(SuperfluidFraction(flat))
+    lattice = System(OpticalLattice(2.0, integer_lattice(1); scale = 0.5); N = 2, M = 16, β = 1.0, L = 4.0, seed = 5)
+    @test measure!(lattice, (Reshape(12),), (SuperfluidFraction(lattice),); steps = 100) === lattice
+end

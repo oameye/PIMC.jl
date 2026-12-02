@@ -1,5 +1,5 @@
 # Four free bosons in a periodic box against the exact energy, cycle-length fractions and
-# winding-number distribution.
+# winding-number distribution, and with it the superfluid fraction.
 # The box is comparable to the thermal wavelength, so paths that wind around it and long
 # permutation cycles both carry weight. The default move sets run next to an explicit one, so
 # the worm moves are checked where periodic images matter.
@@ -14,8 +14,8 @@ normalize_weights(w) = w ./ sum(w)
     (("explicit", explicit_moves, 33), ("canonical", canonical_moves, 35), ("worm", worm_moves, 36))
     N, M, β, L, λ = 4, 16, 1.0, 4.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, seed)
-    E, C, W = sample!(
-        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 4));
+    E, C, W, F = sample!(
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 4), SuperfluidFraction(s));
         thermalisation = 50_000, steps = 1_500_000,
     )
     exact, fractions = free_bosons(β, L, λ, 2, N)
@@ -29,6 +29,9 @@ normalize_weights(w) = w ./ sum(w)
     @test sampled ≈ fractions atol = 0.02
     @test agrees(estimate(W), W²)
     @test windings ≈ P atol = 0.02
+    fraction = L^2 * W² / (2 * 2 * λ * β * N)
+    @info "free bosons, $name moves, superfluid fraction" fraction sampled = estimate(F)
+    @test agrees(estimate(F), fraction)
 end
 
 # One particle on a ring shorter than its thermal wavelength: most of the weight is in paths
@@ -37,7 +40,10 @@ end
 @testset "One free particle on a short ring winds around it" begin
     M, β, L, λ = 16, 1.0, 2.0, 0.5
     s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed = 34)
-    E, W = sample!(s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), WindingNumber(s; wmax = 3)); steps = 1_000_000)
+    E, W, F = sample!(
+        s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s));
+        steps = 1_000_000,
+    )
     exact, _ = free_bosons(β, L, λ, 1, 1)
     W², P = free_boson_winding(β, L, λ, 1, 1; wmax = 3)
     _, windings = distribution(W)
@@ -48,6 +54,11 @@ end
     @test P ≈ normalize_weights([exp(-w^2 * L^2 / (4λ * β)) for w in -3:3]) atol = 1.0e-6
     @test agrees(estimate(W), W²)
     @test windings ≈ P atol = 0.01
+    # most of the ring is superfluid: ρ_s/ρ = L²⟨W²⟩/2λβ
+    fraction = L^2 * W² / (2λ * β)
+    @info "free particle on a ring, superfluid fraction" fraction sampled = estimate(F)
+    @test fraction > 0.8
+    @test agrees(estimate(F), fraction)
 end
 
 # A time step so coarse that a single link reaches half way round the ring with probability
@@ -71,7 +82,10 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     )
     M, β, L, λ = 4, 1.0, 2.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, dim, seed)
-    E, C, W = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3)); steps = 1_500_000)
+    E, C, W, F = sample!(
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s));
+        steps = 1_500_000,
+    )
     exact, fractions = free_bosons(β, L, λ, dim, N)
     W², P = free_boson_winding(β, L, λ, dim, N; wmax = 3)
     _, windings = distribution(W)
@@ -79,6 +93,10 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     @test agrees(estimate(W), W²)
     @test windings ≈ P atol = 0.01
     N == 1 && @test !agrees(estimate(W), 0.171)
+    fraction = L^2 * W² / (2 * dim * λ * β * N)
+    @info "coarse links, $name, superfluid fraction" fraction sampled = estimate(F)
+    @test agrees(estimate(F), fraction)
+    N == 1 && @test !agrees(estimate(F), 0.686)
     @info "coarse links, $name" exact energy = estimate(E) exchange = (N > 1 ? estimate(C) : nothing) exact_exchange = 1 - fractions[1]
     @test agrees(estimate(E), exact)
     N == 1 && @test !agrees(estimate(E), 0.3322)

@@ -486,3 +486,38 @@ function distribution(w::WindingNumber)
     total = sum(w.counts)
     return (-w.wmax):w.wmax, total > 0 ? w.counts ./ total : copy(w.counts)
 end
+
+"""
+    SuperfluidFraction(s)
+
+Superfluid fraction of a system in a periodic box from the winding-number estimator of
+Pollock and Ceperley, ρ_s/ρ = L²⟨W²⟩/(2dλβN) with W the winding number of the paths
+([`WindingNumber`](@ref)), each sample averaged over the periodic images of the links. It is
+the response to a slow motion of the box walls, so it needs paths that are free to go round
+the box: an `ArgumentError` is thrown for a confining potential
+([`confining`](@ref PIMC.confining)). `estimate(f)` returns the fraction with its error. In
+a finite box it is positive at every temperature, also for ideal bosons.
+"""
+struct SuperfluidFraction
+    total::Vector{Float64}    # dim: link displacement sums of the current sample
+    acc::BinningAccumulator
+end
+
+function SuperfluidFraction(s::System)
+    f = SuperfluidFraction(zeros(s.dim), BinningAccumulator())
+    check_observable(f, s)
+    return f
+end
+
+function check_observable(f::SuperfluidFraction, s::System)
+    confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
+    length(f.total) == s.dim || throw(ArgumentError("SuperfluidFraction was built for a different dimension"))
+    return nothing
+end
+
+function observe!(f::SuperfluidFraction, s::System)
+    push!(f.acc, s.L^2 * mean_square_winding(f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
+    return nothing
+end
+
+estimate(f::SuperfluidFraction) = estimate(f.acc)
