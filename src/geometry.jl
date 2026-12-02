@@ -1,10 +1,10 @@
-# Periodic box [-L, L)^dim and free-particle bridges.
+# Periodic box [-L/2, L/2)^dim of side L, and free-particle bridges.
 
-"""Map a coordinate into the periodic interval [-L, L)."""
-@inline wrap(x::Float64, L::Float64) = x - 2L * floor((x + L) / (2L))
+"""Map a coordinate into the periodic interval [-L/2, L/2)."""
+@inline wrap(x::Float64, L::Float64) = x - L * floor((x + L / 2) / L)
 
 """Minimum-image representative of a coordinate difference."""
-@inline min_image(dx::Float64, L::Float64) = dx - 2L * round(dx / (2L))
+@inline min_image(dx::Float64, L::Float64) = dx - L * round(dx / L)
 
 """Squared minimum-image distance |x - y|² between two points of the box."""
 @inline function squared_distance(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)

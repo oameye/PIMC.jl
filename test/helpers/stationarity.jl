@@ -32,7 +32,7 @@ function g_fraction(build, moves; replicas = 8, samples = 50_000)
     return m, sqrt(sum(abs2, means .- m) / (replicas - 1) / replicas)
 end
 trap(N; interaction = NoInteraction(), seed) =
-    System(HarmonicTrap(1.0), interaction; N, M, β, L = 100.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
+    System(HarmonicTrap(1.0), interaction; N, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
 
 cases = Dict{Type, Function}(
     Reshape => function ()

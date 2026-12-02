@@ -53,7 +53,7 @@ at β = 1, M = 20, the setting of the contact scenario tests.
 function contact_run(g0, moves, seed)
     β, M, λ = 1.0, 20, 0.5
     U = ContactInteraction2D(g0; rmax = 2.5, ngrid = 160)
-    s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 8.0, λ, seed, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, λ, seed, initial_extent = 2.0)
     energy, cycles = ThermodynamicEnergy(s), PermutationCycles(s)
     thermalise!(s, moves; steps = 50_000)
     measure!(s, moves, (energy, cycles); steps = 3_000_000, every = 10)

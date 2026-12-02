@@ -24,7 +24,7 @@ end
     # A free contact gas: the cached potential stays exact, so only the bound can be stale.
     β, M, λ = 1.0, 8, 0.5
     U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
-    contact_gas() = System(NoPotential(), U; N = 4, M, β, L = 5.0, λ, seed = 5)
+    contact_gas() = System(NoPotential(), U; N = 4, M, β, L = 10.0, λ, seed = 5)
     @testset "stale worldline bound" begin
         s = contact_gas()
         x = positions(s)[1, 4, 1]

@@ -7,7 +7,7 @@ derivative, and the canonical worm algorithm (§12). It starts from the thesis
 
 ## 1. Target distribution
 
-The box is the torus [-L, L)^d. There are N particles with M beads each, τ = β/M and
+The box is the torus [-L/2, L/2)^d of side L. There are N particles with M beads each, τ = β/M and
 λ = ħ²/2m. A configuration X = (r, P) holds the bead positions r_{p,j} and the permutation
 P, stored as `next`. The link leaving bead (p, j) ends at its successor s(p, j): bead
 (p, j+1) for j < M, and bead (next[p], 1) for j = M.
@@ -30,17 +30,17 @@ is ln(ρ_rel/ρ₀_rel) for the relative displacements r and r′ of the pair's 
 For bosons every permutation has weight +1, so P is sampled as a variable. Distinguishable
 particles are sampled by leaving out `Permute`, which keeps P the identity.
 
-**Minimum image.** The exact propagator on the torus (side 2L) is a sum over images. π keeps
+**Minimum image.** The exact propagator on the torus is a sum over images. π keeps
 only the nearest one. For a link displacement Δ in one coordinate, the next image lies at
-2L - |Δ| and carries the relative weight exp(-L(L - |Δ|)/(λτ)), which is about exp(-L²/(λτ))
-for a typical link (|Δ| of order √(λτ) ≪ L). This defines the target, not an error of the
+L - |Δ| and carries the relative weight exp(-L(L - 2|Δ|)/(4λτ)), which is about
+exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ) ≪ L). This defines the target, not an error of the
 moves.
 
 Every move below is exact for this π under one condition: each proposed link displacement
-stays below L in every coordinate, so that its unwrapped and minimum-image displacements
-agree. A Gaussian link of variance 2λτ violates it with probability erfc(L/(2√(λτ))) per
+stays below L/2 in every coordinate, so that its unwrapped and minimum-image displacements
+agree. A Gaussian link of variance 2λτ violates it with probability erfc(L/(4√(λτ))) per
 coordinate. In the test suite the smallest margin is the hard-core test of
-`test/moves/moves.jl` (L = 1.5, λτ = 0.025), where the probability is 2·10⁻¹¹ per link
+`test/moves/moves.jl` (L = 3, λτ = 0.025), where the probability is 2·10⁻¹¹ per link
 coordinate. The workloads lie between 10⁻¹⁵ (`free_N4_M16`) and 10⁻⁸⁸
 (`lattice_N16_M100`). A violating proposal is accepted with a slightly wrong ratio; it is
 too rare to matter at these margins.
@@ -109,11 +109,11 @@ which compares the sampled means and the full covariance matrix with these formu
 
 **Proposal.**
 1. Pick a particle uniformly, so its permutation cycle C is chosen with probability |C|/N.
-2. Draw δ uniformly from [-Δ, Δ]^d with Δ ≤ L.
+2. Draw δ uniformly from [-Δ, Δ]^d with Δ ≤ L/2.
 3. Translate every bead of C by δ, then wrap.
 
 The reverse move picks a particle of the same cycle, with probability |C|/N because the
-cycle structure is unchanged, and draws -δ with the same density (2Δ)^{-d}. With Δ ≤ L the
+cycle structure is unchanged, and draws -δ with the same density (2Δ)^{-d}. With Δ ≤ L/2 the
 map from δ to a torus translation is one-to-one except on a set of measure zero. Hence
 T(X → X′) = T(X′ → X).
 

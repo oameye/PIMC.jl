@@ -1,7 +1,7 @@
 using PIMC, Test
 
 @testset "Density integrates to the particle number" begin
-    s = System(OpticalLattice(4.0, integer_lattice(1)); N = 3, M = 10, β = 1.0, L = 2.0, seed = 1)
+    s = System(OpticalLattice(4.0, integer_lattice(1)); N = 3, M = 10, β = 1.0, L = 4.0, seed = 1)
     moves = (Displace(1.0), Reshape(4))
     thermalise!(s, moves; steps = 1_000)
     d = Density(s; nbins = 40)
@@ -15,7 +15,7 @@ end
 
 @testset "Harmonic trap density has the exact second moment" begin
     include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
-    s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 8.0, dim = 1, seed = 2)
+    s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 16.0, dim = 1, seed = 2)
     moves = (Displace(1.0), Reshape(5))
     thermalise!(s, moves; steps = 10_000)
     d = Density(s; nbins = 800)

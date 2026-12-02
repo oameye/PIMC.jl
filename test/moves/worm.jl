@@ -3,7 +3,7 @@
 # the Z sector only.
 using PIMC, Test
 
-trap_system(N; seed) = System(HarmonicTrap(1.0); N, M = 10, β = 1.0, L = 50.0, seed, initial_extent = 2.0)
+trap_system(N; seed) = System(HarmonicTrap(1.0); N, M = 10, β = 1.0, L = 100.0, seed, initial_extent = 2.0)
 
 @testset "Worm moves validate their arguments" begin
     @test_throws ArgumentError OpenClose(0)
@@ -15,7 +15,7 @@ trap_system(N; seed) = System(HarmonicTrap(1.0); N, M = 10, β = 1.0, L = 50.0, 
     @test move_size(AdvanceRecede(3)) == 3
     @test move_size(Swap(5)) == 5
     @test sector_weight(OpenClose(4; sector_weight = 0.25)) == 0.25
-    s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 50.0, seed = 1)
+    s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 100.0, seed = 1)
     @test_throws ArgumentError measure!(s, (OpenClose(4), OpenClose(5)), (); steps = 10)
     @test_throws ArgumentError thermalise!(s, (OpenClose(4), Reshape(3), OpenClose(4)); steps = 10)
 end
@@ -66,7 +66,7 @@ end
 end
 
 @testset "Configurations stay consistent across sector changes" begin
-    s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 20.0, seed = 4, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
     moves = (Reshape(4), Displace(1.0), Permute(4), OpenClose(11; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     thermalise!(s, moves; steps = 5_000)
     for _ in 1:200

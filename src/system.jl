@@ -49,7 +49,7 @@ end
            initial_extent)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
-in the periodic box [-L, L)^dim. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
+in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
@@ -98,14 +98,14 @@ function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
         seed::Integer = rand(RandomDevice(), UInt64),
-        initial_extent::Real = min(L, 3 * cloud_size(potential, Float64(λ), Float64(β))),
+        initial_extent::Real = min(L / 2, 3 * cloud_size(potential, Float64(λ), Float64(β))),
     )
     N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
     beads = bead_count(β, M, τ)
     beads >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $beads"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
-    0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
+    0 < initial_extent <= L / 2 || throw(ArgumentError("initial_extent must lie in (0, L/2]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     step = convert(Float64, β) / beads
     check_dimension(potential, Int(dim))
@@ -342,14 +342,15 @@ end
     check_invariants(s::System) -> true
 
 Verify the internal consistency of a configuration without changing it: every coordinate
-lies in the closed box [-L, L] (wrapping targets [-L, L), and rounding can land on L), the
+lies in the closed box [-L/2, L/2] (wrapping targets [-L/2, L/2), and rounding can land on
+L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, the worldline bounds used for pair pruning are exact, and a
 worm, if open, has a head inside the system and a gap below M. Positions and potentials are
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
 function check_invariants(s::System)
-    all(x -> -s.L <= x <= s.L, s.r) || error("a bead lies outside the box [-L, L]")
+    all(x -> -s.L / 2 <= x <= s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2]")
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
     (; head, slice, gap) = s.worm
     0 <= gap < s.M || error("the worm gap $gap is not in 0:M-1")

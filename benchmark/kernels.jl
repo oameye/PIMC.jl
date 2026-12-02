@@ -8,7 +8,7 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
     for npoints in (8, 32, 128)
         bridge = zeros(2, npoints)
         SUITE["Kernels"]["levy_bridge!"]["points=$npoints"] =
-            @benchmarkable levy_bridge!($rng, $bridge, 8.0, 0.1, 0.5) seconds = 1
+            @benchmarkable levy_bridge!($rng, $bridge, 16.0, 0.1, 0.5) seconds = 1
     end
     x = [0.3, -0.2]
     for (label, V) in (

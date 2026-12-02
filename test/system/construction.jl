@@ -1,50 +1,50 @@
 using PIMC, Test, Random
 
 @testset "Construction" begin
-    s = System(OpticalLattice(8.0, integer_lattice(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
+    s = System(OpticalLattice(8.0, integer_lattice(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 8.0, dim = 2, seed = 1)
     @test nparticles(s) == 5
     @test nslices(s) == 20
     @test all(abs.(positions(s)) .<= 4.0)
     @test size(positions(s)) == (2, 20, 5)
 
-    s1 = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 10.0, dim = 1, seed = 1)
+    s1 = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 20.0, dim = 1, seed = 1)
     @test size(positions(s1)) == (1, 8, 2)
     @test timestep(s1) ≈ 0.25
 
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 1.0)
-    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 1.0, dim = 3)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 2.0)
+    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 2.0, dim = 3)
 end
 
 @testset "The time step or the bead count fixes the discretisation" begin
-    s = System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.125, L = 10.0, seed = 1)
+    s = System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.125, L = 20.0, seed = 1)
     @test nslices(s) == 16
     @test timestep(s) == 0.125
-    @test nslices(System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.1, L = 10.0, seed = 1)) == 10
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, L = 10.0)
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, τ = 0.125, L = 10.0)
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.3, L = 10.0)
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = -0.5, L = 10.0)
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, L = 10.0, λ = -1.0)
+    @test nslices(System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.1, L = 20.0, seed = 1)) == 10
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, L = 20.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, τ = 0.125, L = 20.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.3, L = 20.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = -0.5, L = 20.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, L = 20.0, λ = -1.0)
 end
 
 @testset "Worldlines start inside the cloud of a confining potential" begin
-    # three cloud sizes plus the spread of a free path is far from the box edge at L = 200
-    s = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1)
+    # three cloud sizes plus the spread of a free path is far from the box edge at L = 400
+    s = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 400.0, seed = 1)
     @test maximum(abs, positions(s)) < 10
-    free = System(NoPotential(); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1)
+    free = System(NoPotential(); N = 50, M = 8, β = 1.0, L = 400.0, seed = 1)
     @test maximum(abs, positions(free)) > 100
-    wide = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1, initial_extent = 200.0)
+    wide = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 400.0, seed = 1, initial_extent = 200.0)
     @test maximum(abs, positions(wide)) > 100
 end
 
 @testset "Seeded construction is reproducible" begin
-    a = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
-    b = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
+    a = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 10.0, seed = 7)
+    b = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 10.0, seed = 7)
     @test positions(a) == positions(b)
 end
 
 @testset "positions is a read-only view that follows the system" begin
-    s = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 5.0, seed = 7)
+    s = System(HarmonicTrap(1.0); N = 3, M = 10, β = 1.0, L = 10.0, seed = 7)
     @test_throws CanonicalIndexError positions(s)[1, 1, 1] = 0.0
     snapshot = copy(positions(s))
     @test snapshot isa Array{Float64, 3} && snapshot == positions(s)
@@ -53,17 +53,17 @@ end
 end
 
 @testset "The seed reproduces the run" begin
-    s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0)
+    s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 12.0)
     @test rng_seed(s) isa Int128
-    t = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 6.0, seed = rng_seed(s))
+    t = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 12.0, seed = rng_seed(s))
     moves = (Displace(0.5), Reshape(3))
     measure!(s, moves, (); steps = 200)
     measure!(t, (Displace(0.5), Reshape(3)), (); steps = 200)
     @test positions(s) == positions(t)
-    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = 7)) == 7
-    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = -1)) == -1
-    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = typemax(UInt64))) == typemax(UInt64)
-    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 6.0, seed = big(2)^127)
+    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 12.0, seed = 7)) == 7
+    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 12.0, seed = -1)) == -1
+    @test rng_seed(System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 12.0, seed = typemax(UInt64))) == typemax(UInt64)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 12.0, seed = big(2)^127)
 end
 
 @testset "Constructors fix the shapes that unchecked indexing relies on" begin

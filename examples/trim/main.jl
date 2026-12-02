@@ -8,7 +8,7 @@ using PIMC
 const EXACT = 4.024946382350162   # test/helpers/references.jl: exact_energy_2bosons(1.0, 10, 2)
 
 function simulate(seed::Int)
-    s = System(HarmonicTrap(1.0); N = 2, M = 10, β = 1.0, L = 8.0, seed, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     energy, virial = ThermodynamicEnergy(s), VirialEnergy(s)
     thermalise!(s, moves; steps = 20_000)

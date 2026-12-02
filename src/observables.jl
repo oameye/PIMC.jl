@@ -126,11 +126,11 @@ end
 # The histogram index stays bounds-checked: `observe!` is public and may be called with a
 # system other than the one the histogram was sized for.
 function observe!(h::Density, s::System)
-    Δ = 2h.L / h.nbins
+    Δ = h.L / h.nbins
     for p in 1:s.N, j in 1:s.M
         index, stride = 1, 1
         for d in 1:s.dim
-            i = clamp(floor(Int, (s.r[d, j, p] + h.L) / Δ), 0, h.nbins - 1)
+            i = clamp(floor(Int, (s.r[d, j, p] + h.L / 2) / Δ), 0, h.nbins - 1)
             index += i * stride
             stride *= h.nbins
         end
@@ -159,13 +159,13 @@ its integral over the box is the particle number.
 """
 function distribution(h::Density)
     h.samples > 0 || throw(ArgumentError("no samples taken"))
-    Δ = 2h.L / h.nbins
-    axis = range(-h.L + Δ / 2; step = Δ, length = h.nbins)
+    Δ = h.L / h.nbins
+    axis = range(-h.L / 2 + Δ / 2; step = Δ, length = h.nbins)
     return axis, h.counts ./ (h.samples * h.M * Δ^h.dim)
 end
 
 """
-    PairDistance(s; nbins = 100, rmax = s.L)
+    PairDistance(s; nbins = 100, rmax = L / 2)
 
 Histogram of minimum-image pair distances over all slices and pairs, and the mean square
 pair distance ⟨|rₚ - r_q|²⟩ per configuration. `estimate(g)` returns the mean square
@@ -179,7 +179,7 @@ struct PairDistance
     acc::BinningAccumulator
 end
 
-function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L)
+function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
     g = PairDistance(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
@@ -211,7 +211,7 @@ estimate(g::PairDistance) = estimate(g.acc)
 
 Bin centres and the probability density of the pair distance (per pair and slice),
 conditioned on a distance below `rmax`: pairs farther apart are not counted. On the torus
-distances reach L√dim, so the default `rmax = L` cuts off the corners of the box.
+distances reach L√dim/2, so the default `rmax = L/2` cuts off the corners of the box.
 """
 function distribution(g::PairDistance)
     length(g.acc) > 0 || throw(ArgumentError("no samples taken"))
