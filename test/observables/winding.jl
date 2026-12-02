@@ -1,45 +1,56 @@
-# The winding number as a property of a configuration: where it is defined, which moves can
-# change it, and how the observable reads it. The exact distributions are compared in
+# The winding observable as a function of a configuration: where it vanishes, which moves
+# keep it, and how it is read. The exact distributions are compared in
 # test/scenarios/free_bosons_periodic.jl.
 using PIMC, Test
 using PIMC: observe!
+
+# ⟨W²⟩ of the current configuration: the mean of two identical samples
+function mean_square_winding(s)
+    w = WindingNumber(s)
+    observe!(w, s)
+    observe!(w, s)
+    return estimate(w).mean
+end
 
 @testset "A path that never crosses the box has winding number zero" begin
     s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
     w = WindingNumber(s)
     measure!(s, (Displace(1.0), Reshape(4), Permute(4)), (w,); steps = 20_000)
-    @test winding_number(s) == [0, 0]
     @test estimate(w) == (; mean = 0.0, error = 0.0)
     windings, P = distribution(w)
     @test windings == -8:8
     @test P == [x == 0 ? 1.0 : 0.0 for x in windings]
 end
 
-@testset "Displace translates a cycle and keeps its winding" begin
-    s = System(NoPotential(); N = 2, M = 16, β = 1.0, L = 2.0, dim = 3, seed = 2)
-    reached = Set{Vector{Int}}()
-    for _ in 1:200
-        thermalise!(s, (Reshape(12), Permute(12)); steps = 20)
-        W = winding_number(s)
-        push!(reached, W)
-        thermalise!(s, (Displace(1.0),); steps = 20)
-        @test winding_number(s) == W
-    end
-    @test count(W -> any(!iszero, W), reached) > 3   # the box is short enough to wind
-    @test all(W -> length(W) == 3, reached)
+@testset "A sample is an integer in a large box and an image average in a small one" begin
+    large = System(NoPotential(); N = 2, M = 64, β = 1.0, L = 2.0, dim = 3, seed = 2)
+    small = System(NoPotential(); N = 2, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 2)
+    thermalise!(large, (Reshape(32), Permute(32)); steps = 2_000)
+    thermalise!(small, (Reshape(3), Permute(2)); steps = 2_000)
+    @test isinteger(mean_square_winding(large))
+    @test !isinteger(mean_square_winding(small))
+    w = WindingNumber(small; wmax = 6)
+    observe!(w, small)
+    windings, P = distribution(w)
+    @test sum(P) ≈ 1
+    @test count(>(0), P) > 1                    # one configuration, several windings
+    @test sum(x^2 * p for (x, p) in zip(windings, P)) ≈ mean_square_winding(small) / 3 rtol = 1.0e-6
 end
 
-@testset "The winding number is defined for closed configurations" begin
-    s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 2.0, seed = 3)
-    moves = (OpenClose(7), AdvanceRecede(3), Swap(4))
-    while sector(s) == Sector.Z
-        thermalise!(s, moves; steps = 1)
+@testset "Displace translates a cycle and keeps its winding" begin
+    for M in (64, 4)                            # nearest image only, and links with images
+        s = System(NoPotential(); N = 2, M, β = 1.0, L = 2.0, dim = 3, seed = 2)
+        window = max(2, M ÷ 2)
+        reached = Set{Float64}()
+        for _ in 1:200
+            thermalise!(s, (Reshape(window), Permute(window)); steps = 20)
+            before = mean_square_winding(s)
+            push!(reached, before)
+            thermalise!(s, (Displace(1.0),); steps = 20)
+            @test mean_square_winding(s) ≈ before rtol = 1.0e-9
+        end
+        @test length(reached) > 3               # the box is short enough to wind
     end
-    @test_throws ArgumentError winding_number(s)
-    while sector(s) == Sector.G
-        thermalise!(s, moves; steps = 1)
-    end
-    @test length(winding_number(s)) == 2
 end
 
 @testset "WindingNumber is validated and counts only windings up to wmax" begin

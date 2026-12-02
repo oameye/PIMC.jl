@@ -107,6 +107,32 @@ function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float6
 end
 
 """
+Convolve the distribution `from` of an integer with the distribution of the image index n
+of a minimum-image coordinate difference Δ (weights exp(-c (Δ + nL)²)) and write the result
+to `to`: `to[k + n] += p(n) from[k]`. Both hold the same range of integers; weight shifted
+beyond its ends is dropped. `to` is a copy of `from` when the other images vanish.
+"""
+function spread_over_images!(to::Vector{Float64}, from::Vector{Float64}, Δ::Float64, L::Float64, c::Float64)
+    eachindex(to) == eachindex(from) || throw(ArgumentError("the two distributions cover different ranges"))
+    others = image_weight(Δ, L, c)
+    others == 0.0 && return copyto!(to, from)
+    norm = 1 + others
+    # bounds: k runs over the shared indices of to and from, and k ± n is checked against them
+    @inbounds for k in eachindex(to, from)
+        to[k] = from[k] / norm
+    end
+    for n in 1:MAX_IMAGES
+        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+        norm + up + down == norm && break
+        @inbounds for k in eachindex(from) # bounds: see above
+            k + n <= lastindex(to) && (to[k + n] += from[k] * up / norm)
+            k - n >= firstindex(to) && (to[k - n] += from[k] * down / norm)
+        end
+    end
+    return to
+end
+
+"""
 Squared minimum-image distance between two points of the box, and the largest coordinate
 of their minimum-image difference in absolute value.
 """

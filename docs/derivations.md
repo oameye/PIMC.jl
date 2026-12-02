@@ -607,29 +607,58 @@ drop Σ/Σ′ from `Swap`, double the walk variance or drop the potential of the
 each fail these tests. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
 
-## 13. Winding number (`winding_number`, `WindingNumber`)
+## 13. Winding number (`WindingNumber`)
 
-Follow a permutation cycle of k particles through its kM links in unwrapped coordinates:
-start at a bead, and add the minimum-image displacement Δ of each link in turn. The walk
-ends on a periodic image of its first bead, so the displacements of the cycle add up to a
-lattice vector of the torus. Summed over all cycles of a closed configuration,
+Follow a permutation cycle of k particles through its kM links in unwrapped coordinates,
+adding the displacement of each link in turn. The walk ends on a periodic image of its
+first bead, so the displacements of the cycle add up to a lattice vector of the torus.
+Summed over all cycles of a closed path, W_a = (1/L) Σ_links (displacement)_a is the
+winding number: how many times the paths go round the box in coordinate a.
 
-    W_a = (1/L) Σ_links Δ_a     (integer, one per coordinate a)
+**W is not a function of the configuration.** The configuration stores wrapped beads, and
+the weight of a link is the sum over its images (§1). The link l with minimum-image
+displacement Δ_l in coordinate a went to the image n with probability
 
-is the winding number: how many times the paths go round the box in coordinate a. The
-target π of §1 gives every link its nearest image, so W is a function of the stored
-configuration (r, P) and needs no state of its own. The code sums the displacements in
-floating point and rounds the quotient; the rounding error of the sum, of order NM ulp of
-L, is far below 1/2.
+    p_l(n) = exp(-(Δ_l + nL)²/(4λτ)) / Σ_n′ exp(-(Δ_l + n′L)²/(4λτ))
 
-Three properties follow from the definition.
+independently of every other link and coordinate, because π is a product over links and the
+image sum of each factor is a product over coordinates. The winding of the path is then
 
-- W is unchanged by `Displace`, which translates a whole cycle and so keeps every Δ (§4).
-- W changes only through a segment redrawn to another image of its end point: `Reshape`,
-  `Permute` and the closing moves of the worm draw that image with its exact weight (§3), so
-  the winding sectors are sampled without a dedicated move.
-- W is not defined in the G sector: the open worldline does not return to its start, and
-  the sum over its present links is not a multiple of L.
+    W_a = W⁰_a + Σ_l n_l ,      W⁰_a = (1/L) Σ_l Δ_l
+
+with W⁰ the integer winding of the path that takes the nearest image of every link. Any
+average of a function of W is the average over configurations of its conditional
+expectation over the n_l, which the estimators evaluate in closed form:
+
+    E[W_a² | X] = (W⁰_a + Σ_l ⟨n_l⟩)² + Σ_l Var(n_l)
+    P(W_a = w | X) = (δ_{W⁰_a} ∗ p_1 ∗ p_2 ∗ … )(w)
+
+with ⟨n_l⟩ = (⟨X_l⟩ - Δ_l)/L and Var(n_l) = Var(X_l)/L² from the moments of the link
+displacement X_l = Δ_l + n_lL that the energies use (`image_moments`), and ∗ the convolution
+over the integers (`spread_over_images!`). `estimate` averages Σ_a E[W_a² | X], and `distribution`
+the conditional distribution, over the samples. Averaging over the images instead of
+drawing them leaves the mean unchanged and can only lower the variance.
+
+In a box much larger than √(λτ) every p_l is one at n = 0 in double precision, W = W⁰, and
+a sample is the integer winding of the stored path. The code finds the longest link
+coordinate while it sums the displacements and takes that branch when no image can
+contribute (`images_vanish`, the rule of §3), so the image terms cost nothing there. The
+convolution is carried on the windings up to wmax + 8, so that partial sums that leave
+-wmax..wmax and return are counted; weight beyond that window is dropped.
+
+The nearest-image winding alone is biased when links carry image weight. For one free
+particle on a ring with L = 2, β = 1 and M = 4 (5 % per link) it reads ⟨W²⟩ = 0.171 and
+P(0) = 0.83, where the exact values are 0.215 and 0.787.
+
+Two properties follow.
+
+- `Displace` translates a whole cycle, keeps every Δ_l and so keeps the conditional
+  distribution of W (§4).
+- The distribution of W changes through segments redrawn between fixed beads: `Reshape`,
+  `Permute` and the closing moves of the worm draw the image of the end point with its
+  exact weight (§3), so no dedicated winding move is needed.
+
+W belongs to closed paths; `measure!` samples in the Z sector only.
 
 **Exact reference.** For ideal bosons a cycle of k particles is one free path of length kβ.
 A twist φ of the boundary condition along one coordinate multiplies a path of winding W by
@@ -640,10 +669,12 @@ e^{iφW} and shifts the momenta of that coordinate to (2πm + φ)/L, so
 and the canonical recursion Z_n(φ) = (1/n) Σ_k z_k(φ) Z_{n-k}(φ) gives the characteristic
 function ⟨e^{iφW_a}⟩ = Z_N(φ)/Z_N(0). Its Fourier coefficients are the probabilities P(W_a).
 For one particle this is P(W) ∝ exp(-W²L²/(4λβ)), the Poisson resummation of z_1(φ). Free
-links are sampled exactly at any M, so the reference does not depend on M
+links are exact at any M (§1), so the reference does not depend on M
 (`free_boson_winding` in `test/helpers/references.jl`).
 
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
-a box of the size of the thermal wavelength, with the explicit, the canonical and the worm
-move sets, and of one particle on a short ring. `test/observables/winding.jl` checks that
-`Displace` keeps W, that a trapped path has W = 0 and that the G sector is rejected.
+a box of the size of the thermal wavelength with the explicit, the canonical and the worm
+move sets, of one particle on a short ring, and of one, two and three bosons at M = 4,
+where every link carries image weight, with canonical and worm moves.
+`test/observables/winding.jl` checks that a sample is an integer in a large box and an
+image average in a small one, that `Displace` keeps it, and that a trapped path has W = 0.

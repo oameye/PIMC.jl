@@ -29,7 +29,6 @@ normalize_weights(w) = w ./ sum(w)
     @test sampled ≈ fractions atol = 0.02
     @test agrees(estimate(W), W²)
     @test windings ≈ P atol = 0.02
-    @test all(w -> abs(w) <= 4, winding_number(s)) || sector(s) == Sector.G
 end
 
 # One particle on a ring shorter than its thermal wavelength: most of the weight is in paths
@@ -56,6 +55,9 @@ end
 # (docs/derivations.md §1). Free links are exact at any M, so the references are the same
 # momentum sums. The minimum-image length of the links in place of their average over the
 # images would give the energy 0.3322 for one particle, five times the exact 0.0700.
+# The winding number is not a function of the beads here: each sample is its average over
+# the images of the links. The nearest-image winding of the stored path alone reads
+# ⟨W²⟩ = 0.171 for one particle where the exact value is 0.215, and P(0) = 0.83 for 0.79.
 worm_ring(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Reshape(3), Displace(0.5))
 worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(3), Displace(0.5))
 
@@ -69,8 +71,14 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     )
     M, β, L, λ = 4, 1.0, 2.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, dim, seed)
-    E, C = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s)); steps = 1_500_000)
+    E, C, W = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3)); steps = 1_500_000)
     exact, fractions = free_bosons(β, L, λ, dim, N)
+    W², P = free_boson_winding(β, L, λ, dim, N; wmax = 3)
+    _, windings = distribution(W)
+    @info "coarse links, $name, winding" W² winding = estimate(W) P windings
+    @test agrees(estimate(W), W²)
+    @test windings ≈ P atol = 0.01
+    N == 1 && @test !agrees(estimate(W), 0.171)
     @info "coarse links, $name" exact energy = estimate(E) exchange = (N > 1 ? estimate(C) : nothing) exact_exchange = 1 - fractions[1]
     @test agrees(estimate(E), exact)
     N == 1 && @test !agrees(estimate(E), 0.3322)

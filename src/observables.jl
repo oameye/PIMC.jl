@@ -323,70 +323,142 @@ end
 
 """
 Sum of the minimum-image displacements of every link, per coordinate, written to `total`
-(`dim` entries). For a closed configuration it is L times the winding number: the links of a
-permutation cycle return to their first bead, so their displacements add up to a lattice
-vector of the torus.
+(`dim` entries); returns the largest coordinate of a link displacement in absolute value.
+For a closed configuration each sum is L times an integer, the winding of the path that
+takes the nearest image of every link: the links of a permutation cycle return to their
+first bead.
 """
 function winding_sum!(total::Vector{Float64}, s::System)
     checkbounds(total, 1:s.dim)
     fill!(total, 0.0)
+    reach = 0.0
     # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant, and d ∈ 1:dim, checked above
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
         for d in 1:s.dim
-            total[d] += min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+            Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+            total[d] += Δ
+            reach = ifelse(abs(Δ) > reach, abs(Δ), reach)
         end
     end
-    return total
+    return reach
 end
 
 """
-    winding_number(s::System) -> Vector{Int}
-
-Winding number W of a closed configuration: the number of times its worldlines, followed
-through the permutation, go round the periodic box in each coordinate, W = Σ_links Δ/L with
-Δ the minimum-image displacement of a link. It is zero when no path crosses the box. Throws
-an `ArgumentError` in [`Sector.G`](@ref Sector), where the open worldline does not return to
-its start.
+Mean square of the winding number along coordinate `d` given the configuration, whose
+nearest-image winding is `nearest`. The displacement X_l = Δ_l + n_lL of each link is
+independent of the others given the beads, with the moments of `image_moments`, so
+W = Σ_l X_l / L has the conditional mean nearest + Σ_l (⟨X_l⟩ - Δ_l)/L and the conditional
+variance Σ_l Var(X_l)/L², and E[W² | X] is their mean squared plus the variance.
 """
-function winding_number(s::System)
-    worm_open(s) && throw(ArgumentError("the winding number is defined for closed configurations (Sector.Z) only"))
-    total = winding_sum!(zeros(s.dim), s)
-    return [round(Int, x / s.L) for x in total]
+function mean_square_winding(s::System, d::Int, nearest::Int)
+    checkbounds(s.r, d, :, :)
+    c = 1 / (4 * s.λ * s.τ)
+    shift, variance = 0.0, 0.0
+    @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        p′, j′ = successor(s, p, j)
+        Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+        first, second = image_moments(Δ, s.L, c)
+        shift += first - Δ
+        variance += second - first^2
+    end
+    return (nearest + shift / s.L)^2 + variance / s.L^2
 end
+
+"""
+⟨Σ_a W_a²⟩ given the configuration, with the images of every link summed over; `total` is
+scratch of `dim` entries. It is the squared nearest-image winding, at the cost of one pass
+over the links, when no link has weight in another image.
+"""
+function mean_square_winding!(total::Vector{Float64}, s::System)
+    reach = winding_sum!(total, s)
+    exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
+    squared = 0.0
+    for d in 1:s.dim
+        nearest = round(Int, total[d] / s.L)
+        squared += exact ? Float64(nearest^2) : mean_square_winding(s, d, nearest)
+    end
+    return squared
+end
+
+# The distribution of the winding along one coordinate is built on the windings up to
+# wmax + WINDING_MARGIN, so that partial sums of the link images that leave -wmax..wmax and
+# come back are counted.
+const WINDING_MARGIN = 8
 
 """
     WindingNumber(s; wmax = 8)
 
-Winding number of the configuration around the periodic box ([`winding_number`](@ref)).
-`estimate(w)` returns the mean square winding ⟨W²⟩ = ⟨Σ_a W_a²⟩ summed over the coordinates,
-with its error; `distribution(w)` returns the windings -wmax..wmax and the probability of
-each along one coordinate.
+Winding number W of the paths around the periodic box: the number of times the worldlines,
+followed through the permutation, go round it in each coordinate. `estimate(w)` returns the
+mean square winding ⟨W²⟩ = ⟨Σ_a W_a²⟩ summed over the coordinates, with its error;
+`distribution(w)` returns the windings -wmax..wmax and the probability of each along one
+coordinate.
+
+The configuration stores wrapped positions, and a link may have gone to any periodic image
+of its end point. Each sample is therefore the average over those images given the beads.
+Unless one time step can carry a particle half way across the box, only the nearest image
+has weight and the sample is the integer winding of the stored path.
 """
 struct WindingNumber
     wmax::Int
     counts::Vector{Float64}   # 2 wmax + 1: windings -wmax..wmax, over all coordinates
     total::Vector{Float64}    # dim: link displacement sums of the current sample
+    work::Vector{Float64}     # 2 (wmax + WINDING_MARGIN) + 1: winding distribution of one coordinate
+    scratch::Vector{Float64}  # as work
     acc::BinningAccumulator
 end
 
 function WindingNumber(s::System; wmax::Integer = 8)
     wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
-    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), BinningAccumulator())
+    window = 2 * (Int(wmax) + WINDING_MARGIN) + 1
+    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), zeros(window), zeros(window), BinningAccumulator())
 end
 
 check_observable(w::WindingNumber, s::System) =
     length(w.total) == s.dim ? nothing : throw(ArgumentError("WindingNumber was built for a different dimension"))
 
 function observe!(w::WindingNumber, s::System)
-    winding_sum!(w.total, s)
-    squared = 0
-    for x in w.total
-        W = round(Int, x / s.L)
-        squared += W^2
-        abs(W) <= w.wmax && (w.counts[W + w.wmax + 1] += 1)
+    reach = winding_sum!(w.total, s)
+    exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
+    squared = 0.0
+    for d in eachindex(w.total)
+        nearest = round(Int, w.total[d] / s.L)
+        if exact
+            squared += Float64(nearest^2)
+            abs(nearest) <= w.wmax && (w.counts[nearest + w.wmax + 1] += 1)
+        else
+            squared += mean_square_winding(s, d, nearest)
+            count_windings!(w, s, d, nearest)
+        end
     end
-    push!(w.acc, Float64(squared))
+    push!(w.acc, squared)
+    return nothing
+end
+
+"""
+Add to the histogram the distribution of the winding along coordinate `d` given the
+configuration: a unit weight at the nearest-image winding, convolved with the image
+distribution of every link.
+"""
+function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
+    half = w.wmax + WINDING_MARGIN
+    abs(nearest) <= half || return nothing
+    checkbounds(s.r, d, :, :)
+    c = 1 / (4 * s.λ * s.τ)
+    from, to = w.work, w.scratch
+    fill!(from, 0.0)
+    from[nearest + half + 1] = 1.0
+    @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        p′, j′ = successor(s, p, j)
+        Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+        images_vanish(abs(Δ), s.L, c) && continue
+        spread_over_images!(to, from, Δ, s.L, c)
+        from, to = to, from
+    end
+    for i in eachindex(w.counts)
+        w.counts[i] += from[i + WINDING_MARGIN]
+    end
     return nothing
 end
 
