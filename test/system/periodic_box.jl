@@ -34,7 +34,9 @@ end
     @test sametorus(x, y, L; tol = 1.0e-12)
 end
 
-@testset "a coordinate too large to resolve the box is still mapped into it" begin
-    L = 3.0
+@testset "a coordinate too large to resolve the box is still mapped into it, L = $L" for L in (3.0, 4.0, 2π)
     @test all(inbox(L), wrapped([1.0e300, -1.0e300, floatmax(), -floatmax(), 2.0^60, -2.0^60 + 1], L))
+    # finite floats of every magnitude: uniform bit patterns below the one of Inf
+    x = rand(Xoshiro(3), (-1, 1), 10_000) .* reinterpret.(Float64, rand(Xoshiro(4), UInt64(0):(reinterpret(UInt64, Inf) - 1), 10_000))
+    @test all(inbox(L), wrapped(x, L))
 end

@@ -11,10 +11,12 @@ in the interval for every finite input.
     # the ties ±1/2 round to the even period 0
     y = x - L * round(x / L)
     # the nearest period leaves y in [-L/2, L/2] up to a few units in the last place: bring
-    # the lower excess back by one period, and identify what is left at or above L/2 with -L/2
-    y = ifelse(y < -h, y + L, y)
-    # (y < -h) only for |x| beyond 2⁵³ periods, where a float resolves no position in the box
-    return ifelse((y >= h) | (y < -h), -h, y)
+    # the lower excess back by one period, and identify y at or above L/2 with -L/2. For
+    # y < -L/2 the sum y + L is exact and below L/2; it lies below -L/2 only for |x| beyond
+    # 2⁵³ periods, where a float resolves no position in the box. Both tests read y alone,
+    # so they do not wait for each other.
+    a = y + L
+    return ifelse(y < -h, ifelse(a < -h, -h, a), ifelse(y >= h, -h, y))
 end
 
 """Minimum-image representative of a coordinate difference."""
