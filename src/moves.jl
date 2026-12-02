@@ -30,10 +30,12 @@ function move_size end
 settle!(::AbstractMove) = nothing
 
 """
-Whether `move` acts on the current sector of `s`. `Displace` and `Permute` act on closed
-configurations only; in the G sector the driver skips them, which is the identity kernel.
+Whether `move` acts on the current sector of `s`. A move that does not is skipped by the
+driver, which is the identity kernel: `Permute` acts on closed configurations only,
+`AdvanceRecede` and `Swap` on an open worm only, and `Displace`, `Reshape` and `OpenClose` in
+both sectors.
 """
-applicable(::AbstractMove, s::System) = !worm_open(s)
+function applicable end
 
 const TUNE_EVERY = 100
 
@@ -271,8 +273,10 @@ end
 Rigid displacement of one permutation cycle by δ uniform in [-step, step]^dim. A particle is
 chosen uniformly and its whole cycle moves, so the proposal is symmetric. The kinetic action
 and the pair action within the cycle are unchanged; the acceptance is
-exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads and its links to other particles.
-Tuned towards 40–60 % acceptance, with step ≤ L/2.
+exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads and its links to other particles. Acts in
+both sectors: in the G sector the sums run over the present beads and links only, and the
+beads of the worm's gap move with their worldline. Tuned towards 40–60 % acceptance, with
+step ≤ L/2.
 """
 mutable struct Displace <: AbstractMove
     step::Float64
@@ -286,6 +290,7 @@ function Displace(step::Real; weight::Real = 1.0)
 end
 
 move_size(m::Displace) = m.step
+applicable(::Displace, ::System) = true
 
 function attempt!(move::Displace, s::System)
     rng, w = s.rng, s.work
@@ -312,7 +317,8 @@ function attempt!(move::Displace, s::System)
         end
         v = potential(s.potential, w.point)
         w.pot_cycle[j, c] = v
-        logratio -= s.τ * (v - s.pot[j, p])
+        # an absent bead keeps its stale potential up to date but has no weight
+        bead_present(s, p, j) && (logratio -= s.τ * (v - s.pot[j, p]))
     end
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
@@ -322,6 +328,7 @@ function attempt!(move::Displace, s::System)
                 w.partner[q] = !(w.incycle[q] || apart(s, p, q, δ))
             end
             for j in 1:s.M
+                present = link_present(s, p, j)
                 p′, j′ = successor(s, p, j)
                 # the shifted beads as shift_worldline! will store them, so that the cached
                 # action equals the one recomputed from the stored positions
@@ -337,7 +344,8 @@ function attempt!(move::Displace, s::System)
                     q′, _ = successor(s, q, j)
                     u = pair_link(s, w.point, w.point_b, view(s.r, :, j, q), view(s.r, :, j′, q′))
                     w.pair_trial[q, j, c] = u
-                    logratio += u - s.pairs[q, p, j]
+                    # a pair term has weight only when both links are present
+                    present && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
                 end
             end
         end
@@ -464,6 +472,7 @@ function Permute(slices::Integer; weight::Real = 1.0)
 end
 
 move_size(m::Permute) = m.slices
+applicable(::Permute, s::System) = !worm_open(s)
 
 tune!(::Permute, ::System) = nothing
 

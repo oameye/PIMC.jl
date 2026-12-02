@@ -30,17 +30,19 @@ end
     @test sector(s) == Sector.Z
     @test attempts(moves[1]) > 0 && attempts(moves[2]) == 0 && attempts(moves[3]) == 0
 
-    # an overwhelming sector weight opens a worm at once and never closes it: Displace is
-    # then skipped, Reshape acts on the windows away from the gap and no measurement is taken
+    # an overwhelming sector weight opens a worm at once and never closes it: Permute is then
+    # skipped, Reshape acts on the windows away from the gap, Displace moves whole cycles, and
+    # no measurement is taken
     s = trap_system(2; seed = 2)
-    moves = (OpenClose(9; sector_weight = 1.0e90), Reshape(4), Displace(1.0), AdvanceRecede(3), Swap(4))
+    moves = (OpenClose(9; sector_weight = 1.0e90), Reshape(4), Displace(1.0), AdvanceRecede(3), Swap(4), Permute(4))
     measure!(s, (moves[1],), (); steps = 1)
     @test sector(s) == Sector.G
     E = ThermodynamicEnergy(s)
     measure!(s, moves, (E,); steps = 2_000, every = 1)
     @test sector(s) == Sector.G
     @test_throws ArgumentError estimate(E)
-    @test attempts(moves[2]) > 0 && acceptance_ratio(moves[2]) > 0 && attempts(moves[3]) == 0
+    @test attempts(moves[2]) > 0 && acceptance_ratio(moves[2]) > 0
+    @test attempts(moves[3]) > 0 && acceptance_ratio(moves[3]) > 0 && attempts(moves[6]) == 0
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
     @test PIMC.check_invariants(s)
     # Reshape alone moves beads and leaves the worm open
@@ -50,8 +52,13 @@ end
     @test PIMC.check_invariants(s)
 
     # a run in which no selectable move acts in the current sector is rejected
-    @test_throws ArgumentError measure!(s, (Permute(4), Displace(1.0)), (); steps = 10)
-    @test_throws ArgumentError thermalise!(s, (Displace(1.0),); steps = 10)
+    @test_throws ArgumentError measure!(s, (Permute(4),), (); steps = 10)
+    @test_throws ArgumentError thermalise!(s, (Permute(4),); steps = 10)
+    # Displace alone moves the open worldline's cycle and leaves the worm open
+    before = copy(positions(s))
+    measure!(s, (Displace(1.0),), (); steps = 200)
+    @test sector(s) == Sector.G && positions(s) != before
+    @test PIMC.check_invariants(s)
     # a G-sector move alone is a valid kernel on the open worm
     n = attempts(moves[5])
     measure!(s, (moves[5],), (); steps = 100)

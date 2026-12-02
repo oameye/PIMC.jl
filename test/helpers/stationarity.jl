@@ -55,6 +55,15 @@ cases = Dict{Type, Function}(
         s = trap(2; interaction = HarmonicPair(κ), seed = 22)
         E, G = dominated_run(s, (Displace(1.0; weight = 9), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)))
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
+        @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
+        # in both sectors beside the worm moves: the open worldline moves with its cycle, and
+        # only its present beads (one particle, P(G)) and links (two particles without Swap,
+        # so distinguishable, ⟨r₁₂²⟩) carry weight
+        worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3), Reshape(5), Displace(1.0; weight = 8)), M - 1, 32)
+        s = trap(2; interaction = HarmonicPair(κ), seed = 35)
+        moves = (OpenClose(M - 1; sector_weight = 3.0), AdvanceRecede(3), Reshape(5), Displace(1.0; weight = 8))
+        E, G = dominated_run(s, moves, (ThermodynamicEnergy(s), PairDistance(s)))
+        @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
         return @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
     end,
     # the largest gap is the whole worldline but one link, and a third of it: the G sector ends

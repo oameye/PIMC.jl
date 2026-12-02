@@ -33,7 +33,7 @@ acts(::Tuple{}, ::System) = false
 acts(moves::Tuple, s::System) = applicable(first(moves), s) || acts(Base.tail(moves), s)
 
 function check_sector(s::System, moves::Tuple)
-    acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs OpenClose, AdvanceRecede, Swap or Reshape, a closed configuration a canonical move or OpenClose"))
+    acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs a move other than Permute, a closed configuration a move other than AdvanceRecede and Swap"))
     return nothing
 end
 
@@ -94,10 +94,10 @@ system of the same shape as `s`. Pass `()` to advance the chain without observin
 
 Samples are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
 scheduled sample is skipped, and moves that do not act in the current sector
-([`Displace`](@ref) and [`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and
-[`Swap`](@ref) in the Z sector) leave the configuration unchanged and are not counted as
-attempts. [`Reshape`](@ref) acts in both, on windows away from the gap of an open worm. If no move acts in the current
-sector, the run would change nothing, and this throws.
+([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref) in the Z
+sector) leave the configuration unchanged and are not counted as attempts.
+[`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) act in both. If no move acts
+in the current sector, the run would change nothing, and this throws.
 """
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))

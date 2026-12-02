@@ -164,6 +164,12 @@ function link_present(s::System, q::Int, j::Int)
 end
 
 """
+Whether bead `j` of particle `q` is present: in the G sector the g - 1 beads between the head
+and the tail are absent, which are the beads whose outgoing link is absent, except the head.
+"""
+bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.head && j == s.worm.slice)
+
+"""
 Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not
 defined: the system caches the external potential and the worldline bounds of every bead,
 and only its moves keep them consistent with the positions.

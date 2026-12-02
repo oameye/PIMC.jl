@@ -228,9 +228,26 @@ So
 
 as in the thesis (section "Center-of-mass update") and the docstring.
 
+**In the G sector** (§12) `next` is still a bijection, so the cycle C of a particle is
+defined as in Z, and the open worldline is part of one cycle. The weight of a G configuration
+is the product of §1 over the present beads and links. A translation leaves every present
+link within C unchanged, as above, and does not change which beads and links are present,
+because the worm (head particle, head slice, gap) is unchanged. The proposal is the same
+symmetric one, so
+
+    A = min(1, exp(-τ Σ_{present beads of C} ΔV + Σ_{p∈C, q∉C, j: both links present} Δu_{pq,j}))
+
+The absent beads of the gap move with their worldline. They carry no weight, but their stored
+positions and potentials stay consistent, so the bookkeeping of the cache is the same in both
+sectors; the cached pair action of a pair with an absent link is stored but never read.
+
 **Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
 weight on two particles with a harmonic pair interaction, against the exact finite-M energy
-and ⟨r₁₂²⟩).
+and ⟨r₁₂²⟩; and with `Displace` carrying most of the weight beside the worm moves, on one
+trapped particle against the exact energy and P(G), and on two particles with a harmonic pair
+interaction and no `Swap`, hence distinguishable, against the exact energy and ⟨r₁₂²⟩).
+Counting the potential of the absent beads moves P(G) by 30σ; counting the pair action of
+absent links moves ⟨r₁₂²⟩ by 6σ to 9σ.
 
 ## 5. `Reshape`
 
@@ -444,8 +461,8 @@ sum skips absent links, so a pair term counts only when both links are present.
 in G, `AdvanceRecede` advances or recedes with probability 1/2 each. The move is then picked
 with the same probability in both directions and its selection weight cancels. Moves that do
 not act in the current sector are skipped (the identity kernel), so the mixture of §2 still
-satisfies detailed balance. `Displace` and `Permute` act in Z only, `AdvanceRecede` and `Swap`
-in G only, and `OpenClose` and `Reshape` (§5) in both.
+satisfies detailed balance. `Permute` acts in Z only, `AdvanceRecede` and `Swap` in G only,
+and `OpenClose`, `Displace` (§4) and `Reshape` (§5) in both.
 
 ### 12.1 `OpenClose`
 
