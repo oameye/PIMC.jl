@@ -8,3 +8,4 @@ PIMC = {path = ".."}
 
 [compat]
 BenchmarkTools = "1"
+Dates = "1.11"
