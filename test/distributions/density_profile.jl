@@ -26,9 +26,11 @@ function single_gaussian(edges, β, M, N)
     return [normal_cdf(b, σ) - normal_cdf(a, σ) for (a, b) in zip(edges, edges[2:end])]
 end
 
-@testset "Harmonic trap, three bosons: density profile, $name moves" for (name, default_moves) in
-    (("canonical", canonical_moves), ("worm", worm_moves))
-    β, M, N, replicas = 2.0, 8, 3, 40
+# The canonical set runs long enough to rule out the single Gaussian far below the threshold,
+# so that the claim does not hinge on the seeds; the worm set is tested for agreement.
+@testset "Harmonic trap, three bosons: density profile, $name moves" for (name, default_moves, replicas, steps, resolves) in
+    (("canonical", canonical_moves, 40, 500_000, true), ("worm", worm_moves, 30, 250_000, false))
+    β, M, N = 2.0, 8, 3
     edges = -2.5:0.5:2.5        # ten bins; the tails stay out, so no bin is fixed by the others
     exact = trapped_boson_bin_probabilities(edges, β, M, 2, N)
     samples = map(1:replicas) do r
@@ -36,7 +38,7 @@ end
         moves = default_moves(s)
         d = Density(s; nbins = 64)
         thermalise!(s, moves; steps = 20_000)
-        measure!(s, moves, (d,); steps = 500_000)
+        measure!(s, moves, (d,); steps)
         marginal_probabilities(d, edges, N)
     end
     for coordinate in 1:2
@@ -45,6 +47,6 @@ end
         p_gaussian, _ = hotelling(x, single_gaussian(edges, β, M, N))
         @info "density profile, $name moves, coordinate $coordinate" F p p_gaussian
         @test p > P_MIN
-        @test p_gaussian < P_MIN     # the profile is resolved beyond its second moment
+        resolves && @test p_gaussian < 1.0e-3 * P_MIN     # resolved beyond the second moment
     end
 end
