@@ -2,7 +2,7 @@ using PIMC, Test
 using PIMC: hardcore_radius
 
 @testset "Every move runs and keeps beads in the box" begin
-    s = System(OpticalLattice(4.0, IntegerLattice.Square); N = 4, M = 20, β = 1.0, L = 2.0, seed = 1)
+    s = System(OpticalLattice(4.0, integer_lattice(1)); N = 4, M = 20, β = 1.0, L = 2.0, seed = 1)
     for move in (Displace(1.0), Reshape(5), Permute(5))
         thermalise!(s, (move,); steps = 2_000)
         @test 0.0 <= acceptance_ratio(move) <= 1.0

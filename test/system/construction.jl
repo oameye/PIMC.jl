@@ -1,7 +1,7 @@
 using PIMC, Test, Random
 
 @testset "Construction" begin
-    s = System(OpticalLattice(8.0, IntegerLattice.Square; scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
+    s = System(OpticalLattice(8.0, integer_lattice(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 4.0, dim = 2, seed = 1)
     @test nparticles(s) == 5
     @test nslices(s) == 20
     @test all(abs.(positions(s)) .<= 4.0)
@@ -12,7 +12,29 @@ using PIMC, Test, Random
     @test timestep(s1) ≈ 0.25
 
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 1.0)
-    @test_throws ArgumentError System(OpticalLattice(1.0, IntegerLattice.N25); N = 2, M = 10, β = 1.0, L = 1.0, dim = 3)
+    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 1.0, dim = 3)
+end
+
+@testset "The time step or the bead count fixes the discretisation" begin
+    s = System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.125, L = 10.0, seed = 1)
+    @test nslices(s) == 16
+    @test timestep(s) == 0.125
+    @test nslices(System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.1, L = 10.0, seed = 1)) == 10
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, L = 10.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, τ = 0.125, L = 10.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = 0.3, L = 10.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, τ = -0.5, L = 10.0)
+    @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, β = 2.0, M = 16, L = 10.0, λ = -1.0)
+end
+
+@testset "Worldlines start inside the cloud of a confining potential" begin
+    # three cloud sizes plus the spread of a free path is far from the box edge at L = 200
+    s = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1)
+    @test maximum(abs, positions(s)) < 10
+    free = System(NoPotential(); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1)
+    @test maximum(abs, positions(free)) > 100
+    wide = System(HarmonicTrap(1.0); N = 50, M = 8, β = 1.0, L = 200.0, seed = 1, initial_extent = 200.0)
+    @test maximum(abs, positions(wide)) > 100
 end
 
 @testset "Seeded construction is reproducible" begin

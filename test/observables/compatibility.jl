@@ -38,6 +38,24 @@ end
     @test_throws ArgumentError VirialEnergy(free)
 end
 
+@testset "Observables are read by name" begin
+    s, moves = system(N = 3), (Displace(1.0), Reshape(4), Permute(4))
+    obs = (E = ThermodynamicEnergy(s), r = PairDistance(s), cycles = PermutationCycles(s), n = Density(s; nbins = 8))
+    @test measure!(s, moves, obs; steps = 2_000) === s
+    E = estimate(obs.E)
+    @test keys(E) == (:mean, :error)
+    @test E.error > 0
+    mean, error = E
+    @test (mean, error) == (E.mean, E.error)
+    lengths, fractions = distribution(obs.cycles)
+    @test lengths == 1:3
+    @test sum(fractions) ≈ 1
+    r, P = distribution(obs.r)
+    @test sum(P) * step(r) ≈ 1
+    @test length(last(distribution(obs.n))) == 8^2
+    @test 0 <= estimate(obs.cycles).mean <= 1
+end
+
 @testset "Results without samples throw" begin
     s = system()
     @test_throws ArgumentError estimate(ThermodynamicEnergy(s))

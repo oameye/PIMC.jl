@@ -1,7 +1,7 @@
 using PIMC, Test
 
 @testset "Density integrates to the particle number" begin
-    s = System(OpticalLattice(4.0, IntegerLattice.Square); N = 3, M = 10, β = 1.0, L = 2.0, seed = 1)
+    s = System(OpticalLattice(4.0, integer_lattice(1)); N = 3, M = 10, β = 1.0, L = 2.0, seed = 1)
     moves = (Displace(1.0), Reshape(4))
     thermalise!(s, moves; steps = 1_000)
     d = Density(s; nbins = 40)

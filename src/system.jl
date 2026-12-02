@@ -83,14 +83,15 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     work::Workspace
 end
 
-# The bead count from exactly one of M and τ; 0 stands for "not given".
-function bead_count(β::Real, M::Integer, τ::Real)
+# The bead count from exactly one of M and τ; 0 stands for "not given". The inputs are any
+# Real, so the return type is declared: the array shapes below depend on it.
+function bead_count(β::Real, M::Integer, τ::Real)::Int
     (M == 0) != (τ == 0) || throw(ArgumentError("give exactly one of the bead count M and the time step τ"))
     M == 0 || return Int(M)
     0 < τ < Inf || throw(ArgumentError("τ must be positive and finite, got $τ"))
-    M = round(Int, β / τ)
-    isapprox(M * τ, β; rtol = 1.0e-8) || throw(ArgumentError("τ = $τ does not divide β = $β into whole time steps"))
-    return M
+    beads = round(Int, Float64(β) / Float64(τ))
+    isapprox(beads * τ, β; rtol = 1.0e-8) || throw(ArgumentError("τ = $τ does not divide β = $β into whole time steps"))
+    return beads
 end
 
 function System(
@@ -101,17 +102,17 @@ function System(
     )
     N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
-    M = bead_count(β, M, τ)
-    M >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $M"))
+    beads = bead_count(β, M, τ)
+    beads >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $beads"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
     0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
-    τ = β / M
+    step = convert(Float64, β) / beads
     check_dimension(potential, Int(dim))
-    U = prepare_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
+    U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
-        Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, U,
-        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
+        Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
+        zeros(dim, beads, N), zeros(beads, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s

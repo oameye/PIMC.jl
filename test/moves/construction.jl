@@ -20,6 +20,22 @@ using PIMC, Test
     @test_throws ArgumentError ContactInteraction2D(1.0; rmax = 1.0, rtol = -1.0)
     @test_throws ArgumentError HarmonicTrap(NaN)
     @test_throws ArgumentError HarmonicPair(NaN)
-    @test_throws ArgumentError OpticalLattice(NaN, IntegerLattice.Square)
-    @test_throws ArgumentError OpticalLattice(1.0, IntegerLattice.Square; scale = Inf)
+    @test_throws ArgumentError OpticalLattice(NaN, integer_lattice(1))
+    @test_throws ArgumentError OpticalLattice(1.0, integer_lattice(1); scale = Inf)
+end
+
+@testset "Default move sets are sized from the system" begin
+    s = System(HarmonicTrap(1.0); N = 3, β = 2.0, τ = 0.125, L = 10.0, seed = 1)
+    displace, reshape, permute = canonical_moves(s)
+    @test displace isa Displace && reshape isa Reshape && permute isa Permute
+    @test move_size(displace) ≈ sqrt(2 * 0.5 * 2.0)
+    @test move_size(reshape) == 4 && move_size(permute) == 4
+    @test map(typeof, worm_moves(s)) == (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
+    # every call builds fresh moves, so two systems never share counters
+    @test canonical_moves(s)[1] !== canonical_moves(s)[1]
+    small = System(HarmonicTrap(1.0); N = 1, M = 3, β = 1.0, L = 10.0, seed = 1)
+    @test move_size(canonical_moves(small)[2]) == 2
+    thermalise!(small, canonical_moves(small); steps = 100)
+    thermalise!(s, worm_moves(s); steps = 2_000)
+    @test PIMC.check_invariants(s)
 end

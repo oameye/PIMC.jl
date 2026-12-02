@@ -14,7 +14,7 @@ end
 
 @testset "action terms" begin
     x = [0.3, -0.2]
-    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, IntegerLattice.N25))
+    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, integer_lattice(25)))
         @test (@test_noalloc potential(V, x); true)
         @test (@test_noalloc virial(V, x); true)
     end

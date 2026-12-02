@@ -10,12 +10,12 @@ function main(;
         thermalisation = 200_000, steps = 1_000_000
     )
     U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)
-    s = System(OpticalLattice(-V₀, IntegerLattice.N25), U; N, M, β, L, λ, seed)
+    s = System(OpticalLattice(-V₀, integer_lattice(25)), U; N, M, β, L, λ, seed)
     moves = (Displace(0.5), Reshape(10), Permute(20))
     d, cycles = Density(s; nbins = 160), PermutationCycles(s)
 
     thermalise!(s, moves; steps = thermalisation)
-    measure!(s, moves, (d, cycles); steps = steps, every = 50)
+    measure!(s, moves, (d, cycles); steps, every = 50)
 
     x, n = distribution(d)
     println("exchange fraction ", estimate(cycles), ", acceptance ", map(acceptance_ratio, moves))

@@ -16,7 +16,7 @@ function pair_N2_M10(; seed::Integer = 1234)
 end
 
 function lattice_N16_M100(; seed::Integer = 1234)
-    V = OpticalLattice(4.0, IntegerLattice.Square; scale = 0.5)
+    V = OpticalLattice(4.0, integer_lattice(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 4.0, seed)
     return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
 end
@@ -39,12 +39,19 @@ function worm_N4_M16(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
-const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16)
+# The setup a user writes first: a time step instead of a bead count, the default start and
+# the default move set.
+function defaults_N3_M12(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 3, β = 1.5, τ = 0.125, L = 8.0, seed)
+    return s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
+end
+
+const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16, defaults_N3_M12)
 
 """A workload after `steps` thermalisation steps."""
 function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
     s, moves, measurements = build(; seed)
-    thermalise!(s, moves; steps = steps)
+    thermalise!(s, moves; steps)
     return s, moves, measurements
 end
 
