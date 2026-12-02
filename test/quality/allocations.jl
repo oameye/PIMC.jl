@@ -14,7 +14,8 @@ end
 
 @testset "action terms" begin
     x = [0.3, -0.2]
-    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, integer_lattice(25)))
+    # an integer lattice is summed over half its beams, three beams at 120° in full
+    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, integer_lattice(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
         @test (@test_noalloc potential(V, x); true)
         @test (@test_noalloc virial(V, x); true)
     end
