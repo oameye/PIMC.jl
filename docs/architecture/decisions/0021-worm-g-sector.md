@@ -73,7 +73,7 @@ Considered and not adopted:
 - `AdvanceRecede` takes steps of at most m̄ - 1 links. A worm with m̄ = 1 does not advance or
   recede.
 - In G, a run with `Reshape` as its only move is valid.
-- With the defaults the longest stay in G over 96 runs of 2·10⁵ steps is about 10³ steps,
+- With the defaults the longest stay in G over 64 runs of 2·10⁵ steps is about 2·10³ steps,
   so the `Efficiency` benchmark now runs the worm workloads. Stays remain broad, and the
   G-sector fraction of a single chain is still estimated from replicas in the tests.
 - The default m̄ = M/2 gives up to a factor 1.5 in the exchange fraction on the lattice

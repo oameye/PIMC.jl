@@ -568,8 +568,8 @@ found a worm open, one step up otherwise. A stay in G that lasts n windows drive
 previous rule, which kept it, chains of the trap system above ended thermalisation with
 weights between 10⁻²² and 10⁻², and those with a collapsed weight never opened a worm in
 the following measurement. `thermalise!` leaves the median of the levels of all its windows
-instead (`settle!`), which such a stay moves only by its share of the windows. Over 96 seeds
-the tuned weights then differ by a factor of at most 1.6 in every system of the table. The
+instead (`settle!`), which such a stay moves only by its share of the windows. Over 64 seeds
+the tuned weights then differ by a factor of at most 1.3 in every system of the table. The
 weight that acts while tuning is still the current one: falling during a long stay is what
 ends it.
 
@@ -585,9 +585,9 @@ The target of one half is taken from the same cost measure at m̄ = M/2:
 The energy does not resolve the target, and the exchange fraction improves with the time in
 G up to one half. Larger targets were not measured.
 
-**What remains.** Stays in G are still broad: with the defaults the longest of 96 runs of
-2·10⁵ steps is about 10³ steps in the trap and 500 on the lattice, against a median of 6 to
-8. The binning error of the G-sector fraction of a single chain is therefore still not
+**What remains.** Stays in G are still broad: with the defaults the longest of 64 runs of
+2·10⁵ steps is about 2·10³ steps in the trap and 600 on the lattice, against a median of 4
+to 6 and a 99th percentile near 100. The binning error of the G-sector fraction of a single chain is therefore still not
 trusted, and the tests estimate that fraction from independent replicas. `Displace` does
 not act in G.
 
