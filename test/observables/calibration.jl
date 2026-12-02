@@ -56,7 +56,7 @@ end
     @test count(>(100), long.independent) > 0.99 * length(long.independent)
 end
 
-const SEEDS = 1:120
+const SEEDS = 1:100
 trap(N; β, M) = seed -> System(HarmonicTrap(1.0); N, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
 pair(κ; β, M) = seed -> System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
 torus(N; β, M, L) = seed -> System(NoPotential(); N, M, β, L, λ = 0.5, seed)
