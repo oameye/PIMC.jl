@@ -390,6 +390,20 @@ coordinate (`test/helpers/references.jl`).
 **Validated by** `test/scenarios/reference_energies.jl`. The mode sum equals the direct
 ring-polymer determinant and reaches the continuum results as M → ∞.
 
+A potential without a closed form has the transfer matrix as its reference
+(`test/helpers/transfer_matrix.jl`). One closed path has Z_M = Tr T^M with
+T(x, y) = e^{-τV(x)/2} ρ₀(x, y; τ) e^{-τV(y)/2} and ρ₀ the nearest-image link of §1. On a
+regular grid the bead integrals become sums that converge faster than any power of the
+spacing for a smooth periodic V, once the spacing is below the link width √(2λτ). The energy
+of §8 is -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M, and the bead density is T^M(x, x)/Z_M.
+Two particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential
+is the pair potential, and for bosons the path may close onto the swapped point, which adds
+Tr(S T^M) with S the exchange of the coordinates.
+
+**Validated by** `test/scenarios/transfer_matrix_reference.jl` (harmonic ring polymer, free
+ring, grid convergence, classical limit). It is the reference of
+`test/scenarios/optical_lattice_one_particle.jl` and `test/scenarios/harmonic_pair_ring.jl`.
+
 ## 12. Canonical worm algorithm
 
 The thesis (sections "Worm algorithm" and "Worms algorithm in the Canonical ensemble")

@@ -1,0 +1,115 @@
+# Exact finite-M reference for any potential on the torus, by the transfer matrix on a grid.
+#
+# The sampled weight of one closed path (docs/derivations.md §1) is
+# Π_j ρ₀(x_j, x_{j+1}; τ) exp(-τ V(x_j)) with ρ₀ the nearest-image Gaussian, so
+#
+#     Z_M = Tr T^M,   T(x, y) = e^{-τV(x)/2} ρ₀(x, y; τ) e^{-τV(y)/2}.
+#
+# On a regular grid of n points per coordinate the integrals over the beads become sums. The
+# integrand is smooth and periodic, so the sums converge faster than any power of the spacing
+# h once h is below the width √(2λτ) of a link; `transfer_matrix` is exact to rounding there.
+#
+# The energy is the one `ThermodynamicEnergy` measures, -∂ ln Z/∂β at fixed M:
+#
+#     E = -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M,
+#     ∂_τT = -(V T + T V)/2 + e^{-τV/2} (∂_τρ₀) e^{-τV/2},
+#     ∂_τρ₀(Δ) = ρ₀(Δ) (-d/2τ + |Δ|²/4λτ²),
+#
+# and the density of the beads is n(x) = T^M(x, x)/Z_M. T and ∂_τT are symmetric, so the two
+# traces are the element-wise sums Σ (T^{M-1})ᵢⱼ Tᵢⱼ and Σ (T^{M-1})ᵢⱼ (∂_τT)ᵢⱼ.
+#
+# The coordinates need not be those of one particle in d dimensions: two distinguishable
+# particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential is
+# the pair potential, since the primitive pair action is -τ U per slice.
+using LinearAlgebra: Diagonal, dot, kron
+
+"""Cell-centred grid of `n` points on [-L/2, L/2)."""
+grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
+
+# One coordinate of the link: ρ₀ times the grid spacing, and its τ derivative.
+function link_matrices(L, λ, τ, n)
+    x = grid_axis(L, n)
+    K, dK = zeros(n, n), zeros(n, n)
+    for j in 1:n, i in 1:n
+        Δ = x[i] - x[j]
+        Δ -= L * round(Δ / L)
+        K[i, j] = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
+        dK[i, j] = K[i, j] * (-1 / 2τ + Δ^2 / (4λ * τ^2))
+    end
+    return K, dK
+end
+
+# T, ∂_τT and T^{M-1} on the grid, with the grid axis.
+function transfer_operators(V, L, λ, τ, M; n, dim)
+    x = grid_axis(L, n)
+    k, dk = link_matrices(L, λ, τ, n)
+    if dim == 1
+        K, dK = k, dk
+        v = [V([a]) for a in x]
+    elseif dim == 2
+        # column-major: the first coordinate runs fastest, as in `kron(second, first)`
+        K, dK = kron(k, k), kron(dk, k) + kron(k, dk)
+        v = [V([a, b]) for b in x for a in x]
+    else
+        throw(ArgumentError("dim must be 1 or 2"))
+    end
+    D = Diagonal(exp.(-τ / 2 .* v))
+    T = D * K * D
+    dT = D * dK * D - (Diagonal(v) * T + T * Diagonal(v)) / 2
+    return x, T, dT, T^(M - 1)
+end
+
+"""
+    transfer_matrix(V, L, λ, τ, M; n, dim) -> (; energy, axis, density)
+
+Exact energy and bead density of one closed path of `M` beads on the torus of side `L` in
+`dim` ∈ (1, 2) coordinates, for the potential `V(x::Vector{Float64})` and the primitive
+action with time step `τ`. `density` is normalised to integrate to one and is indexed
+`density[i₁, i₂]` on `axis`; `n` is the number of grid points per coordinate.
+"""
+function transfer_matrix(V, L, λ, τ, M; n, dim)
+    x, T, dT, P = transfer_operators(V, L, λ, τ, M; n, dim)
+    Z = dot(P, T)
+    density = vec(sum(P .* T; dims = 2)) ./ (Z * step(x)^dim)
+    return (; energy = -dot(P, dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
+end
+
+"""
+    pair_on_ring(U, L, λ, τ, M; n, bosons) -> (; energy, r2, exchange)
+
+Two particles on a ring of length `L` with the pair potential `U(r)` of their minimum-image
+separation in the primitive action: exact energy, mean square separation and probability of
+the exchanged permutation. The pair is one point (x₁, x₂) of a two-dimensional torus. For
+bosons the path may also close onto the swapped point, which adds Tr(S T^M) with S the
+exchange of the two coordinates; S commutes with T.
+"""
+function pair_on_ring(U, L, λ, τ, M; n, bosons::Bool)
+    separation(x) = (r = x[1] - x[2]; r - L * round(r / L))
+    x, T, dT, P = transfer_operators(x -> U(separation(x)), L, λ, τ, M; n, dim = 2)
+    rr = [separation((a, b))^2 for b in x for a in x]
+    swap = vec(permutedims(reshape(1:(n^2), n, n)))          # index of (x₂, x₁)
+    S = bosons ? view(P, swap, :) : zero(P)                  # S T^{M-1}
+    Z1, ZS = dot(P, T), dot(S, T)
+    weight = vec(sum(P .* T; dims = 2)) .+ vec(sum(S .* T; dims = 2))
+    return (; energy = -(dot(P, dT) + dot(S, dT)) / (Z1 + ZS), r2 = dot(weight, rr) / (Z1 + ZS), exchange = ZS / (Z1 + ZS))
+end
+
+"""
+    bin_average(density, nbins) -> Array
+
+Average of a grid density over a coarser regular grid of `nbins` per coordinate, which is
+what a histogram of `nbins` bins estimates. The band-limited interpolant of the grid values
+is integrated over each bin exactly, so the grid need not be commensurate with the bins.
+"""
+function bin_average(density::AbstractVecOrMat, nbins)
+    n = size(density, 1)
+    # cell-centred grid in units of the box: x_i = (i - 1/2)/n, bins [(b-1)/nbins, b/nbins]
+    modes = (-(n ÷ 2)):((n - 1) ÷ 2)
+    F = [cispi(-2 * q * (i - 0.5) / n) / n for q in modes, i in 1:n]             # grid → modes
+    B = [
+        q == 0 ? 1.0 + 0.0im : (cispi(2 * q * b / nbins) - cispi(2 * q * (b - 1) / nbins)) * nbins / (2π * im * q)
+            for b in 1:nbins, q in modes
+    ]                                                                              # modes → bins
+    A = real.(B * F)
+    return density isa AbstractVector ? A * density : A * density * transpose(A)
+end

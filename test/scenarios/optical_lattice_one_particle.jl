@@ -1,0 +1,90 @@
+# One particle in an optical lattice against the exact finite-M energy and density of the
+# transfer matrix (test/helpers/transfer_matrix.jl), for the square lattice and for the ring
+# lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes), and a
+# link cannot reach half the box: erfc(L/(4√(λτ))) < 10⁻⁹ in every case.
+using PIMC, Test
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
+
+const λ = 1 / π^2
+const CASES = (
+    (name = "square lattice", V = OpticalLattice(-6.0, integer_lattice(1)), period = 1.0, L = 2.0, β = 1.0, M = 8, grid = 24, nbins = 8),
+    (name = "square lattice, low temperature", V = OpticalLattice(-6.0, integer_lattice(1)), period = 1.0, L = 2.0, β = 3.0, M = 24, grid = 32, nbins = 8),
+    (name = "ring lattice", V = OpticalLattice(-6.0, integer_lattice(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
+)
+
+reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
+
+# Density histograms of independent chains, one per seed.
+function replica_densities(c, build; replicas = 32, steps = 100_000)
+    return map(1:replicas) do seed
+        s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed)
+        (d,) = sample!(s, build(s), (Density(s; c.nbins),); thermalisation = 10_000, steps)
+        reshape(last(distribution(d)), c.nbins, c.nbins)
+    end
+end
+
+@testset "$(c.name): energy, $name moves" for c in CASES,
+        (name, build) in (("canonical", canonical_moves), ("worm", worm_moves))
+    s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed = 41)
+    (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    exact = reference(c).energy
+    @info "$(c.name), $name moves" exact energy = estimate(E)
+    @test agrees(estimate(E), exact)
+end
+
+@testset "$(c.name): density" for c in CASES[[1, 3]]
+    exact = bin_average(reference(c).density, c.nbins)
+    samples = replica_densities(c, canonical_moves)
+    @info "$(c.name) density" smallest_tail([a .- exact for a in samples])
+    @test consistent([a .- exact for a in samples])
+    # One number with more power than any single bin: the overlap ∫ n n_exact, which the
+    # exact density gives as ∫ n_exact².
+    @test consistent([[sum((a .- exact) .* exact)] for a in samples])
+
+    # The lattice symmetries need no reference: translations by the period, the reflections
+    # and the quarter turn map the density onto itself.
+    cell = round(Int, c.nbins * c.period / c.L)
+    symmetries = (
+        "translation along x" => a -> circshift(a, (cell, 0)),
+        "translation along y" => a -> circshift(a, (0, cell)),
+        "reflection of x" => a -> reverse(a; dims = 1),
+        "exchange of x and y" => permutedims,
+        "quarter turn" => a -> reverse(permutedims(a); dims = 1),
+    )
+    for (label, g) in symmetries
+        cell == c.nbins && startswith(label, "translation") && continue   # one cell: the identity
+        @info "$(c.name) density, $label" smallest_tail([a .- g(a) for a in samples])
+        @test consistent([a .- g(a) for a in samples])
+    end
+end
+
+# A heavy particle is classical: the ring polymer shrinks to a point with the Boltzmann weight
+# exp(-βV), the density is exp(-βV)/∫exp(-βV) and the energy d/2β + ⟨V⟩. At λ = 10⁻⁵ the bead
+# spread 2λβ(M² - 1)/12M² shifts the effective potential by less than 10⁻³, below the errors
+# here. The grid of the transfer matrix cannot resolve links this short, so the quadrature of
+# the Boltzmann weight is the reference.
+@testset "Heavy particle in the lattice is classical" begin
+    V, L, β, M, nbins = OpticalLattice(-3.0, integer_lattice(1)), 2.0, 1.0, 3, 8
+    x = grid_axis(L, 96)
+    v = [PIMC.potential(V, [a, b]) for a in x, b in x]
+    w = exp.(-β .* v)
+    energy = 1 / β + sum(v .* w) / sum(w)
+    density = bin_average(w ./ (sum(w) * step(x)^2), nbins)
+
+    moves(s) = (Displace(0.5), Reshape(2))
+    s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed = 42)
+    (E,) = sample!(s, moves(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    @info "heavy particle" classical = energy energy = estimate(E)
+    @test agrees(estimate(E), energy)
+
+    samples = map(1:32) do seed
+        s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed)
+        (d,) = sample!(s, moves(s), (Density(s; nbins),); thermalisation = 10_000, steps = 100_000)
+        reshape(last(distribution(d)), nbins, nbins)
+    end
+    @test consistent([a .- density for a in samples])
+    @test consistent([[sum((a .- density) .* density)] for a in samples])
+end
