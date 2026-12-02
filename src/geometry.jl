@@ -1,7 +1,21 @@
 # Periodic box [-L/2, L/2)^dim of side L, and free-particle bridges.
 
-"""Map a coordinate into the periodic interval [-L/2, L/2)."""
-@inline wrap(x::Float64, L::Float64) = x - L * floor((x + L / 2) / L)
+"""
+Map a coordinate into the periodic interval [-L/2, L/2). A coordinate of the interval is
+returned as it is, so wrapping is idempotent and never moves a stored bead. The result lies
+in the interval for every finite input.
+"""
+@inline function wrap(x::Float64, L::Float64)
+    h = L / 2
+    # |x| < L/2 gives |x/L| < 1/2 after rounding too, hence the period 0 and y = x exactly;
+    # the ties ±1/2 round to the even period 0
+    y = x - L * round(x / L)
+    # the nearest period leaves y in [-L/2, L/2] up to a few units in the last place: bring
+    # the lower excess back by one period, and identify what is left at or above L/2 with -L/2
+    y = ifelse(y < -h, y + L, y)
+    # (y < -h) only for |x| beyond 2⁵³ periods, where a float resolves no position in the box
+    return ifelse((y >= h) | (y < -h), -h, y)
+end
 
 """Minimum-image representative of a coordinate difference."""
 @inline min_image(dx::Float64, L::Float64) = dx - L * round(dx / L)

@@ -456,8 +456,7 @@ end
     check_invariants(s::System) -> true
 
 Verify the internal consistency of a configuration without changing it: every coordinate
-lies in the closed box [-L/2, L/2] (wrapping targets [-L/2, L/2), and rounding can land on
-L/2), the
+lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, so does the cached pair action of every pair of present links,
 the worldline bounds used for pair pruning are exact, and a
@@ -465,7 +464,7 @@ worm, if open, has a head inside the system and a gap below M. Positions and pot
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
 function check_invariants(s::System)
-    all(x -> -s.L / 2 <= x <= s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2]")
+    all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
     (; head, slice, gap) = s.worm
     0 <= gap < s.M || error("the worm gap $gap is not in 0:M-1")

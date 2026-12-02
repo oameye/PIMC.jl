@@ -39,7 +39,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) up to rounding | `System` | every coordinate in the closed box [-L/2, L/2] | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
+| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) | `System` | every coordinate in the box [-L/2, L/2) | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
 | worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
