@@ -32,13 +32,19 @@ end
     end
 end
 
-@testset "Transfer matrix converges in the grid" begin
-    V = OpticalLattice(-6.0, integer_lattice(1))
-    β, M, L, λ = 1.0, 8, 2.0, 1 / π^2
-    coarse = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = 24, dim = 2)
-    fine = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = 32, dim = 2)
-    @test coarse.energy ≈ fine.energy atol = 1.0e-5
-    @test bin_average(coarse.density, 8) ≈ bin_average(fine.density, 8) atol = 1.0e-5
+# The grids of test/scenarios/optical_lattice_one_particle.jl against finer ones: the square
+# lattice (24² against 32²) and the ring lattice of field norm 25 (40² against 50²), whose
+# unit cell fills the box and has finer structure.
+@testset "Transfer matrix converges in the grid: $name" for (name, n, L, coarse_grid, fine_grid, nbins, tolerance) in (
+        ("square lattice", 1, 2.0, 24, 32, 8, 1.0e-5),
+        ("ring lattice", 25, 5.0, 40, 50, 10, 1.0e-4),
+    )
+    V = OpticalLattice(-6.0, integer_lattice(n))
+    β, M, λ = 1.0, 8, 1 / π^2
+    coarse = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = coarse_grid, dim = 2)
+    fine = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = fine_grid, dim = 2)
+    @test coarse.energy ≈ fine.energy atol = tolerance
+    @test bin_average(coarse.density, nbins) ≈ bin_average(fine.density, nbins) atol = 1.0e-5
 end
 
 @testset "Bin averages integrate the interpolant exactly" begin
