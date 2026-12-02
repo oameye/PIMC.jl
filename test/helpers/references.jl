@@ -52,6 +52,47 @@ function exact_pair_r2(β, M, d; κ = 0.0, bosons::Bool)
     return (1 - p) * x2_per + p * d * mode_x2(antiperiodic(M), τ, ω, M, 0.5)
 end
 
+# N bosons without a pair interaction. A permutation cycle of k particles is one closed path
+# of kM beads with the same time step, with partition function z_k and energy
+# ε_k = -∂ ln z_k/∂β at fixed M. The canonical partition function follows from the recursion
+# Z_n = (1/n) Σ_{k=1}^n z_k Z_{n-k}, Z_0 = 1, and the fraction of particles in cycles of
+# length k is z_k Z_{N-k}/(N Z_N).
+
+"""
+Exact energy and cycle-length fractions of `N` ideal bosons from the cycle partition
+functions `z(k)` and cycle energies `ε(k)`: returns `(energy, fractions)` with
+`fractions[k]` the fraction of particles in permutation cycles of length k.
+"""
+function ideal_bosons(z, ε, N)
+    Z, D = zeros(N + 1), zeros(N + 1)      # Z[n + 1] = Z_n, D[n + 1] = -∂Z_n/∂β
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+        D[n + 1] = sum(z(k) * (ε(k) * Z[n - k + 1] + D[n - k + 1]) for k in 1:n) / n
+    end
+    return D[N + 1] / Z[N + 1], [z(k) * Z[N - k + 1] / (N * Z[N + 1]) for k in 1:N]
+end
+
+"""Ideal bosons in the d-dimensional harmonic trap with the primitive action on M beads."""
+function trapped_bosons(β, M, d, N)
+    τ = β / M
+    z(k) = exp(d * mode_lnz(periodic(k * M), τ, 1.0))
+    ε(k) = d * k * mode_energy(periodic(k * M), τ, 1.0, k * M)
+    return ideal_bosons(z, ε, N)
+end
+
+"""
+Ideal bosons on the torus of side L in d dimensions. Free links are sampled exactly for any
+M, and paths that wind around the box are included, so z_k is the sum over the momenta
+2πm/L and does not depend on M.
+"""
+function free_bosons(β, L, λ, d, N; mmax = 200)
+    q2(m) = λ * (2π * m / L)^2
+    z1(k) = sum(exp(-k * β * q2(m)) for m in (-mmax):mmax)
+    e1(k) = sum(k * q2(m) * exp(-k * β * q2(m)) for m in (-mmax):mmax) / z1(k)
+    return ideal_bosons(k -> z1(k)^d, k -> d * e1(k), N)
+end
+
 # Worm algorithm (docs/derivations.md §12). An open chain of ℓ links and ℓ + 1 beads has the
 # Gaussian weight ∫ ∏ρ₀(τ) e^{-τ Σ V}, a tridiagonal determinant evaluated by its continuant.
 function open_chain_weight(ℓ, τ, ω)

@@ -15,6 +15,48 @@
     return rr
 end
 
+# Images of a coordinate difference further than this many box lengths are not summed; their
+# weight has vanished long before.
+const MAX_IMAGES = 64
+# The sum over the images of a coordinate difference is evaluated relative to the nearest one,
+# as 1 + w in Float64. With E = c L (L - 2|Δ|) the nearest other image has relative weight
+# exp(-E) and w < 2.1 exp(-E), so for E above this bound w is below 2⁻⁵³ and 1 + w is exactly
+# 1: the other images cannot change the result, and are not evaluated.
+const IMAGES_VANISH = 40.0
+
+"""
+Weight w of the images Δ ± nL, n ≥ 1, of a minimum-image coordinate difference Δ relative to
+Δ itself, for a Gaussian exp(-c x²): Σ_{n≠0} exp(-c[(Δ + nL)² - Δ²]). Returns zero when
+1 + w is exactly 1 in Float64 (see `IMAGES_VANISH`), and stops adding images once a term no
+longer changes the sum; the terms decrease with n, so no later one would.
+"""
+@inline function image_weight(Δ::Float64, L::Float64, c::Float64)
+    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return 0.0
+    total = 0.0
+    for n in 1:MAX_IMAGES
+        term = exp(-c * n * L * (n * L + 2Δ)) + exp(-c * n * L * (n * L - 2Δ))
+        total + term == total && break
+        total += term
+    end
+    return total
+end
+
+"""
+ln of the free propagator on the torus over a time t, up to the normalisation
+(4πλt)^(-d/2): ln Πₐ Σₙ exp(-(Δₐ + nL)²/4λt) with Δ the minimum-image difference of x and y.
+It reduces to -|Δ|²/4λt when no other image contributes.
+"""
+@inline function torus_log_propagator(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+    c = 1 / (4 * λ * t)
+    rr, images = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        rr += Δ^2
+        images += log(1 + image_weight(Δ, L, c))
+    end
+    return -rr / (4 * λ * t) + images
+end
+
 """Zero displacement, for links whose first particle is not shifted."""
 struct NoShift end
 Base.getindex(::NoShift, ::Int) = 0.0
@@ -68,21 +110,46 @@ function free_walk!(rng::AbstractRNG, walk::AbstractMatrix{Float64}, L::Float64,
 end
 
 """
+The image n of a coordinate difference, drawn with probability proportional to
+exp(-c (Δ + nL)²). When the other images cannot change 1 + w (see `image_weight`) they
+could never be drawn either, and 0 is returned without consuming a random number.
+"""
+function draw_image(rng::AbstractRNG, Δ::Float64, L::Float64, c::Float64)
+    others = image_weight(Δ, L, c)
+    others == 0.0 && return 0
+    u = rand(rng) * (1 + others)
+    u <= 1 && return 0
+    acc = 1.0
+    for n in 1:MAX_IMAGES
+        acc += exp(-c * n * L * (n * L + 2Δ))
+        u <= acc && return n
+        acc += exp(-c * n * L * (n * L - 2Δ))
+        u <= acc && return -n
+    end
+    return 0   # u beyond the rounded total
+end
+
+"""
     levy_bridge!(rng, bridge, L, τ, λ)
 
 Sample the interior columns of `bridge` (`dim × (m+1)`) as a free-particle Brownian bridge
 between its first and last columns, exactly from the product of free propagators
-ρ₀(x, x′; τ) ∝ exp(-|x - x′|²/4λτ). The last column is first moved to the minimum image of
-the first, the bridge is built in unwrapped coordinates, and all columns are then wrapped
-back into the box.
+ρ₀(x, x′; τ) ∝ exp(-|x - x′|²/4λτ) on the torus. The last column is first moved to an image
+of itself, drawn per coordinate with the weight exp(-(Δ + nL)²/4λmτ) of the m-link free
+propagator to that image, so that bridges winding around the box are proposed with their
+exact probability; no random number is drawn for a coordinate whose other images have zero
+weight. The bridge is built in unwrapped coordinates, and all columns are then wrapped back
+into the box.
 """
 function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Float64, τ::Float64, λ::Float64)
     Base.require_one_based_indexing(bridge)
     dim, npoints = size(bridge)
     npoints >= 2 || throw(ArgumentError("a bridge needs its two end points"))
     # bounds: in all three loops d ∈ 1:dim and i ∈ 1:npoints on a one-based dim × npoints matrix
+    c = 1 / (4 * λ * τ * (npoints - 1))
     @inbounds for d in 1:dim
-        bridge[d, npoints] = bridge[d, 1] + min_image(bridge[d, npoints] - bridge[d, 1], L)
+        Δ = min_image(bridge[d, npoints] - bridge[d, 1], L)
+        bridge[d, npoints] = bridge[d, 1] + Δ + L * draw_image(rng, Δ, L, c)
     end
     @inbounds for i in 2:(npoints - 1) # bounds: see above
         # K links remain from point i-1 to the end: mean ((K-1) xᵢ₋₁ + x_end)/K, variance 2λτ (K-1)/K

@@ -36,6 +36,19 @@ L - |Δ| and carries the relative weight exp(-L(L - 2|Δ|)/(4λτ)), which is ab
 exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ) ≪ L). This defines the target, not an error of the
 moves.
 
+A closed path can still wind around the box through many short links, and so can a segment
+of several links between two fixed beads. Summing π over the interior of an m-link segment
+from x to y gives the torus propagator
+
+    ρ_T(x, y; mτ) = (4πλmτ)^{-d/2} Π_a Σ_n exp(-(Δ_a + nL)²/(4λmτ))
+
+with Δ the minimum-image difference, up to the single-link truncation above. Every image n
+is a different way round the box, and for mτ of order L²/λ several of them carry weight.
+The moves use ρ_T wherever they need the weight of a segment of more than one link (§3, §6,
+§12); using the nearest image there instead would never propose a winding segment, and
+would bias the chain against winding and long permutation cycles in a box comparable to the
+thermal wavelength.
+
 Every move below is exact for this π under one condition: each proposed link displacement
 stays below L/2 in every coordinate, so that its unwrapped and minimum-image displacements
 agree. A Gaussian link of variance 2λτ violates it with probability erfc(L/(4√(λτ))) per
@@ -96,8 +109,20 @@ column i (point y_{i-1}), the code's `K = npoints - i + 1` equals m - (i-1) + 1 
 The product of the conditionals telescopes: every ρ₀(y_k, y_m; (K-1)τ) cancels the
 denominator of the next factor. What remains is B, so the construction samples B exactly.
 
-The code first moves y_m to the minimum image of y₀, builds the bridge in unwrapped
-coordinates and wraps afterwards. Under the assumption of §1 this is the same density.
+On the torus the bridge between two beads is a mixture over the images of the end point
+(§1): image n of coordinate a has probability exp(-(Δ_a + nL)²/(4λmτ)) / Σ_n′ exp(-(Δ_a +
+n′L)²/(4λmτ)), independently for each coordinate because the Gaussian factorises, and given
+the image the interior is the bridge B in unwrapped coordinates. The code draws the image
+(`draw_image`), moves y_m to it, builds the bridge unwrapped and wraps afterwards. The
+density of the proposal is then Π ρ₀(τ)/ρ_T(y₀, y_m; mτ), so with fixed end points the kinetic
+part of π cancels in the acceptance exactly as for the open-space bridge.
+
+The image sum is evaluated relative to the nearest image as 1 + w. With
+E = L(L - 2|Δ_a|)/(4λmτ) the nearest other image has relative weight exp(-E) and
+w < 2.1 exp(-E). For E > 40 this is below 2⁻⁵³, so 1 + w is exactly 1 in double precision:
+the other images cannot change the sum and could never be drawn, and the code evaluates
+neither them nor a random number. A box much larger than the paths therefore runs the
+nearest-image arithmetic unchanged.
 
 The marginals of B follow from the Brownian bridge. Bead k has mean
 y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m per coordinate.
@@ -179,6 +204,8 @@ ergodic for one particle, against the exact finite-M energy of the trapped parti
 2. For every particle k, let x_k be bead (k, j₀) and E_k the bead m links further along k's
    chain (`chain_end`). Weight
    w(n₁, k) = ρ₀(x_{n₁}, E_k; mτ) ρ₀(x_k, E_{n₁}; mτ), and Σ(n₁; X) = Σ_k w(n₁, k).
+   Here and below a propagator over the m links of a window is the torus propagator ρ_T of
+   §1 (`free_log_propagator`), the normalisation of the bridge of §3.
 3. Pick n₂ with probability w(n₁, n₂)/Σ(n₁; X). If n₂ = n₁, the attempt counts as rejected.
 4. Regrow chain n₁'s interior as a bridge from x_{n₁} to E_{n₂}, and chain n₂'s interior
    from x_{n₂} to E_{n₁}.
@@ -353,6 +380,10 @@ opening at h with gap g gives back Y. With W_Z/W_G = Π_{gap} ρ₀ · e^{-τΣV
 
     A_close = min(1, ρ₀(h, t; gτ) e^{-τΣV_int + Σu_gap} / (C N M m̄))
             = min(1, (m̄/g)^{d/2} e^{-|h - t|²/(4λgτ)} e^{-τΣV_int + Σu_gap} / w)
+
+The propagator over the gap is ρ_T of §1, so e^{-|h - t|²/(4λgτ)} stands for the sum over
+the images of the tail, Π_a Σ_n e^{-(Δ_a + nL)²/(4λgτ)}; the same holds for the window
+propagators χ of `Swap` below.
 
 and A_open is the inverse ratio with the removed beads and links. This is the thesis's
 Open/Close acceptance at μ = 0, written with the dimensionless w.
