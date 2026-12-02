@@ -15,48 +15,57 @@ P, stored as `next`. The link leaving bead (p, j) ends at its successor s(p, j):
 The sampled weight is the discretised density matrix in the pair-product form (thesis,
 sections "Path Integral Monte Carlo" and "Small-time propagator"):
 
-    π(X) ∝ Π_{p,j} ρ₀(r_{p,j}, r_{s(p,j)}; τ) · Π_{p,j} exp(-τ V(r_{p,j})) · Π_{j} Π_{p<q} exp(u_{pq,j})
+    π(X) ∝ Π_{p,j} ρ_T(r_{p,j}, r_{s(p,j)}; τ) · Π_{p,j} exp(-τ V(r_{p,j})) · Π_{j} Π_{p<q} exp(u_{pq,j})
 
 where
 
-    ρ₀(x, y; t) = (4πλt)^{-d/2} exp(-|x - y|²/(4λt))
+    ρ_T(x, y; t) = (4πλt)^{-d/2} Π_a Σ_n exp(-(Δ_a + nL)²/(4λt))
 
-is the free propagator with |·| the minimum-image distance, and
+is the free propagator on the torus, with Δ the minimum-image difference of x and y and the
+sum over the periodic images n of every coordinate. Its n = 0 term is the open-space
+propagator ρ₀(x, y; t) = (4πλt)^{-d/2} exp(-|x - y|²/(4λt)). Further,
 
     u_{pq,j} = pair_action(U, |r|², |r′|², |r - r′|², τ, λ)
 
-is ln(ρ_rel/ρ₀_rel) for the relative displacements r and r′ of the pair's link on slice j.
+is ln(ρ_rel/ρ₀_rel) for the minimum-image relative displacements r and r′ of the pair's
+link on slice j.
 
 For bosons every permutation has weight +1, so P is sampled as a variable. Distinguishable
 particles are sampled by leaving out `Permute`, which keeps P the identity.
 
-**Minimum image.** The exact propagator on the torus is a sum over images. π keeps
-only the nearest one. For a link displacement Δ in one coordinate, the next image lies at
-L - |Δ| and carries the relative weight exp(-L(L - 2|Δ|)/(4λτ)), which is about
-exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ) ≪ L). This defines the target, not an error of the
-moves.
+**Periodic images.** ρ_T is the exact free propagator of the periodic box, and it obeys
+the Chapman–Kolmogorov identity on the torus: integrating the product of the m links of a
+segment over its interior beads gives ρ_T(x, y; mτ). For free particles π is therefore
+exact at every M, and the partition function is the sum over the momenta 2πn/L.
 
-A closed path can still wind around the box through many short links, and so can a segment
-of several links between two fixed beads. Summing π over the interior of an m-link segment
-from x to y gives the torus propagator
+The configuration stores wrapped positions only. Which image a link took is not part of
+the state: it is summed over in the weight. For a link displacement Δ in one coordinate the
+image next to the nearest one lies at L - |Δ| and carries the relative weight
+exp(-L(L - 2|Δ|)/(4λτ)), about exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ)). In a
+box much larger than √(λτ) the sum reduces to its nearest term and ρ_T to the Gaussian of
+the minimum-image distance; the code evaluates the other images only when they can change
+the result in double precision (§3). When one time step can carry a particle half way
+across the box, with probability erfc(L/(4√(λτ))) per link coordinate, the other images
+contribute, and three places have to account for them:
 
-    ρ_T(x, y; mτ) = (4πλmτ)^{-d/2} Π_a Σ_n exp(-(Δ_a + nL)²/(4λmτ))
+- the moves, which draw every new link from the free walk in unwrapped coordinates and wrap
+  afterwards, so that a wrapped link has the density ρ_T, images included (§3, §12);
+- the weights of segments in the acceptance ratios, which are ρ_T(x, y; mτ) (§6, §12);
+- the estimators that depend on the length of a link, which take its average over the
+  images given the end points (§8).
 
-with Δ the minimum-image difference, up to the single-link truncation above. Every image n
-is a different way round the box, and for mτ of order L²/λ several of them carry weight.
-The moves use ρ_T wherever they need the weight of a segment of more than one link (§3, §6,
-§12); using the nearest image there instead would never propose a winding segment, and
-would bias the chain against winding and long permutation cycles in a box comparable to the
-thermal wavelength.
+A closed path can also wind around the box through many short links, and so can a segment
+of several links between two fixed beads: every image n of ρ_T(x, y; mτ) is a different way
+round the box, and for mτ of order L²/λ several of them carry weight. Using the nearest
+image there instead would never propose a winding segment, and would bias the chain
+against winding and long permutation cycles in a box comparable to the thermal wavelength.
 
-Every move below is exact for this π under one condition: each proposed link displacement
-stays below L/2 in every coordinate, so that its unwrapped and minimum-image displacements
-agree. A Gaussian link of variance 2λτ violates it with probability erfc(L/(4√(λτ))) per
-coordinate. In the test suite the smallest margin is the hard-core test of
-`test/moves/moves.jl` (L = 3, λτ = 0.025), where the probability is 2·10⁻¹¹ per link
-coordinate. The workloads lie between 10⁻¹⁵ (`free_N4_M16`) and 10⁻⁸⁸
-(`lattice_N16_M100`). A violating proposal is accepted with a slightly wrong ratio; it is
-too rare to matter at these margins.
+The pair action keeps the nearest image of the pair: r and r′ are minimum-image separations
+and u is a function of the wrapped configuration. This needs an interaction range below
+L/2 and is independent of the images of the links.
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
+a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum.
 
 ## 2. Metropolis–Hastings, the move mixture and tuning
 
@@ -174,9 +183,12 @@ On the torus the bridge between two beads is a mixture over the images of the en
 (§1): image n of coordinate a has probability exp(-(Δ_a + nL)²/(4λmτ)) / Σ_n′ exp(-(Δ_a +
 n′L)²/(4λmτ)), independently for each coordinate because the Gaussian factorises, and given
 the image the interior is the bridge B in unwrapped coordinates. The code draws the image
-(`draw_image`), moves y_m to it, builds the bridge unwrapped and wraps afterwards. The
-density of the proposal is then Π ρ₀(τ)/ρ_T(y₀, y_m; mτ), so with fixed end points the kinetic
-part of π cancels in the acceptance exactly as for the open-space bridge.
+(`draw_image`), moves y_m to it, builds the bridge unwrapped and wraps afterwards. A
+wrapped interior is reached from every unwrapped one that differs from it by box lengths,
+and summing the unwrapped density over them turns each link factor ρ₀(τ) into ρ_T(τ). The
+density of the proposal is then Π ρ_T(τ)/ρ_T(y₀, y_m; mτ), so with fixed end points the
+kinetic part of π cancels in the acceptance exactly as for the open-space bridge, also
+when single links reach across the box.
 
 The image sum is evaluated relative to the nearest image as 1 + w. With
 E = L(L - 2|Δ_a|)/(4λmτ) the nearest other image has relative weight exp(-E) and
@@ -323,14 +335,23 @@ bit.
 
 The partition function at fixed M is Z = ∫ dX π(X). Its logarithm has the τ dependence
 
-    ln π = -(dNM/2) ln(4πλτ) - Σ_links |Δ|²/(4λτ) - τ Σ_{p,j} V + Σ_{j,p<q} u(τ)
+    ln π = -(dNM/2) ln(4πλτ) + Σ_links Σ_a ln Σ_n exp(-(Δ_a + nL)²/(4λτ)) - τ Σ_{p,j} V + Σ_{j,p<q} u(τ)
 
-With E = -∂ ln Z/∂β and ∂/∂β = (1/M) ∂/∂τ at fixed M:
+The τ derivative of a link term is the average of (Δ_a + nL)²/(4λτ²) over the images,
 
-    E = ⟨ dN/(2τ) - Σ|Δ|²/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
+    ⟨(Δ_a + nL)²⟩ = Σ_n (Δ_a + nL)² exp(-(Δ_a + nL)²/(4λτ)) / Σ_n exp(-(Δ_a + nL)²/(4λτ)),
 
-This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`. `pair_action_derivative` is
-∂_τ u at fixed positions.
+the squared length of the link given its wrapped end points. With E = -∂ ln Z/∂β and
+∂/∂β = (1/M) ∂/∂τ at fixed M:
+
+    E = ⟨ dN/(2τ) - Σ_links Σ_a ⟨(Δ_a + nL)²⟩/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
+
+This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`;
+`mean_squared_link` is Σ_a ⟨(Δ_a + nL)²⟩ and reduces to the squared minimum-image distance
+when the other images have no weight (§3). The minimum-image distance alone would
+overestimate the energy, because the longer images of a link are left out: for one free
+particle on a ring with L = 2, β = 1 and M = 16 it gives 0.07175 against the exact 0.06997.
+`pair_action_derivative` is ∂_τ u at fixed positions.
 
 For `HarmonicPair`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
 as in the code.

@@ -17,9 +17,11 @@ check_observable(o, s::System) = nothing
     ThermodynamicEnergy(s)
 
 Thermodynamic energy estimator, -∂ ln Z/∂β at fixed M:
-E = dN/2τ - Σ|Δx|²/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
-summed over all links, beads and pair links. `estimate(e)` returns the mean and its
-autocorrelation-corrected error.
+E = dN/2τ - Σ⟨|Δx|²⟩/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
+summed over all links, beads and pair links. ⟨|Δx|²⟩ is the squared length of a link
+averaged over its periodic images with the weight of the free propagator on the torus; it
+is the squared minimum-image distance unless one time step can carry a particle half way
+across the box. `estimate(e)` returns the mean and its autocorrelation-corrected error.
 """
 struct ThermodynamicEnergy
     acc::BinningAccumulator
@@ -63,7 +65,7 @@ function thermodynamic_energy(s::System)
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
-        kinetic += squared_distance(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        kinetic += mean_squared_link(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
         pot += s.pot[j, p]
     end
     pair = 0.0

@@ -57,6 +57,39 @@ It reduces to -|Δ|²/4λt when no other image contributes.
     return -rr / (4 * λ * t) + images
 end
 
+"""
+Mean of (Δ + nL)² over the images n of a minimum-image coordinate difference Δ, weighted by
+the Gaussian exp(-c (Δ + nL)²): the squared length a link of the torus propagator has on
+average, given its end points. It is Δ² when the other images cannot change 1 + w (see
+`image_weight`), and the sum stops under the same rule.
+"""
+@inline function image_mean_square(Δ::Float64, L::Float64, c::Float64)
+    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return Δ^2
+    weight, square = 1.0, Δ^2
+    for n in 1:MAX_IMAGES
+        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+        weight + up + down == weight && break
+        weight += up + down
+        square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
+    end
+    return square / weight
+end
+
+"""
+Mean squared length of the link between two points of the box under the torus propagator
+over a time t: Σₐ ⟨(Δₐ + nL)²⟩ with the images n of every coordinate weighted by
+exp(-(Δₐ + nL)²/4λt). It is the squared minimum-image distance when no other image
+contributes.
+"""
+@inline function mean_squared_link(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+    c = 1 / (4 * λ * t)
+    rr = 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        rr += image_mean_square(min_image(x[d] - y[d], L), L, c)
+    end
+    return rr
+end
+
 """Zero displacement, for links whose first particle is not shifted."""
 struct NoShift end
 Base.getindex(::NoShift, ::Int) = 0.0
