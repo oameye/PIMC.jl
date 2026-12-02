@@ -51,6 +51,23 @@ function max_distance(points::AbstractMatrix{Float64}, centre::AbstractVector{Fl
 end
 
 """
+Free random walk from column 1 of `walk`: each further column is the previous one plus a
+Gaussian step of variance 2λτ per coordinate, the product of free propagators ρ₀(·, ·; τ).
+The walk is built in unwrapped coordinates and then wrapped into the box.
+"""
+function free_walk!(rng::AbstractRNG, walk::AbstractMatrix{Float64}, L::Float64, τ::Float64, λ::Float64)
+    Base.require_one_based_indexing(walk)
+    σ = sqrt(2λ * τ)
+    for i in 2:size(walk, 2), d in axes(walk, 1)
+        walk[d, i] = walk[d, i - 1] + σ * randn(rng)
+    end
+    for i in 2:size(walk, 2), d in axes(walk, 1)
+        walk[d, i] = wrap(walk[d, i], L)
+    end
+    return walk
+end
+
+"""
     levy_bridge!(rng, bridge, L, τ, λ)
 
 Sample the interior columns of `bridge` (`dim × (m+1)`) as a free-particle Brownian bridge

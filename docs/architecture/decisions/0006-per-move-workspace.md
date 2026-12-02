@@ -1,6 +1,6 @@
 # 0006: Per-move scratch buffers
 
-Status: rejected (shared workspace retained); revisit when the worm algorithm adds moves
+Status: rejected (shared workspace retained); revisited with the worm algorithm (ADR 0014), still retained
 
 ## Context
 
@@ -23,3 +23,6 @@ shareable across threads either. The
 shared workspace costs a few kilobytes per system and one file edit per new move; the deletion
 test favours keeping it. The worm algorithm adds open-worldline state to `System` in any case,
 so the question is reopened with that design.
+
+Revisited (ADR 0014): the worm moves reuse the bridge, potential and weight buffers and add
+none, so the shared workspace still costs nothing extra.

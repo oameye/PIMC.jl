@@ -316,6 +316,26 @@ for every revision, and the head's script used the new contact API on a base wit
 workflow now calls `benchpkg` once per revision with that revision's own script and merges
 the results with `benchpkgtable`, so breaking API changes stay comparable with their base.
 
+## Round 18: canonical worm algorithm (PR on branch `worm`)
+
+The canonical worm algorithm of the thesis (Open/Close, Advance/Recede, worm Swap) is
+derived in docs/derivations.md §12 and implemented in the existing configuration (ADR 0014):
+a `Worm(head, slice, gap)` in `System`, `gap == 0` for the Z sector, absent beads kept in
+storage so N is fixed. Complementary updates are single moves (`OpenClose`,
+`AdvanceRecede`); `WormSwap` reconnects the head. Pair sums skip absent links. The driver
+skips moves that do not act in the current sector and measures in the Z sector only. The
+G-sector constant is a dimensionless sector weight, tuned during thermalisation.
+
+Validation against exact finite-M results: the Z-sector energy of one trapped particle with
+`OpenClose` or `AdvanceRecede` dominating (the thesis's biased case), the exact G-sector
+probability from open-chain determinants (checked by two analytic routes), and the exchange
+probability and energy of two bosons whose permutation changes only through `WormSwap`, with
+and without a pair interaction. Four mutants fail the tests. Pruned and unpruned worm chains
+are bit-identical. A finding along the way: the open ratio has infinite variance for small
+gaps, so G sojourns are heavy-tailed and a single chain's binning error of the G fraction is
+unreliable; the test uses independent replicas. Existing golden chains are unchanged; the
+new `worm_N4_M16` workload has new golden files.
+
 ## Remaining
 
 None open. ADR 0006 is reopened when the worm algorithm adds moves and open-worldline state.

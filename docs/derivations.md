@@ -2,8 +2,8 @@
 
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator's τ
-derivative. It starts from the thesis (arXiv:2406.03959, Ch. 4) and states where the code
-departs from it. Every result names the test that validates it numerically.
+derivative, and the canonical worm algorithm (§12). It starts from the thesis
+(arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
 
@@ -300,3 +300,135 @@ coordinate (`test/helpers/references.jl`).
 
 **Validated by** `test/scenarios/reference_energies.jl`. The mode sum equals the direct
 ring-polymer determinant and reaches the continuum results as M → ∞.
+
+## 12. Canonical worm algorithm
+
+The thesis (sections "Worm algorithm" and "Worms algorithm in the Canonical ensemble")
+extends the configuration space by open worldlines. The code implements the canonical
+variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm Swap.
+Insert/Remove and the chemical potential belong to the grand-canonical ensemble and are not
+implemented.
+
+**Extended target.** A G-sector configuration Y = (r, P, h, g) is a Z configuration with a
+worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ M - 1. The g links that follow h along the
+chain, and the g - 1 beads between them, are absent; the tail t is the bead g links after
+h. Absent beads keep their storage (`Worm`), so N and the shape of r never change. The
+weight of Y is the product of §1 over the present beads and links only:
+
+    π(Y) ∝ C · Π_{present links} ρ₀ · Π_{present beads} e^{-τV} · Π_{present link pairs} e^{u}
+
+with a constant C > 0. Any C leaves the Z-sector conditional distribution equal to §1,
+because Z and G configurations are disjoint and C multiplies only the latter. Measurements
+are therefore taken in the Z sector only (`run!` skips the G sector), and C only controls
+how long the chain stays in G. The code writes
+
+    C = w (4πλm̄τ)^{-d/2} / (N M m̄)
+
+with the dimensionless sector weight w of `OpenClose` and m̄ its largest gap. A potential
+factor e^{-τV} per present bead is a choice of the G weight; it leaves the Z sector exact
+and gives the same per-bead bookkeeping as the potential cache.
+
+Because g < M the absent links lie on distinct slices, at chain positions j_h .. j_h + g - 1
+from the head particle: on p_h, and past slice M on next[p_h] (`link_present`). Every pair
+sum skips absent links, so a pair term counts only when both links are present.
+
+**Pairing of moves.** Each complementary pair is one move: `OpenClose` opens in Z and closes
+in G, `AdvanceRecede` advances or recedes with probability 1/2 each. The move is then picked
+with the same probability in both directions and its selection weight cancels. Moves that do
+not act in the current sector are skipped (the identity kernel), so the mixture of §2 still
+satisfies detailed balance.
+
+### 12.1 `OpenClose`
+
+**Open** (Z → G). Pick the head bead uniformly among N·M and g uniformly in 1..m̄, then
+remove the g links and g - 1 beads after it. T_open = 1/(N M m̄).
+
+**Close** (G → Z), if g ≤ m̄. Regrow the gap as a free bridge (§3) from head to tail:
+
+    T_close = Π_{gap links} ρ₀(τ) / ρ₀(h, t; gτ)
+
+The pair is unique in both directions: closing Y gives back the X it was opened from, and
+opening at h with gap g gives back Y. With W_Z/W_G = Π_{gap} ρ₀ · e^{-τΣV_int} · e^{Σu_gap},
+
+    A_close = min(1, ρ₀(h, t; gτ) e^{-τΣV_int + Σu_gap} / (C N M m̄))
+            = min(1, (m̄/g)^{d/2} e^{-|h - t|²/(4λgτ)} e^{-τΣV_int + Σu_gap} / w)
+
+and A_open is the inverse ratio with the removed beads and links. This is the thesis's
+Open/Close acceptance at μ = 0, written with the dimensionless w.
+
+### 12.2 `AdvanceRecede`
+
+**Advance** by k links, k uniform in 1..K with K = min(slices, M - 2), allowed if k < g.
+Append a free random walk of k steps of variance 2λτ to the head (`free_walk!`); the k new
+beads fill the first k absent beads. Its density is Π_{new links} ρ₀(τ), which equals the
+thesis's head drawn from ρ₀(h, ·; kτ) followed by a bridge.
+
+**Recede** by k, allowed if g + k < M: remove the last k links and beads; the new head is the
+bead k links before the old one (on the predecessor of p_h past slice 1).
+
+The constraints are each other's inverse: advancing by k from gap g gives gap g - k, from
+which receding by k needs g < M; receding by k from g gives g + k, from which advancing by k
+needs k < g + k. Both directions are picked with probability (1/2)(1/K), and
+
+    A_advance = min(1, e^{-τΣV_new + Σu_new}),     A_recede = min(1, e^{τΣV_removed - Σu_removed})
+
+because the walk density cancels the kinetic weight of the new links. In the thesis the two
+also carry e^{±kτμ}, which is one at μ = 0.
+
+### 12.3 `WormSwap`
+
+With m = min(slices, M - 1) links, for each particle k ≠ p_h let δ_k be its bead on slice
+j_h and α_k the bead m links further on its chain (`chain_end`), with
+χ_k = ρ₀(h, α_k; mτ) and Σ = Σ_{k ≠ p_h} χ_k. Pick k = d with probability χ_d/Σ, remove the
+path δ_d → α_d, grow a free bridge h → α_d and make δ_d the head (`exchange_tails!` from slice
+j_h + 1, so the old gap and tail follow δ_d). The gap g is unchanged.
+
+**Every candidate is valid.** The absent beads lie at chain distances 1..g - 1 < M from h, on
+p_h and next[p_h]; the path of a k ≠ p_h covers slices j_h..M of k and slices
+1..j_h + m - M < j_h of next[k]. It therefore meets neither an absent bead nor the tail
+(distance g < M), and it cannot reach h because m < M. In the new configuration the same
+holds for every k ≠ d, the old head included, so the candidate sets are each other's
+reverse.
+
+**Densities.** Forward: (χ_d/Σ) · Π_{new} ρ₀ / ρ₀(h, α_d; mτ) = Π_{new} ρ₀ / (c Σ) with c the
+normaliser dropped from χ. Reverse, from δ_d picking p_h with α′ = α_d:
+Π_{old} ρ₀ / (c Σ′), where Σ′ = Σ_{k ≠ d} ρ₀(δ_d, α′_k; mτ) and α′_k = α_k for k ∉ {p_h, d}
+(their end beads are outside the exchanged slices). The weight ratio is
+Π_{new} ρ₀ / Π_{old} ρ₀ · e^{-τΔΣV + ΔΣu}, so
+
+    A = min(1, Σ/Σ′ · e^{-τΔΣV + ΔΣu})
+
+as in the thesis. Exactly one link per slice changes (old δ → α against new h → α), so the
+pair change has no cross term; the head chain's present links beyond the gap count as
+partners.
+
+### 12.4 Mixing, and the thesis bias
+
+The open ratio of a stretched link grows as e^{|h - t|²/(4λgτ)}; under the Z distribution its
+variance is infinite for g < M/2. A worm opened there closes only once the head has moved, so
+sojourns in G are heavy-tailed when nothing else moves the head, and a single chain's
+binning error of the G-sector fraction is not reliable. The tests estimate that fraction
+from independent replicas. The tail moves only through the Z sector, and the canonical moves
+act in Z only; acting on the present part of a worm is left to a later change.
+
+The thesis found the energy biased once Advance/Recede joined Open/Close (section "Worms
+algorithm" of the implementation chapter). The acceptances above agree with the thesis at
+μ = 0, so the formulas were not the cause. The worm code in this repository's history
+(`src/updates/worms/`, deleted in commit 6e20104) cannot be rerun, and it is not certain that
+it produced the thesis tables. Two defects are visible in it. Its canonical restriction
+compared the time slices of head and tail (`advance-recede.jl`), with `mod(jₘ, M)` deciding
+whether the head passed the tail; with the default step limit of N·M slices a step of M or
+more slices could pass it unnoticed and change N. Its pair action, `interaction_action!` on
+a `Float64` accumulator, could not change the accumulator and so did nothing. Here the
+restriction is the gap condition 1 ≤ g ≤ M - 1, symmetric by construction, and the
+implementation is validated directly.
+
+**Validated by** `test/moves/detailed_balance_worm.jl`: `OpenClose` and `AdvanceRecede`
+dominating the chain on one trapped particle, against the exact energy and the exact
+G-sector probability P(G)/P(Z) = C·M·Σ_g w(M - g)^d / z^d (open-chain weights w by a
+tridiagonal determinant, `test/helpers/references.jl`); `WormSwap` dominating on two
+trapped bosons with κ = 0 and κ = 2, the only move that changes the permutation there,
+against the exact exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close,
+drop Σ/Σ′ from `WormSwap`, double the walk variance or drop the potential of the new beads
+each fail these tests. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
+bit-identical, and `test/moves/worm.jl` the sector bookkeeping.

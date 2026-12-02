@@ -83,6 +83,8 @@ Numerical results are preserved: the golden chains are bit-identical across them
 | `levy_bridge!(rng, bridge, L, τ, λ)` (was λ, τ) | 12 | one argument order across the kernels; the bridge depends on λτ only, so a caller using the old order still gets correct numbers |
 | `Reshape(1)`, `Swap(1)` and invalid parameters throw | 6, 12, 13 | they were silently widened or produced NaN chains |
 | `ContactInteraction2D(g0; rmax)` without τ and λ; `check_interaction` replaced by `prepare_interaction`, which also builds `ContactPropagator2D` | 15 | τ and λ have one source, the `System`; the table can no longer disagree with the system |
+| `BinningAccumulator`, `OpticalLattice` and `ContactPropagator2D` constructors check the shapes they rely on; `levy_bridge!` needs two columns | 17 | unchecked indexing relied on them (`# bounds:` arguments) |
+| Additions: `OpenClose`, `AdvanceRecede`, `WormSwap`, `sector_weight`, `Sector`, `sector` | 18 | canonical worm algorithm (ADR 0014); not breaking |
 | results read before any sample throw | 12 | they returned NaN or an empty normalisation |
 
 Seeds keep their full range: every integer that was a valid seed before is valid and gives the

@@ -39,6 +39,17 @@ or a user subtype of `AbstractPotential`) with a pair interaction (`NoInteractio
 and measurements are passed as tuples, so the Monte Carlo loop is statically dispatched and
 allocation-free.
 
+Permutations can also be sampled with the canonical worm algorithm, which opens one
+worldline and reconnects its head locally:
+
+```julia
+moves = (CenterOfMass(1.0), Reshape(5), OpenClose(9), AdvanceRecede(3), WormSwap(5))
+```
+
+Measurements are then taken only while every worldline is closed (`sector(s) == Sector.Z`);
+the sector weight of `OpenClose` is tuned during `thermalise!` and frozen in `run!`. The
+derivations of every acceptance are in `docs/derivations.md`.
+
 The `examples` folder has its own environment:
 
 ```sh

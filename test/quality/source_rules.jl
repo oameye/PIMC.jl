@@ -25,7 +25,7 @@ is_doc(ex::Expr) = ex.head === :macrocall && ex.args[1] == GlobalRef(Core, Symbo
 is_literal(x) = x isa Number || x isa String
 
 # The configuration of a System, written only by the mutators in system.jl.
-const CONFIGURATION = (:r, :pot, :radius, :next)
+const CONFIGURATION = (:r, :pot, :radius, :next, :worm)
 const ASSIGNMENTS = Symbol.(("=", ".=", "+=", "-=", "*=", "/=", ".+=", ".-=", ".*=", "./="))
 is_field(x) = x isa Expr && x.head === :. && length(x.args) == 2 && x.args[2] isa QuoteNode && x.args[2].value in CONFIGURATION
 # `x.r`, `x.r[...]`, `view(x.r, ...)` or `@view x.r[...]`.

@@ -23,6 +23,28 @@ Workspace(dim::Int, M::Int, N::Int) = Workspace(
 )
 
 """
+    Sector
+
+Sector of the extended configuration space of the worm algorithm: `Sector.Z` holds the
+closed configurations of the partition function, `Sector.G` those with one open worldline
+(a worm). See [`sector`](@ref) and [`OpenClose`](@ref).
+"""
+@enumx Sector Z G
+
+"""
+Open worldline of the canonical worm algorithm. In the G sector (`gap > 0`) the head is bead
+`slice` of particle `head`; the `gap` links that follow it along the chain, and the `gap - 1`
+beads between them, are absent, so the tail is the bead `gap` links after the head. Their
+storage keeps stale positions and potentials. `gap == 0` is the Z sector, and `gap < M`
+always, so the absent links lie on distinct slices.
+"""
+mutable struct Worm
+    head::Int
+    slice::Int
+    gap::Int
+end
+
+"""
     System(potential, interaction = NoInteraction(); N, M, β, L, dim = 2, λ = 0.5, seed,
            initial_extent = L)
 
@@ -36,7 +58,8 @@ start compactly (`initial_extent` of a few trap lengths): particles placed on op
 the box are close through the periodic boundary, which a long-range pair potential can turn
 into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
 `seed`, any integer representable as an `Int128` (a fresh random seed by default,
-returned by [`rng_seed`](@ref)), so every run can be reproduced.
+returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
+[`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
 """
 struct System{P <: AbstractPotential, I <: AbstractInteraction}
     dim::Int
@@ -52,6 +75,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
     radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
     next::Vector{Int}
+    worm::Worm
     seed::Int128
     rng::Xoshiro
     work::Workspace
@@ -73,7 +97,7 @@ function System(
     U = prepare_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
     s = System(
         Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, U,
-        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
+        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -90,6 +114,30 @@ imaginary_time_step(s::System) = s.τ
 
 """Seed of the random number generator of `s`; `System(...; seed = rng_seed(s))` repeats the run."""
 rng_seed(s::System) = s.seed
+
+"""
+    sector(s::System) -> Sector.T
+
+`Sector.Z` when every worldline is closed, `Sector.G` while a worm is open. Measurements are
+taken in the Z sector only; in the G sector the beads of the worm's gap hold stale positions.
+"""
+sector(s::System) = s.worm.gap == 0 ? Sector.Z : Sector.G
+
+worm_open(s::System) = s.worm.gap > 0
+
+"""
+Whether the link from bead `j` of particle `q` to its successor is present. In the G sector
+the links at chain positions slice .. slice + gap - 1 from the head are absent; as gap < M
+they lie on the head's particle and, past slice M, on its successor.
+"""
+function link_present(s::System, q::Int, j::Int)
+    gap = s.worm.gap
+    gap == 0 && return true
+    head, slice = s.worm.head, s.worm.slice
+    last = slice + gap - 1
+    q == head && slice <= j <= last && return false
+    return !(last > s.M && q == s.next[head] && j <= last - s.M)
+end
 
 """
 Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not
@@ -122,6 +170,14 @@ a snapshot.
 positions(s::System) = Positions(s.r)
 
 Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (s.next[p], 1)
+
+"""The particle whose bead M links to bead 1 of particle `p`."""
+function predecessor(s::System, p::Int)
+    for q in 1:s.N
+        s.next[q] == p && return q
+    end
+    throw(ArgumentError("particle $p has no predecessor"))
+end
 
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
 Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (s.next[p], j - s.M)
@@ -221,6 +277,18 @@ function write_chain!(s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, 
     return nothing
 end
 
+"""
+Set the worm: head at bead `slice` of particle `head` with `gap` absent links, or the Z
+sector for `gap = 0`. Moves write bead positions before or after through `write_chain!` and
+`exchange_tails!`; this only changes which links are present.
+"""
+function set_worm!(s::System, head::Int, slice::Int, gap::Int)
+    0 <= gap < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap < M"))
+    gap == 0 || checkbounds(s.r, :, slice, head)
+    s.worm.head, s.worm.slice, s.worm.gap = gap == 0 ? (0, 0, 0) : (head, slice, gap)
+    return nothing
+end
+
 """Displace every bead of worldline p by δ (wrapped into the box), with new potentials `pot`."""
 function shift_worldline!(s::System, p::Int, δ::Vector{Float64}, pot::AbstractVector{Float64})
     checkbounds(s.r, :, :, p)
@@ -261,12 +329,16 @@ end
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the closed box [-L, L] (wrapping targets [-L, L), and rounding can land on L), the
 permutation is a bijection, the cached external potential of every bead equals its
-recomputed value bit for bit, and the worldline bounds used for pair pruning are exact.
-Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
+recomputed value bit for bit, the worldline bounds used for pair pruning are exact, and a
+worm, if open, has a head inside the system and a gap below M. Positions and potentials are
+checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
 function check_invariants(s::System)
     all(x -> -s.L <= x <= s.L, s.r) || error("a bead lies outside the box [-L, L]")
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
+    (; head, slice, gap) = s.worm
+    0 <= gap < s.M || error("the worm gap $gap is not in 0:M-1")
+    gap == 0 || (1 <= head <= s.N && 1 <= slice <= s.M) || error("the worm head lies outside the system")
     for p in 1:s.N, j in 1:s.M
         s.pot[j, p] === potential(s.potential, view(s.r, :, j, p)) ||
             error("cached potential of bead $j of particle $p is stale")

@@ -4,10 +4,11 @@
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
 and [`run!`](@ref) as a tuple, so selection is statically dispatched. Each move counts its
 attempts and acceptances. `CenterOfMass` and `Reshape` tune their size ([`move_size`](@ref))
-towards a target acceptance window during thermalisation; during measurement it is frozen.
+towards a target acceptance window, and `OpenClose` its sector weight towards a target time
+in the G sector, during thermalisation; during measurement they are frozen.
 
-The set of moves is closed: `CenterOfMass`, `Reshape` and `Swap` share the system's scratch
-buffers and their detailed balance is tested against exact results, so `MonteCarloMove` is
+The set of moves is closed: `CenterOfMass`, `Reshape`, `Swap` and the worm moves
+`OpenClose`, `AdvanceRecede` and `WormSwap` share the system's scratch buffers and their detailed balance is tested against exact results, so `MonteCarloMove` is
 not an extension point. A move instance holds mutable counters and its tuned size, so it
 belongs to one chain; give every system its own moves.
 """
@@ -17,10 +18,18 @@ abstract type MonteCarloMove end
     move_size(m::MonteCarloMove)
 
 Current size of move `m`: the maximal displacement of [`CenterOfMass`](@ref), the maximal
-window of [`Reshape`](@ref) and the window of [`Swap`](@ref), in links. A window is used
-clamped to at most M - 1 links of the system it is applied to.
+window of [`Reshape`](@ref), the window of [`Swap`](@ref) and [`WormSwap`](@ref), the
+largest gap of [`OpenClose`](@ref) and the largest step of [`AdvanceRecede`](@ref), in links.
+A window is used clamped to at most M - 1 links (M - 2 for `AdvanceRecede`) of the system
+it is applied to.
 """
 function move_size end
+
+"""
+Whether `move` acts on the current sector of `s`. The canonical moves act on closed
+configurations only; in the G sector the driver skips them, which is the identity kernel.
+"""
+applicable(::MonteCarloMove, s::System) = !worm_open(s)
 
 const TUNE_EVERY = 100
 
@@ -83,14 +92,15 @@ end
 
 """
 Pair action of the moving link (a on slice j → a′ on slice j+1) against every particle
-except `skip1` and `skip2`, whose own links on slice j are left out, and except particles
-that `mark_near!` has found out of range of the moved window.
+except `skip1` and `skip2`, whose own links on slice j are left out, except particles that
+`mark_near!` has found out of range of the moved window, and except links that are absent
+in the G sector (`link_present`).
 """
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
     checkbounds(s.r, :, j, :)
     @inbounds for q in 1:s.N # bounds: j checked above, q ∈ 1:N, System shape invariant
-        (q == skip1 || q == skip2 || !s.work.near[q]) && continue
+        (q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)) && continue
         q′, j′ = successor(s, q, j)
         total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
     end
@@ -158,6 +168,32 @@ function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix
         ΔV += v - s.pot[j, p]
     end
     return -s.τ * ΔV
+end
+
+"""
+Potential action -τ Σ V of columns `cols` of `new`, which are beads about to be created; the
+values are stored in `pot` for `write_chain!`.
+"""
+function new_potential!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, cols::UnitRange{Int})
+    checkbounds(new, 1:s.dim, cols)
+    checkbounds(pot, cols)
+    V = 0.0
+    @inbounds for i in cols # bounds: both checks above
+        v = potential(s.potential, view(new, :, i))
+        pot[i] = v
+        V += v
+    end
+    return -s.τ * V
+end
+
+"""Σ V over the cached potentials of chain positions j0 + i - 1, i ∈ `cols`, of the chain from `p0`."""
+function cached_potential(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
+    V = 0.0
+    for i in cols
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        V += s.pot[j, p]
+    end
+    return V
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -398,5 +434,252 @@ function attempt!(move::Swap, s::System)
     exchange_tails!(s, n1, n2, jm)
     write_chain!(s, newA, w.pot_a, n1, j0, m)
     write_chain!(s, newB, w.pot_b, n2, j0, m)
+    return true
+end
+
+# ---------------------------------------------------------------------------------------------
+# Canonical worm algorithm (docs/derivations.md §12). In the G sector one worldline is open:
+# the `gap` links after the head are absent (see `Worm`). The moves below act there, and
+# each pair of complementary updates is one move, so its selection probability cancels.
+
+"""
+    OpenClose(slices; sector_weight = 1.0)
+
+Moves between the Z and the G sector. In the Z sector it opens a worm: head at a uniformly
+chosen bead (one of N·M), gap g uniform in 1..m̄ with m̄ = slices (at most M-1), removing the
+g links and g-1 beads after the head. In the G sector it closes a worm whose gap g ≤ m̄ by
+regrowing the gap as a free bridge from head to tail. The G sector carries the weight
+C = w · (4πλm̄τ)^(-d/2) / (N M m̄) relative to the Z sector, with w the sector weight, so
+with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances are
+
+    close: min(1, (m̄/g)^(d/2) exp(-|h - t|²/4λgτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
+    open:  the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links.
+
+w sets the time spent in the G sector and leaves the Z-sector distribution unchanged. During
+thermalisation it is tuned so that a quarter to a half of the attempts find a worm open;
+[`sector_weight`](@ref) returns the current value.
+"""
+mutable struct OpenClose <: MonteCarloMove
+    const slices::Int
+    sector_weight::Float64
+    window_open::Int       # attempts in the current tuning window that found a worm open
+    const stats::MoveStats
+end
+
+function OpenClose(slices::Integer; sector_weight::Real = 1.0)
+    slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
+    0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
+    return OpenClose(Int(slices), Float64(sector_weight), 0, MoveStats())
+end
+
+move_size(m::OpenClose) = m.slices
+applicable(::OpenClose, ::System) = true
+
+"""
+    sector_weight(m::OpenClose)
+
+Current weight w of the G sector relative to the Z sector (see [`OpenClose`](@ref)).
+"""
+sector_weight(m::OpenClose) = m.sector_weight
+
+function tune!(move::OpenClose, s::System)
+    window_full(move.stats) || return nothing
+    open_fraction = move.window_open / move.stats.window_attempted
+    window_rate!(move.stats)
+    move.window_open = 0
+    open_fraction > 0.5 && (move.sector_weight *= 0.8)
+    open_fraction < 0.25 && (move.sector_weight *= 1.25)
+    move.sector_weight = clamp(move.sector_weight, 1.0e-100, 1.0e100)
+    return nothing
+end
+
+# ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor
+log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, rr::Float64) =
+    0.5 * s.dim * log(mbar / g) - rr / (4 * s.λ * g * s.τ) - log(move.sector_weight)
+
+"""Pair action of the links of `window` (columns 1..m+1) on the chain from `p0`, slice `j0`."""
+function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int, m::Int)
+    interacting(s.interaction) || return 0.0
+    centre = view(window, :, 1)
+    mark_near!(s, centre, window_radius(s, centre, window, m))
+    total = 0.0
+    for i in 1:m
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        total += pair_sum(s, view(window, :, i), view(window, :, i + 1), j, p, 0)
+    end
+    return total
+end
+
+function attempt!(move::OpenClose, s::System)
+    mbar = clamp(move.slices, 1, s.M - 1)
+    if worm_open(s)
+        move.window_open += 1
+        return close_worm!(move, s, mbar)
+    end
+    rng, w = s.rng, s.work
+    p = rand(rng, 1:s.N)
+    j = rand(rng, 1:s.M)
+    g = rand(rng, 1:mbar)
+    old = gather_chain!(w.old_a, s, p, j, g)
+    rr = squared_distance(view(old, :, 1), view(old, :, g + 1), s.L)
+    # inverse of the close ratio: removed beads and links leave the weight
+    logratio = -log_close_weight(s, move, mbar, g, rr) + s.τ * cached_potential(s, p, j, 2:g) -
+        window_pair_action(s, old, p, j, g)
+    metropolis(rng, logratio) || return false
+    set_worm!(s, p, j, g)
+    return true
+end
+
+function close_worm!(move::OpenClose, s::System, mbar::Int)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    g <= mbar || return false
+    w = s.work
+    ends = gather_chain!(w.old_a, s, p, j, g)   # columns 1 and g+1: head and tail
+    new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
+    rr = squared_distance(view(new, :, 1), view(new, :, g + 1), s.L)
+    logratio = log_close_weight(s, move, mbar, g, rr) + new_potential!(w.pot_a, s, new, 2:g) +
+        window_pair_action(s, new, p, j, g)
+    metropolis(s.rng, logratio) || return false
+    write_chain!(s, new, w.pot_a, p, j, g)
+    set_worm!(s, 0, 0, 0)
+    return true
+end
+
+"""
+    AdvanceRecede(slices)
+
+Grows or shrinks the worm at its head, each with probability 1/2, by k links with k uniform
+in 1..slices (at most M-2). Advance appends a free random walk of k links to the head and
+needs k < gap; recede removes the last k links and beads and needs gap + k < M, so the two
+are inverse to each other. The kinetic action cancels against the walk, and the acceptance
+is min(1, exp(∓τ ΣV ± Σ ln ρ_pair)) over the added (advance) or removed (recede) beads and
+links. Acts in the G sector only. Not tuned.
+"""
+struct AdvanceRecede <: MonteCarloMove
+    slices::Int
+    stats::MoveStats
+end
+
+function AdvanceRecede(slices::Integer)
+    slices >= 1 || throw(ArgumentError("a worm step needs at least one link, got $slices"))
+    return AdvanceRecede(Int(slices), MoveStats())
+end
+
+move_size(m::AdvanceRecede) = m.slices
+tune!(::AdvanceRecede, ::System) = nothing
+applicable(::AdvanceRecede, s::System) = worm_open(s)
+
+function attempt!(move::AdvanceRecede, s::System)
+    rng = s.rng
+    advance = rand(rng, Bool)
+    k = rand(rng, 1:clamp(move.slices, 1, s.M - 2))
+    return advance ? advance_worm!(s, k) : recede_worm!(s, k)
+end
+
+function advance_worm!(s::System, k::Int)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    k < g || return false
+    w = s.work
+    walk = view(w.bridge_a, :, 1:(k + 1))
+    for d in 1:s.dim
+        walk[d, 1] = s.r[d, j, p]
+    end
+    free_walk!(s.rng, walk, s.L, s.τ, s.λ)
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k)
+    metropolis(s.rng, logratio) || return false
+    write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
+    p′, j′ = chain_bead(s, p, j + k)
+    set_worm!(s, p′, j′, g - k)
+    return true
+end
+
+function recede_worm!(s::System, k::Int)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    g + k < s.M || return false
+    # new head: k beads back along the chain, on the predecessor of p past slice 1
+    p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
+    old = gather_chain!(s.work.old_a, s, p′, j′, k)
+    logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - window_pair_action(s, old, p′, j′, k)
+    metropolis(s.rng, logratio) || return false
+    set_worm!(s, p′, j′, g + k)
+    return true
+end
+
+"""
+    WormSwap(slices)
+
+Reconnects the worm's head to another worldline. With m = slices links (at most M-1) and
+αₖ the bead m links after the bead of particle k on the head's slice, choose k ≠ head with
+probability χₖ/Σ, χₖ = ρ₀(head, αₖ; mτ), Σ = Σₖ χₖ. The path from that bead δ to α is
+removed and a free bridge from the head to α is grown in its place; δ becomes the head. The
+acceptance is min(1, Σ/Σ′ · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ = Σₖ ρ₀(δ, α′ₖ; mτ) over k ≠ δ
+in the new configuration. Acts in the G sector only; needs N ≥ 2. Not tuned.
+"""
+struct WormSwap <: MonteCarloMove
+    slices::Int
+    stats::MoveStats
+end
+
+function WormSwap(slices::Integer)
+    slices >= 1 || throw(ArgumentError("a worm swap needs at least one link, got $slices"))
+    return WormSwap(Int(slices), MoveStats())
+end
+
+move_size(m::WormSwap) = m.slices
+tune!(::WormSwap, ::System) = nothing
+applicable(::WormSwap, s::System) = worm_open(s)
+
+function attempt!(move::WormSwap, s::System)
+    s.N >= 2 || return false
+    rng, w = s.rng, s.work
+    m = clamp(move.slices, 1, s.M - 1)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    jm, t = j + m, m * s.τ
+    xh = view(s.r, :, j, p)
+
+    # every particle other than the head's has a present path from slice j to its α (§12)
+    for k in 1:s.N
+        w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
+    end
+    maxw, total = shifted_total(w.logweights)
+    u = rand(rng) * total
+    d = 0
+    acc = 0.0
+    for k in 1:s.N
+        acc += exp(w.logweights[k] - maxw)
+        if u <= acc && k != p
+            d = k
+            break
+        end
+    end
+    d == 0 && (d = p == s.N ? s.N - 1 : s.N)   # u beyond the rounded total
+    logΣ = maxw + log(total)
+
+    # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
+    xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
+    for k in 1:s.N
+        w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
+    end
+    maxw′, total′ = shifted_total(w.logweights)
+    logΣ′ = maxw′ + log(total′)
+
+    old = gather_chain!(w.old_a, s, d, j, m)
+    new = propose_bridge!(s, w.bridge_a, xh, view(old, :, m + 1), m)
+    logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, new, d, j, m)
+    if interacting(s.interaction)
+        centre = view(old, :, 1)
+        mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
+        for i in 1:m
+            q, jj = chain_bead(s, d, j + i - 1)
+            logratio += pair_sum(s, view(new, :, i), view(new, :, i + 1), jj, q, 0) -
+                pair_sum(s, view(old, :, i), view(old, :, i + 1), jj, q, 0)
+        end
+    end
+
+    metropolis(rng, logratio) || return false
+    # the head's chain takes over d's chain from slice j+1, d takes over the gap and the tail
+    exchange_tails!(s, p, d, j + 1)
+    write_chain!(s, new, w.pot_a, p, j, m)
+    set_worm!(s, d, j, g)
     return true
 end

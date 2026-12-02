@@ -2,6 +2,7 @@
 # It depends on moves.jl and measurements.jl and nothing depends on it.
 
 @inline function step!(move::MonteCarloMove, s::System, tune::Bool)
+    applicable(move, s) || return nothing
     record!(move.stats, attempt!(move, s))
     tune && tune!(move, s)
     return nothing
@@ -19,6 +20,8 @@ end
 
 function cumulative_weights(moves::Tuple, weights::Tuple)
     isempty(moves) && throw(ArgumentError("need at least one move"))
+    # each OpenClose defines the G-sector constant C; two would define two targets
+    count(m -> m isa OpenClose, moves) <= 1 || throw(ArgumentError("at most one OpenClose move per tuple"))
     length(weights) == length(moves) || throw(ArgumentError("need one weight per move"))
     all(w -> w >= 0, weights) && sum(weights) > 0 || throw(ArgumentError("weights must be non-negative and not all zero"))
     c = accumulate(+, map(Float64, weights))
@@ -40,7 +43,7 @@ end
 function sweep!(s::System, moves::Tuple, cumulative::Tuple, nsteps::Int, measurements::Tuple, every::Int, tune::Bool)
     for step in 1:nsteps
         select_and_step!(moves, cumulative, rand(s.rng), s, tune)
-        step % every == 0 && measure_all!(measurements, s)
+        step % every == 0 && !worm_open(s) && measure_all!(measurements, s)
     end
     return s
 end
@@ -61,6 +64,10 @@ end
 
 Apply `nsteps` moves with frozen move sizes and call every measurement after each `every`
 moves. Each measurement must have been built for a system of the same shape as `s`.
+Measurements are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
+scheduled measurement is skipped, and moves that do not act in the current sector (the
+canonical moves in the G sector, the worm moves other than [`OpenClose`](@ref) in the Z
+sector) leave the configuration unchanged and are not counted as attempts.
 """
 function run!(
         s::System, moves::Tuple, nsteps::Integer, measurements::Tuple;

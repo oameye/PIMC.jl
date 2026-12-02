@@ -33,7 +33,13 @@ function free_N4_M16(; seed::Integer = 1234)
     return s, (CenterOfMass(0.5), Reshape(5), Swap(5)), (Energy(), Density(s; nbins = 16), PermutationCycles(s))
 end
 
-const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16)
+function worm_N4_M16(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 4, M = 16, β = 2.0, L = 8.0, seed, initial_extent = 2.0)
+    moves = (CenterOfMass(1.0), Reshape(5), OpenClose(15; sector_weight = 0.03), AdvanceRecede(4), WormSwap(6))
+    return s, moves, (Energy(), PairCorrelation(s; rmax = 4.0), PermutationCycles(s))
+end
+
+const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16)
 
 """A workload after `steps` thermalisation steps."""
 function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
