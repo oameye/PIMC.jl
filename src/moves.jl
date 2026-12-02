@@ -83,9 +83,12 @@ window_full(c::MoveStats) = c.window_attempted >= TUNE_EVERY
 # ---------------------------------------------------------------------------------------------
 # Action pieces. All take bead positions as vectors and the system for L, τ, λ.
 
-"""ln of the free propagator ρ₀(x, y; t) up to normalisation: -|x - y|²/4λt (minimum image)."""
+"""
+ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to normalisation
+(see `torus_log_propagator`): the weight of all the paths a bridge from x to y can take.
+"""
 @inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
-    -squared_distance(x, y, s.L) / (4 * s.λ * t)
+    torus_log_propagator(x, y, s.L, s.λ, t)
 
 """Pair action of the link (a → a′) against (b → b′), with a and a′ displaced by `δ`."""
 @inline function pair_link(
@@ -504,8 +507,8 @@ function tune!(move::OpenClose, s::System)
 end
 
 # ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor
-log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, rr::Float64) =
-    0.5 * s.dim * log(mbar / g) - rr / (4 * s.λ * g * s.τ) - log(move.sector_weight)
+log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
+    0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
 
 """Pair action of the links of `window` (columns 1..m+1) on the chain from `p0`, slice `j0`."""
 function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int, m::Int)
@@ -531,9 +534,9 @@ function attempt!(move::OpenClose, s::System)
     j = rand(rng, 1:s.M)
     g = rand(rng, 1:mbar)
     old = gather_chain!(w.old_a, s, p, j, g)
-    rr = squared_distance(view(old, :, 1), view(old, :, g + 1), s.L)
+    logρ = free_log_propagator(s, view(old, :, 1), view(old, :, g + 1), g * s.τ)
     # inverse of the close ratio: removed beads and links leave the weight
-    logratio = -log_close_weight(s, move, mbar, g, rr) + s.τ * cached_potential(s, p, j, 2:g) -
+    logratio = -log_close_weight(s, move, mbar, g, logρ) + s.τ * cached_potential(s, p, j, 2:g) -
         window_pair_action(s, old, p, j, g)
     metropolis(rng, logratio) || return false
     set_worm!(s, p, j, g)
@@ -546,8 +549,8 @@ function close_worm!(move::OpenClose, s::System, mbar::Int)
     w = s.work
     ends = gather_chain!(w.old_a, s, p, j, g)   # columns 1 and g+1: head and tail
     new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
-    rr = squared_distance(view(new, :, 1), view(new, :, g + 1), s.L)
-    logratio = log_close_weight(s, move, mbar, g, rr) + new_potential!(w.pot_a, s, new, 2:g) +
+    logρ = free_log_propagator(s, view(new, :, 1), view(new, :, g + 1), g * s.τ)
+    logratio = log_close_weight(s, move, mbar, g, logρ) + new_potential!(w.pot_a, s, new, 2:g) +
         window_pair_action(s, new, p, j, g)
     metropolis(s.rng, logratio) || return false
     write_chain!(s, new, w.pot_a, p, j, g)

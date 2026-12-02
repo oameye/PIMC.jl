@@ -24,3 +24,36 @@ end
     @test exchange_probability(β, M, d) ≈ 1 - wa
     @test exact_energy_2(β, M, d; κ = 0.0, bosons = false) ≈ 2 * exact_energy_1(β, M, d)
 end
+
+@testset "Ideal-boson recursion reproduces the one- and two-particle references" begin
+    β, M, d = 1.0, 10, 2
+    E1, f1 = trapped_bosons(β, M, d, 1)
+    @test E1 ≈ exact_energy_1(β, M, d)
+    @test f1 == [1.0]
+    E2, f2 = trapped_bosons(β, M, d, 2)
+    @test E2 ≈ exact_energy_2bosons(β, M, d)
+    @test f2[2] ≈ exchange_probability(β, M, d)
+    E4, f4 = trapped_bosons(2.0, 12, 2, 4)
+    @test sum(f4) ≈ 1
+    # continuum limit of four bosons in the 2D trap from Z₄ with z(kβ) = (2 sinh(kβ/2))⁻²
+    function lnZ4(β)
+        z(k) = (2sinh(k * β / 2))^-2
+        Z = [1.0]
+        for n in 1:4
+            push!(Z, sum(z(k) * Z[n - k + 1] for k in 1:n) / n)
+        end
+        return log(Z[5])
+    end
+    h = 1.0e-5
+    @test first(trapped_bosons(2.0, 4000, 2, 4)) ≈ -(lnZ4(2 + h) - lnZ4(2 - h)) / 2h rtol = 1.0e-6
+end
+
+@testset "Free bosons on the torus reach the classical and the ground-state limits" begin
+    L, λ, d, N = 4.0, 0.5, 2, 4
+    E, f = free_bosons(1.0e-3, L, λ, d, N)
+    @test E ≈ d * N / (2 * 1.0e-3) rtol = 1.0e-2          # equipartition at high temperature
+    @test f[1] ≈ 1 atol = 1.0e-2                           # and no exchange
+    E, f = free_bosons(200.0, L, λ, d, N)
+    @test abs(E) < 1.0e-6                                  # all particles in the k = 0 state
+    @test f ≈ fill(1 / N, N) atol = 1.0e-6                 # every cycle length equally likely
+end
