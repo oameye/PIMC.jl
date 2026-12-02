@@ -320,3 +320,86 @@ function distribution(c::PermutationCycles)
     length(c.acc) > 0 || throw(ArgumentError("no samples taken"))
     return eachindex(c.counts), c.counts ./ sum(c.counts)
 end
+
+"""
+Sum of the minimum-image displacements of every link, per coordinate, written to `total`
+(`dim` entries). For a closed configuration it is L times the winding number: the links of a
+permutation cycle return to their first bead, so their displacements add up to a lattice
+vector of the torus.
+"""
+function winding_sum!(total::Vector{Float64}, s::System)
+    checkbounds(total, 1:s.dim)
+    fill!(total, 0.0)
+    # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant, and d ∈ 1:dim, checked above
+    @inbounds for p in 1:s.N, j in 1:s.M
+        p′, j′ = successor(s, p, j)
+        for d in 1:s.dim
+            total[d] += min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+        end
+    end
+    return total
+end
+
+"""
+    winding_number(s::System) -> Vector{Int}
+
+Winding number W of a closed configuration: the number of times its worldlines, followed
+through the permutation, go round the periodic box in each coordinate, W = Σ_links Δ/L with
+Δ the minimum-image displacement of a link. It is zero when no path crosses the box. Throws
+an `ArgumentError` in [`Sector.G`](@ref Sector), where the open worldline does not return to
+its start.
+"""
+function winding_number(s::System)
+    worm_open(s) && throw(ArgumentError("the winding number is defined for closed configurations (Sector.Z) only"))
+    total = winding_sum!(zeros(s.dim), s)
+    return [round(Int, x / s.L) for x in total]
+end
+
+"""
+    WindingNumber(s; wmax = 8)
+
+Winding number of the configuration around the periodic box ([`winding_number`](@ref)).
+`estimate(w)` returns the mean square winding ⟨W²⟩ = ⟨Σ_a W_a²⟩ summed over the coordinates,
+with its error; `distribution(w)` returns the windings -wmax..wmax and the probability of
+each along one coordinate.
+"""
+struct WindingNumber
+    wmax::Int
+    counts::Vector{Float64}   # 2 wmax + 1: windings -wmax..wmax, over all coordinates
+    total::Vector{Float64}    # dim: link displacement sums of the current sample
+    acc::BinningAccumulator
+end
+
+function WindingNumber(s::System; wmax::Integer = 8)
+    wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
+    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), BinningAccumulator())
+end
+
+check_observable(w::WindingNumber, s::System) =
+    length(w.total) == s.dim ? nothing : throw(ArgumentError("WindingNumber was built for a different dimension"))
+
+function observe!(w::WindingNumber, s::System)
+    winding_sum!(w.total, s)
+    squared = 0
+    for x in w.total
+        W = round(Int, x / s.L)
+        squared += W^2
+        abs(W) <= w.wmax && (w.counts[W + w.wmax + 1] += 1)
+    end
+    push!(w.acc, Float64(squared))
+    return nothing
+end
+
+estimate(w::WindingNumber) = estimate(w.acc)
+
+"""
+    distribution(w::WindingNumber) -> (windings, P)
+
+The windings -wmax..wmax and the probability of each along one coordinate, averaged over the
+coordinates and conditioned on |W| ≤ wmax: larger windings are not counted.
+"""
+function distribution(w::WindingNumber)
+    length(w.acc) > 0 || throw(ArgumentError("no samples taken"))
+    total = sum(w.counts)
+    return (-w.wmax):w.wmax, total > 0 ? w.counts ./ total : copy(w.counts)
+end

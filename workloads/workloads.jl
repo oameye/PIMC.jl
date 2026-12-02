@@ -30,7 +30,7 @@ end
 
 function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s))
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s))
 end
 
 function worm_N4_M16(; seed::Integer = 1234)

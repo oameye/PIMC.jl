@@ -1,4 +1,5 @@
-# Four free bosons in a periodic box against the exact energy and cycle-length fractions.
+# Four free bosons in a periodic box against the exact energy, cycle-length fractions and
+# winding-number distribution.
 # The box is comparable to the thermal wavelength, so paths that wind around it and long
 # permutation cycles both carry weight. The default move sets run next to an explicit one, so
 # the worm moves are checked where periodic images matter.
@@ -7,21 +8,28 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 explicit_moves(s) = (Displace(1.0), Reshape(8), Permute(6))
+normalize_weights(w) = w ./ sum(w)
 
 @testset "Free bosons in a periodic box, $name moves" for (name, build, seed) in
     (("explicit", explicit_moves, 33), ("canonical", canonical_moves, 35), ("worm", worm_moves, 36))
     N, M, β, L, λ = 4, 16, 1.0, 4.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, seed)
-    E, C = sample!(
-        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s));
+    E, C, W = sample!(
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 4));
         thermalisation = 50_000, steps = 1_500_000,
     )
     exact, fractions = free_bosons(β, L, λ, 2, N)
+    W², P = free_boson_winding(β, L, λ, 2, N; wmax = 4)
     _, sampled = distribution(C)
+    _, windings = distribution(W)
     @info "free bosons, $name moves" exact energy = estimate(E) exchange = estimate(C) exact_exchange = 1 - fractions[1] fractions sampled
+    @info "free bosons, $name moves, winding" W² winding = estimate(W) P windings
     @test agrees(estimate(E), exact)
     @test agrees(estimate(C), 1 - fractions[1])
     @test sampled ≈ fractions atol = 0.02
+    @test agrees(estimate(W), W²)
+    @test windings ≈ P atol = 0.02
+    @test all(w -> abs(w) <= 4, winding_number(s)) || sector(s) == Sector.G
 end
 
 # One particle on a ring shorter than its thermal wavelength: most of the weight is in paths
@@ -30,11 +38,17 @@ end
 @testset "One free particle on a short ring winds around it" begin
     M, β, L, λ = 16, 1.0, 2.0, 0.5
     s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed = 34)
-    (E,) = sample!(s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    E, W = sample!(s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), WindingNumber(s; wmax = 3)); steps = 1_000_000)
     exact, _ = free_bosons(β, L, λ, 1, 1)
-    @info "free particle on a ring" exact energy = estimate(E) equipartition = 1 / 2β
+    W², P = free_boson_winding(β, L, λ, 1, 1; wmax = 3)
+    _, windings = distribution(W)
+    @info "free particle on a ring" exact energy = estimate(E) equipartition = 1 / 2β W² winding = estimate(W) P windings
     @test agrees(estimate(E), exact)
     @test !agrees(estimate(E), 1 / 2β)
+    # one cycle of one particle: P(W) ∝ exp(-W²L²/4λβ)
+    @test P ≈ normalize_weights([exp(-w^2 * L^2 / (4λ * β)) for w in -3:3]) atol = 1.0e-6
+    @test agrees(estimate(W), W²)
+    @test windings ≈ P atol = 0.01
 end
 
 # A time step so coarse that a single link reaches half way round the ring with probability

@@ -606,3 +606,44 @@ against the exact exchange probability and energy. Mutants that drop (m̄/g)^{d/
 drop Σ/Σ′ from `Swap`, double the walk variance or drop the potential of the new beads
 each fail these tests. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
+
+## 13. Winding number (`winding_number`, `WindingNumber`)
+
+Follow a permutation cycle of k particles through its kM links in unwrapped coordinates:
+start at a bead, and add the minimum-image displacement Δ of each link in turn. The walk
+ends on a periodic image of its first bead, so the displacements of the cycle add up to a
+lattice vector of the torus. Summed over all cycles of a closed configuration,
+
+    W_a = (1/L) Σ_links Δ_a     (integer, one per coordinate a)
+
+is the winding number: how many times the paths go round the box in coordinate a. The
+target π of §1 gives every link its nearest image, so W is a function of the stored
+configuration (r, P) and needs no state of its own. The code sums the displacements in
+floating point and rounds the quotient; the rounding error of the sum, of order NM ulp of
+L, is far below 1/2.
+
+Three properties follow from the definition.
+
+- W is unchanged by `Displace`, which translates a whole cycle and so keeps every Δ (§4).
+- W changes only through a segment redrawn to another image of its end point: `Reshape`,
+  `Permute` and the closing moves of the worm draw that image with its exact weight (§3), so
+  the winding sectors are sampled without a dedicated move.
+- W is not defined in the G sector: the open worldline does not return to its start, and
+  the sum over its present links is not a multiple of L.
+
+**Exact reference.** For ideal bosons a cycle of k particles is one free path of length kβ.
+A twist φ of the boundary condition along one coordinate multiplies a path of winding W by
+e^{iφW} and shifts the momenta of that coordinate to (2πm + φ)/L, so
+
+    z_k(φ) = [Σ_m exp(-kβλ((2πm + φ)/L)²)] · [Σ_m exp(-kβλ(2πm/L)²)]^{d-1}
+
+and the canonical recursion Z_n(φ) = (1/n) Σ_k z_k(φ) Z_{n-k}(φ) gives the characteristic
+function ⟨e^{iφW_a}⟩ = Z_N(φ)/Z_N(0). Its Fourier coefficients are the probabilities P(W_a).
+For one particle this is P(W) ∝ exp(-W²L²/(4λβ)), the Poisson resummation of z_1(φ). Free
+links are sampled exactly at any M, so the reference does not depend on M
+(`free_boson_winding` in `test/helpers/references.jl`).
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
+a box of the size of the thermal wavelength, with the explicit, the canonical and the worm
+move sets, and of one particle on a short ring. `test/observables/winding.jl` checks that
+`Displace` keeps W, that a trapped path has W = 0 and that the G sector is rejected.
