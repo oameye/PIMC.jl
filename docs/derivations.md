@@ -78,6 +78,24 @@ where wᵢ is the `weight` the move was built with.
 The kernel Σᵢ (wᵢ/Σw) Kᵢ is a mixture of kernels that each satisfy detailed balance with
 respect to π, so it satisfies it too.
 
+Any positive weights give the same stationary distribution, so they are chosen for
+efficiency. `Displace` moves all M beads of a cycle and costs as much, while `Reshape` and
+`Permute` move a window. The default sets give each window move M/4 attempts per
+displacement. Measured as (energy error)² × CPU time relative to equal weights, with the
+window moves at weight k:
+
+| system | k = 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|
+| trap, N = 1, M = 10 | 1.19 | 1.10 | 0.98 | 0.92 | 0.89 | 0.69 |
+| trap, harmonic pair, N = 2, M = 10 | 1.05 | 1.14 | 1.03 | 0.84 | 0.74 | 0.66 |
+| trap, harmonic pair, N = 4, M = 64 | 1.28 | 1.55 | 1.71 | 1.51 | 1.63 | 1.47 |
+| free, N = 4, M = 16 | 1.15 | 0.95 | 1.52 | 1.22 | 1.12 | 1.34 |
+| trap, contact, N = 8, M = 20 | 1.36 | 1.76 | 1.74 | 1.92 | 2.30 | 2.13 |
+| square lattice, N = 16, M = 100 | 1.93 | 3.11 | 3.70 | 6.05 | 5.90 | 6.05 |
+
+Each entry is the geometric mean of two seeded runs of 2.5 s, so differences of 20 % are
+noise. The best k grows with M and k = M/4 is at or near the plateau in every row.
+
 The move sizes (the `Displace` step and the `Reshape` window) adapt only inside
 `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
 with the kernels below. `test/moves/moves.jl` checks that the sizes are frozen.

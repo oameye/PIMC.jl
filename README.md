@@ -81,7 +81,9 @@ pair interaction), so they detect sampling bias independently of the Trotter err
 The suite in `benchmark/` is grouped as category / scenario / parameter: `Moves` (each move
 alone, per workload), `Sweeps` (the full move set with measurements), `Measurements`,
 `Scaling` (particle number with and without pair pruning, bead number), `Kernels` (bridge,
-potentials, pair actions) and `Setup` (system construction, propagator tables). The history of
+potentials, pair actions), `Setup` (system construction, propagator tables) and `Efficiency`
+(time for the default move set to bring the energy to 1 %, which measures statistical
+throughput and not time per step). The history of
 `main` is charted at <https://oameye.github.io/PIMC.jl/benchmark/>; pull requests are compared
 with their base in the job summary of the Benchmark workflow. Locally, `make benchmark` saves
 each run under `benchmark/results/` and prints its ratio to the previous run.
