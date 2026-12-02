@@ -8,18 +8,17 @@ space := $(empty) $(empty)
 
 JOBS ?= auto
 TEST_LOG ?= test-run.log
-# Every file in test/quality/ and test/strict/ is a gate.
+# Every file in test/quality/ is a gate.
 QUALITY := $(basename $(notdir $(wildcard test/quality/*.jl)))
-STRICT := $(basename $(notdir $(wildcard test/strict/*.jl)))
-ifeq ($(and $(QUALITY),$(STRICT)),)
-$(error no gate files found in test/quality/ or test/strict/)
+ifeq ($(QUALITY),)
+$(error no gate files found in test/quality/)
 endif
 # Tool versions, as Pkg version specifiers (a major, or major.minor below 1.0).
 RUNIC_VERSION ?= 1
 TRIMTRACE_VERSION ?= 1
 JULIAC_VERSION ?= 0.3
 
-.PHONY: test test-serial quality strict gates trim trim-exe benchmark format deps update help
+.PHONY: test test-serial quality gates trim trim-exe benchmark format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -30,25 +29,16 @@ test: ## Run the ordinary suite in parallel (log: test-run.log)
 test-serial: ## Run the ordinary suite on one worker, for debugging
 	set -o pipefail; $(JULIA) --project=test test/runtests.jl --jobs=1 2>&1 | tee $(TEST_LOG)
 
-# One gate: `make quality/jet`, `make strict/golden`. CI runs each gate this way.
+# One gate: `make quality/jet`. CI runs each gate this way.
 quality/%:
 	@echo "== $*"
 	$(JULIA) --project=test test/quality/$*.jl
 
-strict/%:
-	@echo "== $*"
-	$(JULIA) --project=test/strict -e 'using Pkg; Pkg.instantiate()'
-	$(JULIA) --project=test/strict test/strict/$*.jl
-
-quality: ## Run every static contract in test/quality/ (one: make quality/<name>)
+quality: ## Run every gate in test/quality/ (one: make quality/<name>)
 	@set -e; for f in $(QUALITY); do $(MAKE) --no-print-directory quality/$$f; done
 
-strict: ## Run the StrictMode gates in test/strict/ (one: make strict/<name>)
-	@set -e; for f in $(STRICT); do $(MAKE) --no-print-directory strict/$$f; done
-
-gates: ## Print the gate lists as JSON arrays (the CI matrix reads them)
+gates: ## Print the gate list as a JSON array (the CI matrix reads it)
 	@echo 'quality=[$(subst $(space),$(comma),$(patsubst %,"%",$(QUALITY)))]'
-	@echo 'strict=[$(subst $(space),$(comma),$(patsubst %,"%",$(STRICT)))]'
 
 trim: ## Record the suite's public calls and compile them with --trim=safe (TrimTrace)
 	$(JULIA) --project=test -e 'using Pkg; Pkg.instantiate()'

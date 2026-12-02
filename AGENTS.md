@@ -39,9 +39,8 @@ Use the Makefile:
 
 ```sh
 make test       # ordinary suite in parallel (ParallelTestRunner)
-make quality    # static contracts in test/quality/, one process per file (one: make quality/<name>)
-make strict     # allocation proofs and golden run in test/strict/ (one: make strict/<name>)
-make gates      # print the gate lists the CI matrix runs
+make quality    # gates in test/quality/, one process per file (one: make quality/<name>)
+make gates      # print the gate list the CI matrix runs
 make trim       # TrimTrace: public calls of the test suite under --trim=safe
 make trim-exe   # juliac --trim=safe on examples/trim/main.jl, then run it
 make benchmark  # run the suite, save it under benchmark/results/, compare with the previous run
@@ -76,7 +75,7 @@ The workloads in `workloads/` are the shared corpus that the inference and alloc
 
 ## Quality gates
 
-A gate is a file in `test/quality/` (environment `test/`) or `test/strict/` (its own environment, because StrictModeTest requires an older JET); the Makefile and the CI matrix read those directories, so a new gate is a new file and nothing else. **A gate exists only where a maintained package performs the check.** A rule above that no package checks is a review rule, not a hand-written source walk.
+A gate is a file in `test/quality/`, run in the test environment; the Makefile and the CI matrix read that directory, so a new gate is a new file and nothing else. The test environment holds JET at 0.12 because StrictModeTest requires it. **A gate exists only where a maintained package performs the check.** A rule above that no package checks is a review rule, not a hand-written source walk.
 
 | CI job | Tool | Proves |
 |---|---|---|

@@ -7,14 +7,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
-  # The gates are the files in test/quality/ (environment test/) and test/strict/
-  # (environment test/strict/, instantiated by its make target); the Makefile lists them and
-  # holds the commands.
+  # The gates are the files in test/quality/; the Makefile lists them and holds the commands.
   list:
     runs-on: ubuntu-latest
     outputs:
       quality: ${{ steps.list.outputs.quality }}
-      strict: ${{ steps.list.outputs.strict }}
     steps:
       - uses: actions/checkout@v7
       - id: list
@@ -35,18 +32,3 @@ jobs:
       - uses: julia-actions/cache@v3
       - run: make deps
       - run: make quality/${{ matrix.check }}
-  strict:
-    name: ${{ matrix.check }}
-    needs: list
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        check: ${{ fromJSON(needs.list.outputs.strict) }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.13'
-      - uses: julia-actions/cache@v3
-      - run: make strict/${{ matrix.check }}
