@@ -1,4 +1,4 @@
-# Gate 7: a short seeded run reproduces its recorded result. The sampled chain (bead
+# A short seeded run reproduces its recorded result. The sampled chain (bead
 # positions and move attempts) must be bit-identical, so a pure refactor cannot change what
 # is sampled. Estimators may be re-associated, so the energy is compared within 1000 ULP.
 # Re-record (delete test/golden/ and run locally) only for an intended change of the physics

@@ -1,4 +1,4 @@
-# Gate 2: every struct defined in PIMC has concretely typed fields (CheckConcreteStructs).
+# Every struct defined in PIMC has concretely typed fields (CheckConcreteStructs).
 using PIMC, CheckConcreteStructs, Test
 
 @testset "concrete fields" begin

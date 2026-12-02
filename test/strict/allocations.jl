@@ -1,4 +1,4 @@
-# Gate 4: the steady-state Monte Carlo path allocates nothing, proven over every code path by
+# The steady-state Monte Carlo path allocates nothing, proven over every code path by
 # AllocCheck through StrictModeTest. Covers the bridge sampler, the action terms of every
 # potential and interaction, each move alone, each measurement, and a full sweep with
 # measurements, for every workload. Throw branches (argument validation) are exempt.

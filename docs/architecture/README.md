@@ -3,7 +3,7 @@
 PIMC.jl samples the imaginary-time path integral of N bosons in continuous space. Everything
 below serves two contracts: the sampled distribution is exact for the chosen action
 (detailed balance, tested against exact finite-M results), and the Monte Carlo loop is
-statically dispatched, allocation-free and trimmable (gates 3 to 6).
+statically dispatched, allocation-free and trimmable (the `inference`, `allocations` and trim gates).
 
 ## Module map
 
@@ -32,7 +32,7 @@ accumulator ──────────────────────�
 
 `system.jl` uses geometry, potentials and interactions; `measurements.jl` also uses the
 accumulator and the pruning queries. Moves and measurements read the configuration and use
-none of each other's names (enforced in both directions); only `system.jl` writes the
+none of each other's names; only `system.jl` writes the
 configuration, and the driver `run.jl` is the only file that knows both.
 
 ## State ownership
@@ -41,6 +41,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 |---|---|---|---|
 | bead positions `r` (dim × M × N), wrapped into [-L, L) up to rounding | `System` | every coordinate in the closed box [-L, L] | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
+| worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
@@ -61,6 +62,4 @@ boundary checks rule out every mismatch first, and `VirialEnergy(s)` rejects an 
 potential or an interaction without a pair virial at construction. `measure!` called
 directly with a system its measurement was not built for may raise a `BoundsError`.
 
-See `decisions/` for the records behind these choices, `audit.md` for the state of every
-audited area and its gate, `tasks.md` for the task pool and `progress.md` for the log of
-governance rounds.
+See `decisions/` for the records behind these choices.

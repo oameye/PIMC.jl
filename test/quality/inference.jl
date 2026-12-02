@@ -1,4 +1,4 @@
-# Gate 3: no runtime dispatch or inference failure on the Monte Carlo path. Every workload
+# No runtime dispatch or inference failure on the Monte Carlo path. Every workload
 # is analysed through its public entry points: construction, thermalise!, run! and each
 # measurement. Reports are allowed only at the call sites listed in exemptions.jl.
 using PIMC, JET, Test
