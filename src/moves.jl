@@ -707,16 +707,16 @@ default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L /
 default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 
 # Selection weight of a move on a window of beads relative to Displace, which moves all M
-# beads of a cycle in one attempt and costs as much. M/4 attempts per displacement is where
-# the measured variance of the energy per unit of CPU time levels off (docs/derivations.md §2).
+# beads of a cycle in one attempt. max(1, M/4) is the largest weight that lost efficiency in
+# no measured system (docs/derivations.md §2).
 local_weight(s::System) = max(1.0, s.M / 4)
 
 """
     canonical_moves(s::System) -> (Displace, Reshape, Permute)
 
 A fresh set of the canonical moves with sizes and weights taken from `s`: a displacement of
-one thermal wavelength √(2λβ), windows of a quarter of the worldline, and M/4 attempts of
-each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
+one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
+attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
 `Reshape` from there.
 """
 function canonical_moves(s::System)
