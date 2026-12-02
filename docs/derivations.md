@@ -786,9 +786,26 @@ particle in the 2D trap at β = 1 and M = 10 it is 0.0412 ± 0.0002 of the exact
 three bosons at β = 2 and M = 16 the area formula reads 0.568 ± 0.007 against 0.672. For a potential that is not symmetric the
 estimator is the curvature of the discretised Z_M(ω) of the same rotated links.
 
-The estimator needs paths kept away from the box edges, where the minimum image would cut
-the area, so the constructor requires a confining potential, and at least two dimensions.
-A system in a periodic box takes the winding estimator (§14). A trapped system has a
+**The box.** The derivation is for a trap in free space: the rotation turns the free
+propagator of each link, and the area and r⊥ are measured from the trap centre. The run
+samples the torus, and the two coincide when (i) no bead comes near the box edge, so that
+the stored coordinates are the unwrapped ones, the trap has no seam and r × Δr is the area
+of the path, and (ii) no link has weight in another image (§1, `images_vanish`), so that
+the torus propagator of every link is the free one in double precision. For a trapped cloud
+far smaller than the box both hold: (ii) needs |Δ| < L/2 - 20/(cL) for every link,
+c = 1/(4λτ), which links of length √(2λτ) meet unless the box is a few thermal steps wide,
+and (i) is the stronger condition. Then the estimator is exact as it stands, and the image
+moments that the energies use (§8) would return the minimum-image values bit for bit; there
+is nothing to average. When (i) fails, the rotation about the trap centre is not a symmetry
+of the sampled system, which is a lattice of traps with seams, and no image average repairs
+the estimator. The constructor cannot decide (i), which depends on the cloud, so it is
+stated in the docstring and not checked: the constructor only requires a confining
+potential and at least two dimensions. For one particle at β = 1, M = 10 (cloud ⟨x²⟩ = 1.08
+per coordinate), boxes of L = 12, 40 and 400 give bit-identical chains and the exact
+fraction within 1.3σ, while L = 6 reads 0.192 ± 0.0015 and L = 4 reads 0.373 ± 0.003
+against 0.1476. A system in a periodic box takes the winding estimator (§14).
+
+A trapped system has a
 positive fraction without exchange: one quantum particle in its ground state does not
 respond to the rotation, so I/I_cl = 2βħΩ n(n+1)/(2n+1) with n the Bose factor of the trap,
 which tends to zero at low temperature.
@@ -817,5 +834,6 @@ for one particle (`test/scenarios/reference_energies.jl`).
 
 **Validated by** `test/scenarios/harmonic_trap_rotation.jl`: one particle in the 2D trap,
 and three bosons in two and three dimensions with the canonical and the worm moves.
-`test/observables/rotation.jl` checks the systems the estimator accepts and that the local
-fraction in a single bin is the global one.
+`test/observables/rotation.jl` checks the systems the estimator accepts, that the local
+fraction in a single bin is the global one, that the estimate does not depend on the box
+once the cloud is far from its edges, and that it is wrong when the cloud reaches them.

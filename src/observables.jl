@@ -549,9 +549,11 @@ the area A = ½ Σ_links r⊥ × Δr⊥ swept by the paths (Sindzingre, Klein an
 the curvature of ln Z at the bead count M of the system, not only in the limit τ → 0: the
 first term vanishes as τ → 0 and is what makes it exact at finite M. It applies to a system
 held by a confining potential, trapped bosons or a droplet; a trapped system has a positive
-fraction at low temperature even without exchange. It needs paths kept away from the box
-edges: an `ArgumentError` is thrown unless the potential confines
-([`confining`](@ref PIMC.confining)) and `dim ≥ 2`. A system in a periodic box takes
+fraction at low temperature even without exchange. It is exact only when the box is far
+larger than the cloud: no bead may come near a box edge, where the trap has a seam and the
+stored coordinates are wrapped, and no link may have weight in another periodic image. The
+constructor cannot check this, as it depends on the cloud; it throws an `ArgumentError`
+unless the potential confines ([`confining`](@ref PIMC.confining)) and `dim ≥ 2`. A system in a periodic box takes
 [`SuperfluidFraction`](@ref).
 
 `estimate(f)` returns the fraction, a ratio of two averages, with its error.
