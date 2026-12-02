@@ -26,7 +26,7 @@
 #
 # The coordinates need not be those of one particle in d dimensions: two distinguishable
 # particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential is
-# the pair potential, since the primitive pair action is -τ U per slice.
+# V(x₁) + V(x₂) + U(x₁ - x₂), since the primitive pair action is -τ U per slice.
 using LinearAlgebra: Diagonal, dot, kron
 
 """Cell-centred grid of `n` points on [-L/2, L/2)."""
@@ -83,17 +83,18 @@ function transfer_matrix(V, L, λ, τ, M; n, dim)
 end
 
 """
-    pair_on_ring(U, L, λ, τ, M; n, bosons) -> (; energy, r2, exchange)
+    pair_on_ring(V, U, L, λ, τ, M; n, bosons) -> (; energy, r2, exchange)
 
-Two particles on a ring of length `L` with the pair potential `U(r)` of their minimum-image
-separation in the primitive action: exact energy, mean square separation and probability of
-the exchanged permutation. The pair is one point (x₁, x₂) of a two-dimensional torus. For
+Two particles on a ring of length `L` in the one-body potential `V(x)` with the pair
+potential `U(r)` of their minimum-image separation, in the primitive action: exact energy,
+mean square separation and probability of the exchanged permutation. The pair is one point
+(x₁, x₂) of a two-dimensional torus with the potential V(x₁) + V(x₂) + U(x₁ - x₂). For
 bosons the path may also close onto the swapped point, which adds Tr(S T^M) with S the
-exchange of the two coordinates; S commutes with T.
+exchange of the two coordinates; S commutes with T because that potential is symmetric.
 """
-function pair_on_ring(U, L, λ, τ, M; n, bosons::Bool)
+function pair_on_ring(V, U, L, λ, τ, M; n, bosons::Bool)
     separation(x) = (r = x[1] - x[2]; r - L * round(r / L))
-    x, T, dT, P = transfer_operators(x -> U(separation(x)), L, λ, τ, M; n, dim = 2)
+    x, T, dT, P = transfer_operators(x -> V(x[1]) + V(x[2]) + U(separation(x)), L, λ, τ, M; n, dim = 2)
     rr = [separation((a, b))^2 for b in x for a in x]
     swap = vec(permutedims(reshape(1:(n^2), n, n)))          # index of (x₂, x₁)
     S = bosons ? view(P, swap, :) : zero(P)                  # S T^{M-1}

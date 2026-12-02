@@ -11,7 +11,7 @@ include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 
 const κ, β, M, L, λ = 4.0, 1.0, 10, 4.0, 0.5
 const GRID = 48
-exact_pair(; bosons, n = GRID) = pair_on_ring(r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
+exact_pair(; bosons, n = GRID) = pair_on_ring(x -> 0.0, r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
 
 # The minimum-image separation has a kink at half the ring, where the pair weight is
 # exp(-βκL²/8) = 3·10⁻⁴, so the grid sums converge only to second order there. On the grid

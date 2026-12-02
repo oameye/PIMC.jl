@@ -399,13 +399,14 @@ spacing for a smooth periodic V, once the spacing is below the link width √(2�
 of §8 is -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M, whose kinetic term is the squared link
 length averaged over the images, and the bead density is T^M(x, x)/Z_M.
 Two particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential
-is the pair potential, and for bosons the path may close onto the swapped point, which adds
+is V(x₁) + V(x₂) + U(x₁ - x₂), and for bosons the path may close onto the swapped point, which adds
 Tr(S T^M) with S the exchange of the coordinates.
 
 **Validated by** `test/scenarios/transfer_matrix_reference.jl` (harmonic ring polymer, free
 ring down to four beads where the images of a link matter, grid convergence, classical
 limit). It is the reference of
-`test/scenarios/optical_lattice_one_particle.jl` and `test/scenarios/harmonic_pair_ring.jl`.
+`test/scenarios/optical_lattice_one_particle.jl`, `test/scenarios/harmonic_pair_ring.jl` and
+`test/scenarios/harmonic_pair_lattice.jl`.
 
 ## 12. Canonical worm algorithm
 
