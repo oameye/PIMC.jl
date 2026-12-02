@@ -66,7 +66,7 @@ trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	    --project examples/trim examples/trim/main.jl
 	./build/trim/bin/pimc_trim
 
-benchmark: ## Run the runtime benchmarks and print a summary
+benchmark: ## Run the benchmarks, save them under benchmark/results/ and compare with the previous run
 	$(JULIA) --project=benchmark benchmark/run.jl
 
 format: ## Format sources, tests, benchmarks, workloads and examples with Runic

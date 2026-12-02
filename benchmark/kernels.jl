@@ -1,0 +1,25 @@
+using BenchmarkTools: BenchmarkGroup, @benchmarkable
+using PIMC: levy_bridge!, potential, pair_action, prepare_interaction
+using Random: Xoshiro
+
+# Kernels / <kernel> / <case>: the primitives every move is built from.
+function benchmark_kernels!(SUITE::BenchmarkGroup)
+    rng = Xoshiro(1)
+    for npoints in (8, 32, 128)
+        bridge = zeros(2, npoints)
+        SUITE["Kernels"]["levy_bridge!"]["points=$npoints"] =
+            @benchmarkable levy_bridge!($rng, $bridge, 8.0, 0.1, 0.5) seconds = 1
+    end
+    x = [0.3, -0.2]
+    for (label, V) in (
+            ("HarmonicTrap", HarmonicTrap(1.0)),
+            ("OpticalLattice", OpticalLattice(4.0, IntegerLattice.Square; scale = 0.5)),
+        )
+        SUITE["Kernels"]["potential"][label] = @benchmarkable potential($V, $x) seconds = 1
+    end
+    contact = prepare_interaction(ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32), 2, 0.1, 0.5)
+    for (label, U) in (("HarmonicPair", HarmonicPair(1.0)), ("ContactPropagator2D", contact))
+        SUITE["Kernels"]["pair_action"][label] = @benchmarkable pair_action($U, 0.5, 0.6, 0.02, 0.1, 0.5) seconds = 1
+    end
+    return SUITE
+end

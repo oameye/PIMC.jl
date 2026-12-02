@@ -70,9 +70,13 @@ pair interaction), so they detect sampling bias independently of the Trotter err
 
 ## Benchmarks
 
-The runtime of every move, measurement and sweep on `main` is tracked over time at
-<https://oameye.github.io/PIMC.jl/benchmark/>. Pull requests are compared with their base in
-the job summary of the Benchmark workflow. Locally: `make benchmark`.
+The suite in `benchmark/` is grouped as category / scenario / parameter: `Moves` (each move
+alone, per workload), `Sweeps` (the full move set with measurements), `Measurements`,
+`Scaling` (particle number with and without pair pruning, bead number), `Kernels` (bridge,
+potentials, pair actions) and `Setup` (system construction, propagator tables). The history of
+`main` is charted at <https://oameye.github.io/PIMC.jl/benchmark/>; pull requests are compared
+with their base in the job summary of the Benchmark workflow. Locally, `make benchmark` saves
+each run under `benchmark/results/` and prints its ratio to the previous run.
 
 ## Contributing
 We welcome contributions to PIMC! If you'd like to contribute, please follow these steps:

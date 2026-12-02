@@ -349,6 +349,14 @@ https://oameye.github.io/PIMC.jl/benchmark/ (github-action-benchmark, as in
 SecondQuantizedAlgebra.jl). Pull requests keep the AirspeedVelocity base-to-head comparison,
 which runs each revision's own script; a comparison against the history of `main` would
 mislead for stacked PRs and API changes. Alerts at 130 % comment on the commit and never fail.
+The PR table reports time and memory with the head/base ratio.
+
+The suite follows the layout of SecondQuantizedAlgebra.jl: category / scenario / parameter, one
+file per category (`Moves`, `Sweeps`, `Measurements`, `Scaling`, `Kernels`, `Setup`), tuned
+and reported as minimum estimates. New are the scaling series in N (an infinite-range pair
+interaction against a pruned finite-range one) and in M, the primitive kernels and the
+propagator-table setup cost. `make benchmark` saves each run under `benchmark/results/` with its
+time and commit and prints the ratio to the previous run.
 
 ## Remaining
 

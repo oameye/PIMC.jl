@@ -33,4 +33,4 @@ jobs:
           for rev in "$BASE" "$HEAD"; do
             benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir="$RUNNER_TEMP/results"
           done
-          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir="$RUNNER_TEMP/results" --mode=time,memory >> "$GITHUB_STEP_SUMMARY"
+          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir="$RUNNER_TEMP/results" --mode=time,memory --ratio >> "$GITHUB_STEP_SUMMARY"
