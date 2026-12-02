@@ -25,13 +25,20 @@ const MAX_IMAGES = 64
 const IMAGES_VANISH = 40.0
 
 """
+Whether the images Δ ± nL of a minimum-image coordinate difference of size `reach` can be
+left out of a Gaussian exp(-c x²): their weight relative to Δ itself is below 2⁻⁵³ (see
+`IMAGES_VANISH`).
+"""
+@inline images_vanish(reach::Float64, L::Float64, c::Float64) = c * L * (L - 2 * reach) > IMAGES_VANISH
+
+"""
 Weight w of the images Δ ± nL, n ≥ 1, of a minimum-image coordinate difference Δ relative to
 Δ itself, for a Gaussian exp(-c x²): Σ_{n≠0} exp(-c[(Δ + nL)² - Δ²]). Returns zero when
 1 + w is exactly 1 in Float64 (see `IMAGES_VANISH`), and stops adding images once a term no
 longer changes the sum; the terms decrease with n, so no later one would.
 """
 @inline function image_weight(Δ::Float64, L::Float64, c::Float64)
-    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return 0.0
+    images_vanish(abs(Δ), L, c) && return 0.0
     total = 0.0
     for n in 1:MAX_IMAGES
         term = exp(-c * n * L * (n * L + 2Δ)) + exp(-c * n * L * (n * L - 2Δ))
@@ -60,11 +67,11 @@ end
 """
 Mean of (Δ + nL)² over the images n of a minimum-image coordinate difference Δ, weighted by
 the Gaussian exp(-c (Δ + nL)²): the squared length a link of the torus propagator has on
-average, given its end points. It is Δ² when the other images cannot change 1 + w (see
-`image_weight`), and the sum stops under the same rule.
+average, given its end points. It is Δ² when the other images vanish, and the sum stops
+once a term no longer changes the total weight.
 """
-@inline function image_mean_square(Δ::Float64, L::Float64, c::Float64)
-    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return Δ^2
+function image_mean_square(Δ::Float64, L::Float64, c::Float64)
+    images_vanish(abs(Δ), L, c) && return Δ^2
     weight, square = 1.0, Δ^2
     for n in 1:MAX_IMAGES
         up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
@@ -81,13 +88,27 @@ over a time t: Σₐ ⟨(Δₐ + nL)²⟩ with the images n of every coordinate 
 exp(-(Δₐ + nL)²/4λt). It is the squared minimum-image distance when no other image
 contributes.
 """
-@inline function mean_squared_link(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+function mean_squared_link(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
     c = 1 / (4 * λ * t)
     rr = 0.0
     @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
         rr += image_mean_square(min_image(x[d] - y[d], L), L, c)
     end
     return rr
+end
+
+"""
+Squared minimum-image distance between two points of the box, and the largest coordinate
+of their minimum-image difference in absolute value.
+"""
+@inline function squared_distance_and_reach(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)
+    rr, reach = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        rr += Δ^2
+        reach = max(reach, abs(Δ))
+    end
+    return rr, reach
 end
 
 """Zero displacement, for links whose first particle is not shifted."""

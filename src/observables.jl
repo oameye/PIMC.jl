@@ -61,13 +61,17 @@ end
 observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 function thermodynamic_energy(s::System)
-    kinetic, pot = 0.0, 0.0
+    kinetic, reach, pot = 0.0, 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
-        kinetic += mean_squared_link(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
+        rr, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        kinetic += rr
+        reach = max(reach, far)
         pot += s.pot[j, p]
     end
+    # the links are longer than their minimum image when another image has weight
+    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = mean_squared_links(s))
     pair = 0.0
     if interacting(s.interaction)
         @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
@@ -83,6 +87,20 @@ function thermodynamic_energy(s::System)
         end
     end
     return s.dim * s.N / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
+end
+
+"""
+Σ over the links of their mean squared length under the torus propagator
+(`mean_squared_link`): the kinetic sum of the thermodynamic energy in a box that one link
+can cross.
+"""
+function mean_squared_links(s::System)
+    total = 0.0
+    @inbounds for p in 1:s.N, j in 1:s.M # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        p′, j′ = successor(s, p, j)
+        total += mean_squared_link(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
+    end
+    return total
 end
 
 function virial_energy(s::System)
