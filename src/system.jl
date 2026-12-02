@@ -15,11 +15,16 @@ struct Workspace
     pot_b::Vector{Float64}        # M: external potential along proposed chain B
     pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
     near::Vector{Bool}            # N: particles that may interact with the moved window
+    point_b::Vector{Float64}      # dim: the successor of the shifted bead
+    partner::Vector{Bool}         # N: particles a displaced worldline is evaluated against
+    pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
+    pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
 end
 
-Workspace(dim::Int, M::Int, N::Int) = Workspace(
+Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(M, N), fill(true, N),
+    zeros(dim), fill(false, N), cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
 )
 
 """
@@ -76,6 +81,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     r::Array{Float64, 3}
     pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
     radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
+    pairs::Array{Float64, 3}  # N × N × M: pair action of link j of p against link j of q, see commit_pairs!
     next::Vector{Int}
     worm::Worm
     seed::Int128
@@ -112,7 +118,8 @@ function System(
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
         Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
-        zeros(dim, beads, N), zeros(beads, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N)),
+        zeros(dim, beads, N), zeros(beads, N), zeros(N), interacting(U) ? zeros(N, N, beads) : zeros(0, 0, 0), collect(1:N), Worm(0, 0, 0),
+        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N), interacting(U)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -221,6 +228,11 @@ function initialise_paths!(s::System, extent::Float64)
         end
         refresh_bounds!(s, p)
     end
+    if interacting(s.interaction)
+        for j in 1:s.M, p in 1:s.N, q in 1:s.N
+            p == q || (s.pairs[q, p, j] = link_action(s, p, q, j))
+        end
+    end
     return s
 end
 
@@ -320,6 +332,94 @@ function shift_worldline!(s::System, p::Int, δ::Vector{Float64}, pot::AbstractV
 end
 
 """
+Pair action of the link leaving bead j of particle p against the link leaving bead j of
+particle q, from the stored positions: the value the pair cache holds for two present links.
+"""
+function link_action(s::System, p::Int, q::Int, j::Int)
+    p′, j′ = successor(s, p, j)
+    q′, _ = successor(s, q, j)
+    rr, rr′, dd = link_geometry(
+        view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+    )
+    return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+end
+
+"""
+Store the pair action of the `m` links of the chain starting at particle `p0`, slice `j0`,
+from layer `slot` of the trial buffer, where the move that proposed them left the action of
+window link i against the link of particle q on the same slice at `pair_trial[q, i, slot]`
+(zero for a link it skipped). Called after the beads are written, so the chain is followed
+through the new permutation. `a` and `b` name two particles whose tails from slice `from`
+were exchanged after the proposal was evaluated: on those rows their roles as partner q are
+swapped. Pass `a = b = 0` when no tails were exchanged.
+"""
+function commit_pairs!(s::System, p0::Int, j0::Int, m::Int, slot::Int, a::Int, b::Int, from::Int)
+    interacting(s.interaction) || return nothing
+    checkbounds(s.pairs, :, p0, j0)
+    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
+    checkbounds(s.work.pair_trial, :, m, slot)
+    @inbounds for i in 1:m # bounds: the checks above; chain_bead stays in 1:N × 1:M
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        exchanged = j0 + i - 1 <= s.M && j >= from
+        for q in 1:s.N
+            q == p && continue
+            source = exchanged ? (q == a ? b : (q == b ? a : q)) : q
+            u = s.work.pair_trial[source, i, slot]
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+"""Store the pair action `pair_mutual[i]` between two windows written from the same slice."""
+function commit_mutual_pairs!(s::System, n1::Int, n2::Int, j0::Int, m::Int)
+    interacting(s.interaction) || return nothing
+    checkbounds(s.pairs, n2, n1, j0)
+    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
+    @inbounds for i in 1:m # bounds: see commit_pairs!
+        p, j = chain_bead(s, n1, j0 + i - 1)
+        q, _ = chain_bead(s, n2, j0 + i - 1)
+        s.pairs[q, p, j] = s.work.pair_mutual[i]
+        s.pairs[p, q, j] = s.work.pair_mutual[i]
+    end
+    return nothing
+end
+
+"""Store the pair action of every link of worldline p against the particles outside its cycle from layer `slot`."""
+function commit_worldline_pairs!(s::System, p::Int, slot::Int)
+    interacting(s.interaction) || return nothing
+    checkbounds(s.pairs, :, p, :)
+    checkbounds(s.work.pair_trial, :, :, slot)
+    @inbounds for j in 1:s.M, q in 1:s.N # bounds: the checks above
+        s.work.incycle[q] && continue
+        u = s.work.pair_trial[q, j, slot]
+        s.pairs[q, p, j] = u
+        s.pairs[p, q, j] = u
+    end
+    return nothing
+end
+
+"""
+Recompute the pair action between the first `ncycle` particles of `work.cycle` after they
+were displaced together. The displacement leaves their separations unchanged only up to
+rounding, and the cache holds the value of the stored positions bit for bit.
+"""
+function refresh_cycle_pairs!(s::System, ncycle::Int)
+    interacting(s.interaction) || return nothing
+    checkbounds(s.work.cycle, 1:ncycle)
+    for c in 1:(ncycle - 1), e in (c + 1):ncycle
+        p, q = s.work.cycle[c], s.work.cycle[e]
+        for j in 1:s.M
+            u = link_action(s, p, q, j)
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+"""
 Exchange the worldline tails of particles n1 and n2 from slice `from` to M (none if
 from > M) and their successors in the permutation.
 """
@@ -331,6 +431,14 @@ function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
             s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
         end
         s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
+    end
+    if interacting(s.interaction)
+        # the links from slice `from` on change their particle label with their beads
+        @inbounds for j in from:s.M, q in 1:s.N # bounds: pairs is N × N × M, and see above
+            (q == n1 || q == n2) && continue
+            s.pairs[q, n1, j], s.pairs[q, n2, j] = s.pairs[q, n2, j], s.pairs[q, n1, j]
+            s.pairs[n1, q, j], s.pairs[n2, q, j] = s.pairs[n2, q, j], s.pairs[n1, q, j]
+        end
     end
     s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
     refresh_bounds!(s, n1)
@@ -345,7 +453,8 @@ Verify the internal consistency of a configuration without changing it: every co
 lies in the closed box [-L/2, L/2] (wrapping targets [-L/2, L/2), and rounding can land on
 L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
-recomputed value bit for bit, the worldline bounds used for pair pruning are exact, and a
+recomputed value bit for bit, so does the cached pair action of every pair of present links,
+the worldline bounds used for pair pruning are exact, and a
 worm, if open, has a head inside the system and a gap below M. Positions and potentials are
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
@@ -362,6 +471,13 @@ function check_invariants(s::System)
     for p in 1:s.N, j in 1:s.M
         s.pot[j, p] === potential(s.potential, view(s.r, :, j, p)) ||
             error("cached potential of bead $j of particle $p is stale")
+    end
+    if interacting(s.interaction)
+        for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
+            link_present(s, p, j) && link_present(s, q, j) || continue
+            s.pairs[q, p, j] === s.pairs[p, q, j] === link_action(s, p, q, j) ||
+                error("cached pair action of particles $p and $q on slice $j is stale")
+        end
     end
     if pruned(s)
         for p in 1:s.N

@@ -116,6 +116,58 @@ function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Fl
     return total
 end
 
+"""
+The same sum as [`pair_sum`](@ref) for a proposed link, which is window link `i` of trial
+layer `slot`: every term is also stored in `pair_trial[q, i, slot]`, and a skipped particle
+gets zero there, for `commit_pairs!` to store once the proposal is accepted.
+"""
+function pair_sum_trial!(
+        s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int,
+        i::Int, slot::Int,
+    )
+    total = 0.0
+    trial = s.work.pair_trial
+    checkbounds(s.r, :, j, :)
+    checkbounds(trial, :, i, slot)
+    @inbounds for q in 1:s.N # bounds: the two checks above, q ∈ 1:N, System shape invariant
+        if q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)
+            trial[q, i, slot] = 0.0
+            continue
+        end
+        q′, j′ = successor(s, q, j)
+        u = pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+        trial[q, i, slot] = u
+        total += u
+    end
+    return total
+end
+
+"""
+Pair action of the present link leaving bead j of particle p against every particle except
+`skip`, read from the cache. Pairs beyond the interaction range hold an exact zero, so no
+pruning is needed; links that are absent in the G sector are left out.
+"""
+function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
+    total = 0.0
+    checkbounds(s.pairs, :, p, j)
+    @inbounds for q in 1:s.N # bounds: the check above and q ∈ 1:N
+        (q == p || q == skip || !link_present(s, q, j)) && continue
+        total += s.pairs[q, p, j]
+    end
+    return total
+end
+
+"""Cached pair action of the `m` present links of the chain starting at particle `p0`, slice `j0`."""
+function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
+    interacting(s.interaction) || return 0.0
+    total = 0.0
+    for i in 1:m
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        total += cached_pair_sum(s, p, j, 0)
+    end
+    return total
+end
+
 function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
     check_window(s, buffer, p0, j0, m)
     @inbounds for i in 0:m # bounds: check_window
@@ -258,24 +310,44 @@ function attempt!(move::Displace, s::System)
     end
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
-        @inbounds for c in 1:ncycle, q in 1:s.N # bounds: see above
+        @inbounds for c in 1:ncycle # bounds: see above
             p = w.cycle[c]
-            (w.incycle[q] || apart(s, p, q, δ)) && continue
+            for q in 1:s.N
+                w.partner[q] = !(w.incycle[q] || apart(s, p, q, δ))
+            end
             for j in 1:s.M
                 p′, j′ = successor(s, p, j)
-                q′, _ = successor(s, q, j)
-                a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
-                b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                logratio += pair_link(s, a, a′, b, b′, w.shift) - pair_link(s, a, a′, b, b′)
+                # the shifted beads as shift_worldline! will store them, so that the cached
+                # action equals the one recomputed from the stored positions
+                for d in 1:s.dim
+                    w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
+                    w.point_b[d] = wrap(s.r[d, j′, p′] + w.shift[d], s.L)
+                end
+                for q in 1:s.N
+                    if !w.partner[q]
+                        w.pair_trial[q, j, c] = 0.0   # in the cycle, or out of range before and after
+                        continue
+                    end
+                    q′, _ = successor(s, q, j)
+                    u = pair_link(s, w.point, w.point_b, view(s.r, :, j, q), view(s.r, :, j′, q′))
+                    w.pair_trial[q, j, c] = u
+                    logratio += u - s.pairs[q, p, j]
+                end
             end
         end
     end
 
     accepted = metropolis(rng, logratio)
+    if accepted
+        @inbounds for c in 1:ncycle # bounds: see above
+            p = w.cycle[c]
+            shift_worldline!(s, p, w.shift, view(w.pot_cycle, :, c))
+            commit_worldline_pairs!(s, p, c)
+        end
+        refresh_cycle_pairs!(s, ncycle)
+    end
     @inbounds for c in 1:ncycle # bounds: see above
-        p = w.cycle[c]
-        w.incycle[p] = false
-        accepted && shift_worldline!(s, p, w.shift, view(w.pot_cycle, :, c))
+        w.incycle[w.cycle[c]] = false
     end
     return accepted
 end
@@ -326,14 +398,15 @@ function attempt!(move::Reshape, s::System)
         mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
         for i in 1:m
             p, j = chain_bead(s, p0, j0 + i - 1)
-            logratio += pair_sum(s, view(new, :, i), view(new, :, i + 1), j, p, 0) -
-                pair_sum(s, view(old, :, i), view(old, :, i + 1), j, p, 0)
+            logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), j, p, 0, i, 1) -
+                cached_pair_sum(s, p, j, 0)
         end
     end
 
-    accepted = metropolis(rng, logratio)
-    accepted && write_chain!(s, new, w.pot_a, p0, j0, m)
-    return accepted
+    metropolis(rng, logratio) || return false
+    write_chain!(s, new, w.pot_a, p0, j0, m)
+    commit_pairs!(s, p0, j0, m, 1, 0, 0, 1)
+    return true
 end
 
 function tune!(move::Reshape, s::System)
@@ -432,12 +505,10 @@ function attempt!(move::Permute, s::System)
             pb, _ = chain_bead(s, n2, j0 + i - 1)
             a, a′ = view(newA, :, i), view(newA, :, i + 1)
             b, b′ = view(newB, :, i), view(newB, :, i + 1)
-            oa, oa′ = view(oldA, :, i), view(oldA, :, i + 1)
-            ob, ob′ = view(oldB, :, i), view(oldB, :, i + 1)
-            logratio += pair_sum(s, a, a′, j, pa, pb) + pair_sum(s, b, b′, j, pa, pb) +
-                pair_link(s, a, a′, b, b′) -
-                pair_sum(s, oa, oa′, j, pa, pb) - pair_sum(s, ob, ob′, j, pa, pb) -
-                pair_link(s, oa, oa′, ob, ob′)
+            w.pair_mutual[i] = pair_link(s, a, a′, b, b′)
+            logratio += pair_sum_trial!(s, a, a′, j, pa, pb, i, 1) + pair_sum_trial!(s, b, b′, j, pa, pb, i, 2) +
+                w.pair_mutual[i] -
+                cached_pair_sum(s, pa, j, pb) - cached_pair_sum(s, pb, j, pa) - s.pairs[pb, pa, j]
         end
     end
 
@@ -446,6 +517,10 @@ function attempt!(move::Permute, s::System)
     exchange_tails!(s, n1, n2, jm)
     write_chain!(s, newA, w.pot_a, n1, j0, m)
     write_chain!(s, newB, w.pot_b, n2, j0, m)
+    # the window lies before slice jm, or past slice M on rows that were not exchanged
+    commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
+    commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
+    commit_mutual_pairs!(s, n1, n2, j0, m)
     return true
 end
 
@@ -510,7 +585,10 @@ end
 log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
     0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
 
-"""Pair action of the links of `window` (columns 1..m+1) on the chain from `p0`, slice `j0`."""
+"""
+Pair action of the proposed links of `window` (columns 1..m+1) on the chain from `p0`, slice
+`j0`, left in layer 1 of the trial buffer for `commit_pairs!`.
+"""
 function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     centre = view(window, :, 1)
@@ -518,7 +596,7 @@ function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int
     total = 0.0
     for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
-        total += pair_sum(s, view(window, :, i), view(window, :, i + 1), j, p, 0)
+        total += pair_sum_trial!(s, view(window, :, i), view(window, :, i + 1), j, p, 0, i, 1)
     end
     return total
 end
@@ -537,7 +615,7 @@ function attempt!(move::OpenClose, s::System)
     logρ = free_log_propagator(s, view(old, :, 1), view(old, :, g + 1), g * s.τ)
     # inverse of the close ratio: removed beads and links leave the weight
     logratio = -log_close_weight(s, move, mbar, g, logρ) + s.τ * cached_potential(s, p, j, 2:g) -
-        window_pair_action(s, old, p, j, g)
+        cached_window_action(s, p, j, g)
     metropolis(rng, logratio) || return false
     set_worm!(s, p, j, g)
     return true
@@ -555,6 +633,7 @@ function close_worm!(move::OpenClose, s::System, mbar::Int)
     metropolis(s.rng, logratio) || return false
     write_chain!(s, new, w.pot_a, p, j, g)
     set_worm!(s, 0, 0, 0)
+    commit_pairs!(s, p, j, g, 1, 0, 0, 1)
     return true
 end
 
@@ -604,6 +683,7 @@ function advance_worm!(s::System, k::Int)
     write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
     p′, j′ = chain_bead(s, p, j + k)
     set_worm!(s, p′, j′, g - k)
+    commit_pairs!(s, p, j, k, 1, 0, 0, 1)
     return true
 end
 
@@ -612,8 +692,7 @@ function recede_worm!(s::System, k::Int)
     g + k < s.M || return false
     # new head: k beads back along the chain, on the predecessor of p past slice 1
     p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
-    old = gather_chain!(s.work.old_a, s, p′, j′, k)
-    logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - window_pair_action(s, old, p′, j′, k)
+    logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p′, j′, g + k)
     return true
@@ -686,8 +765,8 @@ function attempt!(move::Swap, s::System)
         mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
         for i in 1:m
             q, jj = chain_bead(s, d, j + i - 1)
-            logratio += pair_sum(s, view(new, :, i), view(new, :, i + 1), jj, q, 0) -
-                pair_sum(s, view(old, :, i), view(old, :, i + 1), jj, q, 0)
+            logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), jj, q, 0, i, 1) -
+                cached_pair_sum(s, q, jj, 0)
         end
     end
 
@@ -696,6 +775,8 @@ function attempt!(move::Swap, s::System)
     exchange_tails!(s, p, d, j + 1)
     write_chain!(s, new, w.pot_a, p, j, m)
     set_worm!(s, d, j, g)
+    # the proposal saw the head's tail as particle p and the window as particle d
+    commit_pairs!(s, p, j, m, 1, p, d, j + 1)
     return true
 end
 

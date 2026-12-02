@@ -43,6 +43,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
 | worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
+| pair cache `pairs` (N × N × M), interacting systems only | `System` | `pairs[q, p, j] == pairs[p, q, j] ==` the recomputed pair action of links j of p and q, bit for bit, when both are present | `initialise_paths!`, `commit_pairs!`, `commit_mutual_pairs!`, `commit_worldline_pairs!`, `refresh_cycle_pairs!`, `exchange_tails!` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
 | RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
