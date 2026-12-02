@@ -13,7 +13,7 @@ chemical potential), in which N changes.
 ## Options
 
 1. A separate `WormSystem` type wrapping `System`. Keeps `System` unchanged, but doubles the
-   API (`run!`, measurements, accessors) and every hot-path function would need methods for
+   API (`measure!`, measurements, accessors) and every hot-path function would need methods for
    both.
 2. Worm state in `System`, absent beads kept in storage. `r` stays `dim × M × N`; the G
    sector is a small mutable `Worm(head, slice, gap)` with `gap == 0` for the Z sector (a
@@ -25,12 +25,12 @@ chemical potential), in which N changes.
 ## Decision
 
 Option 2, canonical only. Complementary updates are single moves (`OpenClose`,
-`AdvanceRecede`) so their selection probability cancels; `WormSwap` is its own inverse. The
+`AdvanceRecede`) so their selection probability cancels; `Swap` is its own inverse. The
 driver skips moves that do not act in the current sector (`applicable`), which is the
 identity kernel, and takes measurements in the Z sector only. The G-sector constant
 C = w (4πλm̄τ)^(-d/2)/(N M m̄) lives in `OpenClose` as the dimensionless sector weight w,
 tuned during thermalisation like the other move sizes. It is the only sector-changing move,
-and `run!` and `thermalise!` reject a tuple with two of them, which would define two targets.
+and `measure!` and `thermalise!` reject a tuple with two of them, which would define two targets.
 Pair sums skip absent links (`link_present`). The gap stays below M, so absent links lie on
 distinct slices and the presence test is O(1).
 

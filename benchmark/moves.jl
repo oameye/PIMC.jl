@@ -6,10 +6,10 @@ function benchmark_moves!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
         s, moves, _ = thermalised(build)
         for (i, move) in enumerate(moves)
-            weights = ntuple(k -> k == i ? 1.0 : 0.0, length(moves))
+            alone = (move,)
             home = home_sector(move)
             SUITE["Moves"][string(nameof(typeof(move)))][string(name)] =
-                @benchmarkable run!($s, $moves, 1_000, (); weights = $weights) setup = to_sector!($s, $moves, $home) seconds = 1
+                @benchmarkable measure!($s, $alone, (); steps = 1_000) setup = to_sector!($s, $moves, $home) seconds = 1
         end
     end
     return SUITE

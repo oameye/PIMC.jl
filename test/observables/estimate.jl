@@ -3,7 +3,7 @@ using Random: Xoshiro, randn
 
 @testset "Binning accumulator" begin
     rng = Xoshiro(1)
-    acc = BinningAccumulator()
+    acc = PIMC.BinningAccumulator()
     for _ in 1:100_000
         push!(acc, 2.0 + randn(rng))
     end
@@ -13,7 +13,7 @@ using Random: Xoshiro, randn
 
     # AR(1) series with correlation ϕ: the blocked error exceeds the naive one by √((1+ϕ)/(1-ϕ))
     ϕ = 0.9
-    acc = BinningAccumulator()
+    acc = PIMC.BinningAccumulator()
     x = 0.0
     for _ in 1:400_000
         x = ϕ * x + randn(rng)
@@ -25,7 +25,7 @@ using Random: Xoshiro, randn
 end
 
 @testset "Few samples report at least the naive error" begin
-    acc = BinningAccumulator()
+    acc = PIMC.BinningAccumulator()
     for x in (1.0, 3.0, 2.0, 5.0, 4.0)
         push!(acc, x)
     end

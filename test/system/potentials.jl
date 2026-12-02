@@ -8,11 +8,28 @@ using PIMC: potential, virial
 end
 
 @testset "Optical lattices" begin
-    for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65)
+    for lattice in (integer_lattice(1), integer_lattice(25), integer_lattice(65))
         V = OpticalLattice(3.0, lattice; scale = 0.7)
         @test potential(V, [0.0, 0.0]) ≈ 3.0      # all beams in phase at the origin
     end
+    # one beam per Gaussian integer of norm n
+    @test length(integer_lattice(1)) == 4
+    @test length(integer_lattice(25)) == 12
+    @test length(integer_lattice(65)) == 16
+    @test sort(integer_lattice(1)) ≈ [-π / 2, 0, π / 2, π]
+    @test atan(4, 3) in integer_lattice(25)
+    @test_throws ArgumentError integer_lattice(3)
+    @test_throws ArgumentError integer_lattice(0)
     hex = OpticalLattice(1.0, [2π * k / 3 for k in 0:2])
     @test potential(hex, [2 / √3, 0.0]) ≈ 1.0
     @test potential(hex, [0.0, 2 / 3]) ≈ 1.0
+end
+
+@testset "Cloud size" begin
+    using PIMC: cloud_size
+    @test cloud_size(NoPotential(), 0.5, 1.0) == Inf
+    @test cloud_size(HarmonicTrap(0.0), 0.5, 1.0) == Inf
+    # ⟨x²⟩ = coth(β/2)/2 for ħ = m = ω = 1; the ground-state width at low temperature
+    @test cloud_size(HarmonicTrap(1.0), 0.5, 1.0)^2 ≈ coth(0.5) / 2
+    @test cloud_size(HarmonicTrap(1.0), 0.5, 100.0)^2 ≈ 0.5
 end

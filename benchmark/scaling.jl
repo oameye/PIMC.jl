@@ -6,8 +6,8 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # N = 4, for the sweep and the energy estimator, whose cost is linear in M.
 function scaling_system(U, N, M)
     s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 16.0, seed = 1234, initial_extent = 4.0)
-    moves = (CenterOfMass(1.0), Reshape(5), Swap(5))
-    thermalise!(s, moves, 2_000)
+    moves = (Displace(1.0), Reshape(5), Permute(5))
+    thermalise!(s, moves; steps = 2_000)
     return s, moves
 end
 
@@ -18,13 +18,13 @@ function benchmark_scaling!(SUITE::BenchmarkGroup)
     )
     for (label, U) in interactions, N in (4, 8, 16, 32)
         s, moves = scaling_system(U, N, 20)
-        SUITE["Scaling"]["Particles, $label"]["N=$N"] = @benchmarkable run!($s, $moves, 1_000, ()) seconds = 1
+        SUITE["Scaling"]["Particles, $label"]["N=$N"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
     end
     for M in (16, 64, 256)
         s, moves = scaling_system(HarmonicPair(1.0), 4, M)
-        E = Energy()
-        SUITE["Scaling"]["Beads, sweep"]["M=$M"] = @benchmarkable run!($s, $moves, 1_000, ()) seconds = 1
-        SUITE["Scaling"]["Beads, Energy"]["M=$M"] = @benchmarkable measure!($E, $s) seconds = 1
+        E = ThermodynamicEnergy(s)
+        SUITE["Scaling"]["Beads, sweep"]["M=$M"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
+        SUITE["Scaling"]["Beads, Energy"]["M=$M"] = @benchmarkable observe!($E, $s) seconds = 1
     end
     return SUITE
 end

@@ -2,8 +2,8 @@
 Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks.
 """
 struct Workspace
-    bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Swap)
-    bridge_b::Matrix{Float64}     # dim × M: proposed chain B (Swap)
+    bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Permute)
+    bridge_b::Matrix{Float64}     # dim × M: proposed chain B (Permute)
     old_a::Matrix{Float64}        # dim × M: current chain A
     old_b::Matrix{Float64}        # dim × M: current chain B
     shift::Vector{Float64}        # dim: centre-of-mass displacement
@@ -45,18 +45,20 @@ mutable struct Worm
 end
 
 """
-    System(potential, interaction = NoInteraction(); N, M, β, L, dim = 2, λ = 0.5, seed,
-           initial_extent = L)
+    System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5, seed,
+           initial_extent)
 
-`N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`
-(time step τ = β/M), in the periodic box [-L, L)^dim. `λ = ħ²/2m` sets the kinetic scale.
+`N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
+in the periodic box [-L, L)^dim. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
+bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
-[-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. For a trap in a large box,
-start compactly (`initial_extent` of a few trap lengths): particles placed on opposite sides of
-the box are close through the periodic boundary, which a long-range pair potential can turn
-into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
+[-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. By default that is three
+thermal cloud sizes of the potential ([`cloud_size`](@ref PIMC.cloud_size)) and the whole
+box for a potential that does not confine. A compact start matters for a trap in a large
+box: particles placed on opposite sides are close through the periodic boundary, which a
+long-range pair potential can turn into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
 `seed`, any integer representable as an `Int128` (a fresh random seed by default,
 returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
@@ -81,36 +83,49 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     work::Workspace
 end
 
+# The bead count from exactly one of M and τ; 0 stands for "not given". The inputs are any
+# Real, so the return type is declared: the array shapes below depend on it.
+function bead_count(β::Real, M::Integer, τ::Real)::Int
+    (M == 0) != (τ == 0) || throw(ArgumentError("give exactly one of the bead count M and the time step τ"))
+    M == 0 || return Int(M)
+    0 < τ < Inf || throw(ArgumentError("τ must be positive and finite, got $τ"))
+    beads = round(Int, Float64(β) / Float64(τ))
+    isapprox(beads * τ, β; rtol = 1.0e-8) || throw(ArgumentError("τ = $τ does not divide β = $β into whole time steps"))
+    return beads
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
-        N::Integer, M::Integer, β::Real, L::Real, dim::Integer = 2, λ::Real = 0.5,
-        seed::Integer = rand(RandomDevice(), UInt64), initial_extent::Real = L,
+        N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
+        seed::Integer = rand(RandomDevice(), UInt64),
+        initial_extent::Real = min(L, 3 * cloud_size(potential, Float64(λ), Float64(β))),
     )
     N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
-    M >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $M"))
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
+    beads = bead_count(β, M, τ)
+    beads >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $beads"))
     dim >= 1 || throw(ArgumentError("dim must be positive"))
     0 < initial_extent <= L || throw(ArgumentError("initial_extent must lie in (0, L]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
-    τ = β / M
+    step = convert(Float64, β) / beads
     check_dimension(potential, Int(dim))
-    U = prepare_interaction(interaction, Int(dim), Float64(τ), Float64(λ))
+    U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
-        Int(dim), Int(N), Int(M), Float64(β), Float64(τ), Float64(L), Float64(λ), potential, U,
-        zeros(dim, M, N), zeros(M, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), Int(M), Int(N)),
+        Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
+        zeros(dim, beads, N), zeros(beads, N), zeros(N), collect(1:N), Worm(0, 0, 0), Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
 end
 
 """Number of particles N."""
-particle_count(s::System) = s.N
+nparticles(s::System) = s.N
 
 """Number of beads M per worldline."""
-bead_count(s::System) = s.M
+nslices(s::System) = s.M
 
 """Imaginary time step τ = β/M."""
-imaginary_time_step(s::System) = s.τ
+timestep(s::System) = s.τ
 
 """Seed of the random number generator of `s`; `System(...; seed = rng_seed(s))` repeats the run."""
 rng_seed(s::System) = s.seed

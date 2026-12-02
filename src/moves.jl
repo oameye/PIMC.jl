@@ -1,24 +1,25 @@
 """
-    MonteCarloMove
+    AbstractMove
 
 A Metropolis–Hastings update of a [`System`](@ref). Moves are passed to [`thermalise!`](@ref)
-and [`run!`](@ref) as a tuple, so selection is statically dispatched. Each move counts its
-attempts and acceptances. `CenterOfMass` and `Reshape` tune their size ([`move_size`](@ref))
+and [`measure!`](@ref) as a tuple, so selection is statically dispatched; a move is chosen
+with probability proportional to its `weight`. Each move counts its attempts and acceptances. `Displace` and `Reshape` tune their size ([`move_size`](@ref))
 towards a target acceptance window, and `OpenClose` its sector weight towards a target time
 in the G sector, during thermalisation; during measurement they are frozen.
 
-The set of moves is closed: `CenterOfMass`, `Reshape`, `Swap` and the worm moves
-`OpenClose`, `AdvanceRecede` and `WormSwap` share the system's scratch buffers and their detailed balance is tested against exact results, so `MonteCarloMove` is
-not an extension point. A move instance holds mutable counters and its tuned size, so it
-belongs to one chain; give every system its own moves.
+The set of moves is closed: `Displace`, `Reshape`, `Permute` and the worm moves
+`OpenClose`, `AdvanceRecede` and `Swap` share the system's scratch buffers and their detailed
+balance is tested against exact results, so `AbstractMove` is not an extension point. A move instance holds mutable counters and its tuned size, so it
+belongs to one chain; give every system its own moves ([`canonical_moves`](@ref),
+[`worm_moves`](@ref)).
 """
-abstract type MonteCarloMove end
+abstract type AbstractMove end
 
 """
-    move_size(m::MonteCarloMove)
+    move_size(m::AbstractMove)
 
-Current size of move `m`: the maximal displacement of [`CenterOfMass`](@ref), the maximal
-window of [`Reshape`](@ref), the window of [`Swap`](@ref) and [`WormSwap`](@ref), the
+Current size of move `m`: the maximal displacement of [`Displace`](@ref), the maximal
+window of [`Reshape`](@ref), the window of [`Permute`](@ref) and [`Swap`](@ref), the
 largest gap of [`OpenClose`](@ref) and the largest step of [`AdvanceRecede`](@ref), in links.
 A window is used clamped to at most M - 1 links (M - 2 for `AdvanceRecede`) of the system
 it is applied to.
@@ -29,7 +30,7 @@ function move_size end
 Whether `move` acts on the current sector of `s`. The canonical moves act on closed
 configurations only; in the G sector the driver skips them, which is the identity kernel.
 """
-applicable(::MonteCarloMove, s::System) = !worm_open(s)
+applicable(::AbstractMove, s::System) = !worm_open(s)
 
 const TUNE_EVERY = 100
 
@@ -43,14 +44,19 @@ end
 
 MoveStats() = MoveStats(0, 0, 0, 0)
 
+function selection_weight(weight::Real)
+    0 < weight < Inf || throw(ArgumentError("weight must be positive and finite, got $weight"))
+    return Float64(weight)
+end
+
 """Fraction of accepted attempts since construction."""
-function acceptance_ratio(m::MonteCarloMove)
+function acceptance_ratio(m::AbstractMove)
     c = m.stats
     return c.attempted == 0 ? 0.0 : c.accepted / c.attempted
 end
 
 """Number of attempts since construction."""
-attempts(m::MonteCarloMove) = m.stats.attempted
+attempts(m::AbstractMove) = m.stats.attempted
 
 function record!(c::MoveStats, accepted::Bool)
     c.attempted += 1
@@ -199,7 +205,7 @@ end
 # ---------------------------------------------------------------------------------------------
 
 """
-    CenterOfMass(step)
+    Displace(step; weight = 1)
 
 Rigid displacement of one permutation cycle by δ uniform in [-step, step]^dim. A particle is
 chosen uniformly and its whole cycle moves, so the proposal is symmetric. The kinetic action
@@ -207,19 +213,20 @@ and the pair action within the cycle are unchanged; the acceptance is
 exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads and its links to other particles.
 Tuned towards 40–60 % acceptance, with step ≤ L.
 """
-mutable struct CenterOfMass <: MonteCarloMove
+mutable struct Displace <: AbstractMove
     step::Float64
+    const weight::Float64
     const stats::MoveStats
 end
 
-function CenterOfMass(step::Real)
+function Displace(step::Real; weight::Real = 1.0)
     0 < step < Inf || throw(ArgumentError("step must be positive and finite, got $step"))
-    return CenterOfMass(Float64(step), MoveStats())
+    return Displace(Float64(step), selection_weight(weight), MoveStats())
 end
 
-move_size(m::CenterOfMass) = m.step
+move_size(m::Displace) = m.step
 
-function attempt!(move::CenterOfMass, s::System)
+function attempt!(move::Displace, s::System)
     rng, w = s.rng, s.work
     ncycle = 0
     p = rand(rng, 1:s.N)
@@ -270,7 +277,7 @@ function attempt!(move::CenterOfMass, s::System)
     return accepted
 end
 
-function tune!(move::CenterOfMass, s::System)
+function tune!(move::Displace, s::System)
     window_full(move.stats) || return nothing
     rate = window_rate!(move.stats)
     rate < 0.4 && (move.step *= 0.9)
@@ -280,7 +287,7 @@ function tune!(move::CenterOfMass, s::System)
 end
 
 """
-    Reshape(slices)
+    Reshape(slices; weight = 1)
 
 Regrows the interior of a window of `m` links, `m` uniform in 2..slices (at most M-1),
 starting at a uniformly chosen bead and following the permutation across slice M. The
@@ -288,14 +295,15 @@ interior is sampled exactly from the free-particle bridge ([`levy_bridge!`](@ref
 kinetic action cancels against the proposal and the acceptance is
 exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the window. Tuned towards 60–80 % acceptance.
 """
-mutable struct Reshape <: MonteCarloMove
+mutable struct Reshape <: AbstractMove
     slices::Int
+    const weight::Float64
     const stats::MoveStats
 end
 
-function Reshape(slices::Integer)
+function Reshape(slices::Integer; weight::Real = 1.0)
     slices >= 2 || throw(ArgumentError("a reshape window needs at least two links, got $slices"))
-    return Reshape(Int(slices), MoveStats())
+    return Reshape(Int(slices), selection_weight(weight), MoveStats())
 end
 
 move_size(m::Reshape) = m.slices
@@ -335,7 +343,7 @@ function tune!(move::Reshape, s::System)
 end
 
 """
-    Swap(slices)
+    Permute(slices; weight = 1)
 
 Permutation move. Choose particle n₁ and slice j₀ uniformly; with m = slices links
 (at most M-1) and Eₖ the bead `m` slices further along particle k's chain, pick n₂ with
@@ -345,26 +353,27 @@ points and the permutation is exchanged. Detailed balance then requires the acce
 min(1, Σ(n₁)/Σ′(n₁) · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ evaluated in the new configuration.
 Choosing n₂ = n₁ is a rejected attempt. Not tuned.
 """
-struct Swap <: MonteCarloMove
+struct Permute <: AbstractMove
     slices::Int
+    weight::Float64
     stats::MoveStats
 end
 
-function Swap(slices::Integer)
-    slices >= 2 || throw(ArgumentError("a swap window needs at least two links, got $slices"))
-    return Swap(Int(slices), MoveStats())
+function Permute(slices::Integer; weight::Real = 1.0)
+    slices >= 2 || throw(ArgumentError("a permutation window needs at least two links, got $slices"))
+    return Permute(Int(slices), selection_weight(weight), MoveStats())
 end
 
-move_size(m::Swap) = m.slices
+move_size(m::Permute) = m.slices
 
-tune!(::Swap, ::System) = nothing
+tune!(::Permute, ::System) = nothing
 
 function chain_end(s::System, k::Int, jm::Int)
     p, j = chain_bead(s, k, jm)
     return view(s.r, :, j, p)
 end
 
-function attempt!(move::Swap, s::System)
+function attempt!(move::Permute, s::System)
     s.N >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 2, s.M - 1)
@@ -443,7 +452,7 @@ end
 # each pair of complementary updates is one move, so its selection probability cancels.
 
 """
-    OpenClose(slices; sector_weight = 1.0)
+    OpenClose(slices; sector_weight = 1.0, weight = 1)
 
 Moves between the Z and the G sector. In the Z sector it opens a worm: head at a uniformly
 chosen bead (one of N·M), gap g uniform in 1..m̄ with m̄ = slices (at most M-1), removing the
@@ -459,17 +468,18 @@ w sets the time spent in the G sector and leaves the Z-sector distribution uncha
 thermalisation it is tuned so that a quarter to a half of the attempts find a worm open;
 [`sector_weight`](@ref) returns the current value.
 """
-mutable struct OpenClose <: MonteCarloMove
+mutable struct OpenClose <: AbstractMove
     const slices::Int
     sector_weight::Float64
     window_open::Int       # attempts in the current tuning window that found a worm open
+    const weight::Float64
     const stats::MoveStats
 end
 
-function OpenClose(slices::Integer; sector_weight::Real = 1.0)
+function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.0)
     slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
     0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
-    return OpenClose(Int(slices), Float64(sector_weight), 0, MoveStats())
+    return OpenClose(Int(slices), Float64(sector_weight), 0, selection_weight(weight), MoveStats())
 end
 
 move_size(m::OpenClose) = m.slices
@@ -546,7 +556,7 @@ function close_worm!(move::OpenClose, s::System, mbar::Int)
 end
 
 """
-    AdvanceRecede(slices)
+    AdvanceRecede(slices; weight = 1)
 
 Grows or shrinks the worm at its head, each with probability 1/2, by k links with k uniform
 in 1..slices (at most M-2). Advance appends a free random walk of k links to the head and
@@ -555,14 +565,15 @@ are inverse to each other. The kinetic action cancels against the walk, and the 
 is min(1, exp(∓τ ΣV ± Σ ln ρ_pair)) over the added (advance) or removed (recede) beads and
 links. Acts in the G sector only. Not tuned.
 """
-struct AdvanceRecede <: MonteCarloMove
+struct AdvanceRecede <: AbstractMove
     slices::Int
+    weight::Float64
     stats::MoveStats
 end
 
-function AdvanceRecede(slices::Integer)
+function AdvanceRecede(slices::Integer; weight::Real = 1.0)
     slices >= 1 || throw(ArgumentError("a worm step needs at least one link, got $slices"))
-    return AdvanceRecede(Int(slices), MoveStats())
+    return AdvanceRecede(Int(slices), selection_weight(weight), MoveStats())
 end
 
 move_size(m::AdvanceRecede) = m.slices
@@ -606,7 +617,7 @@ function recede_worm!(s::System, k::Int)
 end
 
 """
-    WormSwap(slices)
+    Swap(slices; weight = 1)
 
 Reconnects the worm's head to another worldline. With m = slices links (at most M-1) and
 αₖ the bead m links after the bead of particle k on the head's slice, choose k ≠ head with
@@ -615,21 +626,22 @@ removed and a free bridge from the head to α is grown in its place; δ becomes 
 acceptance is min(1, Σ/Σ′ · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ = Σₖ ρ₀(δ, α′ₖ; mτ) over k ≠ δ
 in the new configuration. Acts in the G sector only; needs N ≥ 2. Not tuned.
 """
-struct WormSwap <: MonteCarloMove
+struct Swap <: AbstractMove
     slices::Int
+    weight::Float64
     stats::MoveStats
 end
 
-function WormSwap(slices::Integer)
-    slices >= 1 || throw(ArgumentError("a worm swap needs at least one link, got $slices"))
-    return WormSwap(Int(slices), MoveStats())
+function Swap(slices::Integer; weight::Real = 1.0)
+    slices >= 1 || throw(ArgumentError("a swap needs at least one link, got $slices"))
+    return Swap(Int(slices), selection_weight(weight), MoveStats())
 end
 
-move_size(m::WormSwap) = m.slices
-tune!(::WormSwap, ::System) = nothing
-applicable(::WormSwap, s::System) = worm_open(s)
+move_size(m::Swap) = m.slices
+tune!(::Swap, ::System) = nothing
+applicable(::Swap, s::System) = worm_open(s)
 
-function attempt!(move::WormSwap, s::System)
+function attempt!(move::Swap, s::System)
     s.N >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 1, s.M - 1)
@@ -683,3 +695,30 @@ function attempt!(move::WormSwap, s::System)
     set_worm!(s, d, j, g)
     return true
 end
+
+# ---------------------------------------------------------------------------------------------
+# Default move sets. Thermalisation tunes the sizes, so the starting values only need the
+# right order of magnitude: a thermal wavelength and a quarter of the worldline.
+
+default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * s.L, s.L)
+default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
+
+"""
+    canonical_moves(s::System) -> (Displace, Reshape, Permute)
+
+A fresh set of the canonical moves with sizes taken from `s`: a displacement of one thermal
+wavelength √(2λβ) and windows of a quarter of the worldline. [`thermalise!`](@ref) tunes
+`Displace` and `Reshape` from there.
+"""
+canonical_moves(s::System) = (Displace(default_step(s)), Reshape(default_window(s)), Permute(default_window(s)))
+
+"""
+    worm_moves(s::System) -> (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
+
+A fresh set for the worm algorithm with sizes taken from `s`: permutations are sampled by
+[`Swap`](@ref) in the G sector, which [`OpenClose`](@ref) enters and leaves.
+"""
+worm_moves(s::System) = (
+    Displace(default_step(s)), Reshape(default_window(s)), OpenClose(s.M - 1),
+    AdvanceRecede(default_window(s)), Swap(default_window(s)),
+)

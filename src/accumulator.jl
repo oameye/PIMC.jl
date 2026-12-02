@@ -40,12 +40,14 @@ end
 Base.length(acc::BinningAccumulator) = acc.counts[1]
 
 """
-    estimate(acc::BinningAccumulator) -> (mean, error)
+    estimate(acc::BinningAccumulator) -> (; mean, error)
+    estimate(observable) -> (; mean, error)
 
 Mean of all samples and its standard error corrected for autocorrelation by blocking: the
 largest standard error over the levels that hold at least 32 blocks, and never less than the
 naive error of the samples themselves. With few samples it is only that naive error, which
-underestimates a correlated series.
+underestimates a correlated series. For an observable it is the estimate of its scalar: the
+energy, the mean square pair distance, the exchange fraction.
 """
 function estimate(acc::BinningAccumulator)
     n = acc.counts[1]
@@ -59,5 +61,5 @@ function estimate(acc::BinningAccumulator)
         variance = max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
         err = max(err, sqrt(variance / k))
     end
-    return (mean, err)
+    return (; mean, error = err)
 end

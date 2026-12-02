@@ -1,17 +1,18 @@
 using PIMC, Test
 
 @testset "Move and driver arguments are validated" begin
-    @test_throws ArgumentError CenterOfMass(0.0)
-    @test_throws ArgumentError CenterOfMass(Inf)
+    @test_throws ArgumentError Displace(0.0)
+    @test_throws ArgumentError Displace(Inf)
     @test_throws ArgumentError Reshape(1)
-    @test_throws ArgumentError Swap(1)
+    @test_throws ArgumentError Permute(1)
     s = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 6.0, seed = 1, initial_extent = 2.0)
-    moves = (CenterOfMass(1.0), Reshape(4))
-    @test_throws ArgumentError thermalise!(s, moves, -1)
-    @test_throws ArgumentError run!(s, moves, -1, ())
-    @test_throws ArgumentError run!(s, moves, 10, (); every = 0)
-    @test_throws ArgumentError run!(s, moves, 10, (); weights = (1.0,))
-    @test_throws ArgumentError run!(s, (), 10, ())
+    moves = (Displace(1.0), Reshape(4))
+    @test_throws ArgumentError thermalise!(s, moves; steps = -1)
+    @test_throws ArgumentError measure!(s, moves, (); steps = -1)
+    @test_throws ArgumentError measure!(s, moves, (); steps = 10, every = 0)
+    @test_throws ArgumentError Reshape(4; weight = 0)
+    @test_throws ArgumentError Displace(1.0; weight = Inf)
+    @test_throws ArgumentError measure!(s, (), (); steps = 10)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = Inf, L = 6.0)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = Inf)
     @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction2D(1.0; rmax = 1.0), 2, -0.1, 0.5)
@@ -19,6 +20,22 @@ using PIMC, Test
     @test_throws ArgumentError ContactInteraction2D(1.0; rmax = 1.0, rtol = -1.0)
     @test_throws ArgumentError HarmonicTrap(NaN)
     @test_throws ArgumentError HarmonicPair(NaN)
-    @test_throws ArgumentError OpticalLattice(NaN, IntegerLattice.Square)
-    @test_throws ArgumentError OpticalLattice(1.0, IntegerLattice.Square; scale = Inf)
+    @test_throws ArgumentError OpticalLattice(NaN, integer_lattice(1))
+    @test_throws ArgumentError OpticalLattice(1.0, integer_lattice(1); scale = Inf)
+end
+
+@testset "Default move sets are sized from the system" begin
+    s = System(HarmonicTrap(1.0); N = 3, β = 2.0, τ = 0.125, L = 10.0, seed = 1)
+    displace, reshape, permute = canonical_moves(s)
+    @test displace isa Displace && reshape isa Reshape && permute isa Permute
+    @test move_size(displace) ≈ sqrt(2 * 0.5 * 2.0)
+    @test move_size(reshape) == 4 && move_size(permute) == 4
+    @test map(typeof, worm_moves(s)) == (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
+    # every call builds fresh moves, so two systems never share counters
+    @test canonical_moves(s)[1] !== canonical_moves(s)[1]
+    small = System(HarmonicTrap(1.0); N = 1, M = 3, β = 1.0, L = 10.0, seed = 1)
+    @test move_size(canonical_moves(small)[2]) == 2
+    thermalise!(small, canonical_moves(small); steps = 100)
+    thermalise!(s, worm_moves(s); steps = 2_000)
+    @test PIMC.check_invariants(s)
 end

@@ -6,8 +6,8 @@ using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial,
     interaction_range, supports_virial, prepare_interaction
 
 potentials = [
-    FreeSpace(), HarmonicTrap(1.3),
-    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (IntegerLattice.Square, IntegerLattice.N25, IntegerLattice.N65))...,
+    NoPotential(), HarmonicTrap(1.3),
+    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (integer_lattice(1), integer_lattice(25), integer_lattice(65)))...,
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
 specified = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; rmax = 1.5, ngrid = 32)]
@@ -27,9 +27,9 @@ end
 covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances)
 
 @testset "Every package potential and interaction is covered" begin
-    @test !isempty(package_types(AbstractPotential))
-    @test package_types(AbstractPotential) == covered(potentials)
-    @test package_types(AbstractInteraction) == covered(specified) ∪ covered(interactions)
+    @test !isempty(package_types(PIMC.AbstractPotential))
+    @test package_types(PIMC.AbstractPotential) == covered(potentials)
+    @test package_types(PIMC.AbstractInteraction) == covered(specified) ∪ covered(interactions)
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
