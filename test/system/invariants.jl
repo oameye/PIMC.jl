@@ -32,6 +32,13 @@ end
         @test_throws "worldline bound" PIMC.check_invariants(s)
         @test_throws "worldline bound" PIMC.check_invariants(s)   # still detected: nothing repaired
     end
+    @testset "stale pair cache" begin
+        # no external potential and an unbounded pair potential: only the pair cache can be stale
+        s = System(NoPotential(), HarmonicPair(1.0); N = 2, M, β, L = 10.0, λ, seed = 5)
+        @test PIMC.check_invariants(s)
+        parent(positions(s))[1, 3, 1] += 0.25
+        @test_throws "cached pair action" PIMC.check_invariants(s)
+    end
     @testset "bead outside the box" begin
         s = contact_gas()
         parent(positions(s))[2, 3, 2] = 7.0
