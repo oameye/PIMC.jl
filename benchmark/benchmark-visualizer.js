@@ -7,16 +7,47 @@
  */
 "use strict";
 
-// Configuration for chart colors
+// Chart colors, the order of the categories on the page, and the names under which
+// benchmarks recorded before a rename continue their series.
 const CONFIG = {
   colors: ["#a270ba", "#00add8", "#f1e05a", "#3572a5", "#f34b7d", "#b07219",
            "#178600", "#38ff38", "#ff3838", "#dea584", "#000080", "#333333"],
+  topics: ["Sweeps", "Efficiency", "Moves", "Observables", "Scaling", "Kernels", "Setup"],
+  renames: [
+    [/^Measurements\//, "Observables/"],
+    [/^Scaling\/Beads, Energy\//, "Scaling/Beads, ThermodynamicEnergy/"],
+    [/^Sweeps\/([^/]+)$/, "Sweeps/Moves and observables/$1"],
+  ],
 };
+
+// The current name of a benchmark recorded as `name`
+function currentName(name) {
+  for (const [pattern, replacement] of CONFIG.renames) name = name.replace(pattern, replacement);
+  return name;
+}
+
+// A time in nanoseconds with the unit that keeps it between 1 and 1000
+function formatTime(ns) {
+  for (const [unit, size] of [["s", 1e9], ["ms", 1e6], ["μs", 1e3]]) {
+    if (ns >= size) return `${+(ns / size).toPrecision(3)} ${unit}`;
+  }
+  return `${+ns.toPrecision(3)} ns`;
+}
+
+// Order in which "N=4" comes before "N=16"
+const naturalOrder = new Intl.Collator(undefined, { numeric: true }).compare;
+
+function sortedEntries(map, order = []) {
+  const rank = key => (order.indexOf(key) + 1) || order.length + 1;
+  return [...map.entries()].sort(([a], [b]) => rank(a) - rank(b) || naturalOrder(a, b));
+}
 
 class BenchmarkVisualizer {
   constructor(data) {
     this.data = data;
-    this.dataSet = this.collectBenchmarks(data.entries["PIMC.jl benchmarks"]);
+    const entries = data.entries["PIMC.jl benchmarks"];
+    this.commits = entries.map(entry => entry.commit.id); // in the order they were recorded
+    this.dataSet = this.collectBenchmarks(entries);
   }
 
   /**
@@ -69,7 +100,7 @@ class BenchmarkVisualizer {
     for (const entry of entries) {
       for (const bench of entry.benches) {
         const result = { commit: entry.commit, date: entry.date, tool: entry.tool, bench };
-        const parts = bench.name.split("/");
+        const parts = currentName(bench.name).split("/");
 
         // Get or create topic (e.g., "Moves")
         const topic = this.getOrCreate(topicMap, parts[0], () => new Map());
@@ -111,7 +142,7 @@ class BenchmarkVisualizer {
     container.className = "charts-container";
     document.getElementById("main").appendChild(container);
 
-    for (const [topicName, topicData] of this.dataSet.entries()) {
+    for (const [topicName, topicData] of sortedEntries(this.dataSet, CONFIG.topics)) {
       this.renderTopic(topicName, topicData, container);
     }
   }
@@ -139,7 +170,7 @@ class BenchmarkVisualizer {
     container.appendChild(section);
 
     // Render each case as a separate chart
-    for (const [caseName, caseData] of topicData.entries()) {
+    for (const [caseName, caseData] of sortedEntries(topicData)) {
       this.renderChart(caseName, caseData, grid);
     }
   }
@@ -160,17 +191,11 @@ class BenchmarkVisualizer {
     container.appendChild(canvas);
     parent.appendChild(container);
 
-    // Get all unique commit IDs across all legends
-    const commitIds = [...new Set([...dataset.values()].flat().map(d => d.commit.id))];
+    dataset = new Map(sortedEntries(dataset));
 
-    // Determine the y-axis unit from the first available benchmark (all "ns" here)
-    let yUnit = "ns";
-    for (const legendData of dataset.values()) {
-      if (legendData.length && legendData[0].bench.unit) {
-        yUnit = legendData[0].bench.unit;
-        break;
-      }
-    }
+    // Get all unique commit IDs across all legends
+    const recorded = new Set([...dataset.values()].flat().map(d => d.commit.id));
+    const commitIds = this.commits.filter(id => recorded.has(id));
 
     // Build datasets for Chart.js (one dataset per legend/line)
     const datasets = [];
@@ -205,13 +230,17 @@ class BenchmarkVisualizer {
         responsive: true,
         maintainAspectRatio: false, // Allow chart to fill container height
         plugins: {
-          title: { display: true, text: caseName, font: { size: 16, weight: 'bold' } },
+          title: { display: true, text: caseName, font: { size: 14, weight: 'bold' } },
           tooltip: { callbacks: this.createTooltipCallbacks(dataset, commitIds) },
-          legend: { display: true, position: 'top' },
+          legend: { display: true, position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
         },
         scales: {
-          x: { title: { text: "Commit", display: true } },
-          y: { type: "logarithmic", title: { text: `Time (${yUnit})`, display: true } },
+          x: { ticks: { font: { size: 10 } } },
+          y: {
+            type: "logarithmic",
+            title: { text: "Time", display: true },
+            ticks: { callback: value => ([1, 2, 5].includes(+value.toExponential().split("e")[0]) ? formatTime(value) : null) },
+          },
         },
         onClick: (e, items) => this.handleClick(items, commitIds, dataset),
       },
@@ -237,7 +266,7 @@ class BenchmarkVisualizer {
       label: context => {
         const d = this.getDataPoint(context, dataset, commitIds);
         if (!d) return context.dataset.label;
-        let label = `${context.dataset.label} : ${d.bench.value} ${d.bench.unit}`;
+        let label = `${context.dataset.label} : ${formatTime(d.bench.value)}`;
         if (d.bench.range) label += ` (${d.bench.range})`;
         return label;
       },
