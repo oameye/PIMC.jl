@@ -1,9 +1,10 @@
 # Exact finite-M reference for any potential on the torus, by the transfer matrix on a grid.
 #
-# The sampled weight of one closed path (docs/derivations.md §1) is
-# Π_j ρ₀(x_j, x_{j+1}; τ) exp(-τ V(x_j)) with ρ₀ the nearest-image Gaussian, so
+# The sampled weight of one closed path is Π_j ρ_T(x_j, x_{j+1}; τ) exp(-τ V(x_j)) with ρ_T
+# the free propagator on the torus, the Gaussian summed over the periodic images of the
+# link, so
 #
-#     Z_M = Tr T^M,   T(x, y) = e^{-τV(x)/2} ρ₀(x, y; τ) e^{-τV(y)/2}.
+#     Z_M = Tr T^M,   T(x, y) = e^{-τV(x)/2} ρ_T(x, y; τ) e^{-τV(y)/2}.
 #
 # On a regular grid of n points per coordinate the integrals over the beads become sums. The
 # integrand is smooth and periodic, so the sums converge faster than any power of the spacing
@@ -12,10 +13,15 @@
 # The energy is the one `ThermodynamicEnergy` measures, -∂ ln Z/∂β at fixed M:
 #
 #     E = -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M,
-#     ∂_τT = -(V T + T V)/2 + e^{-τV/2} (∂_τρ₀) e^{-τV/2},
-#     ∂_τρ₀(Δ) = ρ₀(Δ) (-d/2τ + |Δ|²/4λτ²),
+#     ∂_τT = -(V T + T V)/2 + e^{-τV/2} (∂_τρ_T) e^{-τV/2},
+#     ∂_τρ_T(Δ) = Σₙ ρ₀(Δ + nL) (-1/2τ + (Δ + nL)²/4λτ²) per coordinate,
 #
-# and the density of the beads is n(x) = T^M(x, x)/Z_M. T and ∂_τT are symmetric, so the two
+# so the kinetic term of a link is its squared length averaged over the images, as in the
+# estimator. When a link cannot reach half the box only the nearest image contributes. The
+# sum is exact for a coarse link as well: the free particle then has the energy of the
+# momentum sum for every M, which a nearest-image link would miss.
+#
+# The density of the beads is n(x) = T^M(x, x)/Z_M. T and ∂_τT are symmetric, so the two
 # traces are the element-wise sums Σ (T^{M-1})ᵢⱼ Tᵢⱼ and Σ (T^{M-1})ᵢⱼ (∂_τT)ᵢⱼ.
 #
 # The coordinates need not be those of one particle in d dimensions: two distinguishable
@@ -26,15 +32,17 @@ using LinearAlgebra: Diagonal, dot, kron
 """Cell-centred grid of `n` points on [-L/2, L/2)."""
 grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
 
-# One coordinate of the link: ρ₀ times the grid spacing, and its τ derivative.
+# One coordinate of the link: ρ_T times the grid spacing, and its τ derivative. Images
+# beyond `reach` have a weight below the smallest Float64.
 function link_matrices(L, λ, τ, n)
     x = grid_axis(L, n)
+    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)
     K, dK = zeros(n, n), zeros(n, n)
-    for j in 1:n, i in 1:n
-        Δ = x[i] - x[j]
-        Δ -= L * round(Δ / L)
-        K[i, j] = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
-        dK[i, j] = K[i, j] * (-1 / 2τ + Δ^2 / (4λ * τ^2))
+    for j in 1:n, i in 1:n, image in (-reach):reach
+        Δ = x[i] - x[j] + image * L
+        ρ = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
+        K[i, j] += ρ
+        dK[i, j] += ρ * (-1 / 2τ + Δ^2 / (4λ * τ^2))
     end
     return K, dK
 end

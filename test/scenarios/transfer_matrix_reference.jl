@@ -18,15 +18,18 @@ include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
         2 * mode_x2(periodic(M), β / M, 1.0, M, 1.0) atol = 1.0e-4
 end
 
-# The reference keeps the nearest image of every link, as the sampled weight does. The
-# torus sum over momenta has all images, and the two agree once a link cannot reach half
-# the ring: erfc(L/(4√(λτ))) is 10⁻¹⁵ here.
+# The link of the reference is the propagator on the torus, images included, so the free
+# particle has the energy of the momentum sum for any M. With four beads on a ring of two
+# thermal lengths a link reaches half the ring with probability erfc(L/(4√(λτ))) = 0.05; a
+# link that kept only its nearest image would give a different energy there.
 @testset "Transfer matrix reproduces the free particle on a ring" begin
-    β, M, L, λ = 1.0, 64, 2.0, 0.5
-    r = transfer_matrix(x -> 0.0, L, λ, β / M, M; n = 64, dim = 1)
+    β, L, λ = 1.0, 2.0, 0.5
     exact, _ = free_bosons(β, L, λ, 1, 1)
-    @test r.energy ≈ exact atol = 1.0e-9
-    @test all(≈(1 / L), r.density)
+    for M in (4, 16, 64)
+        r = transfer_matrix(x -> 0.0, L, λ, β / M, M; n = 64, dim = 1)
+        @test r.energy ≈ exact atol = 1.0e-9
+        @test all(≈(1 / L), r.density)
+    end
 end
 
 @testset "Transfer matrix converges in the grid" begin

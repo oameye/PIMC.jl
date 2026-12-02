@@ -2,7 +2,8 @@
 # separation, against the exact finite-M result of the transfer matrix on the torus of
 # (x₁, x₂) (test/helpers/transfer_matrix.jl). The closed forms of references.jl do not cover
 # this: the centre of mass moves freely around the ring and the potential sees the nearest
-# image. A link cannot reach half the ring: erfc(L/(4√(λτ))) = 10⁻¹⁰.
+# image. A link cannot reach half the ring, erfc(L/(4√(λτ))) = 10⁻¹⁰, so only its nearest
+# image contributes.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))

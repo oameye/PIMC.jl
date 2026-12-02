@@ -1,7 +1,8 @@
 # One particle in an optical lattice against the exact finite-M energy and density of the
 # transfer matrix (test/helpers/transfer_matrix.jl), for the square lattice and for the ring
-# lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes), and a
-# link cannot reach half the box: erfc(L/(4√(λτ))) < 10⁻⁹ in every case.
+# lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes). A link
+# cannot reach half the box, erfc(L/(4√(λτ))) < 10⁻⁹ in every case, so only its nearest image
+# contributes to the weight and to the kinetic energy.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
