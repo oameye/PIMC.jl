@@ -6,7 +6,7 @@ External one-body potential. A subtype implements
 - `potential(V, x::AbstractVector{Float64}) -> Float64`, the value V(x);
 - `virial(V, x::AbstractVector{Float64}) -> Float64`, x·∇V(x), used by [`VirialEnergy`](@ref);
 - optionally `confining(V) = true` for a potential that confines the particles, which enables
-  [`VirialEnergy`](@ref);
+  [`VirialEnergy`](@ref) and halves the largest worm gap of [`worm_moves`](@ref);
 - optionally `cloud_size(V, λ, β)`, the width of the thermal cloud of one particle, from which
   a [`System`](@ref) chooses where its worldlines start;
 - optionally `check_dimension(V, dim)`, throwing an `ArgumentError` for unsupported `dim`.
@@ -34,7 +34,9 @@ function virial end
     confining(V::AbstractPotential) -> Bool
 
 Whether `V` confines the particles, so that the virial theorem behind
-[`VirialEnergy`](@ref) holds. Default `false`.
+[`VirialEnergy`](@ref) holds. [`worm_moves`](@ref) then opens worms of at most half the
+worldline, because a worm short of most of its worldline would spread beyond the thermal
+cloud. Default `false`.
 """
 confining(::AbstractPotential) = false
 

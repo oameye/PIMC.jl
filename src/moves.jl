@@ -927,6 +927,11 @@ end
 default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L / 2)
 default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 
+# Largest worm gap: half the worldline in a confining potential, where a worm short of most of
+# its worldline spreads beyond the thermal cloud and cannot close, and the whole worldline but
+# one link otherwise, which closes faster on the measured lattices (docs/derivations.md §12.4).
+default_gap(s::System) = confining(s.potential) ? s.M ÷ 2 : s.M - 1
+
 # Selection weight of a move on a window of beads relative to Displace, which moves all M
 # beads of a cycle in one attempt. max(1, M/4) is the largest weight that lost efficiency in
 # no measured system (docs/derivations.md §2).
@@ -950,12 +955,13 @@ end
 
 A fresh set for the worm algorithm with sizes and weights taken from `s` as in
 [`canonical_moves`](@ref): permutations are sampled by [`Swap`](@ref) in the G sector, which
-[`OpenClose`](@ref) enters and leaves with gaps of up to half the worldline.
+[`OpenClose`](@ref) enters and leaves. The largest gap of the worm is half the worldline in a
+[`confining`](@ref PIMC.confining) potential and M - 1 links otherwise.
 """
 function worm_moves(s::System)
     m, weight = default_window(s), local_weight(s)
     return (
-        Displace(default_step(s)), Reshape(m; weight), OpenClose(max(1, s.M ÷ 2); weight),
+        Displace(default_step(s)), Reshape(m; weight), OpenClose(default_gap(s); weight),
         AdvanceRecede(m; weight), Swap(m; weight),
     )
 end
