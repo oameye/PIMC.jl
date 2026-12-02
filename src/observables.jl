@@ -533,3 +533,102 @@ function observe!(f::SuperfluidFraction, s::System)
 end
 
 estimate(f::SuperfluidFraction) = estimate(f.acc)
+
+"""
+    RotationalSuperfluidFraction(s; nbins = 50, rmax = L / 2)
+
+Superfluid fraction of a confined system from its response to a slow rotation, the
+non-classical rotational inertia ρ_s/ρ = 1 - I/I_cl, for the rotation about the axis through
+the origin normal to the plane of the first two coordinates. I = (1/β) ∂² ln Z/∂ω² at ω = 0
+is the moment of inertia of the path integral whose links turn with angular velocity ω, and
+I_cl = m⟨Σ r⊥²⟩ the classical one, with r⊥ the distance from the axis and m = 1/2λ. With
+the area A = ½ Σ_links r⊥ × Δr⊥ swept by the paths (Sindzingre, Klein and Ceperley) it is
+
+    ρ_s/ρ = ⟨Σ_links |Δr⊥|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ_beads r⊥²/(2λM)⟩,
+
+the curvature of ln Z at the bead count M of the system, not only in the limit τ → 0: the
+first term vanishes as τ → 0 and is what makes it exact at finite M. It applies to a system
+held by a confining potential, trapped bosons or a droplet; a trapped system has a positive
+fraction at low temperature even without exchange. It needs paths kept away from the box
+edges: an `ArgumentError` is thrown unless the potential confines
+([`confining`](@ref PIMC.confining)) and `dim ≥ 2`. A system in a periodic box takes
+[`SuperfluidFraction`](@ref).
+
+`estimate(f)` returns the fraction, a ratio of two averages, with its error.
+`distribution(f)` returns the local fraction ρ_s(r)/ρ(r) at the centres of `nbins` bins of
+r⊥ up to `rmax`: each link adds |Δr⊥|²/(4λM) + A a/(λ²β), with a its own share of the area,
+to the numerator of the bin of its first bead, and each bead its r⊥²/(2λM) to the
+denominator. The profile, weighted by the denominator, averages to the global fraction when
+no bead lies beyond `rmax`; locally it can be negative, and only that average is the
+response to a rotation.
+"""
+struct RotationalSuperfluidFraction
+    rmax::Float64
+    numerator::Vector{Float64}    # nbins: local numerator, summed over samples
+    denominator::Vector{Float64}  # nbins: local denominator, summed over samples
+    acc::RatioAccumulator
+end
+
+function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real = s.L / 2)
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    rmax > 0 || throw(ArgumentError("rmax must be positive"))
+    f = RotationalSuperfluidFraction(Float64(rmax), zeros(Int(nbins)), zeros(Int(nbins)), RatioAccumulator())
+    check_observable(f, s)
+    return f
+end
+
+function check_observable(::RotationalSuperfluidFraction, s::System)
+    confining(s.potential) || throw(ArgumentError("the area estimator needs a confining potential (confining is false)"))
+    s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
+    return nothing
+end
+
+"""
+In-plane coordinates of bead `j` of particle `p` and the minimum-image in-plane displacement
+of the link that leaves it.
+"""
+@inline function plane_link(s::System, p::Int, j::Int)
+    p′, j′ = successor(s, p, j)
+    x, y = s.r[1, j, p], s.r[2, j, p]
+    return x, y, min_image(s.r[1, j′, p′] - x, s.L), min_image(s.r[2, j′, p′] - y, s.L)
+end
+
+function observe!(f::RotationalSuperfluidFraction, s::System)
+    checkbounds(s.r, 1:2, :, :)
+    links, area, radii = 0.0, 0.0, 0.0
+    @inbounds for p in 1:s.N, j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        x, y, Δx, Δy = plane_link(s, p, j)
+        links += Δx^2 + Δy^2
+        area += x * Δy - y * Δx
+        radii += x^2 + y^2
+    end
+    area /= 2
+    push!(f.acc, links / (4 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M))
+    # The profile stays bounds-checked: `observe!` is public and the two histograms are
+    # only sized alike by the keyword constructor.
+    width = f.rmax / length(f.numerator)
+    for p in 1:s.N, j in 1:s.M
+        x, y, Δx, Δy = plane_link(s, p, j)
+        r² = x^2 + y^2
+        i = floor(Int, sqrt(r²) / width) + 1
+        i <= length(f.numerator) || continue
+        f.numerator[i] += (Δx^2 + Δy^2) / (4 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β)
+        f.denominator[i] += r² / (2 * s.λ * s.M)
+    end
+    return nothing
+end
+
+estimate(f::RotationalSuperfluidFraction) = estimate(f.acc)
+
+"""
+    distribution(f::RotationalSuperfluidFraction) -> (r, fraction)
+
+Centres of the bins of the distance r⊥ from the rotation axis and the local superfluid
+fraction ρ_s(r)/ρ(r) in each; zero in a bin no bead has reached.
+"""
+function distribution(f::RotationalSuperfluidFraction)
+    length(f.acc) > 0 || throw(ArgumentError("no samples taken"))
+    width = f.rmax / length(f.numerator)
+    r = range(width / 2; step = width, length = length(f.numerator))
+    return r, [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
+end

@@ -52,14 +52,66 @@ energy, the mean square pair distance, the exchange fraction.
 function estimate(acc::BinningAccumulator)
     n = acc.counts[1]
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    mean = acc.sums[1] / n
     err = 0.0
     for level in 1:NLEVELS
         k = acc.counts[level]
         level == 1 || k >= MIN_BLOCKS || break
-        μ = acc.sums[level] / k
-        variance = max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
-        err = max(err, sqrt(variance / k))
+        err = max(err, sqrt(block_variance(acc, level) / k))
     end
-    return (; mean, error = err)
+    return (; mean = acc.sums[1] / n, error = err)
+end
+
+"""Unbiased variance of the block means at `level` (at least two blocks)."""
+function block_variance(acc::BinningAccumulator, level::Int)
+    k = acc.counts[level]
+    μ = acc.sums[level] / k
+    return max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
+end
+
+"""
+    RatioAccumulator()
+
+Blocking analysis of the ratio ⟨a⟩/⟨b⟩ of the means of two series sampled together, for an
+estimator that is a quotient of two averages. Its error is that of the linearised series
+(a - R b)/⟨b⟩ with R the ratio (delta method), taken by the same blocking as
+[`BinningAccumulator`](@ref): at each level the variance of a - R b follows from the block
+variances of a, b and a + b.
+"""
+struct RatioAccumulator
+    numerator::BinningAccumulator
+    denominator::BinningAccumulator
+    sum::BinningAccumulator
+    RatioAccumulator() = new(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
+end
+
+function Base.push!(acc::RatioAccumulator, a::Float64, b::Float64)
+    push!(acc.numerator, a)
+    push!(acc.denominator, b)
+    push!(acc.sum, a + b)
+    return acc
+end
+
+Base.length(acc::RatioAccumulator) = length(acc.numerator)
+
+"""
+    estimate(acc::RatioAccumulator) -> (; mean, error)
+
+The ratio of the means and its standard error: the largest over the levels that hold at
+least 32 blocks of the error of (a - R b)/⟨b⟩, and never less than its naive error.
+"""
+function estimate(acc::RatioAccumulator)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    b̄ = acc.denominator.sums[1] / n
+    b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
+    R = acc.numerator.sums[1] / acc.denominator.sums[1]
+    err = 0.0
+    for level in 1:NLEVELS
+        k = acc.numerator.counts[level]
+        level == 1 || k >= MIN_BLOCKS || break
+        va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
+        covariance = (block_variance(acc.sum, level) - va - vb) / 2
+        err = max(err, sqrt(max(va - 2R * covariance + R^2 * vb, 0.0) / k) / abs(b̄))
+    end
+    return (; mean = R, error = err)
 end
