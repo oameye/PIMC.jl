@@ -5,7 +5,7 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # evaluated) and a finite-range one (pairs beyond the range are pruned). Beads: M at fixed
 # N = 4, for the sweep and the energy estimator, whose cost is linear in M.
 function scaling_system(U, N, M)
-    s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 16.0, seed = 1234, initial_extent = 4.0)
+    s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 32.0, seed = 1234, initial_extent = 4.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     thermalise!(s, moves; steps = 2_000)
     return s, moves

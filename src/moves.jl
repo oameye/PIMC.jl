@@ -211,7 +211,7 @@ Rigid displacement of one permutation cycle by δ uniform in [-step, step]^dim. 
 chosen uniformly and its whole cycle moves, so the proposal is symmetric. The kinetic action
 and the pair action within the cycle are unchanged; the acceptance is
 exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads and its links to other particles.
-Tuned towards 40–60 % acceptance, with step ≤ L.
+Tuned towards 40–60 % acceptance, with step ≤ L/2.
 """
 mutable struct Displace <: AbstractMove
     step::Float64
@@ -282,7 +282,7 @@ function tune!(move::Displace, s::System)
     rate = window_rate!(move.stats)
     rate < 0.4 && (move.step *= 0.9)
     rate > 0.6 && (move.step *= 1.1)
-    move.step = clamp(move.step, 1.0e-3 * s.L, s.L)
+    move.step = clamp(move.step, 1.0e-3 * (s.L / 2), s.L / 2)
     return nothing
 end
 
@@ -700,7 +700,7 @@ end
 # Default move sets. Thermalisation tunes the sizes, so the starting values only need the
 # right order of magnitude: a thermal wavelength and a quarter of the worldline.
 
-default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * s.L, s.L)
+default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L / 2)
 default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 
 """

@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 @testset "Harmonic pair interaction, distinguishable" begin
     β, M, κ = 1.0, 10, 2.0
-    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 100.0, dim = 2, λ = 0.5, seed = 3, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 3, initial_extent = 2.0)
     E, Ev, G = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s)))
     exact = exact_energy_2(β, M, 2; κ, bosons = false)
     exact_r2 = exact_pair_r2(β, M, 2; κ, bosons = false)

@@ -4,7 +4,7 @@
 using PIMC
 
 function main(; N = 4, β = 2.0, τ = 0.125, κ = 0.5, seed = 1)
-    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N, β, τ, L = 10.0, seed)
+    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N, β, τ, L = 20.0, seed)
     moves = canonical_moves(s)
     obs = (
         E = ThermodynamicEnergy(s), Ev = VirialEnergy(s),

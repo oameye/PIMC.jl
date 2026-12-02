@@ -6,7 +6,7 @@ using PIMC
 using Plots: heatmap, savefig
 
 function main(;
-        V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 8.0, λ = 1 / π^2, seed = 1,
+        V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 16.0, λ = 1 / π^2, seed = 1,
         thermalisation = 200_000, steps = 1_000_000
     )
     U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)

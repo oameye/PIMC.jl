@@ -15,7 +15,7 @@ worm_moves() = (Displace(1.0), Reshape(6), OpenClose(8), AdvanceRecede(4), Swap(
 
 function chain(U, moves)
     β, M, λ = 2.0, 16, 0.5
-    s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 6.0, λ, seed = 11, initial_extent = 3.0)
+    s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 12.0, λ, seed = 11, initial_extent = 3.0)
     energy = ThermodynamicEnergy(s)
     thermalise!(s, moves; steps = 5_000)
     measure!(s, moves, (energy,); steps = 20_000)

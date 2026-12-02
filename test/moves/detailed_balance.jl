@@ -7,7 +7,7 @@ using PIMC: levy_bridge!
 include(joinpath(@__DIR__, "..", "helpers", "stationarity.jl"))
 
 @testset "Lévy bridge samples the free bridge" begin
-    m, τ, λ, L = 6, 0.1, 0.5, 50.0
+    m, τ, λ, L = 6, 0.1, 0.5, 100.0
     y0, ym = [0.1, -0.2], [0.5, 0.3]
     n = 200_000
     rng = Xoshiro(1)

@@ -22,7 +22,7 @@ PIMC.jl requires Julia 1.13. Start the Julia REPL and run:
 using PIMC
 
 # two bosons in a 2D harmonic trap with a harmonic pair interaction U = κr²/2
-s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, β = 1.0, τ = 0.1, L = 8.0, seed = 1)
+s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, β = 1.0, τ = 0.1, L = 16.0, seed = 1)
 moves = canonical_moves(s)                    # (Displace, Reshape, Permute) sized for s
 obs = (E = ThermodynamicEnergy(s), cycles = PermutationCycles(s), n = Density(s))
 

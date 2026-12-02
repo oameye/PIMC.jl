@@ -30,10 +30,10 @@ end
 
 @testset "A contact interaction is tabulated for the system's time step" begin
     spec = ContactInteraction2D(1.6; rmax = 2.0, ngrid = 8)
-    s = System(NoPotential(), spec; N = 2, M = 10, β = 1.0, L = 2.0, λ = 0.5, seed = 1)
+    s = System(NoPotential(), spec; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1)
     @test s isa System{NoPotential, PIMC.ContactPropagator2D}
     # a shared table must match the system it is used in
     U = prepare_interaction(spec, 2, 0.1, 0.5)
-    @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 2.0, λ = 0.5, seed = 1) isa System
-    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 20, β = 1.0, L = 2.0, λ = 0.5)
+    @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 20, β = 1.0, L = 4.0, λ = 0.5)
 end
