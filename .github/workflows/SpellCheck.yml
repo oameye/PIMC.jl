@@ -1,11 +1,11 @@
 name: Spell check
+# Every file is prose or code with names in it, so every pull request is checked. A pull
+# request is the only way a file changes, so main is not checked again.
 on:
-  push:
-    branches: [main]
   pull_request:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+  cancel-in-progress: true
 jobs:
   typos:
     name: typos

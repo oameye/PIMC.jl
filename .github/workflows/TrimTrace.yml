@@ -1,11 +1,26 @@
 name: TrimTrace
-
+# Records the public calls of the test suite and compiles them with --trim=safe, so it reads
+# what the test suite reads. A tag runs it regardless of the paths.
 on:
   push:
     branches:
       - main
     tags: ["*"]
+    paths:
+      - '.github/workflows/TrimTrace.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
+      - 'Makefile'
   pull_request:
+    paths:
+      - '.github/workflows/TrimTrace.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
+      - 'Makefile'
   workflow_dispatch:
 
 concurrency:

@@ -1,8 +1,25 @@
 name: Quality
+# The gates in test/quality/ analyse the package through the shared workloads and compare
+# with the recorded runs in test/golden/.
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/Quality.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
+      - 'Makefile'
   pull_request:
+    paths:
+      - '.github/workflows/Quality.yml'
+      - 'src/**'
+      - 'test/**'
+      - 'workloads/**'
+      - 'Project.toml'
+      - 'Makefile'
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}

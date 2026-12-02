@@ -3,9 +3,16 @@ name: Benchmark
 # summary. Each revision runs its own benchmark/benchmarks.jl, so a PR that changes the public
 # API is still compared with its base. A benchmark is compared by name, so one that a PR
 # renames or adds has no base value in that PR's table. Comparing against the base, not the
-# default branch, keeps stacked PRs comparable. Report only; it never fails a PR.
+# default branch, keeps stacked PRs comparable. Report only; it never fails a PR. It runs when
+# the package, the benchmarks or the workloads change; nothing else can move a timing.
 on:
   pull_request:
+    paths:
+      - '.github/workflows/Benchmark.yml'
+      - 'src/**'
+      - 'benchmark/**'
+      - 'workloads/**'
+      - 'Project.toml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

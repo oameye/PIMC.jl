@@ -4,7 +4,20 @@ name: Juliac
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/Juliac.yml'
+      - 'src/**'
+      - 'examples/trim/**'
+      - 'Project.toml'
+      - 'Makefile'
   pull_request:
+    paths:
+      - '.github/workflows/Juliac.yml'
+      - 'src/**'
+      - 'examples/trim/**'
+      - 'Project.toml'
+      - 'Makefile'
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
