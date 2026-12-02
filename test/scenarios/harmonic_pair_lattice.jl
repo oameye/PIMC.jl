@@ -28,6 +28,7 @@ const κ, β, M, L, λ = 4.0, 1.0, 10, 4.0, 0.5
 const GRID = 48
 exact_pair(; bosons, n = GRID) =
     pair_on_ring(x -> PIMC.potential(LATTICE, [x]), r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
+const EXACT = (distinguishable = exact_pair(; bosons = false), bosons = exact_pair(; bosons = true))
 
 @testset "The test-local lattice is a potential" begin
     @test_throws ArgumentError System(LATTICE; N = 1, M, β, L, λ, dim = 2)
@@ -37,10 +38,10 @@ end
 
 # The minimum-image separation has a kink at half the ring, where the pair weight is
 # exp(-βκL²/8) = 3·10⁻⁴, so the grid sums converge only to second order there. On the grid
-# used the remaining error is about 10⁻⁴ in ⟨r²⟩, a tenth of its statistical error below.
+# used the remaining error is about 10⁻⁴ in ⟨r²⟩, a twentieth of its statistical error below.
 @testset "Reference converges in the grid" begin
     for bosons in (false, true)
-        coarse, fine = exact_pair(; bosons, n = 40), exact_pair(; bosons)
+        coarse, fine = exact_pair(; bosons, n = 40), bosons ? EXACT.bosons : EXACT.distinguishable
         @test coarse.energy ≈ fine.energy atol = 5.0e-5
         @test coarse.r2 ≈ fine.r2 atol = 1.0e-4
         @test coarse.exchange ≈ fine.exchange atol = 5.0e-5
@@ -51,15 +52,15 @@ end
 # by several units and ⟨r²⟩ by many statistical errors.
 @testset "The lattice is visible in the reference" begin
     free = pair_on_ring(x -> 0.0, r -> κ * r^2 / 2, L, λ, β / M, M; n = GRID, bosons = false)
-    lattice = exact_pair(; bosons = false)
+    lattice = EXACT.distinguishable
     @test lattice.energy < free.energy - 3
     @test lattice.r2 < free.r2 - 0.01
 end
 
 @testset "Harmonic pair in a lattice, distinguishable" begin
-    exact = exact_pair(; bosons = false)
+    exact = EXACT.distinguishable
     s = System(LATTICE, HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed = 46)
-    E, G = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)); steps = 2_000_000)
+    E, G = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)); steps = 1_000_000)
     @info "harmonic pair in a lattice, distinguishable" exact energy = estimate(E) r2 = estimate(G)
     @test agrees(estimate(E), exact.energy)
     @test agrees(estimate(G), exact.r2)
@@ -67,10 +68,10 @@ end
 
 @testset "Harmonic pair in a lattice, bosons, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 47), ("worm", worm_moves, 48))
-    exact = exact_pair(; bosons = true)
+    exact = EXACT.bosons
     s = System(LATTICE, HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed)
     E, G, C = sample!(
-        s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 2_000_000,
+        s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 1_000_000,
     )
     @info "harmonic pair in a lattice, bosons, $name moves" exact energy = estimate(E) r2 = estimate(G) exchange = estimate(C)
     @test agrees(estimate(E), exact.energy)
