@@ -185,6 +185,12 @@ the other images cannot change the sum and could never be drawn, and the code ev
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
 
+The ring lattice of the thesis (Ch. 6) is in that regime: L = 16, λ = 1/π² and τ = 0.025
+give L²/(4λmτ) = 2527 for a window of m = 10 links and 1263 for m = 20, so another image
+enters only for end points more than 7.7 apart, 24 standard deviations of the window. Runs
+with the parameters of `examples/ring_lattice_density.jl`, with and without the image sum,
+are identical bit for bit, for the canonical and the worm moves.
+
 The marginals of B follow from the Brownian bridge. Bead k has mean
 y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m per coordinate.
 
