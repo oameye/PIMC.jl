@@ -122,7 +122,7 @@ harmonic trap (d = 2 or 3), for the rotation in the plane of the first two coord
 returns `(fraction, I, I_cl)` with fraction = 1 - I/I_cl. The trap and the kinetic energy
 commute with L_z, so the rotating path integral is Z_M(ω) = Tr[ρ_τ^M e^{βωL_z}] with ρ_τ the
 primitive one-step operator. In the plane a cycle of n = kM beads is one complex mode
-u = x + iy whose closing link is turned by the angle -ikβω, so its weight is
+u = x + i·y whose closing link is turned by the angle -ikβω, so its weight is
 Π_j 1/(2cosh φ - 2cos((2πj - ikβω)/n)) = 1/(2cosh(nφ) - 2cosh(kβω)) with 2cosh φ = 2 + τ²,
 and z_k''(0) = 2k²β² z_plane z_k. I = Z_N''/(βZ_N) from the recursion, and
 I_cl = ⟨Σ r⊥²⟩ from the bead variance of each cycle (m = 1).

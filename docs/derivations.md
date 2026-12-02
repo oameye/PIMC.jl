@@ -803,7 +803,7 @@ can be negative. Only the weighted average is the response to a rotation (Kwon, 
 Whaley, Phys. Rev. B 74, 174522 (2006), for the area part).
 
 **Exact reference.** For ideal bosons a cycle of k particles is a ring of n = kM beads.
-In the plane, u = x + iy is one complex ring whose closing link is turned by the angle
+In the plane, u = x + i·y is one complex ring whose closing link is turned by the angle
 -ikβω, so its modes are e^{iθ_j} with θ_j = (2πj - ikβω)/n and
 
     z_k(ω) = Π_j 1/(2cosh φ - 2cos θ_j) = 1/(2cosh(nφ) - 2cosh(kβω)) ,   2cosh φ = 2 + τ²Ω²
