@@ -43,9 +43,16 @@ end
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
     @test PIMC.check_invariants(s)
 
-    # left open, the worm needs moves that can close it
+    # a run in which no selectable move acts in the current sector is rejected
     @test_throws ArgumentError run!(s, (Reshape(4), CenterOfMass(1.0)), 10, ())
     @test_throws ArgumentError thermalise!(s, (OpenClose(9), Reshape(4)), 10; weights = (0.0, 1.0))
+    # a G-sector move alone is a valid kernel on the open worm
+    n = attempts(moves[5])
+    run!(s, moves, 100, (); weights = (0.0, 0.0, 0.0, 0.0, 1.0))
+    @test attempts(moves[5]) == n + 100 && sector(s) == Sector.G
+    # and in the Z sector, the G-sector moves alone are rejected
+    z = trap_system(2; seed = 3)
+    @test_throws ArgumentError run!(z, (AdvanceRecede(3), WormSwap(4)), 10, ())
 end
 
 @testset "Thermalisation tunes the sector weight; measurement freezes it" begin

@@ -335,9 +335,11 @@ are bit-identical. A finding along the way: the open ratio has infinite variance
 gaps, so G sojourns are heavy-tailed and a single chain's binning error of the G fraction is
 unreliable; the test uses independent replicas. Existing golden chains are unchanged; the
 new `worm_N4_M16` workload has new golden files. An independent review found no
-detailed-balance or bookkeeping defect; `run!` and `thermalise!` now reject a system left
-with an open worm when the selectable moves cannot close it, and `check_invariants` requires
-a closed configuration to record no worm head.
+detailed-balance or bookkeeping defect; `run!` and `thermalise!` now reject a run in which
+no selectable move acts in the current sector (before, it silently changed nothing), and
+`check_invariants` requires a closed configuration to record no worm head. A lone move
+remains a valid kernel in its own sector; the allocation proof and the benchmarks start
+each lone move in that sector.
 
 ## Remaining
 

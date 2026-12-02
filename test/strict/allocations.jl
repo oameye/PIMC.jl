@@ -28,11 +28,9 @@ end
 @testset "workload $name" for (name, build) in pairs(WORKLOADS)
     s, moves, measurements = thermalised(build; steps = 2_000)
     for i in eachindex(moves)
-        # a lone move cannot close an open worm; the proof is static, so the sector the run
-        # starts in does not change what it covers
-        while sector(s) != Sector.Z
-            run!(s, moves, 1, ())
-        end
+        # a lone move runs only in the sector where it acts; the proof is static, so the
+        # sector does not change what it covers
+        to_sector!(s, moves, home_sector(moves[i]))
         weights = ntuple(k -> k == i ? 1.0 : 0.0, length(moves))
         @test (@test_noalloc run!(s, moves, 100, (); weights); true)
     end

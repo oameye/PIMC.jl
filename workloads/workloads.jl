@@ -47,3 +47,16 @@ function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
     thermalise!(s, moves, steps)
     return s, moves, measurements
 end
+
+"""The sector in which `move` acts on its own: G for the moves that need an open worm."""
+home_sector(::MonteCarloMove) = Sector.Z
+home_sector(::AdvanceRecede) = Sector.G
+home_sector(::WormSwap) = Sector.G
+
+"""Run the full move set until the system is in `target`, so that a move can then run alone."""
+function to_sector!(s, moves, target)
+    while sector(s) != target
+        run!(s, moves, 1, ())
+    end
+    return s
+end
