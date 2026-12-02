@@ -706,22 +706,35 @@ end
 default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L / 2)
 default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 
+# Selection weight of a move on a window of beads relative to Displace, which moves all M
+# beads of a cycle in one attempt. max(1, M/4) is the largest weight that lost efficiency in
+# no measured system (docs/derivations.md §2).
+local_weight(s::System) = max(1.0, s.M / 4)
+
 """
     canonical_moves(s::System) -> (Displace, Reshape, Permute)
 
-A fresh set of the canonical moves with sizes taken from `s`: a displacement of one thermal
-wavelength √(2λβ) and windows of a quarter of the worldline. [`thermalise!`](@ref) tunes
-`Displace` and `Reshape` from there.
+A fresh set of the canonical moves with sizes and weights taken from `s`: a displacement of
+one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
+attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
+`Reshape` from there.
 """
-canonical_moves(s::System) = (Displace(default_step(s)), Reshape(default_window(s)), Permute(default_window(s)))
+function canonical_moves(s::System)
+    m, weight = default_window(s), local_weight(s)
+    return (Displace(default_step(s)), Reshape(m; weight), Permute(m; weight))
+end
 
 """
     worm_moves(s::System) -> (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
 
-A fresh set for the worm algorithm with sizes taken from `s`: permutations are sampled by
-[`Swap`](@ref) in the G sector, which [`OpenClose`](@ref) enters and leaves.
+A fresh set for the worm algorithm with sizes and weights taken from `s` as in
+[`canonical_moves`](@ref): permutations are sampled by [`Swap`](@ref) in the G sector, which
+[`OpenClose`](@ref) enters and leaves.
 """
-worm_moves(s::System) = (
-    Displace(default_step(s)), Reshape(default_window(s)), OpenClose(s.M - 1),
-    AdvanceRecede(default_window(s)), Swap(default_window(s)),
-)
+function worm_moves(s::System)
+    m, weight = default_window(s), local_weight(s)
+    return (
+        Displace(default_step(s)), Reshape(m; weight), OpenClose(s.M - 1; weight),
+        AdvanceRecede(m; weight), Swap(m; weight),
+    )
+end

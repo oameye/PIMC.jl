@@ -78,6 +78,67 @@ where wᵢ is the `weight` the move was built with.
 The kernel Σᵢ (wᵢ/Σw) Kᵢ is a mixture of kernels that each satisfy detailed balance with
 respect to π, so it satisfies it too.
 
+Any positive weights give the same stationary distribution, so they are chosen for
+efficiency. `Displace` moves all M beads of a cycle, while `Reshape`, `Permute` and the worm
+moves act on a window. The default sets give each window move max(1, M/4) attempts per
+displacement. This rule is empirical. The quantity measured is the gain
+
+    gain(k) = (σ_E² t at equal weights) / (σ_E² t with every window move at weight k),
+
+where σ_E is the error of the energy and t the CPU time, so a gain above one means weight k
+reaches a given error sooner. Canonical default moves, default sizes:
+
+| system | M | k = 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|
+| trap, N = 1, β = 1 | 10 | 1.07 | 1.10 | 0.93 | 0.95 | 0.87 | 0.72 |
+| | 40 | 1.58 | 1.53 | 1.57 | 1.58 | 1.63 | 1.63 |
+| trap, harmonic pair, N = 2, β = 1 | 10 | 1.06 | 1.03 | 0.87 | 0.81 | 0.69 | 0.72 |
+| | 40 | 1.00 | 1.15 | 1.19 | 1.26 | 1.07 | 1.08 |
+| free, N = 4, β = 1, L = 4 | 16 | 1.06 | 1.25 | 1.43 | 1.38 | 1.34 | 1.36 |
+| trap, harmonic pair, N = 4, β = 4 | 8 | 1.04 | 1.19 | 1.12 | 1.05 | 1.02 | 0.99 |
+| | 16 | 1.15 | 1.35 | 1.25 | 1.30 | 1.42 | 1.41 |
+| | 32 | 1.23 | 1.45 | 1.36 | 1.42 | 1.52 | 1.40 |
+| | 64 | 1.33 | 1.52 | 1.66 | 1.61 | 1.54 | 1.53 |
+| | 128 | 1.25 | 1.37 | 1.46 | 1.57 | 1.79 | 1.65 |
+| trap, contact, N = 8, β = 2 | 10 | 1.68 | 1.78 | 1.85 | 2.14 | 1.88 | 1.94 |
+| | 20 | 1.48 | 1.84 | 1.92 | 2.03 | 2.27 | 2.33 |
+| | 40 | 1.51 | 1.64 | 2.05 | 1.68 | 2.12 | 2.17 |
+| square lattice, N = 16, β = 4 | 25 | 1.45 | 2.47 | 3.42 | 4.33 | 5.26 | 4.99 |
+| | 50 | 1.64 | 2.71 | 3.86 | 4.20 | 4.71 | 5.76 |
+| | 100 | 1.66 | 2.64 | 3.88 | 4.98 | 5.36 | 4.90 |
+
+Each entry is the geometric mean over seeds (six for the first three systems, four for the
+others) of runs of 1.5 s. The relative error of an entry is 5 to 15 %, so neighbouring
+entries of a row are mostly indistinguishable. `benchmark/move_weights.jl` reproduces the
+table.
+
+What the table supports:
+
+(i) Weighting the window moves up never loses for M ≥ 16, and the gain levels off instead
+of peaking: beyond k ≈ 4 in the trap and beyond k ≈ 16 on the lattice the entries of a row
+agree within their errors.
+
+(ii) The level of the plateau is set by the system, not by M: about 1.5 for the harmonic
+systems, 2 for the contact gas and 5 for the lattice.
+
+(iii) At M = 10 the two smallest systems lose from k = 8 on. Their windows are two beads
+long, so a window move changes one bead and many of them do less than one displacement.
+
+The rule max(1, M/4) follows from (i) and (iii): it is the largest of the tested forms that
+loses in no row. A constant weight of 8 or more loses at M = 10, and a constant of 4 or less
+gives up a factor of two on the lattice. The rule is not optimal everywhere: on the lattice
+at M = 25 it gives a gain of about 3 where 5 is available. The table does not show that the
+best weight grows with M, and no cost argument is claimed for the rule: the default window
+is itself M/4 beads, so the cost of a window move relative to a displacement does not depend
+on M.
+
+For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4, M from 8 to
+128), the energy gain is between 1.0 and 1.4 for every k from 2 to 64 and shows no trend in
+k. The gain in the error of the exchange fraction is between 1.0 and 1.6 with relative
+errors of 10 to 25 %. Two of its entries are undefined, because a run returned a zero error
+estimate. The worm weights are therefore known not to lose on this system, and nothing
+more.
+
 The move sizes (the `Displace` step and the `Reshape` window) adapt only inside
 `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
 with the kernels below. `test/moves/moves.jl` checks that the sizes are frozen.

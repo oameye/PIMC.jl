@@ -66,6 +66,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 - Tests, examples and benchmarks use the public API alone: exported names plus names declared `public`, and no field of a package struct. A primitive worth testing directly gets a `public` declaration rather than a private test.
 - Each test file is self-contained and can run alone.
 - A new public feature is added to the shared workloads, so that the inference, allocation, reproducibility, trim and benchmark checks cover it without further work.
+- **Benchmarks have three levels**: category, scenario, parameter. Every benchmark sits at exactly that depth, so reports and the tracked history group the same way. A change made for speed adds or names the benchmark that shows it.
 - **A gate exists only where a maintained package performs the check**, and only when no other gate proves the same property. A rule that no package checks is a review rule, not a hand-written source walk.
 - Recorded reference results are re-recorded only for an intended change of the physics or of the random-draw order, stated in the commit. A pure refactor leaves them bit-identical.
 - Run the affected tests while iterating and every suite and gate before proposing a pull request. Use the Makefile targets, and diagnose a failure from its log before rerunning a long suite.

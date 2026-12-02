@@ -31,6 +31,18 @@ end
     @test move_size(displace) ≈ sqrt(2 * 0.5 * 2.0)
     @test move_size(reshape) == 4 && move_size(permute) == 4
     @test map(typeof, worm_moves(s)) == (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
+    # max(1, M/4) attempts of each window move per displacement: M = 16, 10 and 3
+    for (M, ratio) in ((16, 4.0), (10, 2.5), (3, 1.0))
+        t = System(HarmonicTrap(1.0); N = 3, M, β = 2.0, L = 20.0, seed = 1)
+        run = canonical_moves(t)
+        measure!(t, run, (); steps = 40_000)
+        @test attempts(run[2]) / attempts(run[1]) ≈ ratio rtol = 0.1
+        @test attempts(run[3]) / attempts(run[1]) ≈ ratio rtol = 0.1
+    end
+    # the worm set weights its window moves the same way
+    worm = worm_moves(s)
+    measure!(s, worm, (); steps = 40_000)
+    @test attempts(worm[2]) / attempts(worm[1]) ≈ 4 rtol = 0.1
     # every call builds fresh moves, so two systems never share counters
     @test canonical_moves(s)[1] !== canonical_moves(s)[1]
     small = System(HarmonicTrap(1.0); N = 1, M = 3, β = 1.0, L = 20.0, seed = 1)
