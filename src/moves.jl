@@ -607,9 +607,9 @@ end
 # span the factor 10^±100.
 const SECTOR_STEP = 1.25
 const SECTOR_LEVELS = 1032
-# Fraction of the attempts of a tuning window that should find a worm open. The error of the
-# energy does not depend on it between 0.15 and 0.5, and that of the exchange fraction falls
-# towards 0.5 (docs/derivations.md §12.4).
+# Fraction of the attempts of a tuning window that should find a worm open. The cost of the
+# exchange fraction falls from 1/3 to 1/2 without a loss in the energy, and no larger target
+# gains consistently in either (docs/derivations.md §12.4).
 const G_TARGET = 0.5
 
 function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.0)

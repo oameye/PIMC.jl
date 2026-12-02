@@ -562,31 +562,49 @@ not move would have to be found again by the head, wherever `Swap` has taken it.
 directions.
 
 **The rest of the configuration keeps relaxing.** `Reshape` acts on every window away from
-the gap, in both sectors. Without it the worldlines that carry the two ends are frozen for
-as long as the worm is open: a worm opened before the configuration has thermalised, with
-its ends on worldlines that are still far apart, then stays open until the sector weight has
-fallen by tens of orders of magnitude.
+the gap and `Displace` on every cycle, in both sectors. Without them the worldlines that
+carry the two ends are frozen for as long as the worm is open: a worm opened before the
+configuration has thermalised, with its ends on worldlines that are still far apart, then
+stays open until the sector weight has fallen by tens of orders of magnitude. `Reshape` alone
+relaxes the shape of the worldlines but not the positions of the cycles. For 24 trapped
+bosons with a harmonic pair interaction (β = 4, M = 16, 256 chains of 10⁵ thermalisation
+steps), `Displace` in G lowered the number of further thermalisations that the chains needed
+before their weight settled from 392 to 95, and the cost of the exchange fraction from 2.1 to
+1.4; on the other systems of the table below it changed no cost by more than twice its
+error.
 
-**Choice of m̄.** Cost in steps, Var(replica mean) × steps over 96 replicas of 2·10⁵ steps,
-of the energy and of the exchange fraction (the fraction of particles in cycles of length two
-or more, `PermutationCycles`), for the default worm set with the largest gap as a fraction
-of M. Each entry has a relative error of about 15 %.
+**Choice of m̄.** Cost in steps, Var(replica mean) × steps over 160 replicas of 2·10⁵ steps
+after 10⁵ thermalisation steps, of the energy and of the exchange fraction (the fraction of
+particles in cycles of length two or more, `PermutationCycles`), for the default worm set
+with the largest gap as a fraction of M, and the longest stay in G over all replicas. Each
+cost has a relative error of about 11 %.
 
-| system | M | energy: m̄ = M/4 | M/2 | 3M/4 | M - 1 | exchange: M/4 | M/2 | 3M/4 | M - 1 |
-|---|---|---|---|---|---|---|---|---|---|
-| trap, harmonic pair, N = 4, β = 4 | 16 | 367 | 352 | 341 | 452 | 10 | 7.3 | 13 | 14 |
-| | 64 | 1990 | 2070 | 2070 | 2350 | 7.7 | 7.6 | 11 | 253 |
-| | 128 | 4370 | 4550 | 5090 | 4600 | 8.3 | 7.8 | 11 | 2440 |
-| trap, contact, N = 8, β = 2 | 20 | 9460 | 7890 | 6870 | 6190 | 16 | 12 | 13 | 13 |
-| | 40 | 19800 | 14200 | 15600 | 13200 | 17 | 13 | 17 | 11 |
-| square lattice, N = 16, β = 4 | 25 | 12800 | 14000 | 12400 | 8440 | 11 | 9.3 | 9.7 | 11 |
-| | 50 | 27200 | 20500 | 19500 | 17400 | 12 | 9.0 | 9.0 | 5.9 |
+| system | M | energy: m̄ = M/4 | M/2 | 3M/4 | M - 1 | exchange: M/4 | M/2 | 3M/4 | M - 1 | longest stay: M/2 | M - 1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| trap, harmonic pair, N = 4, β = 4 | 16 | 367 | 332 | 283 | 338 | 4.6 | 7.4 | 9.1 | 10.5 | 1195 | 3860 |
+| | 64 | 2160 | 1690 | 1910 | 2260 | 6.4 | 5.6 | 9.0 | 14.7 | 1017 | 22070 |
+| trap, harmonic pair, N = 24, β = 4 | 16 | 10100 | 10300 | 11000 | 16500 | 1.5 | 1.4 | 2.6 | 3.4 | 2125 | 4829 |
+| trap, contact, N = 8, β = 2 | 20 | (a) | 6790 | 5710 | 6430 | 15.1 | 9.9 | 7.8 | 9.6 | 1067 | 15693 |
+| | 40 | 22200 | 16300 | 19400 | 14900 | 10.7 | 9.9 | 9.0 | 11.8 | 1581 | 40210 |
+| square lattice, N = 16, β = 4, L = 8 | 25 | 14300 | 12800 | 10600 | 7360 | 10.0 | 8.1 | 5.9 | 5.7 | 697 | 258 |
+| | 50 | 28800 | 19200 | 17900 | 16900 | 10.7 | 6.4 | 5.8 | 5.2 | 585 | 307 |
+| square lattice, N = 36, β = 4, L = 12 | 25 | 89000 | 59600 | 56100 | 52100 | 14.9 | 12.6 | 10.0 | 8.7 | 1719 | 900 |
 
-Up to 3M/4 the entries of a row agree within their errors. At M - 1 the trap with M ≥ 64
-loses a factor of 30 to 300 in the exchange fraction, with stays in G of up to 7·10⁴ steps
-and tuned sector weights spread over nine orders of magnitude between seeds, while the
-lattice, whose potential is bounded, gains up to a factor 1.5. `worm_moves` therefore takes
-m̄ = M/2, and a larger gap is a choice for bounded potentials.
+(a) One chain reached a link whose displacement relative to its partners is about 5 (dd ≈ 25
+against 2λτ = 0.1). The tabulated contact pair action gives it ln ρ_pair between +28 and +40
+per pair, where a repulsive interaction has ln ρ_pair ≤ 0, because T/ρ₀ is evaluated far
+outside the accuracy of T (issue #15); the energy of that chain dominated the variance
+(2·10⁶).
+
+In the traps, m̄ = M - 1 costs 1.4 to 2.6 times more for the exchange fraction of the
+harmonic systems, the median stay in G grows from 5 steps to 9 (N = 4) and from 13 to 76
+(N = 24), and single stays of 1.6·10⁴ to 4·10⁴ steps occur in three of the five rows; the
+delocalised stub is the equilibrium of that G sector and not a transient. m̄ = M/4 gains in one entry (exchange at
+N = 4, M = 16) and loses in others. On the lattices, whose potential is bounded and leaves no
+cloud to escape from, the order reverses: M - 1 has the lowest costs, by factors of 1.1 to
+1.7 for the energy and 1.2 to 1.4 for the exchange fraction against M/2, and stays in G
+1.9 to 2.7 times shorter. `worm_moves` therefore takes m̄ = M/2 for a `confining` potential
+and m̄ = M - 1 otherwise.
 
 **Sector weight.** P(G)/P(Z) is proportional to w. During thermalisation w moves on the grid
 w₀ · 1.25^k: one step down after a window of 100 `OpenClose` attempts of which more than half
@@ -595,10 +613,11 @@ found a worm open, one step up otherwise. A stay in G that lasts n windows drive
 previous rule, which kept it, chains of the trap system above ended thermalisation with
 weights between 10⁻²² and 10⁻², and those with a collapsed weight never opened a worm in
 the following measurement. `thermalise!` leaves the median of the levels of all its windows
-instead (`settle!`), which such a stay moves only by its share of the windows. Over 64 seeds
-the tuned weights then differ by a factor of at most 1.3 in every system of the table. The
-weight that acts while tuning is still the current one: falling during a long stay is what
-ends it.
+instead (`settle!`), which such a stay moves only by its share of the windows. Over 256 seeds
+the tuned weights then differ by a factor of at most 1.25 in every system of the table up
+to 36 particles, and of 2.4 for 24 bosons with a harmonic pair interaction, whose weight is
+near 10⁻³. The weight that acts while tuning is still the current one: falling during a
+long stay is what ends it.
 
 The median fails when more than half of the windows belong to one such stay, or to the
 approach from a first value far away. Both show in the spread of the levels: when the middle
@@ -608,23 +627,38 @@ with a harmonic pair interaction (κ = 2, β = 1, M = 10), where the previous ru
 400 chains after 2·10⁴ thermalisation steps with weights near 10⁻⁴ and exchange fractions as
 low as zero, the weights of the same 400 chains now lie between 0.26 and 0.41.
 
-The target of one half is taken from the same cost measure at m̄ = M/2:
+The target of one half is taken from the same cost measure, with the default m̄ of each
+system (160 replicas as above):
 
-| system | M | energy: target 0.15 | 1/3 | 1/2 | exchange: 0.15 | 1/3 | 1/2 |
-|---|---|---|---|---|---|---|---|
-| trap, harmonic pair, N = 4, β = 4 | 16 | 329 | 352 | 302 | 16 | 7.3 | 6.6 |
-| | 64 | 2070 | 2070 | 2030 | 13 | 7.6 | 4.9 |
-| trap, contact, N = 8, β = 2 | 40 | 20600 | 14200 | 19100 | 23 | 13 | 12 |
-| square lattice, N = 16, β = 4 | 50 | 22000 | 20500 | 16600 | 14 | 9.0 | 8.0 |
+| system | M | energy: target 1/3 | 1/2 | 2/3 | 0.8 | exchange: 1/3 | 1/2 | 2/3 | 0.8 |
+|---|---|---|---|---|---|---|---|---|---|
+| trap, harmonic pair, N = 4, β = 4 | 16 | 345 | 332 | 325 | 449 | 8.1 | 7.4 | 6.9 | 7.2 |
+| | 64 | 1940 | 1690 | 1680 | 2670 | 8.2 | 5.6 | 6.1 | 7.9 |
+| trap, harmonic pair, N = 24, β = 4 | 16 | 10300 | 10300 | 8090 | 9950 | 2.8 | 1.4 | 1.5 | 1.3 |
+| trap, contact, N = 8, β = 2 | 20 | 6820 | 6790 | 7750 | 9160 | 12.1 | 9.9 | 7.5 | 9.3 |
+| | 40 | 17100 | 16300 | 22500 | 19200 | 15.3 | 9.9 | 7.7 | 10.1 |
+| square lattice, N = 16, β = 4, L = 8 | 25 | 11300 | 7360 | 9810 | 11900 | 9.3 | 5.7 | 5.6 | 6.1 |
+| | 50 | 17100 | 16900 | 16900 | 15400 | 7.1 | 5.2 | 4.1 | 5.5 |
+| square lattice, N = 36, β = 4, L = 12 | 25 | 53400 | 52100 | 53600 | 46500 | 12.5 | 8.7 | 10.0 | 9.2 |
 
-The energy does not resolve the target, and the exchange fraction improves with the time in
-G up to one half. Larger targets were not measured.
+From 1/3 to 1/2 the exchange fraction gains in every row, by factors of 1.1 to 2.0, and the
+energy does not lose. Beyond one half nothing gains consistently: 2/3 lowers the exchange
+cost by up to 1.3 in three rows and raises it by up to 1.15 in three, raises the energy cost
+by 1.3 to 1.4 in two rows and lowers it by 1.3 in one, and 0.8 raises the energy cost by up
+to 1.6 in the trap. The median and the 99th percentile of the stays in G grow with the
+target (in the trap of four bosons at M = 16 from 5 and 78 steps at 1/2 to 6 and 118 at 2/3
+and 9 and 197 at 0.8). The target stays at one half.
 
-**What remains.** Stays in G are still broad: with the defaults the longest of 64 runs of
-2·10⁵ steps is about 2·10³ steps in the trap and 600 on the lattice, against a median of 4
-to 6 and a 99th percentile near 100. The binning error of the G-sector fraction of a single chain is therefore still not
-trusted, and the tests estimate that fraction from independent replicas. `Displace` does
-not act in G.
+**What remains.** Stays in G are still broad. With the defaults, over 256 runs of 2·10⁵
+steps per system, the median stay is 5 to 6 steps (13 for 24 bosons), the 99th percentile 66
+to 111 (173 and 210 for the systems of 36 and 24 particles), and the longest about 300 on
+the lattices of 16 particles, 900 to 1600 in the other systems up to 36 particles and
+4·10³ for 24 bosons. The binning error of the G-sector fraction of a single chain is
+therefore still not trusted, and the tests estimate that fraction from independent
+replicas. A `Swap` at the tail, the mirror image of `Swap` in imaginary time, was
+implemented and measured against `Swap` at twice its weight, which spends the same attempts:
+neither the stays nor the costs changed by more than about twice their errors (ADR 0020), so
+it is not part of the move set.
 
 The thesis found the energy biased once Advance/Recede joined Open/Close (section "Worms
 algorithm" of the implementation chapter). The acceptances above agree with the thesis at
