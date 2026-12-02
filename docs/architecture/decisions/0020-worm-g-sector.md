@@ -1,4 +1,4 @@
-# 0021: The G sector of the worm: a largest gap, moves at both ends, a median sector weight
+# 0020: The G sector of the worm: a largest gap, moves at both ends, a median sector weight
 
 Status: accepted. Amends 0014, which left G-sector mixing open.
 
