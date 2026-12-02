@@ -63,6 +63,15 @@ end
     @test p > P_MIN
 end
 
+@testset "Free bosons on the torus: the exact pair density is normalised, N = $N" for N in 2:4
+    # The density is periodic and smooth on the box, so the rectangle rule on a regular grid
+    # converges spectrally to its integral over the torus.
+    β, L, λ, n = 1.0, 4.0, 0.5, 32
+    grid = range(-L / 2; step = L / n, length = n)
+    total = sum(free_boson_pair_density((x, y), β, L, λ, N) for x in grid, y in grid) * (L / n)^2
+    @test total ≈ 1 rtol = 1.0e-12
+end
+
 @testset "Free bosons on the torus bunch, $name moves" for (name, default_moves) in
     (("canonical", canonical_moves), ("worm", worm_moves))
     β, M, L, λ, N, nbins = 1.0, 8, 4.0, 0.5, 3, 8
