@@ -68,6 +68,12 @@ The scenario tests compare against exact finite-bead results of the primitive ac
 pair distances and exchange probabilities of trapped particles with and without a harmonic
 pair interaction), so they detect sampling bias independently of the Trotter error.
 
+## Benchmarks
+
+The runtime of every move, measurement and sweep on `main` is tracked over time at
+<https://oameye.github.io/PIMC.jl/benchmark/>. Pull requests are compared with their base in
+the job summary of the Benchmark workflow. Locally: `make benchmark`.
+
 ## Contributing
 We welcome contributions to PIMC! If you'd like to contribute, please follow these steps:
 

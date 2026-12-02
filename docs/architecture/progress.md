@@ -341,6 +341,15 @@ no selectable move acts in the current sector (before, it silently changed nothi
 remains a valid kernel in its own sector; the allocation proof and the benchmarks start
 each lone move in that sector.
 
+## Round 19: benchmark history (PR on branch `benchmark-tracking`)
+
+Every push to `main` runs `benchmark/benchmarks.jl` and appends the minimum time of each
+benchmark to `benchmark/data.js` on `gh-pages`, charted at
+https://oameye.github.io/PIMC.jl/benchmark/ (github-action-benchmark, as in
+SecondQuantizedAlgebra.jl). Pull requests keep the AirspeedVelocity base-to-head comparison,
+which runs each revision's own script; a comparison against the history of `main` would
+mislead for stacked PRs and API changes. Alerts at 130 % comment on the commit and never fail.
+
 ## Remaining
 
 G-sector mixing (#16), the grand-canonical worm (#17) and G-sector estimators (#18).

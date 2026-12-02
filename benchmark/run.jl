@@ -1,4 +1,5 @@
-# Run the suite locally and print median time, memory and allocations per benchmark.
+# Run the suite and print median time, memory and allocations per benchmark. With an output
+# path, save the minimum estimate of every benchmark, the format the benchmark tracker reads.
 # Usage: julia --project=benchmark benchmark/run.jl [output.json]
 using BenchmarkTools
 
@@ -14,4 +15,4 @@ for (path, trial) in sort(collect(BenchmarkTools.leaves(results)); by = first)
         lpad(string(allocs(m)), 10), " allocs",
     )
 end
-isempty(ARGS) || BenchmarkTools.save(ARGS[1], results)
+isempty(ARGS) || BenchmarkTools.save(ARGS[1], minimum(results))

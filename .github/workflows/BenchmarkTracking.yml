@@ -1,0 +1,48 @@
+name: Benchmark tracking
+# Gate 8, history: every push to main runs benchmark/benchmarks.jl and appends the minimum time
+# of each benchmark to benchmark/data.js on the gh-pages branch, served as a chart per
+# benchmark at https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with
+# their own base by Benchmark.yml instead, so stacked PRs and API changes stay comparable.
+# Report only: an alert comments on the commit and never fails the run.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/BenchmarkTracking.yml'
+      - 'src/**'
+      - 'benchmark/**'
+      - 'workloads/**'
+      - 'Project.toml'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+  deployments: write
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - name: Run benchmarks
+        run: |
+          julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
+          julia --project=benchmark --threads=1 --gcthreads=1 benchmark/run.jl benchmark/output.json
+      - name: Append to the benchmark history on gh-pages
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: PIMC.jl benchmarks
+          tool: julia
+          output-file-path: benchmark/output.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          benchmark-data-dir-path: benchmark
+          auto-push: ${{ github.ref == 'refs/heads/main' }}
+          alert-threshold: '130%'
+          comment-on-alert: true
+          fail-on-alert: false

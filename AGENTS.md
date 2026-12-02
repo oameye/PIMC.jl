@@ -128,7 +128,7 @@ JET accepts runtime dispatch only at call sites listed in `test/quality/exemptio
 | 5 | Trim, public API | TrimTrace `record_and_check` on 1.13 | every public call the tests make builds under `--trim=safe` | yes |
 | 6 | Trim, end to end | `juliac --trim=safe` on `examples/trim/main.jl`; run it and check the energy against its error bar | the real program compiles and gives correct physics | yes |
 | 7 | Reproducibility | explicit `Xoshiro`, StrictMode `@golden` on a short seeded run of every workload (`test/golden/`) | pure refactors are bit-identical | yes; re-record only for intended physics changes |
-| 8 | Performance | AirspeedVelocity on PRs (job summary), BenchmarkTools locally (`make benchmark`) | no speed regressions | no, report only |
+| 8 | Performance | AirspeedVelocity on PRs (job summary); github-action-benchmark history of `main` on gh-pages (`/benchmark/`); BenchmarkTools locally (`make benchmark`) | no speed regressions | no, report only |
 | 9 | Formatting | Runic | one style | yes |
 
 The statistical scenario tests remain the correctness gate; gate 7 cannot cover optimisation rewrites that change the order of random draws.
