@@ -37,14 +37,21 @@ end
     @test agrees(sampled, exact)
 end
 
+# Slice average of Σₚ |xₚ|², read through the public observable interface so that the test
+# does not share an estimator with the energy tests.
+struct SquaredRadius
+    acc::PIMC.BinningAccumulator
+end
+SquaredRadius() = SquaredRadius(PIMC.BinningAccumulator())
+PIMC.observe!(o::SquaredRadius, s::System) = (push!(o.acc, sum(abs2, positions(s)) / nslices(s)); nothing)
+
 @testset "Hellmann-Feynman, trap stiffness, bosons, N = $N" for N in (1, 3)
-    # V = k |x|²/2 per particle, so ∂F_M/∂k = ⟨Σₚ |xₚ|²⟩/2. Without a pair interaction the
-    # virial estimator of the trap is k Σₚ |xₚ|² per slice, which gives the mean with its error.
+    # V = k |x|²/2 per particle, so ∂F_M/∂k = ⟨Σₚ |xₚ|²⟩/2 with the slice average.
     β, M, k = 2.0, 8, 1.5
     s = System(HarmonicTrap(k); N, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 43 + N, initial_extent = 2.0)
-    (Ev,) = sample!(s, canonical_moves(s), (VirialEnergy(s),))
+    (R2,) = sample!(s, canonical_moves(s), (SquaredRadius(),))
     exact = central(q -> -first(trapped_boson_cycles(β, M, 2, N; ω = sqrt(q))) / β, k)
-    sampled = scaled(estimate(Ev), 1 / 2k)
+    sampled = scaled(estimate(R2.acc), 1 / 2)
     @info "∂F/∂k" N exact sampled
     @test agrees(sampled, exact)
 end

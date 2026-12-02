@@ -63,7 +63,8 @@ end
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
     @test all(T -> T in used || prepared(T) in used, exported(PIMC.AbstractInteraction))
     @test exported(PIMC.AbstractMove) ⊆ used
-    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!))
+    # the package's own observables; a test file may add its own method to the public `observe!`
+    measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!) if m.module === PIMC)
     @test length(measurement_types) >= 5
     @test measurement_types ⊆ used
 end
