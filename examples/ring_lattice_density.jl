@@ -1,18 +1,21 @@
-# Density of contact-interacting bosons in the N = 25 superfluid ring lattice of
-# arXiv:2406.03959 (Ch. 6): twenty atoms at β = 5 in an attractive optical potential of
-# depth V₀, in units where the lattice wave number is 2π and λ = ħ²/2m = 1/π².
+# Density of contact-interacting bosons in the ring lattice of field norm 25 of
+# arXiv:2406.03959 (Ch. 5): N = 20 atoms, M = 200 beads, β = 5, attractive optical potential of
+# depth V₀ (4, 6 or 10 in the thesis) and contact coupling g (2 or 20), in units where the
+# lattice wave number is 2π and λ = ħ²/2m = 1/π². The lattice repeats with period 5 along the
+# axes, so the box is L = 10: four unit cells, 20 atoms. The thesis box L = 8 is not a multiple
+# of the period and cuts the lattice with a seam, which `System` rejects.
 # Run: julia --project=examples examples/ring_lattice_density.jl
 using PIMC
 using Plots: heatmap, savefig
 
 function main(;
-        V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 16.0, λ = 1 / π^2, seed = 1,
+        V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 10.0, λ = 1 / π^2, seed = 1,
         thermalisation = 200_000, steps = 1_000_000
     )
     U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)
     s = System(OpticalLattice(-V₀, integer_lattice(25)), U; N, M, β, L, λ, seed)
-    moves = (Displace(0.5), Reshape(10), Permute(20))
-    d, cycles = Density(s; nbins = 160), PermutationCycles(s)
+    moves = canonical_moves(s)
+    d, cycles = Density(s; nbins = 100), PermutationCycles(s)
 
     thermalise!(s, moves; steps = thermalisation)
     measure!(s, moves, (d, cycles); steps, every = 50)
