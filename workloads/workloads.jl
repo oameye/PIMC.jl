@@ -34,10 +34,11 @@ function free_N4_M16(; seed::Integer = 1234)
 end
 
 # A box of two thermal steps: every link of every configuration has its periodic images
-# evaluated, so the energy and the winding take their image branches at run time.
+# evaluated, so the energy, the winding and the superfluid fraction take their image
+# branches at run time.
 function images_N3_M4(; seed::Integer = 1234)
     s = System(NoPotential(); N = 3, M = 4, β = 0.5, L = 2.0, dim = 2, seed)
-    return s, (Displace(0.5), Reshape(3), Permute(2)), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3))
+    return s, (Displace(0.5), Reshape(3), Permute(2)), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s))
 end
 
 function worm_N4_M16(; seed::Integer = 1234)

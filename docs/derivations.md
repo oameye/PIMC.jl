@@ -726,6 +726,13 @@ keeps the paths away from the boundary, every W is zero and the estimator return
 whatever the system does; the constructor rejects it. A trapped system needs the area
 estimator of the non-classical moment of inertia instead.
 
+In an optical lattice the walls carry the lattice, so ρ_s/ρ is the superfluid stiffness of
+the bosons in the lattice in units of the free mass: m/m* at zero temperature for ideal
+bosons, with m* the effective mass at the bottom of the lowest band. ⟨W²⟩ is summed over the
+d box axes, so the estimator is the trace of the superfluid tensor divided by d. The lattice
+must fit the box a whole number of times; otherwise the potential has a seam at the box
+edge, and the paths that wind cross it.
+
 In a finite box the fraction is positive at every temperature. For one free particle on a
 ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
 4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.

@@ -493,10 +493,22 @@ end
 Superfluid fraction of a system in a periodic box from the winding-number estimator of
 Pollock and Ceperley, ρ_s/ρ = L²⟨W²⟩/(2dλβN) with W the winding number of the paths
 ([`WindingNumber`](@ref)), each sample averaged over the periodic images of the links. It is
-the response to a slow motion of the box walls, so it needs paths that are free to go round
-the box: an `ArgumentError` is thrown for a confining potential
-([`confining`](@ref PIMC.confining)). `estimate(f)` returns the fraction with its error. In
-a finite box it is positive at every temperature, also for ideal bosons.
+the response to a slow motion of the box walls, the fraction of the mass that does not
+follow them, and applies to systems that are uniform or periodic in the box: free or
+interacting bosons, and bosons in an [`OpticalLattice`](@ref). A confined system takes
+[`RotationalSuperfluidFraction`](@ref); here an `ArgumentError` is thrown for a confining
+potential ([`confining`](@ref PIMC.confining)), whose paths never wind.
+
+In an optical lattice the walls carry the lattice with them, so the estimator measures the
+superfluid stiffness of the bosons in the lattice in units of the free mass, ρ_s/ρ = m/m*
+for ideal bosons in the lowest band: it is below one even at zero temperature, as the
+lattice suppresses the flow between its wells. It is the trace over the d box axes divided
+by d of the superfluid tensor, so for a lattice that is not symmetric under exchange of the
+axes it is their average. The lattice must have a whole number of periods in the box, or
+the potential has a seam at the box edge that the paths must cross to wind.
+
+`estimate(f)` returns the fraction with its error. In a finite box it is positive at every
+temperature, also for ideal bosons.
 """
 struct SuperfluidFraction
     total::Vector{Float64}    # dim: link displacement sums of the current sample
