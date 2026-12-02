@@ -24,7 +24,7 @@ function benchmark_scaling!(SUITE::BenchmarkGroup)
         s, moves = scaling_system(HarmonicPair(1.0), 4, M)
         E = ThermodynamicEnergy(s)
         SUITE["Scaling"]["Beads, sweep"]["M=$M"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
-        SUITE["Scaling"]["Beads, Energy"]["M=$M"] = @benchmarkable observe!($E, $s) seconds = 1
+        SUITE["Scaling"]["Beads, ThermodynamicEnergy"]["M=$M"] = @benchmarkable observe!($E, $s) seconds = 1
     end
     return SUITE
 end
