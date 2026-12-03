@@ -34,13 +34,18 @@ end
 
 # Under the fourth-order action the inserted beads carry W = V + (τ²λ/12)|∇V|², which in the
 # unit trap is again harmonic (references.jl, `ti_trapped_bosons`), so Z_N and E_N are exact.
+# The case is built to see W: W - V = (τ²/24)x² grows as τ³ per inserted worldline, so τ = 2;
+# one dimension keeps the insert ratio, which carries L^d, small enough that the min(1, ·) of
+# the acceptance does not hide the correction; and the box stays at L = 10, where the
+# minimum-image links of τ = 2 do not bias the trap (at L = 6 they do, by a few per cent). Weighing the inserted beads with V instead of W
+# shifts ⟨N⟩ by about 0.5, and a chain this cheap can run long enough to resolve it.
 @testset "Ideal bosons in a trap, Takahashi-Imada" begin
-    β, M, d, μ, capacity, L = 3.0, 4, 2, 0.6, 8, 10.0
+    β, M, d, μ, capacity, L = 8.0, 4, 1, 0.4, 8, 10.0
     τ, ω = β / M, sqrt(ti_scale(β / M))
     Z, E = ideal_boson_ladder(k -> exp(d * mode_lnz(periodic(k * M), τ, ω)), k -> d * k * ti_mode_energy(periodic(k * M), τ, k * M), capacity)
     exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
     s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, action = TakahashiImada(), seed = 74, ensemble = GrandCanonical(μ; capacity))
-    compare(grand_canonical_run(s), exact)
+    compare(grand_canonical_run(s; steps = 2_000_000), exact)
 end
 
 # Two bosons with a harmonic pair interaction at most: N = 0, 1, 2, so the pair action of an

@@ -1246,14 +1246,17 @@ and relative coordinate (Z_2 = (Z_id + Z_ex)/2). ⟨N⟩, κ_T and ⟨E⟩ = Σ_
 
 **Validated by** `test/moves/detailed_balance_grand_canonical.jl`, with `OpenClose` carrying
 most of the selection weight: ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional
-unit trap (capacity 8), the same under `TakahashiImada` at τ = 3/4, where the inserted beads
-carry W, of bosons with a harmonic pair interaction κ = 3 in the
+unit trap (capacity 8), the same in one dimension under `TakahashiImada` at τ = 2, where the
+inserted beads carry W, of bosons with a harmonic pair interaction κ = 3 in the
 one-dimensional trap (capacity 2, so the pair action of an inserted or removed worldline
 enters every transition between one and two particles), and of free bosons on a ring
 (capacity 8), each against the exact values. Every factor of A_insert and A_remove, removed
-or altered one at a time, makes one of these comparisons fail, except the correction W - V
-of the inserted beads under `TakahashiImada`: it changes the insert acceptance by about 10 %
-and moves ⟨N⟩ by less than the statistical error. No exact finite-M reference exists for the
+or altered one at a time, makes one of these comparisons fail. The correction W - V =
+(τ²/24)x² of the inserted beads grows as τ³ per worldline, so the `TakahashiImada` case runs
+at τ = 2 (β = 8, M = 4) in one dimension, where the insert ratio, which carries L^d, is
+small enough for the min(1, ·) not to hide it, in the box L = 10, where the minimum-image
+links do not bias the trap. Weighing the inserted beads with V instead of W moves ⟨N⟩ from
+0.89 to 1.28 there, ten standard errors. No exact finite-M reference exists for the
 contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
 grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
 checks every cache with `check_invariants` while N runs through 0..capacity, with each
