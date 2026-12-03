@@ -16,7 +16,7 @@ end
     s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
     w = WindingNumber(s)
     measure!(s, (Displace(1.0), Reshape(4), Permute(4)), (w,); steps = 20_000)
-    @test estimate(w) == (; mean = 0.0, error = 0.0)
+    @test estimate(w) == (; mean = 0.0, error = 0.0, effective_samples = 0.0)
     windings, P = distribution(w)
     @test windings == -8:8
     @test P == [x == 0 ? 1.0 : 0.0 for x in windings]

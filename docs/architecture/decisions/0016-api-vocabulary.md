@@ -1,6 +1,6 @@
 # 0016: API vocabulary and setup
 
-Status: accepted
+Status: accepted; the result of `estimate` amended by ADR 0024
 
 ## Context
 

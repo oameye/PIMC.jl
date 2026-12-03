@@ -42,7 +42,7 @@ obs = (E = ThermodynamicEnergy(s), cycles = PermutationCycles(s), n = Density(s)
 thermalise!(s, moves; steps = 20_000)       # tunes the move sizes
 measure!(s, moves, obs; steps = 300_000)    # move sizes frozen
 
-estimate(obs.E)         # (; mean, error)
+estimate(obs.E)         # (; mean, error, effective_samples)
 estimate(obs.cycles)    # fraction of particles in exchange cycles
 distribution(obs.n)     # (bin centres, number density)
 ```

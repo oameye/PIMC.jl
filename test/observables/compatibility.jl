@@ -50,10 +50,11 @@ end
     obs = (E = ThermodynamicEnergy(s), r = PairDistance(s), cycles = PermutationCycles(s), n = Density(s; nbins = 8))
     @test measure!(s, moves, obs; steps = 2_000) === s
     E = estimate(obs.E)
-    @test keys(E) == (:mean, :error)
+    @test keys(E) == (:mean, :error, :effective_samples)
     @test E.error > 0
-    mean, error = E
-    @test (mean, error) == (E.mean, E.error)
+    @test 0 < E.effective_samples <= 200      # 2,000 steps, a sample every 10
+    mean, error, effective_samples = E
+    @test (mean, error, effective_samples) == (E.mean, E.error, E.effective_samples)
     lengths, fractions = distribution(obs.cycles)
     @test lengths == 1:3
     @test sum(fractions) ≈ 1

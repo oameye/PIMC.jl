@@ -2,7 +2,8 @@
 
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator's τ
-derivative, and the canonical worm algorithm (§12). It starts from the thesis
+derivative, the canonical worm algorithm (§12), the winding number and the superfluid
+fractions (§13 to §15) and the error estimate (§16). It starts from the thesis
 (arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
@@ -1035,3 +1036,41 @@ and three bosons in two and three dimensions with the canonical and the worm mov
 `test/observables/rotation.jl` checks the systems the estimator accepts, that the local
 fraction in a single bin is the global one, that the estimate does not depend on the box
 once the cloud is far from its edges, and that a box the cloud reaches is refused.
+
+## 16. Error estimate and effective sample size (`estimate`)
+
+The samples x₁ … xₙ of an observable are correlated. With sample variance σ² and integrated
+autocorrelation time τ_int (in samples), the variance of their mean is
+
+    Var(x̄) = (σ²/n) · s,    s = 1 + 2 Σ_{k≥1} (1 - k/n) ρ(k) ≈ 2τ_int,
+
+where ρ is the normalised autocorrelation and s the statistical inefficiency. Blocking
+(Flyvbjerg and Petersen, J. Chem. Phys. 91, 461 (1989)) averages blocks of 2^(l-1) samples:
+once a block is much longer than τ_int, the block means are independent and the naive
+standard error of the k block means, √(σ_l²/k), reaches the plateau √Var(x̄). `estimate`
+takes the largest naive error over the levels with at least 32 blocks, level 1 included.
+
+The effective sample size is the number of independent samples with the same error,
+
+    n_eff = σ²/error² = n/s,
+
+between 0 and n because error ≥ σ/√n. A run not longer than a few τ_int reaches no plateau;
+its largest level has 32 to 63 blocks, each about as long as the run divided by that number,
+and its error is the error of 32 to 63 nearly independent block means at most. Its n_eff is
+therefore near 32 to 64, whatever the true s, while a converged run reports n/s. A small
+n_eff is the signal that the error cannot be trusted; it is not a correction of the error.
+
+Every level accumulates deviations from the first sample, so the variances carry no
+cancellation between a large mean and small fluctuations, and a constant series has the
+variances 0 exactly. There n_eff is defined as 0: the run holds no information about its
+error, and the error 0 is not a perfect measurement.
+
+A ratio of two averages, R = ⟨a⟩/⟨b⟩ (§15), takes the error of the linearised series
+(a - R b)/⟨b⟩ by the same blocking, with Var(a - R b) = Var(a) - 2R Cov(a, b) + R² Var(b) at
+each level. Its n_eff is σ²/error² of that series, the same definition: the error of R and
+its n_eff describe one series, and with a constant b they are exactly those of a/b.
+
+**Validated by** `test/observables/estimate.jl` (white noise, AR(1) with known s, constant
+series, a ratio with a constant denominator and one of independent series) and `test/observables/calibration.jl`: over AR(1) series with a known variance of
+the mean and over chains with exact finite-M references, the pulls are calibrated where
+n_eff is a few hundred, and far too wide where n_eff is below 40.

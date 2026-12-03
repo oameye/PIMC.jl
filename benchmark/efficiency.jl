@@ -3,14 +3,15 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 const EFFICIENCY_SEEDS = (1234, 1235, 1236)
 
 # The energy of `s` to a relative error of 1 %: chunks of steps until the binning error is
-# below the target. The chain is seeded, so the number of steps is the same on every run and
-# the time measures statistical throughput, not time per step. A chain that does not reach
+# below the target and rests on at least 200 effective samples, above which it is
+# calibrated. The chain is seeded, so the number of steps is the same on every run and the
+# time measures statistical throughput, not time per step. A chain that does not reach
 # the target is an error, so that a truncated run is never recorded as a time.
 function converge!(s, moves, E; chunk = 5_000, max_chunks = 2_000)
     for _ in 1:max_chunks
         measure!(s, moves, (E,); steps = chunk)
         e = estimate(E)
-        e.error < 0.01 * abs(e.mean) && return E
+        e.error < 0.01 * abs(e.mean) && e.effective_samples >= 200 && return E
     end
     error("energy not converged to 1 % after $(chunk * max_chunks) steps")
 end
