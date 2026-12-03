@@ -351,7 +351,7 @@ independent of the others given the beads, with the moments of `image_moments`, 
 W = Σ_l X_l / L has the conditional mean nearest + Σ_l (⟨X_l⟩ - Δ_l)/L and the conditional
 variance Σ_l Var(X_l)/L², and E[W² | X] is their mean squared plus the variance.
 """
-function mean_square_winding(s::System, d::Int, nearest::Int)
+function coordinate_mean_square_winding(s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
     c = 1 / (4 * s.λ * s.τ)
     shift, variance = 0.0, 0.0
@@ -366,17 +366,17 @@ function mean_square_winding(s::System, d::Int, nearest::Int)
 end
 
 """
-⟨Σ_a W_a²⟩ given the configuration, with the images of every link summed over; `total` is
-scratch of `dim` entries. It is the squared nearest-image winding, at the cost of one pass
-over the links, when no link has weight in another image.
+⟨Σ_a W_a²⟩ given the configuration, with the images of every link summed over, from the
+link displacement sums `total` and the longest link coordinate `reach` that `winding_sum!`
+returns. It is the squared nearest-image winding when no link has weight in another image.
 """
-function mean_square_winding!(total::Vector{Float64}, s::System)
-    reach = winding_sum!(total, s)
+function mean_square_winding(total::Vector{Float64}, s::System, reach::Float64)
+    checkbounds(total, 1:s.dim)
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     squared = 0.0
     for d in 1:s.dim
         nearest = round(Int, total[d] / s.L)
-        squared += exact ? Float64(nearest^2) : mean_square_winding(s, d, nearest)
+        squared += exact ? Float64(nearest^2) : coordinate_mean_square_winding(s, d, nearest)
     end
     return squared
 end
@@ -427,19 +427,16 @@ end
 
 function observe!(w::WindingNumber, s::System)
     reach = winding_sum!(w.total, s)
+    push!(w.acc, mean_square_winding(w.total, s, reach))
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
-    squared = 0.0
     for d in eachindex(w.total)
         nearest = round(Int, w.total[d] / s.L)
         if exact
-            squared += Float64(nearest^2)
             abs(nearest) <= w.wmax && (w.counts[nearest + w.wmax + 1] += 1)
         else
-            squared += mean_square_winding(s, d, nearest)
             count_windings!(w, s, d, nearest)
         end
     end
-    push!(w.acc, squared)
     return nothing
 end
 
