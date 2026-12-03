@@ -185,6 +185,13 @@ the other images cannot change the sum and could never be drawn, and the code ev
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
 
+The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
+lattice of norm 25 and L = 10 for norm 65) do evaluate the image sum, because `Reshape`
+tunes its window to between 49 and 171 links there. The probability that a bridge
+coordinate takes another image stays below 10⁻¹¹, and runs with and without the image sum
+agree within the statistical error (#54). Neither box is a multiple of the lattice period,
+and `System` rejects both (ADR 0023).
+
 The marginals of B follow from the Brownian bridge. Bead k has mean
 y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m per coordinate.
 

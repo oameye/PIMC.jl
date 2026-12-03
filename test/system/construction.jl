@@ -12,7 +12,27 @@ using PIMC, Test, Random
     @test timestep(s1) ≈ 0.25
 
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 2.0)
-    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 2.0, dim = 3)
+    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 5.0, dim = 3)
+end
+
+@testset "The box fits the period of the potential" begin
+    sys(V, L) = System(V; N = 2, M = 10, β = 1.0, L, seed = 1)
+    # thesis boxes (arXiv:2406.03959, Ch. 5) cut the lattice with a seam
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 8.0)
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(65)), 10.0)
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 4.0)
+    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(25)), 10.0)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(65)), √65)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(65)), 2√65)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(1); scale = 0.5), 6.0)) == 2
+    # within the tolerance of 10⁻⁸ relative to L, and not beyond it
+    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(25)), 10 * (1 + 1.0e-10))) == 2
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 10 * (1 + 1.0e-7))
+    # no square box fits three beams at 120° or five at 72°
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, [2π * k / 3 for k in 0:2]), 4.0)
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, [2π * k / 5 for k in 0:4]), 4.0)
+    # a potential that is constant along an axis puts no condition on it
+    @test nparticles(sys(OpticalLattice(-4.0, [0.0, π]), 1.5)) == 2
 end
 
 @testset "The time step or the bead count fixes the discretisation" begin
