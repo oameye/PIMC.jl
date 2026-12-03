@@ -3,7 +3,7 @@
 # levels of the upper branch, E = 2ν + 1, solve ψ(-ν) = 2 ln(ℓ/a) - 2γ with ν ∈ (n, n+1)
 # (Busch et al. 1998, with the zero-energy solution ln(r/a)); the deep dimer is excluded,
 # as in the pair propagator. Levels with m ≠ 0 are unshifted: E = 2nᵣ + |m| + 1.
-using SpecialFunctions: digamma
+using SpecialFunctions: digamma, besselj0, bessely0
 
 function contact_swave_levels(a; nmax = 400)
     rhs = 2log(sqrt(2.0) / a) - 2Base.MathConstants.eulergamma
@@ -58,4 +58,26 @@ function contact_run(g0, moves, seed)
     thermalise!(s, moves; steps = 50_000)
     measure!(s, moves, (energy, cycles); steps = 3_000_000, every = 10)
     return estimate(energy), estimate(cycles)
+end
+
+"""
+Scattering correction T(r1, r2; σ) of the 2D contact propagator in the relative coordinate,
+from the s-wave scattering states ψ_k = cos δ J0(kr) - sin δ Y0(kr) with
+tan δ = 1/((2/π)(γ + ln(ka/2))): T = (1/2π) ∫ k dk e^{-σk²} (ψ_k(r1) ψ_k(r2) - J0(kr1) J0(kr2)).
+Composite Simpson rule in q = √k up to e^{-σk²} = e^{-40}, independent of the package's
+adaptive quadrature.
+"""
+function contact_scattering_reference(g0, σ, r1, r2; n = 8000)
+    lna = -2π / g0
+    f(q) = begin
+        k = q^2
+        k == 0 && return 0.0
+        t = 1 / ((2 / π) * (Base.MathConstants.eulergamma + log(k / 2) + lna))
+        c2, sc, s2 = 1 / (1 + t^2), t / (1 + t^2), t^2 / (1 + t^2)
+        j1, j2, y1, y2 = besselj0(k * r1), besselj0(k * r2), bessely0(k * r1), bessely0(k * r2)
+        2q * k * exp(-σ * k^2) * ((c2 - 1) * j1 * j2 - sc * (j1 * y2 + y1 * j2) + s2 * y1 * y2) / (2π)
+    end
+    Q = (40 / σ)^(1 / 4)
+    h = Q / n
+    return h / 3 * (f(0.0) + f(Q) + sum((isodd(i) ? 4 : 2) * f(i * h) for i in 1:(n - 1)))
 end

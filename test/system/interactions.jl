@@ -29,11 +29,62 @@ end
 end
 
 @testset "A contact interaction is tabulated for the system's time step" begin
-    spec = ContactInteraction2D(1.6; rmax = 2.0, ngrid = 8)
+    spec = ContactInteraction2D(1.6; rmax = 1.5, ngrid = 8)
     s = System(NoPotential(), spec; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1)
     @test s isa System{NoPotential, PIMC.ContactPropagator2D}
     # a shared table must match the system it is used in
     U = prepare_interaction(spec, 2, 0.1, 0.5)
     @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
     @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 20, β = 1.0, L = 4.0, λ = 0.5)
+end
+
+@testset "A repulsive contact pair action is never positive, for links of any length" begin
+    # the stretched link of issue #15, which the worm can propose: radii 2.632 and 2.594
+    U = prepare_interaction(ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32), 2, 0.1, 0.5)
+    r, r′ = 2.632, 2.594
+    @test all(dd -> pair_action(U, r^2, r′^2, dd, 0.1, 0.5) <= 0, range((r - r′)^2, (r + r′)^2; length = 200))
+    # every dd the geometry allows, (r - r′)² ≤ dd ≤ (r + r′)², over the whole table
+    for g0 in (0.5, 1.0, 2.0), τ in (0.05, 0.1, 0.2)
+        λ = 0.5
+        U = prepare_interaction(ContactInteraction2D(g0; rmax = 3.0, ngrid = 48), 2, τ, λ)
+        a = hardcore_radius(U)
+        positive, derivative_finite = 0, true
+        for r in range(a, 3.0; length = 40), r′ in range(a, 3.0; length = 40), θ in range(0, π; length = 25)
+            dd = r^2 + r′^2 - 2r * r′ * cos(θ)
+            u = pair_action(U, r^2, r′^2, dd, τ, λ)
+            positive += u > 0
+            isfinite(u) && (derivative_finite &= isfinite(pair_action_derivative(U, r^2, r′^2, dd, τ, λ)))
+        end
+        @test positive == 0
+        @test derivative_finite
+    end
+end
+
+@testset "A contact table with too much negative weight is rejected" begin
+    # g0 = 4 at σ = 2λτ = 0.05: a/√σ = 0.93, and the propagator is negative for 30 % of the
+    # scattering correction; g0 = 2 at the same σ (0.3 %) is accepted
+    @test_throws ArgumentError prepare_interaction(ContactInteraction2D(4.0; rmax = 2.5, ngrid = 40), 2, 0.05, 0.5)
+    @test prepare_interaction(ContactInteraction2D(2.0; rmax = 2.5, ngrid = 40), 2, 0.05, 0.5) isa PIMC.ContactPropagator2D
+    # the fraction grows as τ shrinks: g0 = 2 at σ = 0.005 (a/√σ = 0.61, 16 %) is rejected
+    @test_throws ArgumentError prepare_interaction(ContactInteraction2D(2.0; rmax = 1.0, ngrid = 40), 2, 0.025, 1 / π^2)
+    # and a System built from the specification checks it too
+    @test_throws ArgumentError System(NoPotential(), ContactInteraction2D(4.0; rmax = 2.5, ngrid = 40); N = 2, M = 10, β = 0.5, L = 8.0, λ = 0.5)
+end
+
+@testset "The negative-weight guard does not depend on the table grid" begin
+    # at σ = 0.05, a/√σ = 0.33 (κ = 0.033) is accepted and a/√σ = 0.40 (κ = 0.065) rejected,
+    # whatever the extent and resolution of the table
+    g0(x) = -2π / log(x * sqrt(0.05))
+    for (rmax, ngrid) in ((0.6, 8), (2.5, 20), (2.5, 120))
+        @test prepare_interaction(ContactInteraction2D(g0(0.33); rmax, ngrid), 2, 0.05, 0.5) isa PIMC.ContactPropagator2D
+        @test_throws ArgumentError prepare_interaction(ContactInteraction2D(g0(0.4); rmax, ngrid), 2, 0.05, 0.5)
+    end
+end
+
+@testset "A finite interaction range must fit in half the box" begin
+    U = ContactInteraction2D(1.0; rmax = 2.0, ngrid = 8)
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1)
+    @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.1, λ = 0.5, seed = 1) isa System
+    # an interaction without a finite range, such as a harmonic pair in a trap, has no limit
+    @test System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 2, M = 10, β = 1.0, L = 1.0, seed = 1) isa System
 end

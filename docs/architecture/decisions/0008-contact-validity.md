@@ -1,6 +1,6 @@
 # 0008: Validity limit of the 2D contact propagator
 
-Status: accepted
+Status: accepted; the guard on negative weights and the table form are in 0026
 
 ## Context
 

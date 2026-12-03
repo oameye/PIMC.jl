@@ -11,7 +11,7 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const N, M, β, L, λ = 4, 16, 2.0, 2.0, 1 / π^2
 const lattice = OpticalLattice(-4.0, integer_lattice(1))
-const contact = prepare_interaction(ContactInteraction2D(2.0; rmax = 1.0, ngrid = 60), 2, β / M, λ)
+const contact = prepare_interaction(ContactInteraction2D(2.0; rmax = 0.9, ngrid = 60), 2, β / M, λ)
 
 # Energy, exchange fraction, mean square pair distance, the density on a grid of 4 × 4 cells
 # per unit cell folded onto one cell, and the pair-distance histogram.

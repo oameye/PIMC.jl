@@ -1,10 +1,11 @@
 # Derivations
 
 This note derives every formula the sampler relies on: the target distribution, the
-acceptance probability of each move, the energy estimators and the contact propagator's τ
-derivative, the canonical worm algorithm (§12), the winding number and the superfluid
-fractions (§13 to §15), the error estimate (§16) and the fourth-order action (§17). It starts
-from the thesis (arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
+acceptance probability of each move, the energy estimators and the contact propagator (its
+table, τ derivative and validity range, §10), the canonical worm algorithm (§12), the
+winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
+fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
+where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
 
@@ -486,22 +487,140 @@ weight in other images, one particle and a pair, against the transfer matrix; wi
 image term the virial estimator reads 0.498 against the exact 0.350)
 and `test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
 
-## 10. Contact propagator derivative
+## 10. Contact propagator
 
 The relative coordinate of two particles diffuses with constant 2λ, so
 
     ρ₀_rel(r, r′; τ) = exp(-dd/(4σ))/(4πσ),   σ = 2λτ, in two dimensions
 
-With the tabulated scattering correction T(r, r′; σ), u = ln(1 + T/ρ₀_rel) = ln(1 + Tq),
-where q = 4πσ exp(dd/(4σ)). Then
+and the contact interaction adds the s-wave scattering correction T(r, r′; σ), which depends
+on the radii r = |r| and r′ = |r′| only. The pair action is u = ln(1 + T/ρ₀_rel).
 
-    dq/dσ = q (1/σ - dd/(4σ²))
-    ∂_τ u = 2λ (∂_σT q + T dq/dσ)/(1 + Tq)
+**Table form.** T/ρ₀_rel = 4πσ T exp(dd/(4σ)) grows with dd at fixed radii, while T is a
+quadrature result with absolute error ε_T = 10⁻⁴ rtol/(4πσ) (`scattering_correction`). Formed
+in this order, the ratio carries the error ε_T 4πσ exp(dd/(4σ)): with rtol = 10⁻⁸, σ = 0.1 and
+dd = 23.5 that is e⁵⁹ · 10⁻¹², and the code returned u = +27.9 for a repulsive coupling.
+A link of that length is proposed when a worm of one link closes (§12). The geometry bounds
+dd: the relative link joins two points at radii r and r′, so dd ≤ s with s = (r + r′)². The
+table therefore holds
+
+    R(r, r′) = 4πσ exp(s/(4σ)) T(r, r′; σ),    T/ρ₀_rel = R exp(-(s - dd)/(4σ))
+
+which is the ratio for the link through the origin, and the exponential is at most 1 for
+every link. Two properties follow. The table error is never amplified by the link length.
+And R is a slowly varying function (it changes by a factor 5 between r = r′ = 0.05 and 1 at
+g0 = 1, σ = 0.1, where T changes by 10⁵), so bilinear interpolation of R is more accurate than
+interpolation of T: against direct quadrature at random ordinary links, the mean error of
+e^u falls by factors between 1.4 and 4 on the grids of the tests and workloads.
+
+**Unresolved entries.** R inherits the error ε_T 4πσ exp(s/(4σ)) = 10⁻⁴ rtol exp(s/(4σ)).
+Entries with s > s_max = 2σ ln(10⁴/rtol) are set to zero, so that every kept entry has an
+error below √(10⁻⁴ rtol) in T/ρ₀_rel, and so below √(10⁻⁴ rtol)/(4πσ) in the propagator. A
+dropped entry misses the propagator term |T| = |R| exp(-s/(4σ))/(4πσ), at most
+|R| √(10⁻⁴ rtol)/(4πσ), whatever dd. Within one grid cell of s_max the interpolation mixes kept
+and dropped entries, which moves the bound to exp(-s_b/(4σ)) with s_b = (√s_max - 2Δr)². Both
+errors are of order √(10⁻⁴ rtol) times the peak 1/(4πσ) of the free propagator, 10⁻⁶ for the
+default rtol. The function is the same for every move and both directions of a move, so
+detailed balance holds for the tabulated π exactly; the cutoff is an error of the pair-product
+approximation, not of the sampling.
+
+**Bound.** For the couplings tested every kept R is negative, so u ≤ 0 for every link, as
+for a repulsive interaction (`test/system/interactions.jl` checks this over the whole range
+(r - r′)² ≤ dd ≤ (r + r′)²).
+
+**Derivative.** With E = exp(-(s - dd)/(4σ)) and ∂R/∂σ tabulated at fixed radii,
+
+    ∂R/∂σ = 4π exp(s/(4σ)) (∂_σT σ + T (1 - s/(4σ)))
+    ∂(T/ρ₀_rel)/∂σ = (∂R/∂σ + R (s - dd)/(4σ²)) E
+    ∂_τ u = 2λ ∂(T/ρ₀_rel)/∂σ / (1 + R E)
 
 This is `pair_action_derivative(::ContactPropagator2D)`.
 
-**Validated by** `test/system/interactions.jl` (finite difference across tables built for
-τ ± ε) and the contact scenario tests.
+**Negative weights.** The upper-branch propagator ρ₀_rel + T is not positive everywhere. At
+fixed radii it is negative for the links with c (1 - cos φ) < ln(-R), where φ is the angle
+between r and -r′ and c = r r′/(2σ), which exist when R < -1. These are links that pass
+close to the hard core, and `pair_action` gives them zero weight (u = -Inf). The sampled
+distribution is then not the upper-branch one, only close to it: below the guard the results
+carry a small bias, not none. The weight dropped in this way, relative to the scattering
+correction,
+
+    κ = ∫∫ r dr r′ dr′ ∫dθ (ρ₀_rel + T)₋ / ∫∫ r dr r′ dr′ 2π |T|,   a ≤ r, r′ ≤ a + 7√σ
+
+is computed before the table is built (`negative_weight_fraction`), and `prepare_interaction`
+throws an `ArgumentError` for κ > 0.05. The integral runs on a radial grid of its own,
+r = a + 7√σ u² with 48 midpoints in u, dense near the core where the negative weight lies;
+the omitted radii carry a weight below 10⁻⁵, and doubling the points changes κ by less than
+10⁻³ of itself. In units of √σ the integrand depends on a only through a/√σ, and so does κ,
+whatever `rmax` and `ngrid` of the table:
+
+| a/√σ | 0.026 | 0.068 | 0.14 | 0.19 | 0.25 | 0.30 | 0.36 | 0.37 | 0.40 | 0.55 | 0.61 | 0.93 | 2.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| κ | 3·10⁻⁶ | 6·10⁻⁵ | 9·10⁻⁴ | 0.003 | 0.009 | 0.022 | 0.046 | 0.051 | 0.065 | 0.14 | 0.16 | 0.30 | 0.55 |
+
+κ grows as τ shrinks at fixed a: the zero-range propagator needs a ≪ √(2λτ) as well as
+a ≪ ℓ. The thesis ring-lattice runs (g = 2, τ = 0.025, λ = 1/π², so σ = 0.0051) sit at
+a/√σ = 0.61, κ = 0.16, and are rejected; the example at g = 1 sits at a/√σ = 0.026.
+
+κ is a heuristic, not a bound on the bias. The exact finite-τ check is the s-wave channel of
+the trapped pair: the transfer matrix of the relative coordinate with the tabulated pair
+propagator and the primitive trap action, against the Busch levels
+(`test/system/contact_propagator.jl`). At σ = 0.05, with the trap's own Trotter shift below
+1.3·10⁻⁴:
+
+| a/√σ (κ) | 0.008 (0) | 0.19 (0.003) | 0.30 (0.022) | 0.36 (0.046) |
+|---|---|---|---|---|
+| E₀ - E₀^exact | -1·10⁻⁵ | +5.6·10⁻⁴ | 0 | -2.3·10⁻³ |
+| E₁ - E₁^exact | -1.3·10⁻⁴ | +6.5·10⁻⁴ | +6·10⁻⁵ | -2.9·10⁻³ |
+
+with E₀ ≈ 1.3. The shift is not monotonic in κ, since the hard core raises the levels and the
+zero weight lowers them, and it stays at 0.2 % up to the limit. The pair propagator itself
+is affected more. The semigroup ∫d²z ρ(x, z; σ) ρ(z, y; σ) = ρ(x, y; 2σ) of the upper branch
+holds to 10⁻⁵ for the signed propagator. With zero weight where it is negative, at
+a/√σ = 0.36, σ = 0.05 and x = (0.15, 0), y = (-0.1, 0.12), the convolution is 0.031 against
+ρ(x, y; 2σ) = 0.014, where the free propagator is 0.66: a factor 2 for a pair that meets near
+contact. The level shifts stay at 0.2 % up to the limit, while observables of the pair at
+separations below √σ carry errors of order one near it. The limit 0.05 is kept on this
+evidence: the level shift does not grow with κ below it, and g0 = 4 at σ = 0.05 (κ = 0.30)
+overestimates exchange. A run that measures contact quantities needs κ well below the limit.
+
+**Interpolation near the core.** The first cell of the table, from a to a + Δr, holds the
+logarithmic variation of T near the core, which bilinear interpolation does not resolve.
+Against direct quadrature over random links with radii below 1 (g0 = 1, σ = 0.1, rmax = 3),
+in units of the free peak:
+
+| ngrid | one radius in the first cell | both outside | both above √σ/2 |
+|---|---|---|---|
+| 32 | 0.21 | 0.011 | |
+| 200 | 0.07 | 0.004 | < 10⁻⁴ |
+
+The links with one radius in the first cell are a fraction of order Δr/√σ of the close pairs.
+A finer grid near the core would remove the error; it is a limit of the table, not of the
+sampling.
+
+**Validity range.** Against the exact trapped pair (Busch spectrum, `test/helpers/contact.jl`)
+at σ = 0.05, with ℓ = √2 the relative oscillator length: for a/ℓ ≤ 0.03 (g0 ≤ 2) energy and
+exchange agree with the exact result; at a/ℓ = 0.15 (g0 = 4) exchange is overestimated; at
+a/ℓ = 0.32 (g0 = 8) the exact Tr(P e^{-βH}) of the upper branch is negative, so no
+path-integral weight can represent it. The thesis runs at g0 = 20 (a ≈ 0.73) lie outside
+zero-range validity.
+
+**Periodic box.** The table describes one relative link through the minimum images r and r′
+of the pair separation on its two slices (§1). `System` requires rmax < L/2, so the minimum
+image of a pair inside the range is unique. A link whose relative coordinate crosses the
+boundary between the slices is then seen as r → r′ with both radii inside the range only if
+its true displacement δ has |δ| ≥ L - 2rmax; it is evaluated as a link of length up to
+r + r′ ≥ L - |δ| instead of |δ|. Its free weight is below exp(-(L - 2rmax)²/(4σ)), and the
+table gives it a nonzero correction only if (r + r′)² ≤ s_max. Both are negligible when
+L/2 - rmax spans several link lengths √σ, which the user chooses with rmax.
+
+**Validated by** `test/system/contact_propagator.jl` (the tabulated propagator against an
+independent quadrature at links of every angle, and the s-wave levels of the trapped pair
+at finite τ against the exact spectrum), `test/system/interactions.jl` (the bound u ≤ 0 over
+every dd the geometry allows, the reproduction of the stretched link, finite difference of
+the derivative across tables built for τ ± ε, detection of a table with too much negative
+weight, independently of the table grid, and the range below L/2),
+`test/moves/worm_stretched_links.jl` (worm moves on the contact gas never meet a link with
+u > 0) and the contact scenario tests.
 
 ## 11. Exact references
 

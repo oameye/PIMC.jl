@@ -72,6 +72,8 @@ with its other end inside the hard core, whose action stays `-Inf`: a move must 
 overlap, and an overlapping pair of beads always starts a link that pruning does not skip.
 A primitive pair potential of finite range does not satisfy the contract (its link action
 is nonzero while one end is in range) and keeps the default `Inf`, which disables pruning.
+A finite range must lie below L/2, so that the minimum image of a pair inside the range is
+unique; [`System`](@ref) throws an `ArgumentError` otherwise.
 """
 interaction_range(::AbstractInteraction) = Inf
 
@@ -139,17 +141,45 @@ pair_virial(U::HarmonicPair, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
 Two-dimensional s-wave contact interaction with dimensionless coupling `g0` and scattering
 length a = exp(-2π/g0), in the pair-product approximation (arXiv:2406.03959, Sec. 5.1.2,
 after Gautier et al.). A [`System`](@ref) tabulates its pair propagator for its own time step
-and kinetic scale ([`ContactPropagator2D`](@ref PIMC.ContactPropagator2D)): the scattering
-correction T(r, r′; σ) and ∂T/∂σ, with σ = 2λτ, on an `ngrid × ngrid` grid over [a, rmax],
-interpolated bilinearly. Beyond `rmax` the pair propagator is taken to be free, and below `a`
-it vanishes (hard core); `rtol` is the relative tolerance of the quadrature.
+and kinetic scale ([`ContactPropagator2D`](@ref PIMC.ContactPropagator2D)). With σ = 2λτ and
+the scattering correction T(r, r′; σ), the table holds R = T/ρ₀ at the longest relative link
+the two radii allow, |r - r′| = r + r′, and ∂R/∂σ, on an `ngrid × ngrid` grid over
+[a, rmax], interpolated bilinearly. A link of any length then has
+T/ρ₀ = R exp(-((r + r′)² - |r - r′|²)/(4σ)), never larger in magnitude than R, so a stretched
+link does not amplify the error of the table. Beyond `rmax` the pair propagator is taken to be
+free, and below `a` it vanishes (hard core); `rtol` is the relative tolerance of the
+quadrature. Grid pairs with (r + r′)² > 2σ ln(10⁴/rtol), where the quadrature cannot resolve
+T against ρ₀, are taken to be free. The error this and the quadrature introduce in the pair
+propagator is of order √(10⁻⁴ rtol) times the peak 1/(4πσ) of the free one, for a link of any
+length (`docs/derivations.md`, §10).
 
 The correction integrates over scattering states only, so the deep two-body bound state is
-excluded (the upper branch). With a ≪ ℓ, the shortest of the thermal and confinement lengths,
-this reproduces the exact two-body spectrum (tested against the trapped pair, a/ℓ ≤ 0.03).
-For larger a the upper-branch propagator is not positive, which no path-integral weight can
-represent: exchange in particular is then overestimated, and the hard core makes the model a
-hard-disk gas of radius a rather than a zero-range one.
+excluded (the upper branch). Its validity range, measured against the exact trapped pair at
+σ = 0.05 with ℓ = √2 the relative oscillator length:
+
+- a/ℓ ≤ 0.03 (g0 ≤ 2): the exact two-body energy and exchange are reproduced;
+- a/ℓ = 0.15 (g0 = 4): exchange is overestimated;
+- a/ℓ = 0.32 (g0 = 8): the exact Tr(P e^{-βH}) of the upper branch is negative, so no
+  path-integral weight can represent it;
+- the thesis runs at g0 = 20 (a ≈ 0.73) lie outside zero-range validity.
+
+The upper-branch propagator ρ₀ + T is negative for links that pass close to the hard core,
+and the sampler gives those links zero weight. That leaves a bias: the sampled distribution
+is not the upper-branch one, only close to it. `prepare_interaction` throws an
+`ArgumentError` when the dropped weight κ exceeds 5 % of the scattering correction. κ is
+computed on a radial grid of its own in units of √σ, so it depends on a/√σ alone, not on
+`rmax` or `ngrid`, and it grows as τ shrinks: 0.003 at a/√σ = 0.19 (g0 = 2, σ = 0.05), 0.05
+at a/√σ = 0.37, 0.30 at a/√σ = 0.93 (g0 = 4, σ = 0.05). κ is a heuristic, not a bound on
+the bias. Against the exact trapped pair at σ = 0.05 the two lowest s-wave levels are off by
++0.05 % at g0 = 2 and by -0.2 % at a/√σ = 0.36 (κ = 0.047), but at that limit the pair
+propagator near contact is off by a factor of order one: observables of the pair at
+separations below √σ are not reliable near the limit.
+
+The table interpolates bilinearly, and its first cell, from a to a + Δr, holds the
+logarithmic variation of T near the core. With one radius in that cell the propagator is off
+by up to 0.07 of the free peak at `ngrid = 200` and 0.2 at `ngrid = 32` (g0 = 1, σ = 0.1,
+rmax = 3); with both outside it, by up to 0.004 and 0.011, and by less than 10⁻⁴ once both
+radii exceed √σ/2.
 """
 struct ContactInteraction2D <: AbstractInteraction
     g0::Float64
@@ -183,30 +213,87 @@ struct ContactPropagator2D <: AbstractInteraction
     Δr::Float64      # grid step; the grid starts at a
     a2::Float64      # a², hard-core test on squared distances
     rmax2::Float64   # squared outer edge of the table
-    T::Matrix{Float64}
-    dTdσ::Matrix{Float64}
-    function ContactPropagator2D(a, τ, λ, Δr, a2, rmax2, T::Matrix{Float64}, dTdσ::Matrix{Float64})
-        n = size(T, 1)
-        n >= 2 && size(T) == (n, n) && size(dTdσ) == (n, n) ||
+    R::Matrix{Float64}      # T/ρ₀ at |r - r′| = r + r′
+    dRdσ::Matrix{Float64}   # ∂R/∂σ at fixed r, r′
+    function ContactPropagator2D(a, τ, λ, Δr, a2, rmax2, R::Matrix{Float64}, dRdσ::Matrix{Float64})
+        n = size(R, 1)
+        n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
-        return new(a, τ, λ, Δr, a2, rmax2, T, dTdσ)
+        return new(a, τ, λ, Δr, a2, rmax2, R, dRdσ)
     end
 end
+
+# Largest fraction of the scattering correction the sampler may drop where ρ₀ + T < 0.
+const NEGATIVE_WEIGHT_LIMIT = 0.05
 
 function prepare_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ::Float64)
     dim == 2 || throw(ArgumentError("ContactInteraction2D needs dim = 2, got $dim"))
     0 < τ < Inf && 0 < λ < Inf || throw(ArgumentError("τ and λ must be positive and finite"))
     a = exp(-2π / U.g0)
     σ = 2λ * τ
+    dropped = negative_weight_fraction(U.g0, σ, U.rtol)
+    dropped <= NEGATIVE_WEIGHT_LIMIT || throw(
+        ArgumentError(
+            "ContactInteraction2D(g0 = $(U.g0)) at σ = 2λτ = $σ: the pair propagator is negative " *
+                "for a fraction $dropped of its scattering correction (limit $NEGATIVE_WEIGHT_LIMIT); " *
+                "a/√σ = $(a / sqrt(σ)) lies outside the zero-range validity range"
+        ),
+    )
     rs = range(a, U.rmax; length = U.ngrid)
-    T = zeros(U.ngrid, U.ngrid)
-    dTdσ = zeros(U.ngrid, U.ngrid)
+    R = zeros(U.ngrid, U.ngrid)
+    dRdσ = zeros(U.ngrid, U.ngrid)
     for i in 1:U.ngrid, j in i:U.ngrid
-        T[i, j], dTdσ[i, j] = scattering_correction(U.g0, σ, rs[i], rs[j], U.rtol)
-        T[j, i], dTdσ[j, i] = T[i, j], dTdσ[i, j]
+        R[i, j], dRdσ[i, j] = through_origin_ratio(U.g0, σ, rs[i], rs[j], U.rtol)
+        R[j, i], dRdσ[j, i] = R[i, j], dRdσ[i, j]
     end
     rlast = a + (U.ngrid - 1) * step(rs)
-    return ContactPropagator2D(a, τ, λ, step(rs), a^2, rlast^2, T, dTdσ)
+    return ContactPropagator2D(a, τ, λ, step(rs), a^2, rlast^2, R, dRdσ)
+end
+
+# R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii. The quadrature resolves T to
+# 10⁻⁴ rtol/(4πσ), so R to 10⁻⁴ rtol exp(s/4σ) with s = (r + r′)²: at most √(10⁻⁴ rtol) for
+# s ≤ smax = 2σ ln(10⁴/rtol). Beyond, R is zero (free), which misses
+# |T| = |R| exp(-s/4σ)/(4πσ) < |R| √(10⁻⁴ rtol)/(4πσ) (derivations §10).
+function through_origin_ratio(g0::Float64, σ::Float64, r1::Float64, r2::Float64, rtol::Float64)
+    s = (r1 + r2)^2
+    s <= 2σ * log(1.0e4 / rtol) || return 0.0, 0.0
+    T, dT = scattering_correction(g0, σ, r1, r2, rtol)
+    q = 4π * σ * exp(s / (4σ))   # 1/ρ₀ at |r - r′| = r + r′
+    return T * q, dT * q + T * q * (1 / σ - s / (4σ^2))
+end
+
+# Radial grid of the negative-weight fraction, in units of √σ: KAPPA_POINTS midpoints in
+# u ∈ (0, 1) at r = a + KAPPA_EXTENT √σ u², dense near the hard core where the negative
+# weight lies. At extent 7 the weight exp(-(r + r′)²/(4σ)) of the omitted radii is below
+# 10⁻⁵ for r ≈ a; the fraction changes by less than 10⁻³ of itself from n = 48 to 96.
+const KAPPA_EXTENT = 7.0
+const KAPPA_POINTS = 48
+
+# κ, the fraction of the scattering correction that lies where the propagator ρ₀ + T is
+# negative and the sampler gives zero weight:
+# κ = ∫∫ r dr r′ dr′ ∫dθ (ρ₀ + T)₋ / ∫∫ r dr r′ dr′ 2π |T| over a ≤ r, r′ ≤ a + 7√σ.
+# With φ the angle between r and -r′ and c = r r′/(2σ),
+# 4πσ (ρ₀ + T) = exp(-(r + r′)²/(4σ)) (exp(c (1 - cos φ)) + R), negative for
+# c (1 - cos φ) < ln(-R) when R < -1. In units of √σ the integrand depends on a/√σ alone,
+# and so does κ (derivations §10). The grid is its own, not the table's, so the guard does
+# not depend on `rmax` or `ngrid`.
+function negative_weight_fraction(g0::Float64, σ::Float64, rtol::Float64)
+    a = exp(-2π / g0)
+    n, X = KAPPA_POINTS, KAPPA_EXTENT * sqrt(σ)
+    dropped, total = 0.0, 0.0
+    for i in 1:n, j in i:n
+        ui, uj = (i - 0.5) / n, (j - 0.5) / n
+        r, r′ = a + X * ui^2, a + X * uj^2
+        R, _ = through_origin_ratio(g0, σ, r, r′, rtol)
+        # radial measure r dr r′ dr′ with dr = 2X u/n, both orders of an off-diagonal pair
+        w = (i == j ? 1 : 2) * r * r′ * (2X * ui / n) * (2X * uj / n) * exp(-(r + r′)^2 / (4σ))
+        total += w * 2π * abs(R)
+        R < -1 || continue
+        c = r * r′ / (2σ)
+        φmax = acos(max(-1.0, 1 - log(-R) / c))
+        dropped += w * 2 * quadgk(φ -> -R - exp(c * (1 - cos(φ))), 0.0, φmax)[1]
+    end
+    return total > 0 ? dropped / total : 0.0
 end
 
 # t(k) of the 2D T-matrix, 1/((2/π)(γ + ln(k a/2))), written with ln a = -2π/g0.
@@ -269,8 +356,8 @@ function pair_action(U::ContactPropagator2D, rr, rr′, dd, τ, λ)
     (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
     σ = 2λ * τ
-    # T/ρ₀ with ρ₀ = exp(-dd/4σ)/(4πσ)
-    ratio = interpolate_table(U, U.T, r, r′) * 4π * σ * exp(dd / (4σ))
+    # T/ρ₀ = R exp(-((r + r′)² - dd)/(4σ)); the exponent is ≤ 0 because dd ≤ (r + r′)²
+    ratio = interpolate_table(U, U.R, r, r′) * exp(-((r + r′)^2 - dd) / (4σ))
     return ratio > -1 ? log1p(ratio) : -Inf
 end
 
@@ -279,9 +366,10 @@ function pair_action_derivative(U::ContactPropagator2D, rr, rr′, dd, τ, λ)
     (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
     σ = 2λ * τ
-    q = 4π * σ * exp(dd / (4σ))                         # 1/ρ₀
-    T = interpolate_table(U, U.T, r, r′)
-    dT = interpolate_table(U, U.dTdσ, r, r′)
-    dratio = dT * q + T * q * (1 / σ - dd / (4σ^2))     # ∂(T/ρ₀)/∂σ
-    return 2λ * dratio / (1 + T * q)                     # ∂σ/∂τ = 2λ
+    gap = (r + r′)^2 - dd
+    E = exp(-gap / (4σ))
+    R = interpolate_table(U, U.R, r, r′)
+    dR = interpolate_table(U, U.dRdσ, r, r′)
+    dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
+    return 2λ * dratio / (1 + R * E)        # ∂σ/∂τ = 2λ
 end
