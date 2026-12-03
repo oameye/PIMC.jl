@@ -25,6 +25,6 @@ Considered and not adopted:
 
 ## Consequences
 
-- Free particles are exact at every M, also when one time step crosses the box, and the tests check this at M = 4 on a ring of L = 2, where a link reaches half way round the ring with probability 0.05. Two particles with `HarmonicPair` on that ring, and particles in a stiff trap where a link takes another image with probability 0.2, match the transfer matrix of π in energy, virial energy, pair distance and exchange.
+- Free particles are exact at every M, also when one time step crosses the box, and the tests check this at M = 4 on a ring of L = 2, where a link reaches half way round the ring with probability 0.05. Two particles with `HarmonicPair` on that ring, and particles in a stiff trap on a ring of L = 3.4 whose links of thermal length 1.41 carry weight in other images, match the transfer matrix of π in energy, virial energy, pair distance and exchange.
 - Any quantity that depends on which way a link goes round the box is not a function of the configuration and must be estimated with the images of each link averaged or summed. The winding number is the main case: the sum of minimum-image link displacements is the winding only when no link has weight in another image.
 - In a large box the energy estimator is unchanged bit for bit: it tracks the longest link coordinate of the configuration and sums images only when one can contribute.

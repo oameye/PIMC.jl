@@ -93,8 +93,8 @@ matrix of the torus, and that depends on the kind of pair action.
 a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
 at four beads, where a link reaches half way round the ring with probability 0.05.
 `test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicPair` on the same
-ring at four beads, distinguishable and bosons, and particles in a stiff trap where a link
-takes another image with probability 0.2: energy, virial energy, pair distance and exchange
+ring at four beads, distinguishable and bosons, and particles in a stiff trap on a ring of L = 3.4
+whose links, of thermal length 1.41, carry weight in other images: energy, virial energy, pair distance and exchange
 against the transfer matrix of π.
 
 ## 2. Metropolis–Hastings, the move mixture and tuning
@@ -440,8 +440,9 @@ potential, so `supports_virial` is false for the pair-product contact propagator
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
 
 **Validated by** the harmonic scenario tests (virial estimate against the exact energy),
-`test/scenarios/coarse_links_interacting.jl` (a stiff trap on a ring where a link takes
-another image with probability 0.2, one particle and a pair, against the transfer matrix)
+`test/scenarios/coarse_links_interacting.jl` (a stiff trap on a ring whose links carry
+weight in other images, one particle and a pair, against the transfer matrix; without the
+image term the virial estimator reads 0.498 against the exact 0.350)
 and `test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
 
 ## 10. Contact propagator derivative

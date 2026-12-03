@@ -31,18 +31,18 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     bosons && @test agrees(estimate(C), exact.exchange)
 end
 
-# A stiff trap on a ring of L = 3.4 at β = 8 with eight beads: the half side is six cloud
+# A stiff trap on a ring of L = 3.4 at β = 16 with eight beads: the half side is six cloud
 # sizes (0.281), so the density vanishes at the faces as the virial estimator needs, while
-# the thermal length of a link is 1 and its other images carry weight. The virial of such a
-# link falls short of its squared length; without that correction the virial estimator
-# reads 0.948 ± 0.005 for one particle against the exact 0.9133. The pair separations are
-# their minimum images.
+# the thermal length of a link is 1.41 and its other images carry weight. The virial of such
+# a link falls short of its squared length; without that correction the virial estimator
+# reads 0.498 for one particle against the exact 0.3500. The pair separations are their
+# minimum images.
 @testset "Trapped particles on a ring with coarse links, $name" for (name, N, bosons, build, seed) in (
         ("one particle", 1, false, s -> (Displace(0.2), Reshape(3)), 54),
         ("pair, distinguishable", 2, false, s -> (Displace(0.2), Reshape(3)), 55),
         ("pair, bosons", 2, true, s -> (Displace(0.2), Reshape(3), Permute(2)), 56),
     )
-    β, k, κ, L, M = 8.0, 40.0, 1.0, 3.4, 8
+    β, k, κ, L, M = 16.0, 40.0, 1.0, 3.4, 8
     V(x) = k * x^2 / 2
     s = System(HarmonicTrap(k), HarmonicPair(κ); N, M, β, L, λ, dim = 1, seed)
     observables = N == 1 ? (ThermodynamicEnergy(s), VirialEnergy(s)) :
@@ -54,7 +54,7 @@ end
     @info "trapped, coarse links, $name" exact thermodynamic = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact.energy)
     @test agrees(estimate(Ev), exact.energy)
-    N == 1 && @test !agrees(estimate(Ev), 0.948)
+    N == 1 && @test !agrees(estimate(Ev), 0.498)
     if N == 2
         G, C = results[3], results[4]
         @info "trapped pair, coarse links, $name" exact.r2 r2 = estimate(G) exact.exchange exchange = estimate(C)
