@@ -44,13 +44,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":975,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 24.68574297188755,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.704,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -68,115 +68,115 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":988,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 279.12280701754383,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":285,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 6542,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":5,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 51.21421319796954,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":985,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 18839,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 181.86569343065693,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":685,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 4107.714285714285,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 135.60689655172413,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":870,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 41.354187689202824,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":991,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 696.4897959183673,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":147,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 4326.428571428572,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 185.33138686131386,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":685,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 916.9705882352941,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":34,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 26.814070351758794,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 20.110330992978938,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 38.01008064516129,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":992,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 17.771543086172343,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 19.938816449348042,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 156.26125,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":800,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 50.248226950354606,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":987,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -296,19 +296,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 693.5302013422819,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":149,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 9814,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 2533.777777777778,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -332,49 +332,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 20674143,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 74683815,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2446097,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 7313145,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4137177,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 11928392,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 851254,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1693353,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -428,37 +428,37 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 10627388,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 236677,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 13239537,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 411470,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 194833,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 474816,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -506,13 +506,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":962,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 28.491457286432162,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.311,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -530,115 +530,115 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":986,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 418.0603015075377,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":199,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 10229,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 70.63720452209661,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":973,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 26932,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 238.49400479616307,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":417,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 5174.666666666667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":6,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 158.33163265306123,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":784,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 51.90964467005076,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":985,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 826.5897435897435,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":78,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 4751.285714285715,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 151.95191122071517,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":811,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 927.741935483871,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":31,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 27.54070351758794,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 22.555220883534137,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 44.07070707070707,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":990,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 19.268806419257775,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 23.115461847389557,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 187.78819969742813,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":661,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 59.0081466395112,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":982,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -758,19 +758,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 827.0519480519481,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":77,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 11712,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 2997.25,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -794,49 +794,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 28563275,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 83426091,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 3043511,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 8716345,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 5167098,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 14829753,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1092517,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2117432,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -890,37 +890,37 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 13573751,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 333257,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 10655732,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 530420,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 256877,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 683011,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -968,13 +968,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":955,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 30.379275653923543,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.785,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -992,115 +992,115 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":985,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 392.94,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":200,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 9317,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 71.05749486652978,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":974,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 25037,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 251.49447513812154,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":362,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 5168,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":6,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 200.80693069306932,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":606,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 56.59044715447155,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":984,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 1019.9,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 8977,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 332.3495575221239,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":226,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 1872.5,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 29.148893360160965,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 21.344032096288867,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 46.63663967611336,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":988,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 17.96690070210632,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 21.52457372116349,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 203.38275862068966,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":580,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 58.24821973550356,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":983,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1220,19 +1220,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 1025.9,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 14096,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 3691.875,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1256,49 +1256,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 28066295,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 82722590,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 3152694,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 8646599,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 5492666,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 15690190,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1201958,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2302816,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1352,37 +1352,37 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 13853893,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 328157,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 11022705,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 576595,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 252305,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 729543,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1430,13 +1430,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":976,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 24.816265060240966,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.694,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1454,133 +1454,133 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":988,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 279.80479452054794,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":292,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 6573.8,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":5,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 52.106490872210955,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":986,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 4333.571428571428,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 188.84604316546762,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":695,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 915.2058823529412,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":34,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 26.683417085427134,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/defaults_N3_M12",
+            "name": "Observables/PermutationCycles/defaults_N3_M12",
             "value": 23.304914744232697,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 20.150451354062188,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 37.03125,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":992,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 18.645290581162325,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 20.140421263791374,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 18788,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/defaults_N3_M12",
+            "name": "Observables/ThermodynamicEnergy/defaults_N3_M12",
             "value": 318.27542372881356,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":236,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 181.94057971014493,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":690,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 4107.571428571428,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 135.45632183908046,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":870,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 41.55600403632694,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":991,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 692.8287671232877,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":146,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/defaults_N3_M12",
+            "name": "Observables/VirialEnergy/defaults_N3_M12",
             "value": 320.4420600858369,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":233,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 156.3225,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":800,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 50.2887537993921,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":987,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1718,19 +1718,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 690.3691275167786,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":149,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 9815,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 2508.222222222222,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1754,49 +1754,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 20622388,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 74703749,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2443739,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 7232990,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4176196,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 11875145,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 847125,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1685547,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1856,43 +1856,43 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 10618474,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/defaults_N3_M12",
+            "name": "Sweeps/Moves and observables/defaults_N3_M12",
             "value": 553753,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 235825,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 11153317,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 436967,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 199340,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 473172,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1913,7 +1913,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "da17ff80e347ce8888b3be78b06a8cb8c71ece86",
-          "message": "Sum inversion-symmetric optical lattices over half the beams (#41)\n\n* Sum inversion-symmetric optical lattices over half the beams\n\nA lattice with a beam at -k for every k has Σ exp(i k·x) = 2 Σ cos(k·x) over one\nbeam of each pair. The constructor detects the pairing and stores the half set;\nother beam sets keep the full sum. The golden chains are unchanged.\n\n* Optical lattice: pair beams to within rounding, copy wave vectors, cover both branches\n\nBeams count as opposite when their wave vectors sum to within eight units in the\nlast place, not 1e-12, so a merely approximate pair is summed in full. The\nconstructor copies its vectors. PIMC.inversion_symmetric reports which branch a\nlattice takes, and the tests assert it. The full-sum branch is back in the\nallocation gate, the interface test and the kernel benchmarks.",
+          "message": "Sum inversion-symmetric optical lattices over half the beams (#41)\n\n* Sum inversion-symmetric optical lattices over half the beams\n\nA lattice with a beam at -k for every k has \u03a3 exp(i k\u00b7x) = 2 \u03a3 cos(k\u00b7x) over one\nbeam of each pair. The constructor detects the pairing and stores the half set;\nother beam sets keep the full sum. The golden chains are unchanged.\n\n* Optical lattice: pair beams to within rounding, copy wave vectors, cover both branches\n\nBeams count as opposite when their wave vectors sum to within eight units in the\nlast place, not 1e-12, so a merely approximate pair is summed in full. The\nconstructor copies its vectors. PIMC.inversion_symmetric reports which branch a\nlattice takes, and the tests assert it. The full-sum branch is back in the\nallocation gate, the interface test and the kernel benchmarks.",
           "timestamp": "2026-12-02T16:25:10+01:00",
           "tree_id": "5510105f050b90f5143ffa75e05ee7e0485e8dc8",
           "url": "https://github.com/oameye/PIMC.jl/commit/da17ff80e347ce8888b3be78b06a8cb8c71ece86"
@@ -1940,13 +1940,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":954,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 30.388329979879277,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 3.095,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -1976,133 +1976,133 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":990,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 394.56716417910445,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":201,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 9307,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 73.0895061728395,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":972,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 9187,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 335.5810810810811,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":222,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 1956.7,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 28.515577889447236,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/defaults_N3_M12",
+            "name": "Observables/PermutationCycles/defaults_N3_M12",
             "value": 18.891675025075227,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 21.163490471414242,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 46.58502024291498,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":988,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 17.638276553106213,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 21.48445336008024,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 24686,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/defaults_N3_M12",
+            "name": "Observables/ThermodynamicEnergy/defaults_N3_M12",
             "value": 464.64285714285717,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":196,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 250.95663956639567,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":369,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 5111.166666666667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":6,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 199.43025210084033,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":595,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 57.58494404883011,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":983,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 1018.9,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/defaults_N3_M12",
+            "name": "Observables/VirialEnergy/defaults_N3_M12",
             "value": 429.8994974874372,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":199,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 204.7175438596491,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":570,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 60.80549898167006,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":982,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2240,19 +2240,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 1023.9,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 14136,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 3675.625,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2276,49 +2276,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 28151096,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 82810720,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 3167443,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 8717976,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 5608443,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 15752948,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1172760,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2295126,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2378,43 +2378,43 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 13775645,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/defaults_N3_M12",
+            "name": "Sweeps/Moves and observables/defaults_N3_M12",
             "value": 764659,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 327331,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 10178618,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 576897,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 246670,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 750551,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2435,7 +2435,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "b1b8c4023cbce225f19035071ad2e822d3aeca40",
-          "message": "Fix: bridges over periodic images; exact ideal-boson tests (#50)\n\n* Sample bridges over the periodic images of their end point; exact ideal-boson tests\n\nPhysics fix. A bridge between two fixed beads was built to the nearest image of\nits end point only, and the multi-link propagators of Permute, the worm Swap and\nopen/close used the nearest image too. A segment that winds around the box could\nbe replaced but never proposed, which biased the chain against winding and long\npermutation cycles in a box comparable to the thermal wavelength: four free\nbosons at L = 4, β = 1 gave an exchange fraction of 0.418(2) against the exact\n0.426. levy_bridge! now draws the image with its exact weight and the propagators\nsum over images (derivations §1, §3). Boxes much larger than the paths run the\nsame arithmetic as before.\n\nNew exact finite-M tests: three and four ideal bosons in the trap (energy,\nexchange fraction, cycle-length fractions) with the default canonical and worm\nmove sets, free bosons on the torus, one particle on a ring shorter than its\nthermal wavelength, and one particle in one and three dimensions.\n\nThe golden runs of lattice_N16_M100 and free_N4_M16 are re-recorded: there other\nimages carry weight, so the fix changes the random draws. The other five chains\nare unchanged.\n\n* Test the default move sets on the torus against the exact free-boson values",
+          "message": "Fix: bridges over periodic images; exact ideal-boson tests (#50)\n\n* Sample bridges over the periodic images of their end point; exact ideal-boson tests\n\nPhysics fix. A bridge between two fixed beads was built to the nearest image of\nits end point only, and the multi-link propagators of Permute, the worm Swap and\nopen/close used the nearest image too. A segment that winds around the box could\nbe replaced but never proposed, which biased the chain against winding and long\npermutation cycles in a box comparable to the thermal wavelength: four free\nbosons at L = 4, \u03b2 = 1 gave an exchange fraction of 0.418(2) against the exact\n0.426. levy_bridge! now draws the image with its exact weight and the propagators\nsum over images (derivations \u00a71, \u00a73). Boxes much larger than the paths run the\nsame arithmetic as before.\n\nNew exact finite-M tests: three and four ideal bosons in the trap (energy,\nexchange fraction, cycle-length fractions) with the default canonical and worm\nmove sets, free bosons on the torus, one particle on a ring shorter than its\nthermal wavelength, and one particle in one and three dimensions.\n\nThe golden runs of lattice_N16_M100 and free_N4_M16 are re-recorded: there other\nimages carry weight, so the fix changes the random draws. The other five chains\nare unchanged.\n\n* Test the default move sets on the torus against the exact free-boson values",
           "timestamp": "2026-12-02T16:25:29+01:00",
           "tree_id": "f05349745de5e8060bb17e6714cde5710eba0ba0",
           "url": "https://github.com/oameye/PIMC.jl/commit/b1b8c4023cbce225f19035071ad2e822d3aeca40"
@@ -2462,13 +2462,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":980,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 18.9839518555667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 1.809,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2498,133 +2498,133 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":993,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 299.41634241245134,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":257,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 7006,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":5,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 46.424671385237616,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":989,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 3471.375,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 100.28525980911984,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":943,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 676.2597402597403,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":154,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 20.448345035105316,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/defaults_N3_M12",
+            "name": "Observables/PermutationCycles/defaults_N3_M12",
             "value": 17.00501002004008,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 19.65195586760281,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 31.473843058350102,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 16.557114228456914,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 17.085170340681362,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 20024,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/defaults_N3_M12",
+            "name": "Observables/ThermodynamicEnergy/defaults_N3_M12",
             "value": 266.04716981132077,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":318,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 187.90853658536585,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":656,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 4098.142857142857,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 114.3525571273123,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":919,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 37.50403225806452,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":992,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 590.4581005586592,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":179,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/defaults_N3_M12",
+            "name": "Observables/VirialEnergy/defaults_N3_M12",
             "value": 255.4732394366197,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":355,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 121.20930232558139,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":903,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 35.28600201409869,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":993,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2762,19 +2762,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 591.2067039106146,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":179,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 8189.666666666667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":3,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 2146.5555555555557,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2798,49 +2798,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 19251409,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 65154378,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2250693,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 6665015,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 3820886,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 10955497,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 785697,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1566584,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2900,43 +2900,43 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=11792\nallocs=84\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/contact_N8_M20",
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
             "value": 10138129,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/defaults_N3_M12",
+            "name": "Sweeps/Moves and observables/defaults_N3_M12",
             "value": 508591,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/free_N4_M16",
+            "name": "Sweeps/Moves and observables/free_N4_M16",
             "value": 465793,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/lattice_N16_M100",
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
             "value": 7085847,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/pair_N2_M10",
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
             "value": 369056,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/trap_N1_M10",
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
             "value": 175858,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Sweeps/worm_N4_M16",
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
             "value": 382732,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -2957,7 +2957,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "0ce89eda96175d78dadb953a250454a1c1f16531",
-          "message": "Default move weights max(1, M/4) and a time-to-precision benchmark (#42)\n\n* Cost-balanced default move weights and a time-to-precision benchmark\n\ncanonical_moves and worm_moves give every window move M/4 attempts per\ndisplacement, which is where the measured variance of the energy per unit of CPU\ntime levels off (derivations §2). The Efficiency benchmarks time the default\nmove set bringing the energy to 1 %.\n\nThe golden run of the defaults workload is re-recorded: the new weights change\nthe order of random draws.\n\n* Benchmarks: three levels for the Sweeps and Efficiency groups\n\nEvery benchmark is category / scenario / parameter.\n\n* AGENTS.md: benchmarks have three levels\n\n* Default move weights: evidence from a scan over M, seed-averaged efficiency benchmark, decision record\n\nThe weight rule max(1, M/4) is unchanged. Its justification is rewritten from a scan over\nbead counts and seeds (benchmark/move_weights.jl): the gain has a plateau, not an optimum\nthat grows with M, and the rule is the largest tested form that loses in no system.\nThe Efficiency benchmark sums over three seeds, fails when a chain does not converge and\nleaves out worm workloads. Tests cover M not divisible by four, M = 3 and the worm set.",
+          "message": "Default move weights max(1, M/4) and a time-to-precision benchmark (#42)\n\n* Cost-balanced default move weights and a time-to-precision benchmark\n\ncanonical_moves and worm_moves give every window move M/4 attempts per\ndisplacement, which is where the measured variance of the energy per unit of CPU\ntime levels off (derivations \u00a72). The Efficiency benchmarks time the default\nmove set bringing the energy to 1 %.\n\nThe golden run of the defaults workload is re-recorded: the new weights change\nthe order of random draws.\n\n* Benchmarks: three levels for the Sweeps and Efficiency groups\n\nEvery benchmark is category / scenario / parameter.\n\n* AGENTS.md: benchmarks have three levels\n\n* Default move weights: evidence from a scan over M, seed-averaged efficiency benchmark, decision record\n\nThe weight rule max(1, M/4) is unchanged. Its justification is rewritten from a scan over\nbead counts and seeds (benchmark/move_weights.jl): the gain has a plateau, not an optimum\nthat grows with M, and the rule is the largest tested form that loses in no system.\nThe Efficiency benchmark sums over three seeds, fails when a chain does not converge and\nleaves out worm workloads. Tests cover M not divisible by four, M = 3 and the worm set.",
           "timestamp": "2026-12-02T16:42:43+01:00",
           "tree_id": "6ef7ca3e440e7a85669d46a306ec532bbe361edf",
           "url": "https://github.com/oameye/PIMC.jl/commit/0ce89eda96175d78dadb953a250454a1c1f16531"
@@ -3020,13 +3020,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":983,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 16.88877755511022,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 1.833,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -3056,133 +3056,133 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/free_N4_M16",
+            "name": "Observables/Density/free_N4_M16",
             "value": 224.0169133192389,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":473,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/lattice_N16_M100",
+            "name": "Observables/Density/lattice_N16_M100",
             "value": 5249.666666666667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":6,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/Density/trap_N1_M10",
+            "name": "Observables/Density/trap_N1_M10",
             "value": 36.970766129032256,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":992,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/contact_N8_M20",
+            "name": "Observables/PairDistance/contact_N8_M20",
             "value": 2967.777777777778,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/pair_N2_M10",
+            "name": "Observables/PairDistance/pair_N2_M10",
             "value": 105.88758029978587,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":934,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PairDistance/worm_N4_M16",
+            "name": "Observables/PairDistance/worm_N4_M16",
             "value": 614.3410404624277,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":173,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/contact_N8_M20",
+            "name": "Observables/PermutationCycles/contact_N8_M20",
             "value": 20.0802407221665,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/defaults_N3_M12",
+            "name": "Observables/PermutationCycles/defaults_N3_M12",
             "value": 14.359719438877756,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/free_N4_M16",
+            "name": "Observables/PermutationCycles/free_N4_M16",
             "value": 17.370741482965933,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/lattice_N16_M100",
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
             "value": 31.617706237424546,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/pair_N2_M10",
+            "name": "Observables/PermutationCycles/pair_N2_M10",
             "value": 14.120240480961924,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/PermutationCycles/worm_N4_M16",
+            "name": "Observables/PermutationCycles/worm_N4_M16",
             "value": 16.889779559118235,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/contact_N8_M20",
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
             "value": 14372,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/defaults_N3_M12",
+            "name": "Observables/ThermodynamicEnergy/defaults_N3_M12",
             "value": 221.14315352697096,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":482,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/free_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
             "value": 144.37834549878346,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":822,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/lattice_N16_M100",
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
             "value": 3207.375,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/pair_N2_M10",
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
             "value": 94.04311251314405,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":951,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/trap_N1_M10",
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
             "value": 30.93158953722334,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/ThermodynamicEnergy/worm_N4_M16",
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
             "value": 487.8666666666667,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":195,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/defaults_N3_M12",
+            "name": "Observables/VirialEnergy/defaults_N3_M12",
             "value": 223.12896405919662,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":473,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/pair_N2_M10",
+            "name": "Observables/VirialEnergy/pair_N2_M10",
             "value": 106.13733905579399,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":932,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Measurements/VirialEnergy/trap_N1_M10",
+            "name": "Observables/VirialEnergy/trap_N1_M10",
             "value": 36.55991943605237,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":993,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -3320,19 +3320,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=16",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
             "value": 485.319587628866,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":194,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=256",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
             "value": 6840.2,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":5,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Beads, Energy/M=64",
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
             "value": 1801.7,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -3356,49 +3356,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 14692069,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 49362166,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 1755793,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 4993135,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 3236721,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 9009393,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 685856,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1328979,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -3578,13 +3578,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":980,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 18.987963891675026,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.062,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -3914,49 +3914,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 19053152,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 65015407,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2240056,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 6665946,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 3853676,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 10845828,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 783987,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1553393,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -4136,13 +4136,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":962,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 24.647590361445783,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.683,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -4520,49 +4520,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 18417279,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 56435876,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2408371,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 6482743,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 5308443,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 14681044,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1256519,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2491501,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -4754,13 +4754,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":969,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 24.75602409638554,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.694,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -5138,49 +5138,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 14981047,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 45966672,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 1985278,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 5335123,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4722648,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 13501849,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1076908,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2230752,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -5372,13 +5372,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":944,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 31.56639839034205,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 3.475,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -5756,49 +5756,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 19658686,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 60350246,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2579726,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 6928250,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 6175208,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 17318480,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1407064,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2774070,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -5990,13 +5990,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":968,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 26.35075376884422,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.433,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -6374,49 +6374,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 14974116,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 46082224,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2010439,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 5460672,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4794215,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 13520405,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1096170,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2204049,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -6545,7 +6545,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "b590ca71e18db75eff557536f07f09f85f615cc1",
-          "message": "Superfluid fraction: the winding estimator for periodic boxes and the area estimator for traps (#63)\n\n* Superfluid fraction from the winding-number estimator\n\nSuperfluidFraction(s) accumulates L²E[W²|X]/(2dλβN) for a system in a periodic\nbox, with the images of every link summed over, and rejects a confining\npotential. Tested against the exact fraction of ideal bosons on the torus,\nincluding links that carry image weight. No recorded chain changes.\n\n* SuperfluidFraction: the systems it applies to, and what it measures in a lattice\n\nThe docstring and derivations §14 state that the winding estimator applies to systems\nuniform or periodic in the box, and that in an optical lattice it is the superfluid\nstiffness in units of the free mass (m/m* for ideal bosons at zero temperature), averaged\nover the box axes, for a lattice that fits the box a whole number of times.\nimages_N3_M4 carries the estimator, so its image branch runs under the workload checks.\n\n* Rotational superfluid fraction: the area estimator, exact at finite M\n\nRotationalSuperfluidFraction(s; nbins, rmax) gives ρ_s/ρ = 1 - I/I_cl for a confined\nsystem, the non-classical rotational inertia about the axis normal to the plane of the\nfirst two coordinates:\nρ_s/ρ = ⟨Σ|Δr⊥|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ r⊥²/(2λM)⟩. The link term makes it the\ncurvature of ln Z_M(ω) at the bead count of the run; without it the area formula reads\n0.106 for one trapped particle at β = 1, M = 10, where the exact value is 0.148.\ndistribution gives the local fraction from the same pieces binned by r⊥.\n\nThe ratio of the two averages is accumulated by RatioAccumulator, whose error is the\ndelta-method error of the linearised series under the blocking of BinningAccumulator.\nThe exact reference for ideal bosons in the rotating trap is the closed-form cycle\nrecursion of Z_M(ω) (derivations §15), checked against a finite difference over the\ntwisted modes and the continuum limit. pair_N2_M10 carries the estimator. Observables draw\nno random numbers, so the recorded chains are unchanged.\n\n* Docs: the complex coordinate written so the spell check reads it\n\n* ADR 0025: the rotational fraction; the ratio error through block_variance\n\nThe decision record states the link term that makes the area estimator the exact\ncurvature of ln Z_M at finite M, the separate type, the ratio accumulator, the local\nfraction as its distribution, and what was not adopted. RatioAccumulator now reads its\nmeans through estimate and its variances through block_variance alone, so that a change of\nthe fields of BinningAccumulator leaves it untouched.\n\n* Rotational fraction: exact only in a box far larger than the cloud\n\nDerivations §15 and the docstring state the condition: no bead near the box edge and no\nlink with image weight, under which the torus samples the trap in free space and the image\nmoments of the energies equal the minimum-image values. The rotation is not a symmetry of\nthe torus, so an image average would not repair the estimator where it fails. A test\nchecks that boxes of L = 12 and 400 give the same estimate, the exact one, and that L = 6\nreads a fraction far above it.\n\n* RotationalSuperfluidFraction refuses a box below six cloud sizes, through check_cloud_in_box",
+          "message": "Superfluid fraction: the winding estimator for periodic boxes and the area estimator for traps (#63)\n\n* Superfluid fraction from the winding-number estimator\n\nSuperfluidFraction(s) accumulates L\u00b2E[W\u00b2|X]/(2d\u03bb\u03b2N) for a system in a periodic\nbox, with the images of every link summed over, and rejects a confining\npotential. Tested against the exact fraction of ideal bosons on the torus,\nincluding links that carry image weight. No recorded chain changes.\n\n* SuperfluidFraction: the systems it applies to, and what it measures in a lattice\n\nThe docstring and derivations \u00a714 state that the winding estimator applies to systems\nuniform or periodic in the box, and that in an optical lattice it is the superfluid\nstiffness in units of the free mass (m/m* for ideal bosons at zero temperature), averaged\nover the box axes, for a lattice that fits the box a whole number of times.\nimages_N3_M4 carries the estimator, so its image branch runs under the workload checks.\n\n* Rotational superfluid fraction: the area estimator, exact at finite M\n\nRotationalSuperfluidFraction(s; nbins, rmax) gives \u03c1_s/\u03c1 = 1 - I/I_cl for a confined\nsystem, the non-classical rotational inertia about the axis normal to the plane of the\nfirst two coordinates:\n\u03c1_s/\u03c1 = \u27e8\u03a3|\u0394r\u22a5|\u00b2/(4\u03bbM) + A\u00b2/(\u03bb\u00b2\u03b2)\u27e9 / \u27e8\u03a3 r\u22a5\u00b2/(2\u03bbM)\u27e9. The link term makes it the\ncurvature of ln Z_M(\u03c9) at the bead count of the run; without it the area formula reads\n0.106 for one trapped particle at \u03b2 = 1, M = 10, where the exact value is 0.148.\ndistribution gives the local fraction from the same pieces binned by r\u22a5.\n\nThe ratio of the two averages is accumulated by RatioAccumulator, whose error is the\ndelta-method error of the linearised series under the blocking of BinningAccumulator.\nThe exact reference for ideal bosons in the rotating trap is the closed-form cycle\nrecursion of Z_M(\u03c9) (derivations \u00a715), checked against a finite difference over the\ntwisted modes and the continuum limit. pair_N2_M10 carries the estimator. Observables draw\nno random numbers, so the recorded chains are unchanged.\n\n* Docs: the complex coordinate written so the spell check reads it\n\n* ADR 0025: the rotational fraction; the ratio error through block_variance\n\nThe decision record states the link term that makes the area estimator the exact\ncurvature of ln Z_M at finite M, the separate type, the ratio accumulator, the local\nfraction as its distribution, and what was not adopted. RatioAccumulator now reads its\nmeans through estimate and its variances through block_variance alone, so that a change of\nthe fields of BinningAccumulator leaves it untouched.\n\n* Rotational fraction: exact only in a box far larger than the cloud\n\nDerivations \u00a715 and the docstring state the condition: no bead near the box edge and no\nlink with image weight, under which the torus samples the trap in free space and the image\nmoments of the energies equal the minimum-image values. The rotation is not a symmetry of\nthe torus, so an image average would not repair the estimator where it fails. A test\nchecks that boxes of L = 12 and 400 give the same estimate, the exact one, and that L = 6\nreads a fraction far above it.\n\n* RotationalSuperfluidFraction refuses a box below six cloud sizes, through check_cloud_in_box",
           "timestamp": "2026-12-03T08:50:19+01:00",
           "tree_id": "7e4b008053929081427daf18db8458f16be17750",
           "url": "https://github.com/oameye/PIMC.jl/commit/b590ca71e18db75eff557536f07f09f85f615cc1"
@@ -6626,13 +6626,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":943,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 30.308853118712275,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 3.085,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -6938,19 +6938,19 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":218,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Observables/SuperfluidFraction/free_N4_M16",
+            "name": "Observables/WindingSuperfluidFraction/free_N4_M16",
             "value": 311.0836820083682,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":239,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Observables/SuperfluidFraction/images_N3_M4",
+            "name": "Observables/WindingSuperfluidFraction/images_N3_M4",
             "value": 927.6875,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":32,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Observables/SuperfluidFraction/lattice_N16_M100",
+            "name": "Observables/WindingSuperfluidFraction/lattice_N16_M100",
             "value": 6552.2,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":5,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -7076,49 +7076,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 21200470,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 66872699,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2714304,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 7379903,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 6614356,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 18980728,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1497966,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 3009525,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -7358,13 +7358,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":968,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 24.796184738955823,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.433,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -7808,49 +7808,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 15302820,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 47037022,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2005710,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 5452848,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4822035,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 13581891,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1092972,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2219422,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -8009,7 +8009,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "e39f279e75fcb1c49565ec41ba75e09df6dadd3e",
-          "message": "estimate reports the effective sample size; calibration tests of the error bars (#74)\n\n* Worm: a largest gap, moves at both ends, Reshape in G, a median sector weight\n\nThe G sector now ends at the largest gap of OpenClose, which the open worm\nrecords; AdvanceRecede acts at the head and at the tail and does not recede\nbeyond that gap; Reshape acts in both sectors on windows away from the gap;\nthermalise! leaves the median of the sector weights it went through, with a\ntarget of half of the OpenClose attempts in G. worm_moves takes a largest\ngap of M/2.\n\nMeasured causes of the long stays in G and of the collapsed sector weights\nare in docs/derivations.md §12.4, the decision and the alternatives in\nADR 0021.\n\nGolden files: the two worm workloads are re-recorded. This is intended: the\nG sector is a different extended ensemble (gap limit), AdvanceRecede draws\nan end before the direction, and Reshape draws in G. The six chains without\nworm moves are bit-identical.\n\nThe Efficiency benchmark runs the worm workloads under the scenario\n\"Energy to 1 %, worm moves\".\n\n* Derivations and ADR 0021: stays in G and the spread of the tuned weight at the defaults\n\n* thermalise! refuses a sector weight that did not settle; tests for #70\n\nWhen the middle half of the tuning windows of OpenClose spans more than a\nfactor of about 100, their median is not a tuned weight: thermalise! throws\nafter its steps and leaves the level for a further call, so a measurement\ncannot start from a weight that was only passing through.\n\nThe reproduction of #70 (two bosons with a harmonic pair interaction, seeds\n1001 to 1400, 20,000 thermalisation steps) is a test: every seed leaves a\nweight within a factor of three of the others, and seed 1198, which measured\nan exchange fraction of zero, agrees with the exact value.\n\n* Derivations: the worm weight scan after the change, and the settle check\n\n* ADR for the worm G sector takes number 0020\n\n* thermalise!: the unsettled sector weight error says what to do, and a test that following it works\n\n* worm_moves: the largest gap is M/2 in a confining potential and M - 1 otherwise\n\n* Displace acts in the G sector, over the present beads and links\n\nThe open worldline moves with its cycle; the potential of the absent beads and the pair\naction of absent links carry no weight. Stationarity with Displace dominating beside the\nworm moves against the exact P(G), energy and pair distance (docs/derivations.md §4).\n\n* Golden: re-record the two worm workloads\n\nIntended change of the random-draw order: Displace now draws in the G sector. The six\nchains without worm moves are bit-identical.\n\n* Derivations and ADR 0020: the gap and target scans at the final state, Displace in G, the tail Swap not adopted\n\n* OpenClose: thermalise! resumes the tuning where it stopped, measure! refuses an unsettled sector weight\n\nEach thermalise! call used to reset the tuning walk to the median of all\nwindows, which anchored the weight at its first value when the calls were\nshort: 200 calls of 1000 steps from a weight of 1e4 left 2.1e3, reported as\nsettled. The median is now only the weight left for the measurement, the\nnext call resumes from the tuning level, and pieces equal one call bit for\nbit. thermalise! no longer throws; measure! throws an ArgumentError when the\nweight has not settled.\n\nThe seed bounds in test/moves/worm.jl compare every weight with the median\nover seeds instead of the extremes, and the exchange check runs on the seed\nfarthest from the median.\n\n* OpenClose: closing takes the largest gap from the open worm\n\nThe worm records its limit when it opens; close now reads it for C and no\nlonger compares the gap with the closing move's own limit, so the limit has\none owner while a worm is open.\n\n* Stationarity: AdvanceRecede on a shifted trap, where its acceptances fall below one at both ends\n\nIn the unshifted trap no recede is refused, so the bead ranges charged at\neither end went untested. Two cases on a user potential V = k x^2/2 - c\nagainst the exact P(G), which gains the factor exp(tau c (1-g)).\n\n* Derivations and ADR 0020: tuning resumes across calls, measure! checks the weight, close reads the worm's limit, the shifted-trap tests\n\n* Tests: calibration of the error bars over independent seeds\n\nThe pulls (estimate - exact)/error of many independent runs must have zero mean\nand unit variance. The blocking accumulator is tested on AR(1) series with a\nknown variance of the mean, and the energy and exchange-fraction observables on\nfour systems with exact finite-M references, 120 seeds each, with the canonical\nand the worm moves.\n\nRuns too short for their autocorrelation time report too small an error; two\nsuch cases are recorded as broken (issue 71).\n\n* Tests: 100 seeds per system keep the calibration file under a minute on CI\n\n* estimate reports the effective sample size\n\nestimate returns (; mean, error, effective_samples), with n_eff = σ²/error²\nthe number of independent samples the error stands for. The docstring\nstates the measured regimes: unreliable below about 40, calibrated above\nabout 200. A series without fluctuations reports error 0 and n_eff = 0:\nthe accumulator sums deviations from the first sample, so its variances\nare exactly zero instead of a rounding remainder. Means are unchanged bit\nfor bit; the golden files stay as recorded.\n\nThe Efficiency benchmark stops a chain only at 200 effective samples.\nDecision in ADR 0024, derivation in docs/derivations.md §13.\n\nCloses #71\n\n* Tests: calibration tests the effective sample size, runs faster, and adds canonical moves on the torus\n\nThe short AR(1) run and the rarely proposed Permute are no longer broken\ncases: they assert that every such run reports fewer effective samples\nthan a calibrated error needs, and AR(1) runs sorted by their effective\nsample size are calibrated above 200 and far too wide below 40. Every\nphysical chain must report more than 64.\n\nMeasured steps are set per system for a few hundred effective samples\n(12,000 to 48,000), thermalisation 2,000 canonical and 5,000 worm, and the\nAR(1) cases drop the duplicated long series. Under coverage the file takes\n25 s locally against 46 s before. Seeds per system stay at 100.\n\n* Tests: calibration of two worm bosons with a harmonic pair, and one thermalisation for all\n\nThe system of issue 70 joins the calibration cases now that its sector\nweight settles: two bosons with HarmonicPair(2.0) under worm_moves, energy\nand exchange fraction, 100 seeds including 1198 and 1331, whose weight once\ncollapsed. Under the tuner that settles the weight, 2,000 thermalisation\nsteps suffice for every worm case: over 13,700 chains with 1,000 to 5,000\nsteps none threw and none reported fewer than 64 effective samples, so the\nper-case thermalisation is gone. A thermalisation that throws fails the test.\n\n* AGENTS.md: breaking changes to the public API are free while the package has no release\n\n* SuperfluidFraction becomes WindingSuperfluidFraction\n\nThe winding and the rotational estimator measure different responses and are\ndifferent numbers where both are defined, so each is named for its response and\nneither holds the plain name. ADR 0025 records the naming.",
+          "message": "estimate reports the effective sample size; calibration tests of the error bars (#74)\n\n* Worm: a largest gap, moves at both ends, Reshape in G, a median sector weight\n\nThe G sector now ends at the largest gap of OpenClose, which the open worm\nrecords; AdvanceRecede acts at the head and at the tail and does not recede\nbeyond that gap; Reshape acts in both sectors on windows away from the gap;\nthermalise! leaves the median of the sector weights it went through, with a\ntarget of half of the OpenClose attempts in G. worm_moves takes a largest\ngap of M/2.\n\nMeasured causes of the long stays in G and of the collapsed sector weights\nare in docs/derivations.md \u00a712.4, the decision and the alternatives in\nADR 0021.\n\nGolden files: the two worm workloads are re-recorded. This is intended: the\nG sector is a different extended ensemble (gap limit), AdvanceRecede draws\nan end before the direction, and Reshape draws in G. The six chains without\nworm moves are bit-identical.\n\nThe Efficiency benchmark runs the worm workloads under the scenario\n\"Energy to 1 %, worm moves\".\n\n* Derivations and ADR 0021: stays in G and the spread of the tuned weight at the defaults\n\n* thermalise! refuses a sector weight that did not settle; tests for #70\n\nWhen the middle half of the tuning windows of OpenClose spans more than a\nfactor of about 100, their median is not a tuned weight: thermalise! throws\nafter its steps and leaves the level for a further call, so a measurement\ncannot start from a weight that was only passing through.\n\nThe reproduction of #70 (two bosons with a harmonic pair interaction, seeds\n1001 to 1400, 20,000 thermalisation steps) is a test: every seed leaves a\nweight within a factor of three of the others, and seed 1198, which measured\nan exchange fraction of zero, agrees with the exact value.\n\n* Derivations: the worm weight scan after the change, and the settle check\n\n* ADR for the worm G sector takes number 0020\n\n* thermalise!: the unsettled sector weight error says what to do, and a test that following it works\n\n* worm_moves: the largest gap is M/2 in a confining potential and M - 1 otherwise\n\n* Displace acts in the G sector, over the present beads and links\n\nThe open worldline moves with its cycle; the potential of the absent beads and the pair\naction of absent links carry no weight. Stationarity with Displace dominating beside the\nworm moves against the exact P(G), energy and pair distance (docs/derivations.md \u00a74).\n\n* Golden: re-record the two worm workloads\n\nIntended change of the random-draw order: Displace now draws in the G sector. The six\nchains without worm moves are bit-identical.\n\n* Derivations and ADR 0020: the gap and target scans at the final state, Displace in G, the tail Swap not adopted\n\n* OpenClose: thermalise! resumes the tuning where it stopped, measure! refuses an unsettled sector weight\n\nEach thermalise! call used to reset the tuning walk to the median of all\nwindows, which anchored the weight at its first value when the calls were\nshort: 200 calls of 1000 steps from a weight of 1e4 left 2.1e3, reported as\nsettled. The median is now only the weight left for the measurement, the\nnext call resumes from the tuning level, and pieces equal one call bit for\nbit. thermalise! no longer throws; measure! throws an ArgumentError when the\nweight has not settled.\n\nThe seed bounds in test/moves/worm.jl compare every weight with the median\nover seeds instead of the extremes, and the exchange check runs on the seed\nfarthest from the median.\n\n* OpenClose: closing takes the largest gap from the open worm\n\nThe worm records its limit when it opens; close now reads it for C and no\nlonger compares the gap with the closing move's own limit, so the limit has\none owner while a worm is open.\n\n* Stationarity: AdvanceRecede on a shifted trap, where its acceptances fall below one at both ends\n\nIn the unshifted trap no recede is refused, so the bead ranges charged at\neither end went untested. Two cases on a user potential V = k x^2/2 - c\nagainst the exact P(G), which gains the factor exp(tau c (1-g)).\n\n* Derivations and ADR 0020: tuning resumes across calls, measure! checks the weight, close reads the worm's limit, the shifted-trap tests\n\n* Tests: calibration of the error bars over independent seeds\n\nThe pulls (estimate - exact)/error of many independent runs must have zero mean\nand unit variance. The blocking accumulator is tested on AR(1) series with a\nknown variance of the mean, and the energy and exchange-fraction observables on\nfour systems with exact finite-M references, 120 seeds each, with the canonical\nand the worm moves.\n\nRuns too short for their autocorrelation time report too small an error; two\nsuch cases are recorded as broken (issue 71).\n\n* Tests: 100 seeds per system keep the calibration file under a minute on CI\n\n* estimate reports the effective sample size\n\nestimate returns (; mean, error, effective_samples), with n_eff = \u03c3\u00b2/error\u00b2\nthe number of independent samples the error stands for. The docstring\nstates the measured regimes: unreliable below about 40, calibrated above\nabout 200. A series without fluctuations reports error 0 and n_eff = 0:\nthe accumulator sums deviations from the first sample, so its variances\nare exactly zero instead of a rounding remainder. Means are unchanged bit\nfor bit; the golden files stay as recorded.\n\nThe Efficiency benchmark stops a chain only at 200 effective samples.\nDecision in ADR 0024, derivation in docs/derivations.md \u00a713.\n\nCloses #71\n\n* Tests: calibration tests the effective sample size, runs faster, and adds canonical moves on the torus\n\nThe short AR(1) run and the rarely proposed Permute are no longer broken\ncases: they assert that every such run reports fewer effective samples\nthan a calibrated error needs, and AR(1) runs sorted by their effective\nsample size are calibrated above 200 and far too wide below 40. Every\nphysical chain must report more than 64.\n\nMeasured steps are set per system for a few hundred effective samples\n(12,000 to 48,000), thermalisation 2,000 canonical and 5,000 worm, and the\nAR(1) cases drop the duplicated long series. Under coverage the file takes\n25 s locally against 46 s before. Seeds per system stay at 100.\n\n* Tests: calibration of two worm bosons with a harmonic pair, and one thermalisation for all\n\nThe system of issue 70 joins the calibration cases now that its sector\nweight settles: two bosons with HarmonicPair(2.0) under worm_moves, energy\nand exchange fraction, 100 seeds including 1198 and 1331, whose weight once\ncollapsed. Under the tuner that settles the weight, 2,000 thermalisation\nsteps suffice for every worm case: over 13,700 chains with 1,000 to 5,000\nsteps none threw and none reported fewer than 64 effective samples, so the\nper-case thermalisation is gone. A thermalisation that throws fails the test.\n\n* AGENTS.md: breaking changes to the public API are free while the package has no release\n\n* SuperfluidFraction becomes WindingSuperfluidFraction\n\nThe winding and the rotational estimator measure different responses and are\ndifferent numbers where both are defined, so each is named for its response and\nneither holds the plain name. ADR 0025 records the naming.",
           "timestamp": "2026-12-03T09:30:34+01:00",
           "tree_id": "a6b814994536d2954752215fd727d556510ddc9b",
           "url": "https://github.com/oameye/PIMC.jl/commit/e39f279e75fcb1c49565ec41ba75e09df6dadd3e"
@@ -8090,13 +8090,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":982,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 16.276553106212425,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 1.852,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -8540,49 +8540,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 10696195,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 34009979,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 1467530,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 3781626,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 3582701,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 9434341,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 809292,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1677020,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -8820,13 +8820,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":940,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 30.277665995975855,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 3.095,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -9270,49 +9270,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 21209803,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 67793162,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2718262,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 7405858,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 6623291,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 19281090,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1523377,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 3029351,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -9550,13 +9550,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":980,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 17.079158316633265,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 1.872,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -10000,49 +10000,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 11516459,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 36140220,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 1563589,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 3978405,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 3723929,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 9930582,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 842206,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 1727276,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -10298,13 +10298,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":939,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 28.54070351758794,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 2.026,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -10904,49 +10904,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 19569477,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 60313870,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 2571854,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 7013162,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 6211308,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 17513962,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1453385,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2870342,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -11238,13 +11238,13 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":979,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/ContactPropagator2D",
+            "name": "Kernels/pair_action/ContactPropagator",
             "value": 19.111334002006018,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Kernels/pair_action/HarmonicPair",
+            "name": "Kernels/pair_action/HarmonicInteraction",
             "value": 1.93,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -11844,49 +11844,49 @@ window.BENCHMARK_DATA = {
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=16",
+            "name": "Scaling/Particles, ContactInteraction/N=16",
             "value": 14105758,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=32",
+            "name": "Scaling/Particles, ContactInteraction/N=32",
             "value": 41570856,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=4",
+            "name": "Scaling/Particles, ContactInteraction/N=4",
             "value": 1761617,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, ContactInteraction2D/N=8",
+            "name": "Scaling/Particles, ContactInteraction/N=8",
             "value": 4796858,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=16",
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
             "value": 4373302,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=32",
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
             "value": 12391588,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=4",
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
             "value": 1023139,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           },
           {
-            "name": "Scaling/Particles, HarmonicPair/N=8",
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
             "value": 2019642,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
@@ -14900,7 +14900,7 @@ window.BENCHMARK_DATA = {
             "email": "noreply@github.com"
           },
           "id": "a81dc250ca9e5a10419bc4561d0f497ca9067b1c",
-          "message": "Tests: exact references and contact tables without wasted work (#97)\n\nThe contact table integrates T and its σ-derivative as the real and imaginary\nparts of one complex quadrature, so every node evaluates the four Bessel\nfunctions once instead of twice: table construction is 1.8 times faster.\nThe tolerance bounds the modulus of the error, so T stays resolved to atol and\n∂T/∂σ to atol/σ, as documented. Table entries move by up to 5e-9 in R and\n6e-8 in σ ∂R/∂σ, inside the documented error 1e-4 rtol exp(s/4σ) of R.\n\nGolden re-recorded: the energies of the three contact workloads\n(contact_N8_M20, worm_contact_N4_M12, takahashi_worm_contact_N4_M8) change by\n1e-12 to 4e-12 relative, through ∂R/∂σ in the estimator. Every chain file,\ncontact chains included, is unchanged.\n\nTest side, no change to any step count, replica, seed or tolerance:\n- the two-coordinate transfer matrices raise T = D (k ⊗ k) D to a power by\n  products with one coordinate's link at a time, O(n⁵) instead of O(n⁶), in\n  one shared helper (test/helpers/torus_links.jl) that also replaces three\n  copies of the grid and link code;\n- traces and densities are Frobenius and column products, not element-wise\n  temporaries;\n- coordinate_chains multiplies with BLAS and precomputes its weight matrices;\n- references evaluated in several test sets are computed once, and the\n  contact table of the Takahashi-Imada pair is prepared once for both actions;\n- the lattice grids of the Takahashi-Imada references are those each M needs,\n  with the measured convergence stated;\n- the link scan of the contact table runs in a function, and the s-wave\n  levels fill only the triangle that Symmetric reads.",
+          "message": "Tests: exact references and contact tables without wasted work (#97)\n\nThe contact table integrates T and its \u03c3-derivative as the real and imaginary\nparts of one complex quadrature, so every node evaluates the four Bessel\nfunctions once instead of twice: table construction is 1.8 times faster.\nThe tolerance bounds the modulus of the error, so T stays resolved to atol and\n\u2202T/\u2202\u03c3 to atol/\u03c3, as documented. Table entries move by up to 5e-9 in R and\n6e-8 in \u03c3 \u2202R/\u2202\u03c3, inside the documented error 1e-4 rtol exp(s/4\u03c3) of R.\n\nGolden re-recorded: the energies of the three contact workloads\n(contact_N8_M20, worm_contact_N4_M12, takahashi_worm_contact_N4_M8) change by\n1e-12 to 4e-12 relative, through \u2202R/\u2202\u03c3 in the estimator. Every chain file,\ncontact chains included, is unchanged.\n\nTest side, no change to any step count, replica, seed or tolerance:\n- the two-coordinate transfer matrices raise T = D (k \u2297 k) D to a power by\n  products with one coordinate's link at a time, O(n\u2075) instead of O(n\u2076), in\n  one shared helper (test/helpers/torus_links.jl) that also replaces three\n  copies of the grid and link code;\n- traces and densities are Frobenius and column products, not element-wise\n  temporaries;\n- coordinate_chains multiplies with BLAS and precomputes its weight matrices;\n- references evaluated in several test sets are computed once, and the\n  contact table of the Takahashi-Imada pair is prepared once for both actions;\n- the lattice grids of the Takahashi-Imada references are those each M needs,\n  with the measured convergence stated;\n- the link scan of the contact table runs in a function, and the s-wave\n  levels fill only the triangle that Symmetric reads.",
           "timestamp": "2026-12-03T10:28:21Z",
           "url": "https://github.com/oameye/PIMC.jl/commit/a81dc250ca9e5a10419bc4561d0f497ca9067b1c"
         },
