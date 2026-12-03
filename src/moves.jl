@@ -191,10 +191,10 @@ function propose_bridge!(
         bridge[d, m + 1] = finish[d]
     end
     levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.τ, s.λ)
-    # keep both fixed ends bit-identical to the stored beads: the bridge wraps every column,
-    # and wrapping a coordinate on the edge of the box need not return the same number
+    # keep the last column bit-identical to the stored bead: the bridge moves it to an image
+    # of itself and wraps it back, which need not return the same number. The first column
+    # is only wrapped, which leaves a stored bead as it is.
     for d in 1:s.dim
-        bridge[d, 1] = start[d]
         bridge[d, m + 1] = finish[d]
     end
     return bridge
