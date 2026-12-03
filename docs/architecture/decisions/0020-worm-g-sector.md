@@ -31,7 +31,7 @@ Measured causes (docs/derivations.md §12.4):
 - **The G sector ends at the largest gap m̄ of `OpenClose`.** An open worm records that limit
   (`Worm.limit`) when it opens and owns it until it closes: `AdvanceRecede` does not recede
   beyond it, and closing takes m̄ in C from the worm, not from the move that closes it. `worm_moves` sets
-  m̄ = M/2 when the potential is `confining` and m̄ = M - 1 otherwise. The limit and the
+  m̄ = M/2 when the potential is `is_confining` and m̄ = M - 1 otherwise. The limit and the
   sector weight define the extended ensemble; neither changes the Z-sector distribution.
 - **`AdvanceRecede` acts at the head and at the tail**, each with probability 1/2. The tail
   moves are the mirror image of the head moves in imaginary time.
@@ -75,7 +75,7 @@ Considered and not adopted:
 - **m̄ = M/2 for every potential.** Without confinement there is no cloud for a short stub to
   leave, and on the three square lattices M - 1 is better: the longest stays in G are 1.9 to
   2.7 times shorter, and the costs of the energy and of the exchange fraction are lower by
-  factors of 1.1 to 1.7 and 1.2 to 1.4. `confining` is the property the stub argument needs,
+  factors of 1.1 to 1.7 and 1.2 to 1.4. `is_confining` is the property the stub argument needs,
   and it is already part of the potential interface; a user potential that confines but does
   not say so gets M - 1 and should set it.
 - **A target of the G fraction other than one half.** Measured on eight systems
@@ -127,4 +127,4 @@ Considered and not adopted:
   lattices) and 4·10³ steps (24 trapped bosons), so the `Efficiency` benchmark now runs the
   worm workloads. Stays remain broad, and the G-sector fraction of a single chain is still
   estimated from replicas in the tests.
-- `confining` now also selects the default gap of the worm.
+- `is_confining` now also selects the default gap of the worm.

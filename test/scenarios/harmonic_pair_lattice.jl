@@ -59,7 +59,7 @@ end
 
 @testset "Harmonic pair in a lattice, distinguishable" begin
     exact = EXACT.distinguishable
-    s = System(LATTICE, HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed = 46)
+    s = System(LATTICE, HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed = 46)
     E, G = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)); steps = 1_000_000)
     @info "harmonic pair in a lattice, distinguishable" exact energy = estimate(E) r2 = estimate(G)
     @test agrees(estimate(E), exact.energy)
@@ -69,7 +69,7 @@ end
 @testset "Harmonic pair in a lattice, bosons, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 47), ("worm", worm_moves, 48))
     exact = EXACT.bosons
-    s = System(LATTICE, HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed)
+    s = System(LATTICE, HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed)
     E, G, C = sample!(
         s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 1_000_000,
     )

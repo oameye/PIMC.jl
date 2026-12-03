@@ -2,16 +2,16 @@
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
 using PIMC, Test
-using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
-    interaction_range, supports_virial, prepare_interaction
+using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, hard_core_radius,
+    interaction_range, has_virial, prepare_interaction
 
 potentials = [
     NoPotential(), HarmonicTrap(1.3),
-    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (integer_lattice(1), integer_lattice(25), integer_lattice(65)))...,
+    (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (lattice_angles(1), lattice_angles(25), lattice_angles(65)))...,
     OpticalLattice(2.0, [2π * k / 3 for k in 0:2]; scale = 0.5),   # no beam at -k: the full sum
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
-specified = [NoInteraction(), HarmonicPair(0.7), ContactInteraction2D(2.0; rmax = 1.5, ngrid = 32)]
+specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32)]
 interactions = [prepare_interaction(U, 2, 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
@@ -39,7 +39,7 @@ end
         @test potential(V, x) isa Float64
         fd = sum(x[i] * (potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2)
         @test virial(V, x) ≈ fd atol = 1.0e-6 rtol = 1.0e-6
-        @test PIMC.supports_gradient(V) && PIMC.supports_hessian(V)
+        @test PIMC.has_gradient(V) && PIMC.has_hessian(V)
         g = fill(NaN, 2)
         @test potential_and_gradient!(g, V, x) === potential(V, x)
         central = [(potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2]
@@ -65,7 +65,7 @@ end
 
 @testset "Interaction contract: $(nameof(typeof(U)))" for U in interactions
     τ, λ = 0.1, 0.5
-    a, R = hardcore_radius(U), interaction_range(U)
+    a, R = hard_core_radius(U), interaction_range(U)
     @test a >= 0 && R > a
     # a link inside the hard core has zero weight, even with its other end beyond the range
     a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
@@ -92,7 +92,7 @@ end
             @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ fd atol = 1.0e-7 rtol = 1.0e-6
         end
     end
-    if supports_virial(U)
+    if has_virial(U)
         # a primitive pair potential: the link action is -τ U(r) when r = r′
         Upot(rr) = -pair_action(U, rr, rr, 0.0, τ, λ) / τ
         h = 1.0e-6

@@ -39,7 +39,7 @@ end
         ("square lattice", 1, 2.0, 24, 32, 8, 1.0e-5),
         ("ring lattice", 25, 5.0, 40, 50, 10, 1.0e-4),
     )
-    V = OpticalLattice(-6.0, integer_lattice(n))
+    V = OpticalLattice(-6.0, lattice_angles(n))
     β, M, λ = 1.0, 8, 1 / π^2
     coarse = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = coarse_grid, dim = 2)
     fine = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = fine_grid, dim = 2)

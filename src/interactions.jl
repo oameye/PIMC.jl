@@ -9,14 +9,14 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   and `dd = |r - r′|²`; `-Inf` where the propagator vanishes;
 - `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
   used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator;
-- `hardcore_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
+- `hard_core_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
   its derivative are exactly zero whenever |r| > R or |r′| > R, unless the other end lies
   inside the hard core, where the action stays `-Inf` (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
-- optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
+- optionally `pair_virial(U, rr)` together with `has_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
-- optionally `exact_pair_propagator(U) = true` when `pair_action` is that of the exact
+- optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
   two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
   returns the interaction the sampler evaluates; an interaction that depends on the time
@@ -47,7 +47,7 @@ function pair_action_derivative end
     pair_virial(U::AbstractInteraction, rr) -> Float64
 
 U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. Implemented together with
-`supports_virial(U) = true`.
+`has_virial(U) = true`.
 """
 function pair_virial end
 
@@ -55,11 +55,11 @@ function pair_virial end
 interacting(::AbstractInteraction) = true
 
 """
-    hardcore_radius(U::AbstractInteraction) -> Float64
+    hard_core_radius(U::AbstractInteraction) -> Float64
 
 Separation below which the pair action is `-Inf`; initial configurations avoid it. Default 0.
 """
-hardcore_radius(::AbstractInteraction) = 0.0
+hard_core_radius(::AbstractInteraction) = 0.0
 
 """
     interaction_range(U::AbstractInteraction) -> Float64
@@ -78,15 +78,15 @@ unique; [`System`](@ref) throws an `ArgumentError` otherwise.
 interaction_range(::AbstractInteraction) = Inf
 
 """
-    supports_virial(U::AbstractInteraction) -> Bool
+    has_virial(U::AbstractInteraction) -> Bool
 
 Whether `U` implements [`pair_virial`](@ref), as required by [`VirialEnergy`](@ref).
 Default `false`.
 """
-supports_virial(::AbstractInteraction) = false
+has_virial(::AbstractInteraction) = false
 
 """
-    exact_pair_propagator(U::AbstractInteraction) -> Bool
+    is_exact_propagator(U::AbstractInteraction) -> Bool
 
 Whether [`pair_action`](@ref PIMC.pair_action) of `U` is the logarithm of the exact relative
 propagator of two particles over one time step, so that the pair-product weight is exact for
@@ -96,7 +96,7 @@ interaction. A pair potential in the primitive approximation, with the link acti
 -τ/2 (U(r) + U(r′)), is not one: its correction would be the squared total force on every
 particle. Default `false`.
 """
-exact_pair_propagator(::AbstractInteraction) = false
+is_exact_propagator(::AbstractInteraction) = false
 
 """
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
@@ -115,33 +115,33 @@ struct NoInteraction <: AbstractInteraction end
 interacting(::NoInteraction) = false
 pair_action(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 pair_action_derivative(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
-supports_virial(::NoInteraction) = true
-exact_pair_propagator(::NoInteraction) = true
+has_virial(::NoInteraction) = true
+is_exact_propagator(::NoInteraction) = true
 pair_virial(::NoInteraction, rr) = 0.0
 
 """
-    HarmonicPair(κ)
+    HarmonicInteraction(κ)
 
 Pair potential U(r) = κ r²/2 in the primitive approximation, -τ/2 (U(r) + U(r′)) per link.
 The action is Gaussian, so the trapped two-body problem has exact finite-M results.
 """
-struct HarmonicPair <: AbstractInteraction
+struct HarmonicInteraction <: AbstractInteraction
     κ::Float64
-    HarmonicPair(κ::Real) = isfinite(κ) ? new(Float64(κ)) : throw(ArgumentError("κ must be finite"))
+    HarmonicInteraction(κ::Real) = isfinite(κ) ? new(Float64(κ)) : throw(ArgumentError("κ must be finite"))
 end
 
-pair_action(U::HarmonicPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
-pair_action_derivative(U::HarmonicPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
-supports_virial(::HarmonicPair) = true
-pair_virial(U::HarmonicPair, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
+pair_action(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
+pair_action_derivative(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
+has_virial(::HarmonicInteraction) = true
+pair_virial(U::HarmonicInteraction, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
 
 """
-    ContactInteraction2D(g0; rmax, ngrid = 200, rtol = 1e-8)
+    ContactInteraction(g0; rmax, ngrid = 200, rtol = 1e-8)
 
 Two-dimensional s-wave contact interaction with dimensionless coupling `g0` and scattering
 length a = exp(-2π/g0), in the pair-product approximation (arXiv:2406.03959, Sec. 5.1.2,
 after Gautier et al.). A [`System`](@ref) tabulates its pair propagator for its own time step
-and kinetic scale ([`ContactPropagator2D`](@ref PIMC.ContactPropagator2D)). With σ = 2λτ and
+and kinetic scale ([`ContactPropagator`](@ref PIMC.ContactPropagator)). With σ = 2λτ and
 the scattering correction T(r, r′; σ), the table holds R = T/ρ₀ at the longest relative link
 the two radii allow, |r - r′| = r + r′, and ∂R/∂σ, on an `ngrid × ngrid` grid over
 [a, rmax], interpolated bilinearly. A link of any length then has
@@ -181,32 +181,32 @@ by up to 0.07 of the free peak at `ngrid = 200` and 0.2 at `ngrid = 32` (g0 = 1,
 rmax = 3); with both outside it, by up to 0.004 and 0.011, and by less than 10⁻⁴ once both
 radii exceed √σ/2.
 """
-struct ContactInteraction2D <: AbstractInteraction
+struct ContactInteraction <: AbstractInteraction
     g0::Float64
     rmax::Float64
     ngrid::Int
     rtol::Float64
 end
 
-function ContactInteraction2D(g0::Real; rmax::Real, ngrid::Integer = 200, rtol::Real = 1.0e-8)
+function ContactInteraction(g0::Real; rmax::Real, ngrid::Integer = 200, rtol::Real = 1.0e-8)
     0 < g0 < Inf || throw(ArgumentError("g0 must be positive and finite"))
     rtol > 0 || throw(ArgumentError("rtol must be positive"))
     rmax < Inf || throw(ArgumentError("rmax must be finite"))
     ngrid >= 2 || throw(ArgumentError("ngrid must be at least 2"))
     a = exp(-2π / g0)
     rmax > a || throw(ArgumentError("rmax must exceed the scattering length $a"))
-    return ContactInteraction2D(Float64(g0), Float64(rmax), Int(ngrid), Float64(rtol))
+    return ContactInteraction(Float64(g0), Float64(rmax), Int(ngrid), Float64(rtol))
 end
 
 """
-    ContactPropagator2D
+    ContactPropagator
 
-The pair propagator of a [`ContactInteraction2D`](@ref) tabulated for one time step τ and
+The pair propagator of a [`ContactInteraction`](@ref) tabulated for one time step τ and
 kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare_interaction). Prepare it
 once to share the table between systems with the same τ and λ; preparing it again checks
 that they match.
 """
-struct ContactPropagator2D <: AbstractInteraction
+struct ContactPropagator <: AbstractInteraction
     a::Float64
     τ::Float64
     λ::Float64
@@ -215,7 +215,7 @@ struct ContactPropagator2D <: AbstractInteraction
     rmax2::Float64   # squared outer edge of the table
     R::Matrix{Float64}      # T/ρ₀ at |r - r′| = r + r′
     dRdσ::Matrix{Float64}   # ∂R/∂σ at fixed r, r′
-    function ContactPropagator2D(a, τ, λ, Δr, a2, rmax2, R::Matrix{Float64}, dRdσ::Matrix{Float64})
+    function ContactPropagator(a, τ, λ, Δr, a2, rmax2, R::Matrix{Float64}, dRdσ::Matrix{Float64})
         n = size(R, 1)
         n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
@@ -226,15 +226,15 @@ end
 # Largest fraction of the scattering correction the sampler may drop where ρ₀ + T < 0.
 const NEGATIVE_WEIGHT_LIMIT = 0.05
 
-function prepare_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ::Float64)
-    dim == 2 || throw(ArgumentError("ContactInteraction2D needs dim = 2, got $dim"))
+function prepare_interaction(U::ContactInteraction, dim::Int, τ::Float64, λ::Float64)
+    dim == 2 || throw(ArgumentError("ContactInteraction needs dim = 2, got $dim"))
     0 < τ < Inf && 0 < λ < Inf || throw(ArgumentError("τ and λ must be positive and finite"))
     a = exp(-2π / U.g0)
     σ = 2λ * τ
     dropped = negative_weight_fraction(U.g0, σ, U.rtol)
     dropped <= NEGATIVE_WEIGHT_LIMIT || throw(
         ArgumentError(
-            "ContactInteraction2D(g0 = $(U.g0)) at σ = 2λτ = $σ: the pair propagator is negative " *
+            "ContactInteraction(g0 = $(U.g0)) at σ = 2λτ = $σ: the pair propagator is negative " *
                 "for a fraction $dropped of its scattering correction (limit $NEGATIVE_WEIGHT_LIMIT); " *
                 "a/√σ = $(a / sqrt(σ)) lies outside the zero-range validity range"
         ),
@@ -247,7 +247,7 @@ function prepare_interaction(U::ContactInteraction2D, dim::Int, τ::Float64, λ:
         R[j, i], dRdσ[j, i] = R[i, j], dRdσ[i, j]
     end
     rlast = a + (U.ngrid - 1) * step(rs)
-    return ContactPropagator2D(a, τ, λ, step(rs), a^2, rlast^2, R, dRdσ)
+    return ContactPropagator(a, τ, λ, step(rs), a^2, rlast^2, R, dRdσ)
 end
 
 # R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii. The quadrature resolves T to
@@ -323,21 +323,21 @@ function integrate(f, split::Bool, kstar::Float64, rtol, atol)
     return quadgk(f, 0.0, Inf; rtol, atol)[1]
 end
 
-function prepare_interaction(U::ContactPropagator2D, dim::Int, τ::Float64, λ::Float64)
-    dim == 2 || throw(ArgumentError("ContactPropagator2D needs dim = 2, got $dim"))
+function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Float64)
+    dim == 2 || throw(ArgumentError("ContactPropagator needs dim = 2, got $dim"))
     isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
-        ArgumentError("ContactPropagator2D was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
+        ArgumentError("ContactPropagator was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
     )
     return U
 end
 
-hardcore_radius(U::ContactPropagator2D) = U.a
-exact_pair_propagator(::ContactInteraction2D) = true
-exact_pair_propagator(::ContactPropagator2D) = true
-interaction_range(U::ContactPropagator2D) = sqrt(U.rmax2)
+hard_core_radius(U::ContactPropagator) = U.a
+is_exact_propagator(::ContactInteraction) = true
+is_exact_propagator(::ContactPropagator) = true
+interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
 
 # Bilinear interpolation on the uniform table; callers guarantee a ≤ r1, r2 ≤ rmax.
-function interpolate_table(U::ContactPropagator2D, table::Matrix{Float64}, r1::Float64, r2::Float64)
+function interpolate_table(U::ContactPropagator, table::Matrix{Float64}, r1::Float64, r2::Float64)
     ngrid = size(table, 1)
     x = (r1 - U.a) / U.Δr + 1
     y = (r2 - U.a) / U.Δr + 1
@@ -351,7 +351,7 @@ end
 
 # Both tests run on squared distances. The hard core comes first: a bead inside the core of
 # another must make every link it ends or starts impossible, whatever the other end.
-function pair_action(U::ContactPropagator2D, rr, rr′, dd, τ, λ)
+function pair_action(U::ContactPropagator, rr, rr′, dd, τ, λ)
     (rr < U.a2 || rr′ < U.a2) && return -Inf
     (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
@@ -361,7 +361,7 @@ function pair_action(U::ContactPropagator2D, rr, rr′, dd, τ, λ)
     return ratio > -1 ? log1p(ratio) : -Inf
 end
 
-function pair_action_derivative(U::ContactPropagator2D, rr, rr′, dd, τ, λ)
+function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
     (rr < U.a2 || rr′ < U.a2) && return 0.0
     (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)

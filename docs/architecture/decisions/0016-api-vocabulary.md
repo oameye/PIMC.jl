@@ -18,7 +18,10 @@ Setup APIs of other packages were compared: Molly.jl (`System`, a simulator, nam
 - `System` takes the bead count `M` or the time step `τ`, and starts its worldlines within three cloud sizes of a confining potential (`cloud_size`).
 - `canonical_moves(s)` and `worm_moves(s)` build fresh move sets sized from the system.
 - Exports are the names a user types to set up, run and read a simulation. The abstract types and `BinningAccumulator` are `public` and not exported: a user names them only when extending the package.
-- `integer_lattice(n)` computes the beam angles for any field norm, so the norm is runtime data.
+- `lattice_angles(n)` computes the beam angles for any field norm, so the norm is runtime data.
+- The interaction types share the suffix of `AbstractInteraction`: `NoInteraction`, `HarmonicInteraction`, `ContactInteraction`. "Pair" is the vocabulary of the observable `PairDistance` and of the extension functions `pair_action` and `pair_virial`. No type name carries the dimension; `ContactInteraction` is defined in two dimensions and checks it at construction, like `OpticalLattice`.
+- A yes/no declaration of the extension interface reads `has_...` or `is_...`: `has_virial`, `has_gradient`, `has_hessian`, `is_confining`, `is_inversion_symmetric`, `is_exact_propagator`.
+- `acceptance_rate(move)` is the fraction of accepted attempts. "Acceptance ratio" is kept for the Metropolis ratio inside min(1, ...).
 
 Considered and not adopted:
 
@@ -26,6 +29,8 @@ Considered and not adopted:
 - A `Hamiltonian` type and a box type. The flat keyword list reads like the Hamiltonian of the thesis, and a `box` keyword can be added without breaking anything when a second geometry exists.
 - `sample!` for the driver: it collides with StatsBase.
 - `seed(s)` for `rng_seed(s)`: an exported `seed` collides with the variable name every script uses.
+- `ContactPair` next to `HarmonicPair`: two of three interaction names would agree, and `NoInteraction` has no such form.
+- Keeping the declarations as they had grown (`supports_virial`, `confining`, `exact_pair_propagator`): three styles for one kind of function.
 
 ## Consequences
 

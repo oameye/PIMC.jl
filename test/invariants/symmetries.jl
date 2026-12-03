@@ -77,7 +77,7 @@ end
     N, M, β, L = 3, 12, 1.0, 16.0
     V = HarmonicTrap(1.0)
     results = map(1:40) do seed
-        s = System(V, HarmonicPair(0.5); N, M, β, L, seed)
+        s = System(V, HarmonicInteraction(0.5); N, M, β, L, seed)
         run!(s, moves(s), (ZeroModes(harmonics, 16), Density(s; nbins = 32), LabelSums(V, zeros(N), zeros(N))))
     end
     angular = replicas(i -> results[i][1].sums, eachindex(results))

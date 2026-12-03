@@ -14,12 +14,12 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # Systems in the units (s, c): lengths times s, energies times c.
 trapped(s, c; N = 3, seed) = System(
-    HarmonicTrap(c / s^2), HarmonicPair(0.5 * c / s^2);
+    HarmonicTrap(c / s^2), HarmonicInteraction(0.5 * c / s^2);
     N, M = 12, β = 1.0 / c, L = 16.0 * s, λ = 0.5 * c * s^2, seed,
 )
 free(s, c; seed) = System(NoPotential(); N = 3, M = 12, β = 1.0 / c, L = 3.0 * s, λ = 0.5 * c * s^2, seed)
 lattice(s, c; seed) = System(
-    OpticalLattice(-4.0 * c, integer_lattice(1); scale = 1 / s);
+    OpticalLattice(-4.0 * c, lattice_angles(1); scale = 1 / s);
     N = 3, M = 12, β = 2.0 / c, L = 2.0 * s, λ = c * s^2 / π^2, seed,
 )
 
@@ -41,7 +41,7 @@ end
     @test positions(b) == s .* positions(a)
     @test sector(b) == sector(a)
     @test map(attempts, moves_b) == map(attempts, moves_a)
-    @test map(acceptance_ratio, moves_b) == map(acceptance_ratio, moves_a)
+    @test map(acceptance_rate, moves_b) == map(acceptance_rate, moves_a)
     @test estimate(Cb) == estimate(Ca)
     # sums of rounded terms: equal up to the rounding of the estimator, not of the chain
     @test estimate(Eb).mean ≈ c * estimate(Ea).mean rtol = 1.0e-10

@@ -59,10 +59,10 @@ struct TrappedLattice <: PIMC.AbstractPotential
     trap::HarmonicTrap
     lattice::OpticalLattice
 end
-PIMC.confining(::TrappedLattice) = true
+PIMC.is_confining(::TrappedLattice) = true
 PIMC.cloud_size(V::TrappedLattice, λ::Float64, β::Float64) = PIMC.cloud_size(V.trap, λ, β)
-PIMC.supports_gradient(::TrappedLattice) = true
-PIMC.supports_hessian(::TrappedLattice) = true
+PIMC.has_gradient(::TrappedLattice) = true
+PIMC.has_hessian(::TrappedLattice) = true
 PIMC.potential(V::TrappedLattice, x::AbstractVector{Float64}) = potential(V.trap, x) + potential(V.lattice, x)
 PIMC.virial(V::TrappedLattice, x::AbstractVector{Float64}) = virial(V.trap, x) + virial(V.lattice, x)
 function PIMC.potential_and_gradient!(g::AbstractVector{Float64}, V::TrappedLattice, x::AbstractVector{Float64})
@@ -79,7 +79,7 @@ function PIMC.hessian!(H::AbstractMatrix{Float64}, V::TrappedLattice, x::Abstrac
 end
 
 # The lattice of the tests below: a period of 2 along the box axes, depth 20.
-lattice() = OpticalLattice(-20.0, integer_lattice(1); scale = 0.5)
+lattice() = OpticalLattice(-20.0, lattice_angles(1); scale = 0.5)
 
 @testset "Optical lattice, the exact energy converges as τ² and τ⁴" begin
     # the grid of 48 points per coordinate resolves a link down to M = 32 to 10⁻⁸ in the energy
@@ -106,7 +106,7 @@ end
 @testset "Trapped lattice, one particle, virial and thermodynamic energy" begin
     # five periods of the lattice; the half side is six cloud sizes of the trap (0.81)
     β, M, L, λ = 2.0, 4, 10.0, 0.5
-    V = TrappedLattice(HarmonicTrap(1.0), OpticalLattice(-2.0, integer_lattice(1); scale = 0.5))
+    V = TrappedLattice(HarmonicTrap(1.0), OpticalLattice(-2.0, lattice_angles(1); scale = 0.5))
     exact = action_transfer_matrix(V, TakahashiImada(), L, λ, β / M, M; n = 50, dim = 2).energy
     wrong = action_transfer_matrix(V, Primitive(), L, λ, β / M, M; n = 50, dim = 2).energy
     s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed = 59)
@@ -157,7 +157,7 @@ end
     include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
     β, M, g0 = 1.0, 3, 2.0
     exact = exact_contact_energy(β, g0; bosons = false)
-    U = ContactInteraction2D(g0; rmax = 2.5, ngrid = 160)
+    U = ContactInteraction(g0; rmax = 2.5, ngrid = 160)
     E = map(((Primitive(), 61), (TakahashiImada(), 62))) do (action, seed)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, seed, initial_extent = 2.0, action)
         (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 10_000_000)

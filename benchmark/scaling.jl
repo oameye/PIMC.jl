@@ -15,15 +15,15 @@ end
 
 function benchmark_scaling!(SUITE::BenchmarkGroup)
     interactions = (
-        ("HarmonicPair", HarmonicPair(1.0)),
-        ("ContactInteraction2D", ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32)),
+        ("HarmonicInteraction", HarmonicInteraction(1.0)),
+        ("ContactInteraction", ContactInteraction(1.0; rmax = 3.0, ngrid = 32)),
     )
     for (label, U) in interactions, N in (4, 8, 16, 32)
         s, moves = scaling_system(U, N, 20)
         SUITE["Scaling"]["Particles, $label"]["N=$N"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
     end
     for M in (16, 64, 256)
-        s, moves = scaling_system(HarmonicPair(1.0), 4, M)
+        s, moves = scaling_system(HarmonicInteraction(1.0), 4, M)
         E = ThermodynamicEnergy(s)
         SUITE["Scaling"]["Beads, sweep"]["M=$M"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
         SUITE["Scaling"]["Beads, ThermodynamicEnergy"]["M=$M"] = @benchmarkable observe!($E, $s) seconds = 1

@@ -1,7 +1,7 @@
 using PIMC, Test, Random
 
 @testset "Construction" begin
-    s = System(OpticalLattice(8.0, integer_lattice(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 8.0, dim = 2, seed = 1)
+    s = System(OpticalLattice(8.0, lattice_angles(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 8.0, dim = 2, seed = 1)
     @test nparticles(s) == 5
     @test nslices(s) == 20
     @test all(abs.(positions(s)) .<= 4.0)
@@ -12,22 +12,22 @@ using PIMC, Test, Random
     @test timestep(s1) ≈ 0.25
 
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 2, β = 1.0, L = 2.0)
-    @test_throws ArgumentError System(OpticalLattice(1.0, integer_lattice(25)); N = 2, M = 10, β = 1.0, L = 5.0, dim = 3)
+    @test_throws ArgumentError System(OpticalLattice(1.0, lattice_angles(25)); N = 2, M = 10, β = 1.0, L = 5.0, dim = 3)
 end
 
 @testset "The box fits the period of the potential" begin
     sys(V, L) = System(V; N = 2, M = 10, β = 1.0, L, seed = 1)
     # thesis boxes (arXiv:2406.03959, Ch. 5) cut the lattice with a seam
-    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 8.0)
-    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(65)), 10.0)
-    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 4.0)
-    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(25)), 10.0)) == 2
-    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(65)), √65)) == 2
-    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(65)), 2√65)) == 2
-    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(1); scale = 0.5), 6.0)) == 2
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, lattice_angles(25)), 8.0)
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, lattice_angles(65)), 10.0)
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, lattice_angles(25)), 4.0)
+    @test nparticles(sys(OpticalLattice(-4.0, lattice_angles(25)), 10.0)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, lattice_angles(65)), √65)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, lattice_angles(65)), 2√65)) == 2
+    @test nparticles(sys(OpticalLattice(-4.0, lattice_angles(1); scale = 0.5), 6.0)) == 2
     # within the tolerance of 10⁻⁸ relative to L, and not beyond it
-    @test nparticles(sys(OpticalLattice(-4.0, integer_lattice(25)), 10 * (1 + 1.0e-10))) == 2
-    @test_throws ArgumentError sys(OpticalLattice(-4.0, integer_lattice(25)), 10 * (1 + 1.0e-7))
+    @test nparticles(sys(OpticalLattice(-4.0, lattice_angles(25)), 10 * (1 + 1.0e-10))) == 2
+    @test_throws ArgumentError sys(OpticalLattice(-4.0, lattice_angles(25)), 10 * (1 + 1.0e-7))
     # no square box fits three beams at 120° or five at 72°
     @test_throws ArgumentError sys(OpticalLattice(-4.0, [2π * k / 3 for k in 0:2]), 4.0)
     @test_throws ArgumentError sys(OpticalLattice(-4.0, [2π * k / 5 for k in 0:4]), 4.0)
@@ -73,7 +73,7 @@ end
 end
 
 @testset "permutation is a read-only view that follows the system" begin
-    s = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 8, β = 4.0, L = 16.0, seed = 3, initial_extent = 1.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 4, M = 8, β = 4.0, L = 16.0, seed = 3, initial_extent = 1.0)
     @test permutation(s) == 1:4
     @test_throws CanonicalIndexError permutation(s)[1] = 2
     snapshot = copy(permutation(s))
@@ -105,8 +105,8 @@ end
 @testset "Constructors fix the shapes that unchecked indexing relies on" begin
     @test_throws ArgumentError OpticalLattice(1.0, [1.0], [1.0, 2.0])
     @test_throws BoundsError PIMC.potential(OpticalLattice(1.0, [0.0]), [1.0])
-    @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 2), zeros(3, 2))
-    @test_throws ArgumentError PIMC.ContactPropagator2D(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 3), zeros(2, 2))
+    @test_throws ArgumentError PIMC.ContactPropagator(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 2), zeros(3, 2))
+    @test_throws ArgumentError PIMC.ContactPropagator(0.1, 0.1, 0.5, 0.1, 0.01, 1.0, zeros(3, 3), zeros(2, 2))
     @test_throws MethodError PIMC.BinningAccumulator(Float64[], Float64[], Int[], Float64[])
     @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end

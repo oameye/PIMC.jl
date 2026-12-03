@@ -7,11 +7,11 @@ External one-body potential. A subtype implements
 - `virial(V, x::AbstractVector{Float64}) -> Float64`, x·∇V(x), used by [`VirialEnergy`](@ref);
 - optionally `potential_and_gradient!(g, V, x::AbstractVector{Float64}) -> Float64`, which
   writes ∇V(x) to `g` and returns V(x) from one evaluation, together with
-  `supports_gradient(V) = true`, which enables the [`TakahashiImada`](@ref) action;
+  `has_gradient(V) = true`, which enables the [`TakahashiImada`](@ref) action;
 - optionally `hessian!(H, V, x::AbstractVector{Float64}) -> H`, which writes the Hessian of V
-  at x to `H`, together with `supports_hessian(V) = true`, which enables
+  at x to `H`, together with `has_hessian(V) = true`, which enables
   [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action;
-- optionally `confining(V) = true` for a potential that confines the particles, which enables
+- optionally `is_confining(V) = true` for a potential that confines the particles, which enables
   [`VirialEnergy`](@ref) and halves the largest worm gap of [`worm_moves`](@ref);
 - optionally `cloud_size(V, λ, β)`, the width of the thermal cloud of one particle, from which
   a [`System`](@ref) chooses where its worldlines start;
@@ -46,7 +46,7 @@ value V(x), equal to [`potential`](@ref PIMC.potential)`(V, x)` bit for bit. The
 their work (for [`OpticalLattice`](@ref) the phases of the beams), so a bead under the
 [`TakahashiImada`](@ref) action costs one evaluation. That action and its estimators call
 it; a potential used only with the [`Primitive`](@ref) action need not implement it. A
-potential that implements it declares [`supports_gradient`](@ref PIMC.supports_gradient).
+potential that implements it declares [`has_gradient`](@ref PIMC.has_gradient).
 """
 function potential_and_gradient! end
 
@@ -56,37 +56,37 @@ function potential_and_gradient! end
 Write the Hessian ∂²V/∂xₐ∂x_b at one bead to `H`, a square matrix of the length of `x`, and
 return `H`. Used by [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action; other
 uses need not implement it. A potential that implements it declares
-[`supports_hessian`](@ref PIMC.supports_hessian).
+[`has_hessian`](@ref PIMC.has_hessian).
 """
 function hessian! end
 
 """
-    supports_gradient(V::AbstractPotential) -> Bool
+    has_gradient(V::AbstractPotential) -> Bool
 
 Whether `V` implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!). A
 [`System`](@ref) with the [`TakahashiImada`](@ref) action throws an `ArgumentError` at
 construction for a potential without it. Default `false`.
 """
-supports_gradient(::AbstractPotential) = false
+has_gradient(::AbstractPotential) = false
 
 """
-    supports_hessian(V::AbstractPotential) -> Bool
+    has_hessian(V::AbstractPotential) -> Bool
 
 Whether `V` implements [`hessian!`](@ref PIMC.hessian!). [`VirialEnergy`](@ref) under the
 [`TakahashiImada`](@ref) action throws an `ArgumentError` at construction for a potential
 without it. Default `false`.
 """
-supports_hessian(::AbstractPotential) = false
+has_hessian(::AbstractPotential) = false
 
 """
-    confining(V::AbstractPotential) -> Bool
+    is_confining(V::AbstractPotential) -> Bool
 
 Whether `V` confines the particles, so that the virial theorem behind
 [`VirialEnergy`](@ref) holds. [`worm_moves`](@ref) then opens worms of at most half the
 worldline, because a worm short of most of its worldline would spread beyond the thermal
 cloud. Default `false`.
 """
-confining(::AbstractPotential) = false
+is_confining(::AbstractPotential) = false
 
 """
     cloud_size(V::AbstractPotential, λ, β) -> Float64
@@ -124,8 +124,8 @@ potential(::NoPotential, x::AbstractVector{Float64}) = 0.0
 virial(::NoPotential, x::AbstractVector{Float64}) = 0.0
 potential_and_gradient!(g::AbstractVector{Float64}, ::NoPotential, x::AbstractVector{Float64}) = (fill!(g, 0.0); 0.0)
 hessian!(H::AbstractMatrix{Float64}, ::NoPotential, x::AbstractVector{Float64}) = fill!(H, 0.0)
-supports_gradient(::NoPotential) = true
-supports_hessian(::NoPotential) = true
+has_gradient(::NoPotential) = true
+has_hessian(::NoPotential) = true
 
 """
     HarmonicTrap(k)
@@ -137,15 +137,15 @@ struct HarmonicTrap <: AbstractPotential
     HarmonicTrap(k::Real) = isfinite(k) ? new(Float64(k)) : throw(ArgumentError("k must be finite"))
 end
 
-confining(V::HarmonicTrap) = V.k > 0
+is_confining(V::HarmonicTrap) = V.k > 0
 # ⟨x²⟩ = (ħ/2mω) coth(βħω/2) with ħω = √(2λk) and ħ/mω = √(2λ/k)
 cloud_size(V::HarmonicTrap, λ::Float64, β::Float64) =
     V.k > 0 && λ > 0 && β > 0 ? sqrt(sqrt(2λ / V.k) / (2 * tanh(β * sqrt(2λ * V.k) / 2))) : Inf
 potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x)
 virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
 
-supports_gradient(::HarmonicTrap) = true
-supports_hessian(::HarmonicTrap) = true
+has_gradient(::HarmonicTrap) = true
+has_hessian(::HarmonicTrap) = true
 
 function potential_and_gradient!(g::AbstractVector{Float64}, V::HarmonicTrap, x::AbstractVector{Float64})
     for d in eachindex(g, x)
@@ -163,7 +163,7 @@ function hessian!(H::AbstractMatrix{Float64}, V::HarmonicTrap, x::AbstractVector
 end
 
 """
-    integer_lattice(n) -> Vector{Float64}
+    lattice_angles(n) -> Vector{Float64}
 
 Beam angles of the Integer Lattice Method (arXiv:2406.03959, Ch. 3) for field norm `n`: one
 beam for every Gaussian integer p + iq with p² + q² = n, at the angle whose wave vector
@@ -171,7 +171,7 @@ points along (p, q). `n = 1` is the square lattice of four beams; `n = 25` and `
 give the ring lattices of twelve and sixteen beams. Throws an `ArgumentError` when `n` is
 not a sum of two squares. Pass the result to [`OpticalLattice`](@ref).
 """
-function integer_lattice(n::Integer)
+function lattice_angles(n::Integer)
     n >= 1 || throw(ArgumentError("the field norm must be positive, got $n"))
     r = isqrt(n)
     angles = [atan(p, q) for p in (-r):r for q in (-r):r if p^2 + q^2 == n]
@@ -185,7 +185,7 @@ end
 Two-dimensional interference pattern of plane waves with wave vectors 2π·scale·(sin a, cos a)
 for each beam angle `a`, normalised to unit peak intensity:
 V(x) = depth · |Σⱼ exp(i kⱼ·x)|² / n². A negative `depth` attracts atoms to the intensity maxima.
-[`integer_lattice`](@ref) gives the beam angles of the lattices of the Integer Lattice Method.
+[`lattice_angles`](@ref) gives the beam angles of the lattices of the Integer Lattice Method.
 
     OpticalLattice(depth, kx, ky)
 
@@ -193,14 +193,14 @@ The same pattern from the wave vectors (kx[j], ky[j]) of the beams; the vectors 
 
 `V` repeats along a box axis only when the components of the wave-vector differences along it
 are commensurate; [`periods`](@ref PIMC.periods) reports the periods, √n along both axes for
-`integer_lattice(n)` at `scale = 1` (5 for n = 25, √65 for n = 65). A beam set without a
+`lattice_angles(n)` at `scale = 1` (5 for n = 25, √65 for n = 65). A beam set without a
 period along an axis, such as five beams at 72°, fits no periodic box.
 
 When every beam has a partner whose wave vector is its negative to within rounding (eight
 units in the last place of |k|), the partner is taken as exactly opposite and the pattern is
 evaluated as (2 Σ cos(kⱼ·x))² over one beam of each pair, which is what
-[`inversion_symmetric`](@ref PIMC.inversion_symmetric) reports. Every lattice of
-[`integer_lattice`](@ref) is of this kind. Any other beam set is summed in full.
+[`is_inversion_symmetric`](@ref PIMC.is_inversion_symmetric) reports. Every lattice of
+[`lattice_angles`](@ref) is of this kind. Any other beam set is summed in full.
 """
 struct OpticalLattice <: AbstractPotential
     depth::Float64
@@ -217,12 +217,12 @@ struct OpticalLattice <: AbstractPotential
 end
 
 """
-    inversion_symmetric(V::OpticalLattice) -> Bool
+    is_inversion_symmetric(V::OpticalLattice) -> Bool
 
 Whether every beam of `V` has a partner at the opposite wave vector, so that `V` is
 evaluated over one beam of each pair (see [`OpticalLattice`](@ref)).
 """
-inversion_symmetric(V::OpticalLattice) = V.paired
+is_inversion_symmetric(V::OpticalLattice) = V.paired
 
 # Indices of one beam from every pair (k, -k), or none when some beam has no partner. A lattice
 # with inversion symmetry has Σ exp(i k·x) = 2 Σ cos(k·x) over these, which halves the work
@@ -332,8 +332,8 @@ function virial(V::OpticalLattice, x::AbstractVector{Float64})
     return V.depth * 2 * (s * xds + c * xdc) / V.nbeams
 end
 
-supports_gradient(::OpticalLattice) = true
-supports_hessian(::OpticalLattice) = true
+has_gradient(::OpticalLattice) = true
+has_hessian(::OpticalLattice) = true
 
 # One pass over the beams for V and ∇V. With I = s² + c² the intensity, ∇I = 2s ∇s + 2c ∇c with
 # ∇s = Σ cos φⱼ kⱼ/n and ∇c = -Σ sin φⱼ kⱼ/n. The amplitudes are summed in the order of

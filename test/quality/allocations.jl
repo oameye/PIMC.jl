@@ -15,13 +15,13 @@ end
 @testset "action terms" begin
     x, g, H = [0.3, -0.2], zeros(2), zeros(2, 2)
     # an integer lattice is summed over half its beams, three beams at 120° in full
-    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, integer_lattice(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
+    for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
         @test (@test_noalloc potential(V, x); true)
         @test (@test_noalloc virial(V, x); true)
         @test (@test_noalloc potential_and_gradient!(g, V, x); true)
         @test (@test_noalloc hessian!(H, V, x); true)
     end
-    for U in (NoInteraction(), HarmonicPair(2.0), prepare_interaction(ContactInteraction2D(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
+    for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
     end

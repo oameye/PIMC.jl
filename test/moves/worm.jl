@@ -41,8 +41,8 @@ end
     measure!(s, moves, (E,); steps = 2_000, every = 1)
     @test sector(s) == Sector.G
     @test_throws ArgumentError estimate(E)
-    @test attempts(moves[2]) > 0 && acceptance_ratio(moves[2]) > 0
-    @test attempts(moves[3]) > 0 && acceptance_ratio(moves[3]) > 0 && attempts(moves[6]) == 0
+    @test attempts(moves[2]) > 0 && acceptance_rate(moves[2]) > 0
+    @test attempts(moves[3]) > 0 && acceptance_rate(moves[3]) > 0 && attempts(moves[6]) == 0
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
     @test PIMC.check_invariants(s)
     # Reshape alone moves beads and leaves the worm open
@@ -85,7 +85,7 @@ end
 within_tenfold(weights) = all(w -> 0.1 < w / sort(weights)[cld(length(weights), 2)] < 10, weights)
 
 @testset "The tuned sector weight is reproducible across seeds" begin
-    build(seed) = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed)
+    build(seed) = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed)
     weights = map(1:12) do seed
         s = build(seed)
         moves = worm_moves(s)
@@ -109,7 +109,7 @@ end
 # median must still sample the exact exchange probability.
 @testset "A short thermalisation leaves a usable sector weight on every seed" begin
     β, M, κ = 1.0, 10, 2.0
-    build(seed) = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
+    build(seed) = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
     seeds = 1001:1400
     weights = map(seeds) do seed
         s = build(seed)
@@ -125,7 +125,7 @@ end
     thermalise!(s, moves; steps = 20_000)
     C = PermutationCycles(s)
     measure!(s, moves, (C,); steps = 200_000)
-    @test acceptance_ratio(moves[3]) > 0.1
+    @test acceptance_rate(moves[3]) > 0.1
     @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
 end
 
@@ -145,7 +145,7 @@ end
         @test runs[1] == runs[2]
         @test 1.0e-2 < runs[1][1] < 1.0e2
     end
-    build() = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed = 3)
+    build() = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed = 3)
     runs = map(((1, 60_000), (60, 1_000))) do (calls, steps)
         s = build()
         moves = worm_moves(s)
@@ -248,7 +248,7 @@ end
 end
 
 @testset "Configurations stay consistent across sector changes" begin
-    s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
     moves = (Reshape(4), Displace(1.0), Permute(4), OpenClose(11; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     thermalise!(s, moves; steps = 5_000)
     for _ in 1:200

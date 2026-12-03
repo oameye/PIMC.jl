@@ -21,7 +21,7 @@ end
 
 @testset "VirialEnergy is checked against the system it measures" begin
     s = system()
-    U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
+    U = ContactInteraction(1.0; rmax = 1.0, ngrid = 16)
     c = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 1.0, L = 12.0, seed = 1, initial_extent = 2.0)
     @test_throws ArgumentError measure!(c, (Displace(1.0),), (VirialEnergy(s),); steps = 10)
 end

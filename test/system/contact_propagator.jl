@@ -2,7 +2,7 @@
 # scattering correction by an independent quadrature, and the s-wave levels of the trapped
 # pair (Busch et al.) through the transfer matrix of the relative coordinate at finite τ.
 using PIMC, Test
-using PIMC: pair_action, prepare_interaction, hardcore_radius
+using PIMC: pair_action, prepare_interaction, hard_core_radius
 using LinearAlgebra: Symmetric, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 
@@ -20,7 +20,7 @@ end
     λ = 0.5
     for (g0, τ) in ((1.0, 0.1), (2.0, 0.05))
         σ = 2λ * τ
-        U = prepare_interaction(ContactInteraction2D(g0; rmax = 2.0, ngrid = 200), 2, τ, λ)
+        U = prepare_interaction(ContactInteraction(g0; rmax = 2.0, ngrid = 200), 2, τ, λ)
         worst = 0.0
         for (r, r′) in ((0.15, 0.2), (0.3, 0.3), (0.5, 0.25), (0.6, 0.7)), θ in (0.0, π / 3, π / 2, 2π / 3, 5π / 6, π)
             dd = r^2 + r′^2 - 2r * r′ * cos(θ)
@@ -36,7 +36,7 @@ end
 # graded radial grid from the hard core to `rhi`.
 function swave_levels(U, τ; n = 300, rhi = 6.0, nθ = 96)
     λ, σ = 0.5, τ
-    a = hardcore_radius(U)
+    a = hard_core_radius(U)
     xs = ((1:n) .- 0.5) ./ n
     rs = a .+ (rhi - a) .* xs .^ 2
     ws = (rhi - a) .* 2 .* xs ./ n
@@ -55,7 +55,7 @@ end
     # just inside the limit. Each tolerance is that bias with a margin of about 1.5.
     τ = 0.05
     for (g0, tolerance) in ((1.0, 3.0e-4), (2.0, 1.0e-3), (2.494, 4.5e-3))
-        U = prepare_interaction(ContactInteraction2D(g0; rmax = 2.5, ngrid = 200), 2, τ, 0.5)
+        U = prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 200), 2, τ, 0.5)
         exact = contact_swave_levels(exp(-2π / g0); nmax = 2)[1:2]
         @test all(abs.(swave_levels(U, τ) .- exact) .< tolerance)
     end

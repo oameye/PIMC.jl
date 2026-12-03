@@ -73,7 +73,7 @@ thermal cloud sizes of the potential ([`cloud_size`](@ref PIMC.cloud_size)) and 
 box for a potential that does not confine. A compact start matters for a trap in a large
 box: particles placed on opposite sides are close through the periodic boundary, and a pair
 potential that grows with distance can hold them there. For two particles in
-`HarmonicTrap(k)` with `HarmonicPair(κ)` this is a local minimum of the potential energy
+`HarmonicTrap(k)` with `HarmonicInteraction(κ)` this is a local minimum of the potential energy
 when κ > k/2, κkL²/(2(k + 2κ)) above the minimum at the centre for every box axis the pair
 spans through the boundary. Started from `initial_extent = L/2` (two bosons, k = 1, κ = 2,
 λ = 1/2, β = 1, M = 12, [`canonical_moves`](@ref)), 13 of 48 chains at L = 200 and 10 at
@@ -333,7 +333,7 @@ Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, 
 const PLACEMENT_ATTEMPTS = 10_000
 
 function initialise_paths!(s::System, extent::Float64)
-    a = hardcore_radius(s.interaction)
+    a = hard_core_radius(s.interaction)
     loop = zeros(s.dim, s.M + 1)
     for p in 1:s.N
         for attempt in 1:PLACEMENT_ATTEMPTS

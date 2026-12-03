@@ -10,12 +10,12 @@ trap(; N = 2, action = Primitive(), kwargs...) =
     @test trap() isa System{HarmonicTrap, NoInteraction, Primitive}
     @test trap(action = TakahashiImada()) isa System{HarmonicTrap, NoInteraction, TakahashiImada}
     # an exact pair propagator is accepted, a primitive pair potential is not
-    U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 16)
+    U = ContactInteraction(1.0; rmax = 1.5, ngrid = 16)
     c = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action = TakahashiImada())
     @test check_invariants(c)
-    @test PIMC.exact_pair_propagator(U) && PIMC.exact_pair_propagator(NoInteraction())
-    @test !PIMC.exact_pair_propagator(HarmonicPair(1.0))
-    @test_throws ArgumentError System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = TakahashiImada())
+    @test PIMC.is_exact_propagator(U) && PIMC.is_exact_propagator(NoInteraction())
+    @test !PIMC.is_exact_propagator(HarmonicInteraction(1.0))
+    @test_throws ArgumentError System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = TakahashiImada())
 end
 
 # A pair potential in the primitive approximation that a user writes through the interaction
@@ -25,7 +25,7 @@ struct UserPair <: PIMC.AbstractInteraction
 end
 PIMC.pair_action(U::UserPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
 PIMC.pair_action_derivative(U::UserPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
-PIMC.hardcore_radius(::UserPair) = 0.0
+PIMC.hard_core_radius(::UserPair) = 0.0
 
 @testset "A user interaction is refused unless it declares an exact pair propagator" begin
     build(action) = System(HarmonicTrap(1.0), UserPair(1.0); N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action)
@@ -37,14 +37,14 @@ end
 struct Bowl <: PIMC.AbstractPotential end
 PIMC.potential(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
 PIMC.virial(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x)
-PIMC.confining(::Bowl) = true
+PIMC.is_confining(::Bowl) = true
 PIMC.cloud_size(::Bowl, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
 struct GradientBowl <: PIMC.AbstractPotential end
 PIMC.potential(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
 PIMC.virial(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x)
-PIMC.confining(::GradientBowl) = true
+PIMC.is_confining(::GradientBowl) = true
 PIMC.cloud_size(::GradientBowl, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
-PIMC.supports_gradient(::GradientBowl) = true
+PIMC.has_gradient(::GradientBowl) = true
 PIMC.potential_and_gradient!(g::AbstractVector{Float64}, ::GradientBowl, x::AbstractVector{Float64}) = (g .= x; sum(abs2, x) / 2)
 
 @testset "A potential without the derivatives the action needs is refused at construction" begin

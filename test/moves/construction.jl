@@ -15,13 +15,13 @@ using PIMC, Test
     @test_throws ArgumentError measure!(s, (), (); steps = 10)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = Inf, L = 12.0)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = Inf)
-    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction2D(1.0; rmax = 1.0), 2, -0.1, 0.5)
-    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction2D(1.0; rmax = 1.0), 3, 0.1, 0.5)
-    @test_throws ArgumentError ContactInteraction2D(1.0; rmax = 1.0, rtol = -1.0)
+    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 2, -0.1, 0.5)
+    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 3, 0.1, 0.5)
+    @test_throws ArgumentError ContactInteraction(1.0; rmax = 1.0, rtol = -1.0)
     @test_throws ArgumentError HarmonicTrap(NaN)
-    @test_throws ArgumentError HarmonicPair(NaN)
-    @test_throws ArgumentError OpticalLattice(NaN, integer_lattice(1))
-    @test_throws ArgumentError OpticalLattice(1.0, integer_lattice(1); scale = Inf)
+    @test_throws ArgumentError HarmonicInteraction(NaN)
+    @test_throws ArgumentError OpticalLattice(NaN, lattice_angles(1))
+    @test_throws ArgumentError OpticalLattice(1.0, lattice_angles(1); scale = Inf)
 end
 
 @testset "Default move sets are sized from the system" begin
@@ -44,7 +44,7 @@ end
     # gap is half the worldline in a confining potential and all of it but one link otherwise
     worm = worm_moves(s)
     @test move_size(worm[3]) == 8 && move_size(worm[4]) == 4 && move_size(worm[5]) == 4
-    for V in (NoPotential(), OpticalLattice(4.0, integer_lattice(1)))
+    for V in (NoPotential(), OpticalLattice(4.0, lattice_angles(1)))
         @test move_size(worm_moves(System(V; N = 3, M = 16, β = 2.0, L = 4.0, seed = 1))[3]) == 15
     end
     measure!(s, worm, (); steps = 40_000)

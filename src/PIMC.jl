@@ -18,19 +18,19 @@ using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
-export NoPotential, HarmonicTrap, OpticalLattice, integer_lattice
-export NoInteraction, HarmonicPair, ContactInteraction2D
+export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
+export NoInteraction, HarmonicInteraction, ContactInteraction
 export Primitive, TakahashiImada
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
-export canonical_moves, worm_moves, move_size, sector_weight, acceptance_ratio, attempts
+export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
 export thermalise!, measure!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export estimate, distribution
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
-public potential, virial, potential_and_gradient!, hessian!, supports_gradient, supports_hessian, confining, cloud_size, check_dimension, periods, inversion_symmetric
-public pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range, supports_virial, exact_pair_propagator, prepare_interaction, ContactPropagator2D
+public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
+public pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator
 public observe!, levy_bridge!, check_invariants
 
 include("geometry.jl")

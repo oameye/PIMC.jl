@@ -10,20 +10,20 @@ function trap_N1_M10(; seed::Integer = 1234)
 end
 
 function pair_N2_M10(; seed::Integer = 1234)
-    s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), RotationalSuperfluidFraction(s; rmax = 4.0))
 end
 
 function lattice_N16_M100(; seed::Integer = 1234)
-    V = OpticalLattice(4.0, integer_lattice(1); scale = 0.5)
+    V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
     return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s))
 end
 
 function contact_N8_M20(; seed::Integer = 1234)
     β, M, λ = 2.0, 20, 0.5
-    U = ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32)
+    U = ContactInteraction(1.0; rmax = 3.0, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 16.0, λ, seed, initial_extent = 3.0)
     return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
@@ -42,14 +42,14 @@ function images_N3_M4(; seed::Integer = 1234)
 end
 
 function worm_N4_M16(; seed::Integer = 1234)
-    s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 4, M = 16, β = 2.0, L = 16.0, seed, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 4, M = 16, β = 2.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), OpenClose(8; sector_weight = 0.03), AdvanceRecede(4), Swap(6))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # Worm moves on a hard-core gas with a finite range: open links next to pruned pairs.
 function worm_contact_N4_M12(; seed::Integer = 1234)
-    U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 32)
+    U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 4, M = 12, β = 1.5, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), OpenClose(6; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
@@ -58,21 +58,21 @@ end
 # The setup a user writes first: a time step instead of a bead count, the default start and
 # the default move set.
 function defaults_N3_M12(; seed::Integer = 1234)
-    s = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 3, β = 1.5, τ = 0.125, L = 16.0, seed)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 3, β = 1.5, τ = 0.125, L = 16.0, seed)
     return s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
 end
 
 # The lattice of lattice_N16_M100 at the same temperature with the Takahashi-Imada action,
 # which needs a quarter of the beads.
 function takahashi_lattice_N16_M25(; seed::Integer = 1234)
-    V = OpticalLattice(4.0, integer_lattice(1); scale = 0.5)
+    V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
     return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
 end
 
 # The Takahashi-Imada action in a trap with a pair propagator and the worm moves.
 function takahashi_worm_contact_N4_M8(; seed::Integer = 1234)
-    U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 32)
+    U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 4, M = 8, β = 1.5, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))

@@ -23,7 +23,7 @@ end
     end
     # A free contact gas: the cached potential stays exact, so only the bound can be stale.
     β, M, λ = 1.0, 8, 0.5
-    U = ContactInteraction2D(1.0; rmax = 1.0, ngrid = 16)
+    U = ContactInteraction(1.0; rmax = 1.0, ngrid = 16)
     contact_gas() = System(NoPotential(), U; N = 4, M, β, L = 10.0, λ, seed = 5)
     @testset "stale worldline bound" begin
         s = contact_gas()
@@ -34,7 +34,7 @@ end
     end
     @testset "stale pair cache" begin
         # no external potential and an unbounded pair potential: only the pair cache can be stale
-        s = System(NoPotential(), HarmonicPair(1.0); N = 2, M, β, L = 10.0, λ, seed = 5)
+        s = System(NoPotential(), HarmonicInteraction(1.0); N = 2, M, β, L = 10.0, λ, seed = 5)
         @test PIMC.check_invariants(s)
         parent(positions(s))[1, 3, 1] += 0.25
         @test_throws "cached pair action" PIMC.check_invariants(s)
