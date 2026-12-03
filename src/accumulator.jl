@@ -154,8 +154,15 @@ Variance of the block means of a - R b at `level`, from the block variances of a
 a + b: Var(a) - 2R Cov(a, b) + R² Var(b), with Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2.
 Clamped at zero, which rounding can undershoot when a - R b barely fluctuates.
 """
-function linearised_variance(acc::RatioAccumulator, level::Int, R::Float64)
+linearised_variance(acc::RatioAccumulator, level::Int, R::Float64) = combined_variance(acc, level, 1.0, -R)
+
+"""
+Variance of the block means of ca·a + cb·b at `level`, from the block variances of a, b and
+a + b: ca² Var(a) + 2 ca cb Cov(a, b) + cb² Var(b), with Cov(a, b) as in
+`linearised_variance`, clamped at zero.
+"""
+function combined_variance(acc::RatioAccumulator, level::Int, ca::Float64, cb::Float64)
     va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
     covariance = (block_variance(acc.sum, level) - va - vb) / 2
-    return max(va - 2R * covariance + R^2 * vb, 0.0)
+    return max(ca^2 * va + 2 * ca * cb * covariance + cb^2 * vb, 0.0)
 end

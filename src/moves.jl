@@ -133,7 +133,7 @@ function pair_sum_trial!(
     trial = s.work.pair_trial
     checkbounds(s.r, :, j, :)
     checkbounds(trial, :, i, slot)
-    @inbounds for q in 1:s.N # bounds: the two checks above, q ∈ 1:N, System shape invariant
+    @inbounds for q in 1:nparticles(s) # bounds: the two checks above, q ∈ 1:N, System shape invariant
         if q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)
             trial[q, i, slot] = 0.0
             continue
@@ -155,7 +155,7 @@ pruning is needed; links that are absent in the G sector are left out.
 function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
     total = 0.0
     checkbounds(s.pairs, :, p, j)
-    @inbounds for q in 1:s.N # bounds: the check above and q ∈ 1:N
+    @inbounds for q in 1:nparticles(s) # bounds: the check above and q ∈ 1:N
         (q == p || q == skip || !link_present(s, q, j)) && continue
         total += s.pairs[q, p, j]
     end
@@ -206,17 +206,18 @@ function propose_bridge!(
 end
 
 """
-Stable normalisation of log weights: returns (max, Σₖ exp(lw[k] - max)), so that
-ln Σₖ exp(lw[k]) = max + ln(total).
+Stable normalisation of the first `n` log weights, one per present particle: returns
+(max, Σₖ exp(lw[k] - max)) over k ∈ 1:n, so that ln Σₖ exp(lw[k]) = max + ln(total). The
+buffer holds one entry per stored worldline, and those of absent particles are stale.
 """
-function shifted_total(lw::Vector{Float64})
+function shifted_total(lw::Vector{Float64}, n::Int)
     maxw = -Inf
-    for x in lw
-        maxw = max(maxw, x)
+    for k in 1:n
+        maxw = max(maxw, lw[k])
     end
     total = 0.0
-    for x in lw
-        total += exp(x - maxw)
+    for k in 1:n
+        total += exp(lw[k] - maxw)
     end
     return maxw, total
 end
@@ -293,9 +294,10 @@ move_size(m::Displace) = m.step
 is_applicable(::Displace, ::Sector.T) = true
 
 function attempt!(move::Displace, s::System)
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
     ncycle = 0
-    p = rand(rng, 1:s.N)
+    p = rand(rng, 1:nparticles(s))
     while true
         ncycle += 1
         w.cycle[ncycle] = p
@@ -329,7 +331,7 @@ function attempt!(move::Displace, s::System)
             # the cycle was collected along the permutation, so bead 1 of its successor
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
-            for q in 1:s.N
+            for q in 1:nparticles(s)
                 if w.incycle[q] || apart(s, p, q, δ)
                     # in the cycle, or out of range before and after
                     for j in 1:s.M
@@ -418,9 +420,10 @@ function window_present(s::System, p0::Int, j0::Int, m::Int)
 end
 
 function attempt!(move::Reshape, s::System)
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to reshape
     rng, w = s.rng, s.work
     m = rand(rng, 2:clamp(move.slices, 2, s.M - 1))
-    p0 = rand(rng, 1:s.N)
+    p0 = rand(rng, 1:nparticles(s))
     j0 = rand(rng, 1:s.M)
     window_present(s, p0, j0, m) || return false
     old, new = w.old_a, w.bridge_a
@@ -487,25 +490,25 @@ function chain_end(s::System, k::Int, jm::Int)
 end
 
 function attempt!(move::Permute, s::System)
-    s.N >= 2 || return false
+    nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 2, s.M - 1)
-    n1 = rand(rng, 1:s.N)
+    n1 = rand(rng, 1:nparticles(s))
     j0 = rand(rng, 1:s.M)
     jm = j0 + m
     t = m * s.τ
     x1, E1 = view(s.r, :, j0, n1), chain_end(s, n1, jm)
 
     # forward weights and n₂
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = free_log_propagator(s, x1, chain_end(s, k, jm), t) +
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
-    maxw, total = shifted_total(w.logweights)
+    maxw, total = shifted_total(w.logweights, nparticles(s))
     u = rand(rng) * total
-    n2 = s.N
+    n2 = nparticles(s)
     acc = 0.0
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         acc += exp(w.logweights[k] - maxw)
         if u <= acc
             n2 = k
@@ -517,11 +520,11 @@ function attempt!(move::Permute, s::System)
 
     # Σ′(n₁): in the new configuration chains n₁ and n₂ end at each other's old end points
     E2 = chain_end(s, n2, jm)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         Ek = k == n1 ? E2 : (k == n2 ? E1 : chain_end(s, k, jm))
         w.logweights[k] = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
     end
-    maxw′, total′ = shifted_total(w.logweights)
+    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     oldA, oldB = gather_chain!(w.old_a, s, n1, j0, m), gather_chain!(w.old_b, s, n2, j0, m)
@@ -591,6 +594,19 @@ starting, and its message suggests a first `sector_weight`. That happens when th
 thermalisation is short against the approach from the first weight, which is far from the
 tuned one in large or strongly interacting systems. [`sector_weight`](@ref) returns the
 current value.
+
+In the [`GrandCanonical`](@ref) ensemble the move also inserts and removes whole worldlines:
+in the Z sector it opens or inserts, in the G sector it closes or removes, each with
+probability 1/2. Insert adds a particle whose worldline is a worm of its own, with gap g
+uniform in 1..m̄, its tail uniform in the box on a uniform slice and its M - g present links a
+free random walk; remove takes such a worm, an open worldline that is a particle of its own,
+out of the system. With N the particle number before an insert,
+
+    insert: min(1, w e^{βμ} L^d (4πλm̄τ)^(-d/2) / (N + 1) · exp(-τ ΣV + Σ ln ρ_pair))
+    remove: the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links,
+
+so the G sector of N stored worldlines carries the weight e^{βμN} C. An insert into a system
+at its capacity is refused.
 
 In a confining potential keep m̄ at or below about three quarters of M. A worm that is short
 of nearly a whole worldline is held by the potential of its few remaining beads only, so it
@@ -713,18 +729,29 @@ end
 largest_gap(move::OpenClose, s::System) = clamp(move.slices, 1, s.M - 1)
 
 """
-Constant C = w (4πλm̄τ)^(-d/2) / (N M m̄) of the G-sector weight relative to the Z sector
-(docs/derivations.md §12), at the current sector weight w of `move` and its largest gap m̄
-in `s`. The G-sector estimators divide by it (§12.7).
+ln[ρ_T(h, t; gτ)/(C(n) n M m̄)], the close acceptance factor, with logρ the exponent of the
+torus propagator over the gap g, (4πλgτ)^(-d/2) its normalisation, and C(n) = w (4πλm̄τ)^(-d/2)/(n M m̄)
+the constant of the G-sector weight relative to the Z sector (docs/derivations.md §12) at
+the current sector weight w of `move` and the largest gap m̄. The product C(n) n M m̄ does
+not depend on n, and the normalisations of the propagator and of C cancel to (m̄/g)^(d/2).
+This is the one expression of C: `log_sector_constant` reads it at g = m̄ and ρ = 1.
 """
-function sector_constant(move::OpenClose, s::System)
-    mbar = largest_gap(move, s)
-    return move.sector_weight * (4π * s.λ * mbar * s.τ)^(-s.dim / 2) / (s.N * s.M * mbar)
-end
-
-# ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor
 log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
     0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
+
+"""
+ln C(n) for n stored worldlines, the open one included, from `log_close_weight` at the
+largest gap and ρ = 1, where it is -ln[(4πλm̄τ)^(d/2) C(n) n M m̄]. The insert and remove
+acceptances and the G-sector estimators use it.
+"""
+log_sector_constant(move::OpenClose, s::System, mbar::Int, n::Int) =
+    -log_close_weight(s, move, mbar, mbar, 0.0) - 0.5 * s.dim * log(4π * s.λ * mbar * s.τ) - log(n * s.M * mbar)
+
+"""
+Constant C of the G-sector weight of `s` at the current sector weight of `move` and its
+largest gap in `s` (`log_sector_constant`). The G-sector estimators divide by it (§12.7).
+"""
+sector_constant(move::OpenClose, s::System) = exp(log_sector_constant(move, s, largest_gap(move, s), nparticles(s)))
 
 """
 Pair action of the proposed links of `window` (columns 1..m+1) on the chain from `p0`, slice
@@ -743,14 +770,32 @@ function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int
     return total
 end
 
-function attempt!(move::OpenClose, s::System)
+attempt!(move::OpenClose, s::System) = attempt!(move, s, s.ensemble)
+
+function attempt!(move::OpenClose, s::System, ::Canonical)
     if worm_open(s)
         move.window_open += 1
         return close_worm!(move, s)
     end
+    return open_worm!(move, s)
+end
+
+# Grand canonical: open or insert in Z, close or remove in G, each with probability 1/2, so
+# the selection of either pair cancels (docs/derivations.md §12.8).
+function attempt!(move::OpenClose, s::System, ensemble::GrandCanonical)
+    worldline = rand(s.rng, Bool)
+    if worm_open(s)
+        move.window_open += 1
+        return worldline ? remove_worm!(move, s, ensemble) : close_worm!(move, s)
+    end
+    return worldline ? insert_worm!(move, s, ensemble) : open_worm!(move, s)
+end
+
+function open_worm!(move::OpenClose, s::System)
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has no bead to open at
     mbar = largest_gap(move, s)
     rng, w = s.rng, s.work
-    p = rand(rng, 1:s.N)
+    p = rand(rng, 1:nparticles(s))
     j = rand(rng, 1:s.M)
     g = rand(rng, 1:mbar)
     old = gather_chain!(w.old_a, s, p, j, g)
@@ -776,6 +821,70 @@ function close_worm!(move::OpenClose, s::System)
     write_chain!(s, new, w.pot_a, p, j, g)
     set_worm!(s, 0, 0, 0)
     commit_pairs!(s, p, j, g, 1, 0, 0, 1)
+    return true
+end
+
+"""
+ln[e^{βμ} C(n) M m̄ L^d] for a G sector of n stored worldlines: the insert acceptance factor
+before the potential and pair terms of the new worldline, and minus the remove one
+(docs/derivations.md §12.8).
+"""
+log_insert_weight(s::System, move::OpenClose, mbar::Int, μ::Float64, n::Int) =
+    s.β * μ + log_sector_constant(move, s, mbar, n) + log(s.M * mbar) + s.dim * log(s.L)
+
+"""
+Pair action of the `m` links of a new worldline, columns 1..m+1 of `window` from slice `j0`
+on, against the present particles, left in layer 1 of the trial buffer for `commit_pairs!`.
+"""
+function new_worldline_pair_action(s::System, window::Matrix{Float64}, j0::Int, m::Int)
+    interacting(s.interaction) || return 0.0
+    mark_near!(s, view(window, :, 1), m, window)
+    total = 0.0
+    for i in 1:m
+        total += pair_sum_trial!(s, view(window, :, i), view(window, :, i + 1), mod1(j0 + i - 1, s.M), 0, 0, i, 1)
+    end
+    return total
+end
+
+# Insert (Z, N → G, N + 1): a worldline of its own with gap g uniform in 1..m̄, its tail
+# uniform in the box on a uniform slice and its M - g links a free walk from there. With the
+# walk density cancelling the kinetic weight of the new links,
+#     A = min(1, e^{βμ} C(N + 1) M m̄ L^d e^{-τ ΣV_new + Σu_new}).
+function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
+    nparticles(s) < capacity(s) || return false   # the sampled ensemble ends at the capacity
+    mbar = largest_gap(move, s)
+    rng, w = s.rng, s.work
+    jt = rand(rng, 1:s.M)
+    g = rand(rng, 1:mbar)
+    links = s.M - g
+    walk = view(w.bridge_a, :, 1:(links + 1))
+    for d in 1:s.dim
+        walk[d, 1] = wrap(s.L * (rand(rng) - 0.5), s.L)
+    end
+    free_walk!(rng, walk, s.L, s.τ, s.λ)
+    logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
+        new_worldline_pair_action(s, w.bridge_a, jt, links)
+    metropolis(rng, logratio) || return false
+    insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
+    p = nparticles(s)
+    set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
+    commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
+    return true
+end
+
+# Remove (G, N + 1 → Z, N), the inverse of insert: an open worldline of its own leaves with
+# its M - g present links and M - g + 1 beads, and m̄ is the one the worm recorded,
+#     A = min(1, e^{τ ΣV_removed - Σu_removed} / (e^{βμ} C(N + 1) M m̄ L^d)).
+function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
+    p, j, g, mbar = s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit
+    s.next[p] == p || return false   # the open worldline spans other particles
+    links = s.M - g
+    jt = mod1(j + g, s.M)
+    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s)) + s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
+        cached_window_action(s, p, jt, links)
+    metropolis(s.rng, logratio) || return false
+    set_worm!(s, 0, 0, 0)
+    remove_worldline!(s, p)
     return true
 end
 
@@ -909,7 +1018,7 @@ tune!(::Swap, ::System) = nothing
 is_applicable(::Swap, sector::Sector.T) = sector == Sector.G
 
 function attempt!(move::Swap, s::System)
-    s.N >= 2 || return false
+    nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 1, s.M - 1)
     p, j, g = s.worm.head, s.worm.slice, s.worm.gap
@@ -917,29 +1026,29 @@ function attempt!(move::Swap, s::System)
     xh = view(s.r, :, j, p)
 
     # every particle other than the head's has a present path from slice j to its α (§12)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
     end
-    maxw, total = shifted_total(w.logweights)
+    maxw, total = shifted_total(w.logweights, nparticles(s))
     u = rand(rng) * total
     d = 0
     acc = 0.0
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         acc += exp(w.logweights[k] - maxw)
         if u <= acc && k != p
             d = k
             break
         end
     end
-    d == 0 && (d = p == s.N ? s.N - 1 : s.N)   # u beyond the rounded total
+    d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
     logΣ = maxw + log(total)
 
     # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
     xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
     end
-    maxw′, total′ = shifted_total(w.logweights)
+    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     old = gather_chain!(w.old_a, s, d, j, m)

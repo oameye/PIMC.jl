@@ -51,7 +51,7 @@ distance `R` of `centre`, old and new positions included.
 function mark_within!(s::System, centre::AbstractVector{Float64}, R::Float64)
     jc = centre_slice(s)
     # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M, System shape invariant
-    @inbounds for q in 1:s.N
+    @inbounds for q in 1:nparticles(s)
         gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
         s.work.near[q] = !beyond_range(s, gap)
     end

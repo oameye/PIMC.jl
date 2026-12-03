@@ -13,6 +13,12 @@ that size buffers from their system implement it; [`measure!`](@ref) calls it on
 """
 check_observable(o, s::System) = nothing
 
+"""Throw an `ArgumentError` naming `what` unless the particle number of `s` is fixed."""
+function check_fixed_number(s::System, what::String)
+    fixed_particle_number(s) || throw(ArgumentError("$what needs a fixed particle number, not the grand-canonical ensemble"))
+    return nothing
+end
+
 """
     ThermodynamicEnergy(s)
 
@@ -121,7 +127,8 @@ function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
 end
 
 """
-The beads of slice `j` as a position observable reads them, a `dim × N` array: the beads
+The beads of slice `j` as a position observable reads them, a `dim × capacity` array whose
+columns 1..N are the present particles: the beads
 themselves for [`Primitive`](@ref), and for [`TakahashiImada`](@ref) the shifted beads
 x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the positions is fourth
 order. The result of the second form is a buffer of the system, valid until the next call.
@@ -132,7 +139,7 @@ function observed_slice(::TakahashiImada, s::System, j::Int)
     checkbounds(s.r, :, j, :)
     x̃, g = s.work.slice, s.work.gradient
     c = s.τ^2 * s.λ / 6
-    @inbounds for p in 1:s.N # bounds: the check above and the System shape invariant
+    @inbounds for p in 1:nparticles(s) # bounds: the check above and the System shape invariant
         potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
         for d in 1:s.dim
             x̃[d, p] = wrap(s.r[d, j, p] + c * g[d], s.L)
@@ -144,7 +151,7 @@ end
 function thermodynamic_energy(s::System)
     kinetic, reach, pot = 0.0, 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
-    @inbounds for p in 1:s.N, j in 1:s.M
+    @inbounds for p in 1:nparticles(s), j in 1:s.M
         p′, j′ = successor(s, p, j)
         rr, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         kinetic += rr
@@ -155,7 +162,7 @@ function thermodynamic_energy(s::System)
     images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
     pair = 0.0
     if interacting(s.interaction)
-        @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
+        @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
             apart(s, p, q, 0.0) && continue
             for j in 1:s.M
                 p′, j′ = successor(s, p, j)
@@ -167,7 +174,7 @@ function thermodynamic_energy(s::System)
             end
         end
     end
-    return s.dim * s.N / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
+    return s.dim * nparticles(s) / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
 end
 
 """
@@ -177,7 +184,7 @@ links, for the virial energy, in a box that one link can cross.
 """
 function link_image_sums(s::System)
     square, excess = 0.0, 0.0
-    @inbounds for p in 1:s.N, j in 1:s.M # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
         rr, ex = link_image_moments(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
         square += rr
@@ -189,14 +196,14 @@ end
 function virial_energy(s::System)
     total, reach = 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
-    @inbounds for p in 1:s.N, j in 1:s.M
+    @inbounds for p in 1:nparticles(s), j in 1:s.M
         total += virial_potential(s.action, s, j, p)
         p′, j′ = successor(s, p, j)
         _, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         reach = ifelse(far > reach, far, reach)
     end
     if interacting(s.interaction)
-        @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
+        @inbounds for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
             total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
@@ -235,9 +242,12 @@ end
 # The histogram index stays bounds-checked: `observe!` is public and may be called with a
 # system other than the one the histogram was sized for.
 function observe!(h::Density, s::System)
+    # read once: N lives in a Ref, which the compiler reloads after every store to the
+    # histogram unless it is a local
+    N = nparticles(s)
     for j in 1:s.M
         x = observed_slice(s, j)
-        for p in 1:s.N
+        for p in 1:N
             h.counts[box_bin(x, p, h.L, h.nbins)] += 1
         end
     end
@@ -314,8 +324,11 @@ function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
     return g
 end
 
-check_observable(::PairDistance, s::System) =
-    s.N >= 2 ? nothing : throw(ArgumentError("pair correlations need at least two particles"))
+function check_observable(::PairDistance, s::System)
+    check_fixed_number(s, "PairDistance, an average per pair of each configuration,")
+    nparticles(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+    return nothing
+end
 
 function observe!(g::PairDistance, s::System)
     Δ = g.rmax / g.nbins
@@ -323,14 +336,14 @@ function observe!(g::PairDistance, s::System)
     # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
     @inbounds for j in 1:s.M
         x = observed_slice(s, j)
-        for p in 1:(s.N - 1), q in (p + 1):s.N
+        for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
             rr = squared_distance(view(x, :, p), view(x, :, q), s.L)
             total += rr
             i = floor(Int, sqrt(rr) / Δ) + 1
             i <= length(g.counts) && (g.counts[i] += 1)
         end
     end
-    push!(g.acc, total / (s.M * s.N * (s.N - 1) ÷ 2))
+    push!(g.acc, total / (s.M * nparticles(s) * (nparticles(s) - 1) ÷ 2))
     return nothing
 end
 
@@ -364,15 +377,22 @@ struct PermutationCycles
     visited::Vector{Bool}
 end
 
-PermutationCycles(s::System) = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
+function PermutationCycles(s::System)
+    c = PermutationCycles(zeros(nparticles(s)), BinningAccumulator(), fill(false, nparticles(s)))
+    check_observable(c, s)
+    return c
+end
 
-check_observable(c::PermutationCycles, s::System) =
-    length(c.visited) == s.N ? nothing : throw(ArgumentError("PermutationCycles was built for a different particle number"))
+function check_observable(c::PermutationCycles, s::System)
+    check_fixed_number(s, "PermutationCycles, a fraction of the particles of each configuration,")
+    length(c.visited) == nparticles(s) || throw(ArgumentError("PermutationCycles was built for a different particle number"))
+    return nothing
+end
 
 function observe!(c::PermutationCycles, s::System)
     fill!(c.visited, false)
     exchanged = 0
-    for p in 1:s.N
+    for p in 1:nparticles(s)
         c.visited[p] && continue
         len = 0
         q = p
@@ -384,7 +404,7 @@ function observe!(c::PermutationCycles, s::System)
         c.counts[len] += len
         len >= 2 && (exchanged += len)
     end
-    push!(c.acc, exchanged / s.N)
+    push!(c.acc, exchanged / nparticles(s))
     return nothing
 end
 
@@ -412,7 +432,7 @@ function winding_sum!(total::Vector{Float64}, s::System)
     fill!(total, 0.0)
     reach = 0.0
     # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant, and d ∈ 1:dim, checked above
-    @inbounds for p in 1:s.N, j in 1:s.M
+    @inbounds for p in 1:nparticles(s), j in 1:s.M
         p′, j′ = successor(s, p, j)
         for d in 1:s.dim
             Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
@@ -446,7 +466,7 @@ function coordinate_mean_square_winding(sink, s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
     c = 1 / (4 * s.λ * s.τ)
     shift, variance = 0.0, 0.0
-    @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
         Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
         first, second = image_moments(Δ, s.L, c)
@@ -519,7 +539,7 @@ Length of the buffers that hold the distribution of W - W⁰ given the beads: ea
 links of one coordinate moves it by at most the image reach of the box, so it lies within
 ± N M reach.
 """
-winding_span(s::System) = 2 * s.N * s.M * image_reach(s.L, 1 / (4 * s.λ * s.τ)) + 1
+winding_span(s::System) = 2 * capacity(s) * s.M * image_reach(s.L, 1 / (4 * s.λ * s.τ)) + 1
 
 function WindingNumber(s::System; wmax::Integer = 8)
     wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
@@ -561,11 +581,11 @@ function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
     c = 1 / (4 * s.λ * s.τ)
     reach = image_reach(s.L, c)
-    centre = s.N * s.M * reach + 1   # index of W - W⁰ = 0
+    centre = nparticles(s) * s.M * reach + 1   # index of W - W⁰ = 0
     from, to = w.work, w.scratch
     from[centre] = 1.0
     lo, hi = centre, centre
-    @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
         Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
         images_vanish(abs(Δ), s.L, c) && continue
@@ -670,7 +690,7 @@ end
 
 function LocalWinding(s::System, nbins::Integer)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    bins, links = Int(nbins)^s.dim, s.N * s.M
+    bins, links = Int(nbins)^s.dim, nparticles(s) * s.M
     return LocalWinding(
         Int(nbins), s.L, zeros(bins), zeros(bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
     )
@@ -689,6 +709,7 @@ winding_profile(::System, k::NamedTuple) =
     throw(ArgumentError("WindingSuperfluidFraction takes the keyword nbins::Integer only, got $(keys(k))"))
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
+    check_fixed_number(s, "WindingSuperfluidFraction, which divides each sample by N,")
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim && fits(f.profile, s) ||
         throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count or box"))
@@ -696,10 +717,10 @@ function check_observable(f::WindingSuperfluidFraction, s::System)
 end
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
-    h.L == s.L && length(h.numerator) == h.nbins^s.dim && size(h.first) == (s.dim, s.N * s.M)
+    h.L == s.L && length(h.numerator) == h.nbins^s.dim && size(h.first) == (s.dim, nparticles(s) * s.M)
 
 function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
-    push!(f.acc, s.L^2 * mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
+    push!(f.acc, s.L^2 * mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * nparticles(s)))
     return nothing
 end
 
@@ -709,7 +730,8 @@ end
 # Σ_a (L μ_a ⟨X_la⟩ + Var(X_la)) = L E[W·X_l | X], whose sum over the links is L² E[W² | X].
 # When no link has image weight it is L W⁰·Δ_l, zero for every link unless the path winds.
 function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
-    h, links = f.profile, s.N * s.M
+    h, N = f.profile, nparticles(s)
+    links = N * s.M
     checkbounds(h.mean, 1:s.dim)
     checkbounds(h.first, 1:s.dim, 1:links)
     checkbounds(h.spread, 1:links)
@@ -717,12 +739,12 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     reach = winding_sum!(f.total, s)
     bin_links!(h, s)
     fill!(h.spread, 0.0)
-    push!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach) / (2 * s.dim * s.λ * s.β * s.N))
+    push!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach) / (2 * s.dim * s.λ * s.β * N))
     if images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
         any(!iszero, h.mean) || return nothing      # every local weight is zero
         # bounds: d ∈ 1:dim and link_index(s, p, j) ∈ 1:N M, checked above; p ∈ 1:N and
         # j ∈ 1:M under the System shape invariant
-        @inbounds for p in 1:s.N, j in 1:s.M
+        @inbounds for p in 1:N, j in 1:s.M
             p′, j′ = successor(s, p, j)
             for d in 1:s.dim
                 h.first[d, link_index(s, p, j)] = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
@@ -759,11 +781,12 @@ Under the [`TakahashiImada`](@ref) action the beads are binned where [`Density`]
 them.
 """
 function bin_links!(h::LocalWinding, s::System)
-    checkbounds(h.bin, 1:(s.N * s.M))
+    N = nparticles(s)
+    checkbounds(h.bin, 1:(N * s.M))
     weight = 1 / s.M
     for j in 1:s.M
         x = observed_slice(s, j)
-        for p in 1:s.N
+        for p in 1:N
             i = box_bin(x, p, h.L, h.nbins)
             @inbounds h.bin[link_index(s, p, j)] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
             h.denominator[i] += weight                 # bounds-checked: sized by the constructor
@@ -857,7 +880,7 @@ end
 function observe!(f::RotationalSuperfluidFraction, s::System)
     checkbounds(s.r, 1:2, :, :)
     links, area, radii = 0.0, 0.0, 0.0
-    @inbounds for p in 1:s.N, j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         x, y, Δx, Δy = plane_link(s, p, j)
         links += Δx^2 + Δy^2
         area += x * Δy - y * Δx
@@ -868,7 +891,7 @@ function observe!(f::RotationalSuperfluidFraction, s::System)
     # The profile stays bounds-checked: `observe!` is public and the two histograms are
     # only sized alike by the keyword constructor.
     width = f.rmax / length(f.numerator)
-    for p in 1:s.N, j in 1:s.M
+    for p in 1:nparticles(s), j in 1:s.M
         x, y, Δx, Δy = plane_link(s, p, j)
         r² = x^2 + y^2
         i = floor(Int, sqrt(r²) / width) + 1
@@ -892,6 +915,109 @@ function distribution(f::RotationalSuperfluidFraction)
     width = f.rmax / length(f.numerator)
     r = range(width / 2; step = width, length = length(f.numerator))
     return r, [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
+end
+
+"""
+    ParticleNumber(s)
+
+Number of particles N of each configuration, which varies in the [`GrandCanonical`](@ref)
+ensemble. `estimate(n)` returns ⟨N⟩ with its error, and `distribution(n)` the particle numbers
+0..capacity and the probability of each, from which a run that reaches the capacity, where
+the sampled ensemble is cut off, can be seen. In the [`Canonical`](@ref) ensemble N is fixed
+and the estimate has no error.
+"""
+struct ParticleNumber
+    counts::Vector{Float64}   # capacity + 1: samples with N = 0..capacity
+    acc::BinningAccumulator
+end
+
+function ParticleNumber(s::System)
+    n = ParticleNumber(zeros(capacity(s) + 1), BinningAccumulator())
+    check_observable(n, s)
+    return n
+end
+
+function check_observable(n::ParticleNumber, s::System)
+    length(n.counts) == capacity(s) + 1 || throw(ArgumentError("ParticleNumber was built for a different capacity"))
+    return nothing
+end
+
+function observe!(n::ParticleNumber, s::System)
+    n.counts[nparticles(s) + 1] += 1
+    push!(n.acc, Float64(nparticles(s)))
+    return nothing
+end
+
+estimate(n::ParticleNumber) = estimate(n.acc)
+
+"""
+    distribution(n::ParticleNumber) -> (N, P)
+
+The particle numbers 0..capacity and the fraction of the samples with each.
+"""
+function distribution(n::ParticleNumber)
+    length(n.acc) > 0 || throw(ArgumentError("no samples taken"))
+    return 0:(length(n.counts) - 1), n.counts ./ sum(n.counts)
+end
+
+"""
+    Compressibility(s)
+
+Isothermal compressibility from the fluctuations of the particle number in the
+[`GrandCanonical`](@ref) ensemble,
+
+    κ_T = β V ⟨δN²⟩ / ⟨N⟩²,    ⟨δN²⟩ = ⟨N²⟩ - ⟨N⟩²,
+
+with V = L^d the volume of the box; it is (V/⟨N⟩²) ∂⟨N⟩/∂μ at fixed β and V. For a uniform
+system in the periodic box it is the compressibility of the fluid. A trapped system has no
+volume of its own, so there κ_T⟨N⟩²/V = β⟨δN²⟩ = ∂⟨N⟩/∂μ is the quantity to read. Throws an
+`ArgumentError` in the [`Canonical`](@ref) ensemble, where N does not fluctuate.
+
+`estimate(k)` returns κ_T with its error, from the blocked variance of the series
+∂κ_T/∂⟨N²⟩ N² + ∂κ_T/∂⟨N⟩ N to first order in the errors of the two means (delta method), as for
+the ratio of [`RatioAccumulator`](@ref).
+
+The particle number moves only through insert and remove, and a worldline inside an exchange
+cycle cannot be removed, so N mixes slowly near condensation: its autocorrelation time grows
+with βμ, with the dimension and with the volume. The blocked error is reliable only when the
+run spans about 10³ of those times. A shorter run that stays near the capacity reports a κ_T
+that is too small together with an error that is too small; ideal bosons in a 2D trap at
+β = 12 with ⟨N⟩ = 6.6 of 8 gave errors seven times too small after 4·10⁵ steps. Independent
+replicas show it: compare their spread with the blocked error.
+"""
+struct Compressibility
+    βV::Float64               # β L^d, the factor of the variance in κ_T
+    moments::RatioAccumulator # the joint series N² and N
+end
+
+function Compressibility(s::System)
+    k = Compressibility(s.β * s.L^s.dim, RatioAccumulator())
+    check_observable(k, s)
+    return k
+end
+
+function check_observable(k::Compressibility, s::System)
+    fixed_particle_number(s) && throw(ArgumentError("the compressibility needs the grand-canonical ensemble, where N fluctuates"))
+    k.βV == s.β * s.L^s.dim || throw(ArgumentError("Compressibility was built for a different box or temperature"))
+    return nothing
+end
+
+function observe!(k::Compressibility, s::System)
+    N = Float64(nparticles(s))
+    push!(k.moments, N^2, N)
+    return nothing
+end
+
+function estimate(k::Compressibility)
+    acc = k.moments
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    a, b = acc.numerator.total / n, acc.denominator.total / n   # ⟨N²⟩ and ⟨N⟩
+    b != 0 || throw(ArgumentError("the mean particle number is zero"))
+    κ = k.βV * (a - b^2) / b^2
+    ca, cb = k.βV / b^2, -2 * k.βV * a / b^3          # ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩
+    err, effective_samples = blocked_error(level -> combined_variance(acc, level, ca, cb), acc.numerator.counts)
+    return (; mean = κ, error = err, effective_samples)
 end
 
 # G-sector estimators (docs/derivations.md §12.7). They take a sample at every scheduled step
@@ -946,6 +1072,11 @@ convention G(t) = -⟨T a(t) a†(0)⟩. It is estimated from the gap of the wor
 of [`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
 weight at the sector weight of the measurement. On a torus G(t → 0) is the occupation of
 the zero-momentum mode, and for ideal bosons there G(t) does not depend on t.
+
+In the grand-canonical ensemble ([`GrandCanonical`](@ref)) the same ratio is the average
+Σₙ P(n) Gₙ(t) of the canonical Green's functions over the distribution P(n) of the particle
+number, each propagated with the Hamiltonian H; the Green's function propagated with
+H - μN is e^{-μt} times it (docs/derivations.md §12.8).
 
 It is the G(t) of the discretised path integral: the head and the tail carry the full bead
 weight e^{-τV} (the effective potential W of [`TakahashiImada`](@ref) under that action), not
@@ -1013,14 +1144,16 @@ unit_ball_volume(d::Int) = d == 0 ? 1.0 : d == 1 ? 2.0 : 2π / d * unit_ball_vol
 """
     OneBodyDensityMatrix(s, moves; nbins = 50, rmax = L / 2)
 
-One-body density matrix in units of the density, n(r) = (1/N) ∫ G(x + r, x; τ) dx, averaged
+One-body density matrix in units of the density, n(r) = ⟨∫ G(x + r, x; τ) dx⟩/⟨N⟩, averaged
 over the directions of r, at the centres of `nbins` bins of the distance r up to `rmax`.
 G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ is the Green's function of [`GreensFunction`](@ref) at the
 shortest time of the worm, one time step: n(r) is read from the minimum-image distance of
 the head and the tail of worms with a gap of one link, normalised against the Z sector
 through the constant C of the [`OpenClose`](@ref) among `moves` (docs/derivations.md §12.7).
 Head and tail are read as stored, also under [`TakahashiImada`](@ref), and carry the full
-bead weight e^{-τV}, as in `GreensFunction`.
+bead weight e^{-τV}, as in `GreensFunction`. The averages run over the ensemble of the
+system, so in the grand-canonical ensemble n(r) is Σₙ P(n) n nₙ(r)/⟨N⟩, the ratio of the
+averaged integral to the mean particle number (docs/derivations.md §12.8).
 
 Reading at the hole time τ instead of 0 biases n(r) against the continuum equal-time density
 matrix at order τ, at every order of the action, so under `TakahashiImada` this bias
@@ -1041,14 +1174,15 @@ mutable struct OneBodyDensityMatrix
     const dim::Int
     const L::Float64
     const rmax::Float64
-    const sums::Vector{Float64} # nbins: Σ over the G samples with gap 1 of 1/(C M N shell)
+    const sums::Vector{Float64} # nbins: Σ over the G samples with gap 1 of 1/(C M shell)
     closed::Int                 # Z samples
+    particles::Int              # Σ of N over the Z samples
 end
 
 function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     0 < rmax <= s.L / 2 || throw(ArgumentError("rmax must lie in (0, L/2], the radius the minimum-image cell holds, got $rmax"))
-    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), zeros(Int(nbins)), 0)
+    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), zeros(Int(nbins)), 0, 0)
 end
 
 observes(::OneBodyDensityMatrix, ::Sector.T) = true
@@ -1066,6 +1200,7 @@ end
 function observe!(o::OneBodyDensityMatrix, s::System)
     if !worm_open(s)
         o.closed += 1
+        o.particles += nparticles(s)
         return nothing
     end
     worm_gap(s) == 1 || return nothing
@@ -1075,7 +1210,7 @@ function observe!(o::OneBodyDensityMatrix, s::System)
     i = floor(Int, r / Δ) + 1
     i <= length(o.sums) || return nothing
     shell = unit_ball_volume(s.dim) * Δ^s.dim * (i^s.dim - (i - 1)^s.dim)
-    o.sums[i] += worm_sample_weight(o.worm, s) / (s.N * shell)
+    o.sums[i] += worm_sample_weight(o.worm, s) / shell
     return nothing
 end
 
@@ -1088,20 +1223,23 @@ closed configuration, which the normalisation needs.
 """
 function distribution(o::OneBodyDensityMatrix)
     o.closed > 0 || throw(ArgumentError("no samples of closed configurations taken"))
+    o.particles > 0 || throw(ArgumentError("every closed configuration sampled was empty"))
     Δ = o.rmax / length(o.sums)
-    return range(Δ / 2; step = Δ, length = length(o.sums)), o.sums ./ o.closed
+    return range(Δ / 2; step = Δ, length = length(o.sums)), o.sums ./ o.particles
 end
 
 """
     CondensateFraction(s, moves)
 
 Condensate fraction of a system in a periodic box, the occupation of the zero-momentum mode
-per particle, n₀/N = G(τ)/N with G the [`GreensFunction`](@ref) of the uniform mode at the
-shortest time of the worm, one time step (docs/derivations.md §12.7). On a finite torus the
+per particle, ⟨n₀⟩/⟨N⟩ = G(τ)/⟨N⟩ with G the [`GreensFunction`](@ref) of the uniform mode at
+the shortest time of the worm, one time step (docs/derivations.md §12.7). In the
+grand-canonical ensemble both averages run over the particle number, Σₙ P(n) Gₙ(τ)/Σₙ P(n) n
+(docs/derivations.md §12.8). On a finite torus the
 occupation of the zero-momentum mode is the integral of the one-body density matrix over the
 box, and in the thermodynamic limit it is the long-range limit of n(r)
 ([`OneBodyDensityMatrix`](@ref)). For ideal bosons G does not depend on the time and the
-estimate is n₀/N at every τ. With interactions or a periodic potential it differs from the
+estimate is ⟨n₀⟩/⟨N⟩ at every τ. With interactions or a periodic potential it differs from the
 equal-time occupation by a term of order τ, the propagation of the system over one time step
 and the full end weights of [`GreensFunction`](@ref), at every order of the action, so under
 [`TakahashiImada`](@ref) this bias dominates the fourth-order error. The tests compare with
@@ -1137,10 +1275,10 @@ end
 
 function observe!(f::CondensateFraction, s::System)
     if worm_open(s)
-        a = worm_gap(s) == 1 ? worm_sample_weight(f.worm, s) / (s.L^s.dim * s.N) : 0.0
+        a = worm_gap(s) == 1 ? worm_sample_weight(f.worm, s) / s.L^s.dim : 0.0
         push!(f.acc, a, 0.0)
     else
-        push!(f.acc, 0.0, 1.0)
+        push!(f.acc, 0.0, Float64(nparticles(s)))
     end
     return nothing
 end

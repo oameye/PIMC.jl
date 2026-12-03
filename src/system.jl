@@ -1,5 +1,6 @@
 """
-Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks.
+Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks. N in
+the sizes below is the number of stored worldlines, the capacity of a grand-canonical system.
 """
 struct Workspace
     bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Permute)
@@ -40,6 +41,60 @@ closed configurations of the partition function, `Sector.G` those with one open 
 @enumx Sector Z G
 
 """
+    AbstractEnsemble
+
+The statistical ensemble of a [`System`](@ref): [`Canonical`](@ref) or
+[`GrandCanonical`](@ref). The set is closed; [`OpenClose`](@ref) samples each.
+"""
+abstract type AbstractEnsemble end
+
+"""
+    Canonical()
+
+The canonical ensemble: the particle number N of the [`System`](@ref) is fixed. The default.
+"""
+struct Canonical <: AbstractEnsemble end
+
+"""
+    GrandCanonical(μ; capacity)
+
+The grand-canonical ensemble at chemical potential `μ` (an energy, in the units of the
+potential): the particle number N of the [`System`](@ref) varies, and a configuration of N
+particles carries the weight e^{βμN} on top of that of the canonical ensemble.
+[`OpenClose`](@ref) samples it by inserting and removing whole worldlines beside opening and
+closing them, so a grand-canonical system is thermalised with it ([`thermalise!`](@ref)
+throws otherwise). N stays in 0..`capacity`, the number of worldlines the system stores:
+the sampled ensemble is the grand-canonical one restricted to N ≤ capacity, exact for that
+restriction, and a capacity well above the largest N the run visits makes the restriction
+immaterial ([`ParticleNumber`](@ref) shows how far the run reached). Observables that
+average per particle of each configuration ([`PairDistance`](@ref),
+[`PermutationCycles`](@ref), [`WindingSuperfluidFraction`](@ref)) need a fixed N and throw
+an `ArgumentError` here.
+"""
+struct GrandCanonical <: AbstractEnsemble
+    μ::Float64
+    capacity::Int
+    function GrandCanonical(μ::Real; capacity::Integer)
+        isfinite(μ) || throw(ArgumentError("μ must be finite, got $μ"))
+        capacity >= 1 || throw(ArgumentError("capacity must be at least one particle, got $capacity"))
+        return new(Float64(μ), Int(capacity))
+    end
+end
+
+"""Number of worldlines the system stores: N itself in the canonical ensemble."""
+stored_particles(::Canonical, N::Int) = N
+stored_particles(e::GrandCanonical, N::Int) = e.capacity
+
+function check_particle_number(::Canonical, N::Integer)
+    N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
+    return nothing
+end
+function check_particle_number(e::GrandCanonical, N::Integer)
+    0 <= N <= e.capacity || throw(ArgumentError("the initial N = $N must lie in 0..capacity = $(e.capacity)"))
+    return nothing
+end
+
+"""
 Open worldline of the canonical worm algorithm. In the G sector (`gap > 0`) the head is bead
 `slice` of particle `head`; the `gap` links that follow it along the chain, and the `gap - 1`
 beads between them, are absent, so the tail is the bead `gap` links after the head. Their
@@ -54,14 +109,19 @@ mutable struct Worm
     limit::Int
 end
 
+"""The concrete type of `Ref(0)`, a mutable cell of one `Int`."""
+const IntRef = typeof(Ref(0))
+
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
-           action = Primitive(), seed, initial_extent)
+           action = Primitive(), ensemble = Canonical(), seed, initial_extent)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
 in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale, and
 `action` the factorisation of one time step: [`Primitive`](@ref), with an error of order τ²,
-or [`TakahashiImada`](@ref), of order τ⁴. `L` must be a whole multiple of the
+or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
+[`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
+the capacity. `L` must be a whole multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
@@ -82,9 +142,13 @@ in it, and none at L = 16 did; at κ = k/2 and L = 200 none did. All random numb
 returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
 """
-struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction}
+struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble}
     dim::Int
-    N::Int
+    # The number of particles present, read through `nparticles`. It is the one piece of the
+    # system that changes size, written by insert_worldline! and remove_worldline! only; it
+    # sits in a Ref so that the System itself stays immutable and its other fields are
+    # loaded once in the hot loops.
+    count::IntRef
     M::Int
     β::Float64
     τ::Float64
@@ -93,11 +157,14 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     potential::P
     interaction::I
     action::A
-    r::Array{Float64, 3}
-    pot::Matrix{Float64}      # M × N: bead_potential at every bead, kept in step with r by every move
-    radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
-    pairs::Array{Float64, 3}  # N × N × M: pair action of link j of p against link j of q, see commit_pairs!
-    next::Vector{Int}
+    ensemble::E
+    # The arrays below are sized for the stored particles (`stored_particles`), N in the
+    # canonical ensemble and the capacity in the grand-canonical one; particles 1..N are present.
+    r::Array{Float64, 3}        # dim × M × capacity
+    pot::Matrix{Float64}        # M × capacity: bead_potential at every bead, kept in step with r by every move
+    radius::Vector{Float64}     # capacity: worldline bound, see refresh_bounds!
+    pairs::Array{Float64, 3}    # capacity × capacity × M: pair action of link j of p against link j of q, see commit_pairs!
+    next::Vector{Int}           # capacity: the permutation on 1..N
     worm::Worm
     seed::Int128
     rng::Xoshiro
@@ -133,10 +200,11 @@ end
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
-        action::AbstractAction = Primitive(), seed::Integer = rand(RandomDevice(), UInt64),
+        action::AbstractAction = Primitive(), ensemble::AbstractEnsemble = Canonical(),
+        seed::Integer = rand(RandomDevice(), UInt64),
         initial_extent::Real = min(L / 2, 3 * cloud_size(potential, Float64(λ), Float64(β))),
     )
-    N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
+    check_particle_number(ensemble, N)
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
     beads = bead_count(β, M, τ)
     beads >= 3 || throw(ArgumentError("need at least three beads per worldline, got M = $beads"))
@@ -156,17 +224,30 @@ function System(
     isfinite(reach) && 2reach >= L &&
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
     check_action(action, potential, U)
+    n = stored_particles(ensemble, Int(N))
     s = System(
-        Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action,
-        zeros(dim, beads, N), zeros(beads, N), zeros(N), interacting(U) ? zeros(N, N, beads) : zeros(0, 0, 0), collect(1:N), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N), interacting(U)),
+        Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
+        zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
+        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
 end
 
-"""Number of particles N."""
-nparticles(s::System) = s.N
+"""
+    nparticles(s::System) -> Int
+
+Number of particles N in the current configuration: fixed in the [`Canonical`](@ref)
+ensemble, and in 0..capacity in the [`GrandCanonical`](@ref) one, where it changes as
+[`OpenClose`](@ref) inserts and removes worldlines.
+"""
+nparticles(s::System) = s.count[]
+
+"""Number of worldlines `s` stores, the largest particle number it can hold."""
+capacity(s::System) = size(s.r, 3)
+
+"""Whether the particle number of `s` is fixed: the canonical ensemble."""
+fixed_particle_number(s::System) = s.ensemble isa Canonical
 
 """Number of beads M per worldline."""
 nslices(s::System) = s.M
@@ -257,34 +338,40 @@ and the tail are absent, which are the beads whose outgoing link is absent, exce
 bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.head && j == s.worm.slice)
 
 """
-Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not
-defined: the system caches the external potential and the worldline bounds of every bead,
-and only its moves keep them consistent with the positions.
+Read-only `dim × M × N` view of the bead positions of a [`System`](@ref), over the N
+particles present. Writing is not defined: the system caches the external potential and the
+worldline bounds of every bead, and only its moves keep them consistent with the positions.
 """
-struct Positions <: AbstractArray{Float64, 3}
-    r::Array{Float64, 3}
+struct Positions{S <: System} <: AbstractArray{Float64, 3}
+    s::S
 end
 
-Base.size(x::Positions) = size(x.r)
-Base.IndexStyle(::Type{Positions}) = IndexLinear()
-Base.@propagate_inbounds Base.getindex(x::Positions, i::Int) = x.r[i]
+Base.size(x::Positions) = (x.s.dim, x.s.M, nparticles(x.s))
+Base.IndexStyle(::Type{<:Positions}) = IndexLinear()
+# particles 1..N are the first dim·M·N entries of the column-major storage; the storage
+# beyond them belongs to absent particles, so the index is checked against the view
+Base.@propagate_inbounds function Base.getindex(x::Positions, i::Int)
+    @boundscheck checkbounds(x, i)
+    return @inbounds x.s.r[i]
+end
 
 """
 The position array itself. Writing to it bypasses the system's caches and leaves a
 configuration that [`PIMC.check_invariants`](@ref) rejects; it exists for such tests. The
 view does not report that it shares memory with this array, so do not write the array in a
-broadcast that also reads the view.
+broadcast that also reads the view. In the [`GrandCanonical`](@ref) ensemble it holds the
+storage of every worldline up to the capacity, of which the first N are present.
 """
-Base.parent(x::Positions) = x.r
+Base.parent(x::Positions) = x.s.r
 
 """
     positions(s::System) -> AbstractArray{Float64, 3}
 
 Bead positions as a read-only `dim × M × N` array, without copying: bead `j` of particle `p`
-is `positions(s)[:, j, p]`, and the array follows the system as it is updated. Copy it to keep
-a snapshot.
+is `positions(s)[:, j, p]`, and the array follows the system as it is updated, its size too
+when N changes in the [`GrandCanonical`](@ref) ensemble. Copy it to keep a snapshot.
 """
-positions(s::System) = Positions(s.r)
+positions(s::System) = Positions(s)
 
 """
 Read-only view of the permutation of a [`System`](@ref), the counterpart of
@@ -292,13 +379,16 @@ Read-only view of the permutation of a [`System`](@ref), the counterpart of
 system caches the pair action of every link, and only its moves keep it consistent with the
 permutation.
 """
-struct Permutation <: AbstractVector{Int}
-    next::Vector{Int}
+struct Permutation{S <: System} <: AbstractVector{Int}
+    s::S
 end
 
-Base.size(P::Permutation) = size(P.next)
-Base.IndexStyle(::Type{Permutation}) = IndexLinear()
-Base.@propagate_inbounds Base.getindex(P::Permutation, i::Int) = P.next[i]
+Base.size(P::Permutation) = (nparticles(P.s),)
+Base.IndexStyle(::Type{<:Permutation}) = IndexLinear()
+Base.@propagate_inbounds function Base.getindex(P::Permutation, i::Int)
+    @boundscheck checkbounds(P, i)   # entries beyond N belong to absent particles
+    return @inbounds P.s.next[i]
+end
 
 """
     permutation(s::System) -> AbstractVector{Int}
@@ -314,13 +404,13 @@ lies in the worm's gap. The gap is shorter than M, so that link can only be the 
 particle that holds the worm's head. Observables of closed configurations are measured in
 `Sector.Z`, where every link is present.
 """
-permutation(s::System) = Permutation(s.next)
+permutation(s::System) = Permutation(s)
 
 Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (s.next[p], 1)
 
 """The particle whose bead M links to bead 1 of particle `p`."""
 function predecessor(s::System, p::Int)
-    for q in 1:s.N
+    for q in 1:nparticles(s)
         s.next[q] == p && return q
     end
     throw(ArgumentError("particle $p has no predecessor"))
@@ -335,7 +425,7 @@ const PLACEMENT_ATTEMPTS = 10_000
 function initialise_paths!(s::System, extent::Float64)
     a = hard_core_radius(s.interaction)
     loop = zeros(s.dim, s.M + 1)
-    for p in 1:s.N
+    for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
             for d in 1:s.dim
                 loop[d, 1] = extent * (2 * rand(s.rng) - 1)
@@ -343,18 +433,18 @@ function initialise_paths!(s::System, extent::Float64)
             end
             levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             overlaps(s, loop, p, a) || break
-            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(s.N) particles with hard-core radius $a in the box"))
+            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) particles with hard-core radius $a in the box"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
-    for p in 1:s.N
+    for p in 1:nparticles(s)
         for j in 1:s.M
             s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
         end
         refresh_bounds!(s, p)
     end
     if interacting(s.interaction)
-        for j in 1:s.M, p in 1:s.N, q in 1:s.N
+        for j in 1:s.M, p in 1:nparticles(s), q in 1:nparticles(s)
             p == q || (s.pairs[q, p, j] = link_action(s, p, q, j))
         end
     end
@@ -392,11 +482,14 @@ function refresh_bounds!(s::System, p::Int)
     return nothing
 end
 
-# The System shape invariant, on which the @inbounds loops over a configuration rely: r is
-# dim × M × N, pot is M × N, radius has N entries, next is a permutation of 1:N, and every
-# Workspace array has the size its field comment states. For an interacting system pairs is
-# N × N × M and pair_trial N × M × N; otherwise both are empty and every use sits behind
-# `interacting`. The constructor fixes these sizes and nothing resizes them.
+# The System shape invariant, on which the @inbounds loops over a configuration rely. With
+# n = capacity(s), the number of stored worldlines (N itself in the canonical ensemble): r is
+# dim × M × n, pot is M × n, radius and next have n entries, and every Workspace array has the
+# size its field comment states with N read as n. For an interacting system pairs is
+# n × n × M and pair_trial n × M × n; otherwise both are empty and every use sits behind
+# `interacting`. The constructor fixes these sizes and nothing resizes them. The particle
+# count satisfies 0 ≤ N ≤ n, and next restricted to 1:N is a permutation of 1:N, so a loop
+# over p, q ∈ 1:N, or over next[p] for such p, stays inside every array.
 
 """
 Check that a window of m links from bead j0 of particle p0 can be gathered into or written
@@ -498,7 +591,7 @@ function commit_pairs!(s::System, p0::Int, j0::Int, m::Int, slot::Int, a::Int, b
         p, j = chain_bead(s, p0, j0 + i - 1)
         # past slice M the chain is on j = j0 + i - 1 - M < j0, below any `from` a move passes
         exchanged = j >= from && j0 + i - 1 <= s.M
-        for q in 1:s.N
+        for q in 1:nparticles(s)
             q == p && continue
             source = exchanged ? (q == a ? b : (q == b ? a : q)) : q
             u = s.work.pair_trial[source, i, slot]
@@ -528,7 +621,7 @@ function commit_worldline_pairs!(s::System, p::Int, slot::Int)
     interacting(s.interaction) || return nothing
     checkbounds(s.pairs, :, p, :)
     checkbounds(s.work.pair_trial, :, :, slot)
-    @inbounds for q in 1:s.N # bounds: the checks above
+    @inbounds for q in 1:nparticles(s) # bounds: the checks above
         s.work.incycle[q] && continue
         for j in 1:s.M
             u = s.work.pair_trial[q, j, slot]
@@ -573,7 +666,7 @@ function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     end
     if interacting(s.interaction)
         # the links from slice `from` on change their particle label with their beads
-        @inbounds for j in from:s.M, q in 1:s.N # bounds: pairs is N × N × M, and see above
+        @inbounds for j in from:s.M, q in 1:nparticles(s) # bounds: pairs is capacity × capacity × M and q ∈ 1:N, and see above
             (q == n1 || q == n2) && continue
             s.pairs[q, n1, j], s.pairs[q, n2, j] = s.pairs[q, n2, j], s.pairs[q, n1, j]
             s.pairs[n1, q, j], s.pairs[n2, q, j] = s.pairs[n2, q, j], s.pairs[n1, q, j]
@@ -582,6 +675,73 @@ function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
     refresh_bounds!(s, n1)
     refresh_bounds!(s, n2)
+    return nothing
+end
+
+"""
+Add particle N + 1 as an open worldline of its own (`next[N + 1] = N + 1`) whose `links + 1`
+present beads, tail to head, are the columns of `walk` with potentials `pot`, the tail on
+slice `jt`. The M - links - 1 absent beads after the head take the tail's position and
+potential, stale but consistent. The caller sets the worm and commits the pair action of the
+new links; the pairs of its absent links are stale until a move makes them present.
+"""
+function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64}, jt::Int, links::Int)
+    p = nparticles(s) + 1
+    p <= capacity(s) || throw(ArgumentError("the system is full: N = $(nparticles(s)) is its capacity"))
+    1 <= links < s.M || throw(ArgumentError("an inserted worldline needs 1 ≤ links < M"))
+    checkbounds(walk, 1:s.dim, links + 1)
+    checkbounds(pot, links + 1)
+    checkbounds(s.pot, jt, p)
+    @inbounds for k in 1:s.M # bounds: the checks above, mod1 stays in 1:M, and column i ≤ links + 1
+        i = k <= links + 1 ? k : 1
+        j = mod1(jt + k - 1, s.M)
+        for d in 1:s.dim
+            s.r[d, j, p] = walk[d, i]
+        end
+        s.pot[j, p] = pot[i]
+    end
+    s.next[p] = p
+    s.count[] = p
+    refresh_bounds!(s, p)
+    return nothing
+end
+
+"""
+Remove particle `p`, an open worldline of its own (`next[p] == p`), after the worm on it has
+been closed with `set_worm!`. The last particle N takes its label: its beads, potentials,
+bound, pair actions and place in the permutation move to `p`, so the present particles stay
+1..N - 1. Particle labels carry no weight (docs/derivations.md §12.8).
+"""
+function remove_worldline!(s::System, p::Int)
+    last = nparticles(s)
+    1 <= p <= last || throw(ArgumentError("particle $p is not present"))
+    s.next[p] == p || throw(ArgumentError("particle $p is not a worldline of its own"))
+    worm_open(s) && throw(ArgumentError("the worm must be closed before its worldline is removed"))
+    if p != last
+        # bounds: p, last ∈ 1:N ⊆ 1:capacity, q ∈ 1:N and j ∈ 1:M under the System shape invariant
+        @inbounds for j in 1:s.M
+            for d in 1:s.dim
+                s.r[d, j, p] = s.r[d, j, last]
+            end
+            s.pot[j, p] = s.pot[j, last]
+        end
+        if interacting(s.interaction)
+            @inbounds for j in 1:s.M, q in 1:(last - 1) # bounds: see above
+                q == p && continue
+                s.pairs[q, p, j] = s.pairs[q, last, j]
+                s.pairs[p, q, j] = s.pairs[last, q, j]
+            end
+        end
+        if s.next[last] == last
+            s.next[p] = p
+        else
+            s.next[predecessor(s, last)] = p
+            s.next[p] = s.next[last]
+        end
+        pruned(s) && (s.radius[p] = s.radius[last])
+    end
+    s.next[last] = last
+    s.count[] = last - 1
     return nothing
 end
 
@@ -598,27 +758,29 @@ checked in the worm's gap too, where they are stale but consistent. Throws an `E
 """
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
-    sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
+    0 <= nparticles(s) <= capacity(s) || error("the particle number $(nparticles(s)) is not in 0:capacity")
+    fixed_particle_number(s) && nparticles(s) != capacity(s) && error("a canonical system has lost or gained a particle")
+    sort(view(s.next, 1:nparticles(s))) == 1:nparticles(s) || error("the permutation `next` is not a bijection")
     (; head, slice, gap, limit) = s.worm
     0 <= gap <= limit < s.M || error("the worm gap $gap is not in 0:limit with limit $limit below M")
     if gap == 0
         head == slice == limit == 0 || error("a closed configuration records a worm head")
     else
-        1 <= head <= s.N && 1 <= slice <= s.M || error("the worm head lies outside the system")
+        1 <= head <= nparticles(s) && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
-    for p in 1:s.N, j in 1:s.M
+    for p in 1:nparticles(s), j in 1:s.M
         s.pot[j, p] === bead_potential(s, view(s.r, :, j, p)) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if interacting(s.interaction)
-        for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
+        for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
             link_present(s, p, j) && link_present(s, q, j) || continue
             s.pairs[q, p, j] === s.pairs[p, q, j] === link_action(s, p, q, j) ||
                 error("cached pair action of particles $p and $q on slice $j is stale")
         end
     end
     if pruned(s)
-        for p in 1:s.N
+        for p in 1:nparticles(s)
             s.radius[p] === worldline_bound(s, p) || error("worldline bound of particle $p is stale")
         end
     end

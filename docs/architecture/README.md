@@ -39,8 +39,9 @@ configuration, and the driver `run.jl` is the only file that knows both.
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) | `System` | every coordinate in the box [-L/2, L/2) | `initialise_paths!` (construction), `write_chain!`, `move_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
-| permutation `next` | `System` | a permutation of 1:N | `exchange_tails!`; `permutation(s)` is read-only |
+| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) | `System` | every coordinate in the box [-L/2, L/2) | `initialise_paths!` (construction), `write_chain!`, `move_worldline!`, `exchange_tails!`, `insert_worldline!`, `remove_worldline!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
+| particle count `N` (`count`, a `Ref`, read by `nparticles`) | `System` | N fixed in `Canonical`, 0 ≤ N ≤ capacity in `GrandCanonical`; particles 1..N present, arrays sized for the capacity | `insert_worldline!`, `remove_worldline!` ([0030](decisions/0030-grand-canonical-worm.md)) |
+| permutation `next` | `System` | a permutation of 1:N | `exchange_tails!`, `insert_worldline!`, `remove_worldline!`; `permutation(s)` is read-only |
 | worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!`; read through `worm_head`, `worm_tail` and `worm_gap` ([0027](decisions/0027-open-worldline-readers.md)) |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
 | pair cache `pairs` (N × N × M), interacting systems only | `System` | `pairs[q, p, j] == pairs[p, q, j] ==` the recomputed pair action of links j of p and q, bit for bit, when both are present | `initialise_paths!`, `commit_pairs!`, `commit_mutual_pairs!`, `commit_worldline_pairs!`, `refresh_cycle_pairs!`, `exchange_tails!` |

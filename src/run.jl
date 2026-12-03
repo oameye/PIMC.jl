@@ -37,6 +37,15 @@ function check_sector(s::System, moves::Tuple)
     return nothing
 end
 
+# A grand-canonical system thermalised without OpenClose would keep its initial N, so its
+# ensemble would never be reached. `measure!` accepts any moves: a move alone is one
+# component of the mixture, which leaves the ensemble invariant.
+function check_ensemble(s::System, moves::Tuple)
+    fixed_particle_number(s) || any(m -> m isa OpenClose, moves) ||
+        throw(ArgumentError("a grand-canonical system is thermalised with OpenClose, which inserts and removes worldlines; without it N would stay at its initial value"))
+    return nothing
+end
+
 check_all(::Tuple{}, ::System, ::Tuple) = nothing
 function check_all(observables::Tuple, s::System, moves::Tuple)
     check_observable(first(observables), s, moves)
@@ -84,12 +93,14 @@ Apply `steps` moves, each chosen with probability proportional to its weight (th
 keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
 every move at its tuned size. Observe nothing. A further call resumes the tuning where the
 previous one stopped, so several calls make the same chain as one call of the same total
-length. Returns `nothing`.
+length. A [`GrandCanonical`](@ref) system needs [`OpenClose`](@ref) among the moves, which
+alone changes N; otherwise this throws an `ArgumentError`. Returns `nothing`.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     cumulative = cumulative_weights(moves)
     check_sector(s, moves)
+    check_ensemble(s, moves)
     resume_all!(moves)
     sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
     settle_all!(moves)

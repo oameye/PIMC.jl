@@ -3,7 +3,7 @@
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator (its
 table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
-estimators (§12), the
+estimators (§12), the grand-canonical worm and the compressibility (§12.8), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
 fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
@@ -675,10 +675,9 @@ limit). It is the reference of
 ## 12. Canonical worm algorithm
 
 The thesis (sections "Worm algorithm" and "Worms algorithm in the Canonical ensemble")
-extends the configuration space by open worldlines. The code implements the canonical
-variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm Permute.
-Insert/Remove and the chemical potential belong to the grand-canonical ensemble and are not
-implemented.
+extends the configuration space by open worldlines. Sections 12.1 to 12.6 treat the
+canonical variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm
+Permute. The grand-canonical variant adds Insert/Remove and the chemical potential (§12.8).
 
 **Extended target.** A G-sector configuration Y = (r, P, h, g) is a Z configuration with a
 worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ m̄, with m̄ ≤ M - 1 the largest gap of
@@ -1140,14 +1139,15 @@ estimator built with another `OpenClose` than the one it runs with.
   a₀ = L^{-d/2} ∫ ψ of the box. For ideal bosons G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d); on the
   torus W_k(g) = L^d and G = Σ_k Z_{N-k}/Z_N, the canonical occupation n₀ of the
   zero-momentum mode, at every g.
-- **`CondensateFraction`**: f = [g = 1]/(N L^d), which is G(τ)/N. On a torus the occupation
+- **`CondensateFraction`**: f = [g = 1]/L^d with b = N instead of 1 for a closed
+  configuration, which is G(τ)/N. On a torus the occupation
   of the zero-momentum mode per particle is the condensate fraction of the finite box. It is
   also (1/N) ∫ n(r) dr over the box with n of the next item, and in the thermodynamic limit,
   where n(r) tends to a constant at long range, that constant. For ideal bosons it is exact at
   every τ; with interactions G(τ) differs from G(0) = n₀ at order τ (e.g., by e^{τμ} for a
   condensate with chemical potential μ). A confining potential has no zero-momentum mode, so
   the estimator is refused there.
-- **`OneBodyDensityMatrix`**: f = [g = 1] [|h - t| ∈ bin] / (N v_bin), with the minimum-image
+- **`OneBodyDensityMatrix`**: f = [g = 1] [|h - t| ∈ bin] / v_bin with b = N, with the minimum-image
   distance and v_bin the volume of the spherical shell of the bin, which gives the shell
   average of n(r) = (1/N) ∫ G_M(x + r, x; τ) dx. Every shell lies in the minimum-image cell
   when r_max ≤ L/2, which the constructor requires. In units of the density n(0) → 1 as
@@ -1171,6 +1171,121 @@ bosons in the trap on the torus under `TakahashiImada`, whose effective potentia
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
 in-chain error of the condensate fraction is compared with their spread.
+
+### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
+
+**Target.** With `GrandCanonical(μ; capacity)` the particle number N varies in 0..capacity.
+The labelled Z-sector weight of §1 becomes
+
+    π(X, N) ∝ e^{βμN} / N! · Π_{links} ρ_T · Π_{beads} e^{-τV} · Π_{pairs} e^{u}
+
+and a G configuration with n stored worldlines, the open one included, carries
+e^{βμn}/n! · C(n) · (the product over its present beads and links), with C(n) of §12 at
+N = n. The G sector holds n slots whatever the gap, so the factor e^{βμn} does not change
+along a worm: `AdvanceRecede`, `Swap`, `Displace` and `Reshape` keep n and their acceptances
+are those of §4, §5, §12.2 and §12.3. The thesis instead weighs each present link with e^{τμ},
+which puts e^{±kτμ} into Advance/Recede; both are valid G weights, as §12 shows for any choice
+that leaves the Z sector alone, and ours keeps every canonical move unchanged. A G-sector
+estimator that needs the thesis's weight multiplies by e^{-τμg}. Open/Close keep n, so μ
+cancels from them.
+
+**Labels.** The weight of a configuration does not depend on which labels its worldlines
+carry, and every move picks particles uniformly or by their positions, so the chain on
+labelled configurations lumps onto configurations of unlabelled worldlines. A class of n
+distinct worldlines has n! labelled members, and its weight is e^{βμn} times the product,
+without the 1/n!. Insert puts the new worldline in slot N + 1, and Remove deletes slot p and
+moves slot N into it (`remove_worldline!`): from any member of a class each reaches exactly
+one member of the target class, so in the lumped chain each is the other's unique inverse,
+and detailed balance is checked with the unlabelled weights.
+
+**Insert** (Z, N → G, N + 1), with probability 1/2 when `OpenClose` acts in Z (Open takes the
+other half). Pick the tail slice j_t uniformly among M, the gap g uniformly in 1..m̄ and the
+tail position x uniformly in the box, then draw the M - g links of the new worldline as a free
+walk from x (`free_walk!`), which ends at the head on slice j_t + M - g. The g - 1 beads
+between head and tail are absent. The proposal density is
+
+    T_insert = (1/2) (1/M) (1/m̄) L^{-d} Π_{new links} ρ_T(τ),
+
+since the wrapped walk has the image-summed link density of §1.
+
+**Remove** (G, N + 1 → Z, N), with probability 1/2 when `OpenClose` acts in G (Close takes
+the other half), if the open worldline is a particle of its own, `next[p_h] = p_h`; otherwise
+the attempt is the identity. It deletes that worldline: T_remove = 1/2. Removing the inserted
+worldline gives back X, and inserting a worldline of its own of gap g at the tail of Y gives
+back Y, so the pair is unique in both directions.
+
+**Acceptance.** The new worldline brings M - g links and M - g + 1 beads, and the walk density
+cancels its kinetic weight:
+
+    A_insert = min(1, e^{βμ} C(N + 1) M m̄ L^d · e^{-τΣV_new + Σu_new})
+             = min(1, w e^{βμ} L^d (4πλm̄τ)^{-d/2} / (N + 1) · e^{-τΣV_new + Σu_new})
+
+and A_remove is the inverse ratio at N + 1 stored worldlines, with the removed beads and
+links and the m̄ the worm recorded. The 1/(N + 1) is that of C; with labelled weights it
+would arise from the 1/N! together with a uniform choice of the new label, which the
+lumping makes unnecessary. An insert into a full system (N = capacity) is the identity: the
+target is restricted to N ≤ capacity, and no transition crosses the restriction.
+
+N = 0 is a valid Z configuration. `Displace`, `Reshape` and Open act on it as the identity,
+and Insert leaves it.
+
+**Compressibility.** In the grand-canonical ensemble ∂⟨N⟩/∂μ = β⟨δN²⟩, so
+
+    κ_T = (1/n²) ∂n/∂μ |_{β,V} = β V ⟨δN²⟩ / ⟨N⟩²,   n = ⟨N⟩/V, V = L^d.
+
+`Compressibility` accumulates N² and N jointly (`RatioAccumulator`) and estimates
+κ_T = βV(⟨N²⟩ - ⟨N⟩²)/⟨N⟩² from the two means. Its error is that of the linearised series
+c_a N² + c_b N with c_a = βV/⟨N⟩² and c_b = -2βV⟨N²⟩/⟨N⟩³, the gradient of κ_T in the two
+means, under the blocking of §16.
+
+**G-sector estimators.** The ratio of §12.7 holds sector by sector in n: a G configuration
+of n stored worldlines has the weight e^{βμn} C(n) times that of the canonical extended
+ensemble of n particles, and `measure!` divides each open sample by the C(n) M of its own n.
+Summing over n,
+
+    ⟨a⟩ / ⟨b = 1⟩ = Σ_n P(n) Σ_g ∫∫ f G_{M,n} ,   P(n) = e^{βμn} Z_n / Σ_m e^{βμm} Z_m ,
+
+the average over the particle number of the canonical estimate, with G_{M,n} the Green's
+function of n particles propagated with H. `GreensFunction` is this average unchanged: the
+grand-canonical Green's function ⟨ψ†(y, t) ψ(x, 0)⟩ propagated with K = H - μN is
+e^{-μt} times it, because ψ lowers N by one for the time t. A quantity per particle is not
+an average of per-particle samples: dividing each open sample by its own n would give
+Σ_n P(n) G_n/n, which is not the fraction ⟨n₀⟩/⟨N⟩ of the ensemble. `CondensateFraction` and
+`OneBodyDensityMatrix` therefore take b = N for a closed configuration, so the denominator
+is ⟨N⟩ and
+
+    n₀/N = Σ_n P(n) G_n(τ) / Σ_n P(n) n ,   n(r) = Σ_n P(n) ∫ G_{M,n}(x + r, x; τ) dx / Σ_n P(n) n .
+
+In the canonical ensemble b = N is a constant and both reduce to §12.7. The estimators that
+stay refused in the grand-canonical ensemble are those whose samples presuppose a fixed
+particle number in their normalisation: the pair distribution, the cycle distribution and
+the winding superfluid fraction.
+
+**Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity, with the canonical finite-M
+Z_N and E_N of §11: from the cycle recursion for ideal bosons in the trap and on the ring,
+and for two bosons with a harmonic pair interaction from the separation into centre of mass
+and relative coordinate (Z_2 = (Z_id + Z_ex)/2). ⟨N⟩, κ_T and ⟨E⟩ = Σ_N P(N) E_N follow.
+
+**Validated by** `test/moves/detailed_balance_grand_canonical.jl`, with `OpenClose` carrying
+most of the selection weight: ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional
+unit trap (capacity 8), the same in one dimension under `TakahashiImada` at τ = 2, where the
+inserted beads carry W, of bosons with a harmonic pair interaction κ = 3 in the
+one-dimensional trap (capacity 2, so the pair action of an inserted or removed worldline
+enters every transition between one and two particles), and of free bosons on a ring
+(capacity 8), each against the exact values. Every factor of A_insert and A_remove, removed
+or altered one at a time, makes one of these comparisons fail. The correction W - V =
+(τ²/24)x² of the inserted beads grows as τ³ per worldline, so the `TakahashiImada` case runs
+at τ = 2 (β = 8, M = 4) in one dimension, where the insert ratio, which carries L^d, is
+small enough for the min(1, ·) not to hide it, in the box L = 10, where the minimum-image
+links do not bias the trap. Weighing the inserted beads with V instead of W moves ⟨N⟩ from
+0.89 to 1.28 there, ten standard errors. No exact finite-M reference exists for the
+contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
+grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
+checks every cache with `check_invariants` while N runs through 0..capacity, with each
+interaction and both actions. `test/observables/worm_estimators_grand_canonical.jl` compares
+G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
+μ = -1, where P(n) is near uniform and falls by about e per particle) with the
+averages over P(n) of the canonical references of §12.7.
 
 ## 13. Winding number (`WindingNumber`)
 
