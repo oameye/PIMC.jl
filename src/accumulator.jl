@@ -166,3 +166,146 @@ function combined_variance(acc::RatioAccumulator, level::Int, ca::Float64, cb::F
     covariance = (block_variance(acc.sum, level) - va - vb) / 2
     return max(ca^2 * va + 2 * ca * cb * covariance + cb^2 * vb, 0.0)
 end
+
+# Block histograms a `HistogramAccumulator` holds: twice the fewest blocks an error rests on,
+# so that merging pairs of a full set leaves `MIN_BLOCKS`.
+const NBLOCKS = 2 * MIN_BLOCKS
+
+"""
+    HistogramAccumulator(npoints; denominators = 1)
+
+Batch-means analysis of a histogram or profile whose `npoints` points are ratios of two
+averages, ⟨aᵢ⟩/⟨bᵢ⟩, sampled together. Each sample adds to the numerators aᵢ of its points
+([`add_numerator!`](@ref PIMC.add_numerator!)) and to the denominators
+([`add_denominator!`](@ref PIMC.add_denominator!)), and ends with
+[`end_sample!`](@ref PIMC.end_sample!). With `denominators = 1` every point shares one
+denominator, such as the number of samples or of closed configurations; with
+`denominators = npoints` point i has its own, such as the density of the bin of a local
+fraction. Throws an `ArgumentError` for any other count.
+
+The samples are summed into consecutive blocks of equal length, 64 of them: when every block
+is complete, neighbours are merged in pairs and the block length doubles, so a run of any
+length ends with 32 to 63 complete blocks, each as long as the run divided by that number.
+The memory is 64 histograms of numerators and 64 of denominators, whatever the run length,
+and a sample costs only its additions, as for a histogram of means; the error of each point
+follows from the spread of its block means ([`estimate`](@ref)).
+"""
+mutable struct HistogramAccumulator
+    const numerators::Matrix{Float64}    # npoints × NBLOCKS: numerator sums of each block
+    const denominators::Matrix{Float64}  # 1 or npoints × NBLOCKS: denominator sums of each block
+    block_length::Int                    # samples per complete block
+    complete::Int                        # complete blocks; the next one is being filled
+    filling::Int                         # samples in the block being filled
+    function HistogramAccumulator(npoints::Integer; denominators::Integer = 1)
+        npoints >= 1 || throw(ArgumentError("a histogram needs at least one point, got $npoints"))
+        denominators in (1, npoints) ||
+            throw(ArgumentError("a histogram of $npoints points has 1 or $npoints denominators, got $denominators"))
+        return new(zeros(npoints, NBLOCKS), zeros(denominators, NBLOCKS), 1, 0, 0)
+    end
+end
+
+"""
+    add_numerator!(acc::HistogramAccumulator, i, a)
+
+Add `a` to the numerator of point `i` in the current sample.
+"""
+Base.@propagate_inbounds function add_numerator!(acc::HistogramAccumulator, i::Int, a::Float64)
+    @boundscheck checkbounds(acc.numerators, i, 1)
+    # bounds: i checked above or by the caller; complete < NBLOCKS between samples, as
+    # `end_sample!` merges the blocks when the last one completes
+    @inbounds acc.numerators[i, acc.complete + 1] += a
+    return acc
+end
+
+"""
+    add_denominator!(acc::HistogramAccumulator, j, b)
+
+Add `b` to denominator `j` in the current sample: `j = 1` when the points share one
+denominator, the point otherwise.
+"""
+Base.@propagate_inbounds function add_denominator!(acc::HistogramAccumulator, j::Int, b::Float64)
+    @boundscheck checkbounds(acc.denominators, j, 1)
+    # bounds: j checked above or by the caller; complete < NBLOCKS between samples, as
+    # `end_sample!` merges the blocks when the last one completes
+    @inbounds acc.denominators[j, acc.complete + 1] += b
+    return acc
+end
+
+"""
+    end_sample!(acc::HistogramAccumulator)
+
+Close the current sample: what [`add_numerator!`](@ref PIMC.add_numerator!) and
+[`add_denominator!`](@ref PIMC.add_denominator!) added since the last call is one sample. A
+sample may add nothing, and then counts with zero numerators and denominators.
+"""
+function end_sample!(acc::HistogramAccumulator)
+    acc.filling += 1
+    acc.filling == acc.block_length || return acc
+    acc.filling = 0
+    acc.complete += 1
+    acc.complete == NBLOCKS && merge_blocks!(acc)
+    return acc
+end
+
+"""
+Merge the complete blocks in neighbouring pairs into `NBLOCKS ÷ 2` blocks of twice the
+length, and clear the others.
+"""
+function merge_blocks!(acc::HistogramAccumulator)
+    for sums in (acc.numerators, acc.denominators)
+        for k in 1:(NBLOCKS ÷ 2), i in axes(sums, 1)
+            sums[i, k] = sums[i, 2k - 1] + sums[i, 2k]
+        end
+        fill!(view(sums, :, (NBLOCKS ÷ 2 + 1):NBLOCKS), 0.0)
+    end
+    acc.complete = NBLOCKS ÷ 2
+    acc.block_length *= 2
+    return acc
+end
+
+Base.length(acc::HistogramAccumulator) = acc.complete * acc.block_length + acc.filling
+
+"""
+    estimate(acc::HistogramAccumulator) -> (; mean, error)
+
+For every point i, the ratio Rᵢ = ⟨aᵢ⟩/⟨bᵢ⟩ of the means over all samples and its standard
+error, as vectors. The error is that of the linearised series (aᵢ - Rᵢ bᵢ)/⟨bᵢ⟩ (delta method,
+as for [`RatioAccumulator`](@ref)), from the spread of its means over the k complete blocks:
+the naive standard error of k block means, which is the error of the mean once a block is
+much longer than the autocorrelation time. k lies between 32 and 63 once the run has 32
+samples, so the error rests on as many nearly independent block means, and the pulls
+(mean - exact)/error of a run long against its autocorrelation time follow Student's t
+with k - 1 degrees of freedom, of variance 1.03 to 1.07. A run not much longer than its
+autocorrelation time reports too small an error, as for [`BinningAccumulator`](@ref); the
+block means cannot tell. A point whose denominator sums to zero, such as a bin no sample
+reached, has mean and error zero. Throws an `ArgumentError` with fewer than two samples, and
+when a shared denominator sums to zero, so that no point is defined.
+"""
+function estimate(acc::HistogramAccumulator)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    A, B, k = acc.numerators, acc.denominators, acc.complete
+    npoints, shared = size(A, 1), size(B, 1) == 1
+    shared && sum(view(B, 1, :)) == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
+    mean, error = zeros(npoints), zeros(npoints)
+    for i in 1:npoints
+        j = shared ? 1 : i
+        b = sum(view(B, j, :))
+        b == 0 && continue
+        R = sum(view(A, i, :)) / b
+        mean[i] = R
+        # block means of a - R b over the complete blocks, in units of the block mean of b
+        b̄ = sum(view(B, j, 1:k)) / k
+        b̄ == 0 && continue
+        z̄ = sum(view(A, i, 1:k)) / k - R * b̄
+        v = 0.0
+        for l in 1:k
+            v += (A[i, l] - R * B[j, l] - z̄)^2
+        end
+        error[i] = sqrt(v / (k - 1) / k) / abs(b̄)
+    end
+    return (; mean, error)
+end
+
+"""Number of points of the histogram."""
+npoints(acc::HistogramAccumulator) = size(acc.numerators, 1)

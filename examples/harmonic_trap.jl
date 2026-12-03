@@ -20,7 +20,7 @@ function main(; N = 4, β = 2.0, τ = 0.125, κ = 0.5, seed = 1)
     println("  virial energy         $(Ev.mean) ± $(Ev.error)")
     println("  ⟨r²⟩ per pair         $(r2.mean) ± $(r2.error)")
     println("  exchange fraction     $(x.mean) ± $(x.error)")
-    println("  cycle lengths         ", last(distribution(obs.cycles)))
+    println("  cycle lengths         ", distribution(obs.cycles).mean)
     println("  acceptance            ", map(acceptance_rate, moves))
     return nothing
 end

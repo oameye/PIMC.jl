@@ -24,7 +24,7 @@ function replica_densities(c, build; replicas = 32, steps = 100_000)
     return map(1:replicas) do seed
         s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed)
         (d,) = sample!(s, build(s), (Density(s; c.nbins),); thermalisation = 10_000, steps)
-        reshape(last(distribution(d)), c.nbins, c.nbins)
+        reshape(distribution(d).mean, c.nbins, c.nbins)
     end
 end
 
@@ -85,7 +85,7 @@ end
     samples = map(1:32) do seed
         s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed)
         (d,) = sample!(s, moves(s), (Density(s; nbins),); thermalisation = 10_000, steps = 100_000)
-        reshape(last(distribution(d)), nbins, nbins)
+        reshape(distribution(d).mean, nbins, nbins)
     end
     @test consistent([a .- density for a in samples])
     @test consistent([[sum((a .- density) .* density)] for a in samples])

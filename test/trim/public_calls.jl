@@ -5,7 +5,7 @@
 # minutes. A new public feature enters through a workload (workloads/workloads.jl) or a
 # call below.
 using PIMC
-using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
+using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
@@ -149,3 +149,12 @@ estimate(acc), length(acc)
 ratio = RatioAccumulator()
 foreach(k -> push!(ratio, sin(k), 2.0 + cos(k)), 1:100)
 estimate(ratio), length(ratio)
+for denominators in (1, 4)
+    histogram = HistogramAccumulator(4; denominators)
+    for k in 1:100
+        add_numerator!(histogram, mod1(k, 4), sin(k))
+        add_denominator!(histogram, mod1(k, denominators), 2.0)
+        end_sample!(histogram)
+    end
+    estimate(histogram), length(histogram)
+end

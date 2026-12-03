@@ -31,6 +31,7 @@ end
     @test !isinteger(mean_square_winding(small))
     w = WindingNumber(small; wmax = 6)
     observe!(w, small)
+    observe!(w, small)      # two identical samples, as for the mean square
     windings, P = distribution(w)
     @test sum(P) ≈ 1
     @test count(>(0), P) > 1                    # one configuration, several windings
@@ -63,7 +64,7 @@ end
     # ⟨W²⟩ is near 2λβ/L² = 0.89 for a thermal wavelength above the box, so many samples wind
     @test estimate(none) == estimate(all_windings)
     @test estimate(all_windings).mean > 0.5
-    @test distribution(none) == (0:0, [1.0])
+    @test distribution(none) == (; axis = 0:0, mean = [1.0], error = [0.0])
     windings, P = distribution(all_windings)
     @test sum(P) ≈ 1
     @test sum(w^2 * p for (w, p) in zip(windings, P)) ≈ estimate(all_windings).mean
@@ -84,7 +85,7 @@ end
     @test sum(P) ≈ 1
     @test sum(P[abs.(windings) .> 10]) > 0.1    # beyond wmax + 8 for wmax = 2
     inner = P[abs.(windings) .<= 2]
-    @test last(distribution(narrow)) ≈ inner ./ sum(inner) rtol = 1.0e-12
+    @test distribution(narrow).mean ≈ inner ./ sum(inner) rtol = 1.0e-12
     @test_throws ArgumentError measure!(System(NoPotential(); N = 2, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11), moves, (narrow,); steps = 10)
 end
 
@@ -134,7 +135,7 @@ end
             thermalise!(s, moves; steps = 200)
             f, d = WindingSuperfluidFraction(s; nbins), Density(s; nbins)
             foreach(_ -> (observe!(f, s); observe!(d, s)), 1:2)   # `estimate` needs two samples
-            local_fraction, density = last(distribution(f)), last(distribution(d))
+            local_fraction, density = distribution(f).mean, distribution(d).mean
             global_fraction = estimate(f).mean
             wound += global_fraction > 0
             @test sum(local_fraction .* density) * Δ^dim / nparticles(s) ≈ global_fraction rtol = 1.0e-10 atol = 1.0e-14
@@ -153,8 +154,8 @@ end
     @test collect(axis) == [0.0]
     @test fraction[1] ≈ estimate(one).mean rtol = 1.0e-10
     @test estimate(grid) == estimate(one)
-    @test first(distribution(grid)) == first(distribution(density))
-    @test length(last(distribution(grid))) == 25
+    @test distribution(grid).axis == distribution(density).axis
+    @test length(distribution(grid).mean) == 25
     @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 0)
     @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4, wmax = 2)
     @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4.0)

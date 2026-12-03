@@ -52,7 +52,7 @@ end
     rows = replicas(1:32) do seed
         s = System(c.lattice; c.N, c.M, β, L, λ, dim = 1, seed)
         (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 200_000)
-        vcat(last(distribution(f)), estimate(f).mean)
+        vcat(distribution(f).mean, estimate(f).mean)
     end
     @info "lattice ring, N = $(c.N), M = $(c.M), local superfluid fraction" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
     @test vanishes(rows, vcat(reference.profile, reference.fraction))
