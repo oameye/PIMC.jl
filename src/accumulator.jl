@@ -79,14 +79,83 @@ measurement.
 function estimate(acc::BinningAccumulator)
     n = acc.counts[1]
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    mean = acc.total / n
-    variance = block_variance(acc, 1)
-    err = sqrt(variance / n)
+    variance = level -> block_variance(acc, level)
+    err, effective_samples = blocked_error(variance, acc.counts)
+    return (; mean = acc.total / n, error = err, effective_samples)
+end
+
+"""
+Standard error of the mean and effective sample size of a series of `n = counts[1]`
+samples, from the unbiased variance `variance(level)` of its block means at each level: the
+largest standard error over level 1 and the levels that hold at least 32 blocks, and
+n_eff = variance(1)/error², or 0 when the error is 0.
+"""
+function blocked_error(variance::F, counts::Vector{Int}) where {F}
+    v₁ = variance(1)
+    err = sqrt(v₁ / counts[1])
     for level in 2:NLEVELS
-        k = acc.counts[level]
+        k = counts[level]
         k >= MIN_BLOCKS || break
-        err = max(err, sqrt(block_variance(acc, level) / k))
+        err = max(err, sqrt(variance(level) / k))
     end
-    effective_samples = err > 0 ? variance / err^2 : 0.0
-    return (; mean, error = err, effective_samples)
+    effective_samples = err > 0 ? v₁ / err^2 : 0.0
+    return err, effective_samples
+end
+
+"""
+    RatioAccumulator()
+
+Blocking analysis of the ratio ⟨a⟩/⟨b⟩ of the means of two series sampled together, for an
+estimator that is a quotient of two averages. Its error is that of the linearised series
+(a - R b)/⟨b⟩ with R the ratio (delta method), taken by the same blocking as
+[`BinningAccumulator`](@ref): at each level the variance of a - R b follows from the block
+variances of a, b and a + b.
+"""
+struct RatioAccumulator
+    numerator::BinningAccumulator
+    denominator::BinningAccumulator
+    sum::BinningAccumulator
+    RatioAccumulator() = new(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
+end
+
+function Base.push!(acc::RatioAccumulator, a::Float64, b::Float64)
+    push!(acc.numerator, a)
+    push!(acc.denominator, b)
+    push!(acc.sum, a + b)
+    return acc
+end
+
+Base.length(acc::RatioAccumulator) = length(acc.numerator)
+
+"""
+    estimate(acc::RatioAccumulator) -> (; mean, error, effective_samples)
+
+The ratio R = ⟨a⟩/⟨b⟩ of the means, its standard error and its effective sample size, all
+three those of the linearised series (a - R b)/⟨b⟩ under the blocking of
+[`BinningAccumulator`](@ref). The error is the largest over the levels that hold at least
+32 blocks, and never less than the naive error σ/√n of that series; the effective sample
+size is σ²/error², with σ² the sample variance of the linearised series, so it means what
+it means for a single series: n_eff well above 200 for a calibrated error, and 0 when the
+error is 0.
+"""
+function estimate(acc::RatioAccumulator)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
+    b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
+    R = ā / b̄
+    variance = level -> linearised_variance(acc, level, R) / b̄^2
+    err, effective_samples = blocked_error(variance, acc.numerator.counts)
+    return (; mean = R, error = err, effective_samples)
+end
+
+"""
+Variance of the block means of a - R b at `level`, from the block variances of a, b and
+a + b: Var(a) - 2R Cov(a, b) + R² Var(b), with Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2.
+Clamped at zero, which rounding can undershoot when a - R b barely fluctuates.
+"""
+function linearised_variance(acc::RatioAccumulator, level::Int, R::Float64)
+    va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
+    covariance = (block_variance(acc.sum, level) - va - vb) / 2
+    return max(va - 2R * covariance + R^2 * vb, 0.0)
 end

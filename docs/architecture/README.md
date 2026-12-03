@@ -13,14 +13,14 @@ each under the file that defines it. Both are review rules.
 
 | File | Owns | Public surface |
 |---|---|---|
-| `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
-| `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
-| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `NoPotential`, `HarmonicTrap`, `OpticalLattice`, `integer_lattice`, `potential`, `virial`, `confining`, `cloud_size`, `check_dimension` |
+| `geometry.jl` | periodic box arithmetic, minimum-image distances, periodic images of links, free-particle bridges | `levy_bridge!` |
+| `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `RatioAccumulator`, `estimate` |
+| `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `NoPotential`, `HarmonicTrap`, `OpticalLattice`, `integer_lattice`, `potential`, `virial`, `confining`, `cloud_size`, `check_dimension`, `periods` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `prepare_interaction`, `ContactPropagator2D` |
 | `system.jl` | the configuration and every write to it; `positions` is a read-only view | `System`, `nparticles`, `nslices`, `timestep`, `rng_seed`, `positions`, `check_invariants`, `Sector`, `sector` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_ratio`, `attempts` |
-| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `distribution`, `observe!` |
+| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `SuperfluidFraction`, `RotationalSuperfluidFraction`, `distribution`, `observe!` |
 | `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!` |
 
 ```
@@ -39,7 +39,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
-| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) up to rounding | `System` | every coordinate in the closed box [-L/2, L/2] | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
+| bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) | `System` | every coordinate in the box [-L/2, L/2) | `initialise_paths!` (construction), `write_chain!`, `shift_worldline!`, `exchange_tails!`; `positions(s)` is read-only, and only the invariant tests write through `parent` |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!` |
 | worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!` |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |

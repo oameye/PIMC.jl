@@ -1,7 +1,23 @@
 # Periodic box [-L/2, L/2)^dim of side L, and free-particle bridges.
 
-"""Map a coordinate into the periodic interval [-L/2, L/2)."""
-@inline wrap(x::Float64, L::Float64) = x - L * floor((x + L / 2) / L)
+"""
+Map a coordinate into the periodic interval [-L/2, L/2). A coordinate of the interval is
+returned as it is, so wrapping is idempotent and never moves a stored bead. The result lies
+in the interval for every finite input.
+"""
+@inline function wrap(x::Float64, L::Float64)
+    h = L / 2
+    # |x| < L/2 gives |x/L| < 1/2 after rounding too, hence the period 0 and y = x exactly;
+    # the ties ±1/2 round to the even period 0
+    y = x - L * round(x / L)
+    # the nearest period leaves y in [-L/2, L/2] up to a few units in the last place: bring
+    # the lower excess back by one period, and identify y at or above L/2 with -L/2. For
+    # y < -L/2 the sum y + L is exact and below L/2; it lies below -L/2 only for |x| beyond
+    # 2⁵³ periods, where a float resolves no position in the box. Both tests read y alone,
+    # so they do not wait for each other.
+    a = y + L
+    return ifelse(y < -h, ifelse(a < -h, -h, a), ifelse(y >= h, -h, y))
+end
 
 """Minimum-image representative of a coordinate difference."""
 @inline min_image(dx::Float64, L::Float64) = dx - L * round(dx / L)
@@ -25,13 +41,20 @@ const MAX_IMAGES = 64
 const IMAGES_VANISH = 40.0
 
 """
+Whether the images Δ ± nL of a minimum-image coordinate difference of size `reach` can be
+left out of a Gaussian exp(-c x²): their weight relative to Δ itself is below 2⁻⁵³ (see
+`IMAGES_VANISH`).
+"""
+@inline images_vanish(reach::Float64, L::Float64, c::Float64) = c * L * (L - 2 * reach) > IMAGES_VANISH
+
+"""
 Weight w of the images Δ ± nL, n ≥ 1, of a minimum-image coordinate difference Δ relative to
 Δ itself, for a Gaussian exp(-c x²): Σ_{n≠0} exp(-c[(Δ + nL)² - Δ²]). Returns zero when
 1 + w is exactly 1 in Float64 (see `IMAGES_VANISH`), and stops adding images once a term no
 longer changes the sum; the terms decrease with n, so no later one would.
 """
 @inline function image_weight(Δ::Float64, L::Float64, c::Float64)
-    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return 0.0
+    images_vanish(abs(Δ), L, c) && return 0.0
     total = 0.0
     for n in 1:MAX_IMAGES
         term = exp(-c * n * L * (n * L + 2Δ)) + exp(-c * n * L * (n * L - 2Δ))
@@ -55,6 +78,125 @@ It reduces to -|Δ|²/4λt when no other image contributes.
         images += log(1 + image_weight(Δ, L, c))
     end
     return -rr / (4 * λ * t) + images
+end
+
+"""
+First and second moments, ⟨Δ + nL⟩ and ⟨(Δ + nL)²⟩, over the images n of a minimum-image
+coordinate difference Δ, weighted by the Gaussian exp(-c (Δ + nL)²): the mean displacement
+and squared length a link of the torus propagator has given its end points. They are Δ and
+Δ² when the other images vanish, and the sum stops once a term no longer changes the total
+weight.
+"""
+function image_moments(Δ::Float64, L::Float64, c::Float64)
+    images_vanish(abs(Δ), L, c) && return Δ, Δ^2
+    weight, first, square = 1.0, Δ, Δ^2
+    for n in 1:MAX_IMAGES
+        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+        weight + up + down == weight && break
+        weight += up + down
+        first += up * (Δ + n * L) + down * (Δ - n * L)
+        square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
+    end
+    return first / weight, square / weight
+end
+
+"""
+Image sums of the link between two points of the box under the torus propagator over a
+time t, with the images n of every coordinate weighted by exp(-(Δₐ + nL)²/4λt):
+
+- `square = Σₐ ⟨(Δₐ + nL)²⟩`, the mean squared length of the link (thermodynamic energy);
+- `excess = Σₐ ⟨nL (Δₐ + nL)⟩ = Σₐ [⟨(Δₐ + nL)²⟩ - Δₐ ⟨Δₐ + nL⟩]`, the part of it that the
+  virial of the link, Δ·∇ of its action, does not contain (virial energy).
+
+They are the squared minimum-image distance and zero when no other image contributes.
+"""
+function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+    c = 1 / (4 * λ * t)
+    square, excess = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        first, second = image_moments(Δ, L, c)
+        square += second
+        excess += second - Δ * first
+    end
+    return square, excess
+end
+
+"""
+Largest image index |n| in which a minimum-image coordinate difference can have weight under
+a Gaussian exp(-c x²) in a box of side L. The image sums stop at the first n whose two terms
+no longer change a total of at least one, and for |Δ| ≤ L/2 those terms,
+exp(-cn²L²) 2cosh(2cnLΔ), are largest at |Δ| = L/2, where they are
+exp(-cL²n(n-1)) + exp(-cL²n(n+1)). The reach is the last n before that sum falls to 2⁻⁵⁴,
+half of the 2⁻⁵³ that a total of at least one can no longer register. It is at least one:
+a difference of L/2 has equal weight in two images.
+"""
+function image_reach(L::Float64, c::Float64)
+    a = c * L^2
+    for n in 2:MAX_IMAGES
+        exp(-a * n * (n - 1)) + exp(-a * n * (n + 1)) <= 2.0^-54 && return n - 1
+    end
+    return MAX_IMAGES
+end
+
+"""
+Convolve the distribution `from` of an integer, held on the indices lo:hi, with the
+distribution of the image index n of a minimum-image coordinate difference Δ (weights
+exp(-c (Δ + nL)²), |n| ≤ `reach`), and write the result to `to`: `to[k + n] = Σ p(n) from[k]`.
+Returns the range the result is held on: `(lo - n, hi + n)`, with n the largest image that
+has weight, less the entries at either end that are exactly zero. Leaving those out drops
+nothing, and it keeps the range of a long convolution to where the distribution is
+representable in double precision instead of the full reach of its images. `to` is not
+written outside `(lo - n, hi + n)`. No weight is dropped when `reach` is the `image_reach`
+of the box.
+"""
+function spread_over_images!(
+        to::Vector{Float64}, from::Vector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
+    )
+    checkbounds(from, lo:hi)
+    checkbounds(to, (lo - reach):(hi + reach))
+    norm = 1 + image_weight(Δ, L, c)
+    # bounds: here and below k ∈ lo:hi and k ± n with 1 ≤ n ≤ reach, checked above
+    @inbounds for k in lo:hi
+        to[k] = from[k] / norm
+    end
+    n = 0
+    while n < reach
+        up, down = exp(-c * (n + 1) * L * ((n + 1) * L + 2Δ)), exp(-c * (n + 1) * L * ((n + 1) * L - 2Δ))
+        norm + up + down == norm && break
+        n += 1
+        @inbounds to[hi + n] = 0.0 # bounds: see above
+        @inbounds to[lo - n] = 0.0 # bounds: see above
+        @inbounds for k in lo:hi # bounds: see above
+            to[k + n] += from[k] * up / norm
+            to[k - n] += from[k] * down / norm
+        end
+    end
+    start, stop = lo - n, hi + n
+    # bounds: start and stop stay within (lo - n):(hi + n), checked above
+    @inbounds while start < stop && to[start] == 0.0
+        start += 1
+    end
+    @inbounds while stop > start && to[stop] == 0.0
+        stop -= 1
+    end
+    return start, stop
+end
+
+"""
+Squared minimum-image distance between two points of the box, and the largest coordinate
+of their minimum-image difference in absolute value.
+"""
+@inline function squared_distance_and_reach(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)
+    rr, reach = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        rr += Δ^2
+        # not `max`, whose NaN and signed-zero handling costs a branch: Δ is finite, and
+        # abs(Δ) and reach are never -0.0
+        reach = ifelse(abs(Δ) > reach, abs(Δ), reach)
+    end
+    return rr, reach
 end
 
 """Zero displacement, for links whose first particle is not shifted."""

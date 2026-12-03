@@ -9,7 +9,9 @@ External one-body potential. A subtype implements
   [`VirialEnergy`](@ref) and halves the largest worm gap of [`worm_moves`](@ref);
 - optionally `cloud_size(V, λ, β)`, the width of the thermal cloud of one particle, from which
   a [`System`](@ref) chooses where its worldlines start;
-- optionally `check_dimension(V, dim)`, throwing an `ArgumentError` for unsupported `dim`.
+- optionally `check_dimension(V, dim)`, throwing an `ArgumentError` for unsupported `dim`;
+- optionally `periods(V)`, the periods of a potential that repeats along the box axes, which
+  the periodic box of a [`System`](@ref) must fit.
 
 `System` is parameterised on the potential type, so evaluation is statically dispatched.
 """
@@ -56,6 +58,18 @@ Throw an `ArgumentError` if `V` is not defined in `dim` dimensions. Called by th
 [`System`](@ref) constructor; the default accepts.
 """
 check_dimension(::AbstractPotential, ::Int) = nothing
+
+"""
+    periods(V::AbstractPotential) -> Vector{Float64}
+
+The periods of `V` along the box axes, which the periodic box of a [`System`](@ref) must fit.
+Either empty (the default), when `V` puts no condition on the box, or one entry per axis:
+entry `d` is the smallest p > 0 with V(x + p e_d) = V(x) for every x, `0.0` when `V` does not
+vary along axis `d` (every box fits), and `Inf` when `V` has no period along it (no box fits).
+A `System` of side `L` requires `L` to be a whole multiple of every entry, since otherwise the
+periodic boundary cuts the potential with a seam.
+"""
+periods(::AbstractPotential) = Float64[]
 
 """Zero potential."""
 struct NoPotential <: AbstractPotential end
@@ -108,6 +122,11 @@ V(x) = depth · |Σⱼ exp(i kⱼ·x)|² / n². A negative `depth` attracts atom
     OpticalLattice(depth, kx, ky)
 
 The same pattern from the wave vectors (kx[j], ky[j]) of the beams; the vectors are copied.
+
+`V` repeats along a box axis only when the components of the wave-vector differences along it
+are commensurate; [`periods`](@ref PIMC.periods) reports the periods, √n along both axes for
+`integer_lattice(n)` at `scale = 1` (5 for n = 25, √65 for n = 65). A beam set without a
+period along an axis, such as five beams at 72°, fits no periodic box.
 
 When every beam has a partner whose wave vector is its negative to within rounding (eight
 units in the last place of |k|), the partner is taken as exactly opposite and the pattern is
@@ -163,6 +182,36 @@ function OpticalLattice(depth::Real, angles::AbstractVector{<:Real}; scale::Real
     isfinite(depth) && all(isfinite, angles) || throw(ArgumentError("depth and angles must be finite"))
     0 < scale < Inf || throw(ArgumentError("scale must be positive and finite"))
     return OpticalLattice(Float64(depth), [2π * scale * sin(a) for a in angles], [2π * scale * cos(a) for a in angles])
+end
+
+# V is Σᵢⱼ exp(i(kᵢ - kⱼ)·x) times depth/n², a sum of Fourier components at the wave-vector
+# differences with positive coefficients, so V(x + p e_d) = V(x) for every x exactly when
+# (kᵢ - kⱼ)_d p ∈ 2πℤ for every pair. The smallest such p is 2π over the greatest common
+# divisor g of these components; the differences from one beam generate all of them. g is
+# found by Euclid's algorithm on reals: components below 10⁻⁹ |k|max count as zero (their
+# rounding), and a g below 10⁻⁶ |k|max, a period beyond a million wavelengths, is taken as
+# none, as for an irrational ratio of components.
+function periods(V::OpticalLattice)
+    V.depth == 0 && return Float64[]
+    kx, ky = V.paired ? ([V.kx; -V.kx], [V.ky; -V.ky]) : (V.kx, V.ky)
+    kmax = maximum(hypot.(kx, ky))
+    return [axis_period(kx, kmax), axis_period(ky, kmax)]
+end
+
+function axis_period(k::Vector{Float64}, kmax::Float64)
+    tol = 1.0e-9 * kmax
+    g = 0.0
+    for kj in k
+        a, b = minmax(g, abs(kj - first(k)))
+        while a > tol
+            a, b = abs(b - a * round(b / a)), a
+            a, b = minmax(a, b)
+        end
+        g = b
+    end
+    g <= tol && return 0.0
+    g < 1.0e-6 * kmax && return Inf
+    return 2π / g
 end
 
 function check_dimension(::OpticalLattice, dim::Int)

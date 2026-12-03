@@ -2,7 +2,7 @@
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
 using PIMC, Test
-using PIMC: potential, virial, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
+using PIMC: potential, virial, periods, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
     interaction_range, supports_virial, prepare_interaction
 
 potentials = [
@@ -39,6 +39,12 @@ end
         @test potential(V, x) isa Float64
         fd = sum(x[i] * (potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2)
         @test virial(V, x) ≈ fd atol = 1.0e-6 rtol = 1.0e-6
+    end
+    # declared periods are periods: none, or one per axis
+    p = periods(V)
+    @test p isa Vector{Float64} && (isempty(p) || length(p) == 2)
+    for d in eachindex(p), x in ([0.3, -0.2], [1.1, 0.4])
+        0 < p[d] < Inf && @test potential(V, x .+ p[d] .* (1:2 .== d)) ≈ potential(V, x) atol = 1.0e-10
     end
 end
 

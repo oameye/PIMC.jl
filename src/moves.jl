@@ -202,10 +202,10 @@ function propose_bridge!(
         bridge[d, m + 1] = finish[d]
     end
     levy_bridge!(s.rng, view(bridge, :, 1:(m + 1)), s.L, s.τ, s.λ)
-    # keep both fixed ends bit-identical to the stored beads: the bridge wraps every column,
-    # and wrapping a coordinate on the edge of the box need not return the same number
+    # keep the last column bit-identical to the stored bead: the bridge moves it to an image
+    # of itself and wraps it back, which need not return the same number. The first column
+    # is only wrapped, which leaves a stored bead as it is.
     for d in 1:s.dim
-        bridge[d, 1] = start[d]
         bridge[d, m + 1] = finish[d]
     end
     return bridge
@@ -577,9 +577,10 @@ as a free bridge from head to tail. The worm records m̄ when it opens and keeps
 as it stays open: the G sector holds the worms with 1 ≤ g ≤ m̄, [`AdvanceRecede`](@ref) does
 not grow a gap beyond it, and closing uses the recorded m̄ in C. The G sector carries the weight
 C = w · (4πλm̄τ)^(-d/2) / (N M m̄) relative to the Z sector, with w the sector weight, so
-with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances are
+with ρ₀(h, t; gτ) the free propagator of the periodic box between head and tail, summed
+over the images of their separation, the acceptances are
 
-    close: min(1, (m̄/g)^(d/2) exp(-|h - t|²/4λgτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
+    close: min(1, (4πλm̄τ)^(d/2) ρ₀(h, t; gτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
     open:  the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links.
 
 w sets the time spent in the G sector and leaves the Z-sector distribution unchanged, and so

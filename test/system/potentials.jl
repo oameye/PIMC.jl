@@ -52,6 +52,34 @@ end
     @test potential(hex, [0.0, 2 / 3]) ≈ 1.0
 end
 
+@testset "Lattice periods" begin
+    using PIMC: periods
+    @test periods(NoPotential()) == Float64[]
+    @test periods(HarmonicTrap(1.0)) == Float64[]
+    # √n along both axes for the lattices of the Integer Lattice Method, divided by the scale
+    @test periods(OpticalLattice(1.0, integer_lattice(1))) ≈ [1, 1]
+    @test periods(OpticalLattice(1.0, integer_lattice(1); scale = 0.5)) ≈ [2, 2]
+    @test periods(OpticalLattice(1.0, integer_lattice(25))) ≈ [5, 5]
+    @test periods(OpticalLattice(1.0, integer_lattice(65))) ≈ [√65, √65]
+    # the wave vectors 2π(±1, ±1)/√2 differ by multiples of 2π√2: period 1/√2, not √2
+    @test periods(OpticalLattice(1.0, integer_lattice(2))) ≈ [1 / √2, 1 / √2]
+    # three beams at 120°: periodic along each axis, with periods in an irrational ratio
+    @test periods(OpticalLattice(1.0, [2π * k / 3 for k in 0:2])) ≈ [2 / √3, 2 / 3]
+    # five beams at 72°: the components differ by the golden ratio, so no period
+    @test periods(OpticalLattice(1.0, [2π * k / 5 for k in 0:4])) == [Inf, Inf]
+    # two counter-propagating beams along y: constant along x, cos²(2πy) along y
+    @test periods(OpticalLattice(1.0, [0.0, π])) ≈ [0, 0.5] atol = 1.0e-12
+    @test periods(OpticalLattice(0.0, integer_lattice(25))) == Float64[]
+    for lattice in (integer_lattice(25), integer_lattice(65), [2π * k / 3 for k in 0:2]), d in 1:2
+        V = OpticalLattice(1.0, lattice; scale = 0.7)
+        p = periods(V)[d]
+        e = p .* (1:2 .== d)
+        x = [0.37, -1.21]
+        @test potential(V, x .+ e) ≈ potential(V, x) atol = 1.0e-10
+        @test !isapprox(potential(V, x .+ e ./ 2), potential(V, x); atol = 1.0e-6)
+    end
+end
+
 @testset "Cloud size" begin
     using PIMC: cloud_size
     @test cloud_size(NoPotential(), 0.5, 1.0) == Inf

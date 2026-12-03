@@ -2,7 +2,8 @@
 
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator's τ
-derivative, the canonical worm algorithm (§12) and the error estimate (§13). It starts from the thesis
+derivative, the canonical worm algorithm (§12), the winding number and the superfluid
+fractions (§13 to §15) and the error estimate (§16). It starts from the thesis
 (arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
@@ -15,48 +16,87 @@ P, stored as `next`. The link leaving bead (p, j) ends at its successor s(p, j):
 The sampled weight is the discretised density matrix in the pair-product form (thesis,
 sections "Path Integral Monte Carlo" and "Small-time propagator"):
 
-    π(X) ∝ Π_{p,j} ρ₀(r_{p,j}, r_{s(p,j)}; τ) · Π_{p,j} exp(-τ V(r_{p,j})) · Π_{j} Π_{p<q} exp(u_{pq,j})
+    π(X) ∝ Π_{p,j} ρ_T(r_{p,j}, r_{s(p,j)}; τ) · Π_{p,j} exp(-τ V(r_{p,j})) · Π_{j} Π_{p<q} exp(u_{pq,j})
 
 where
 
-    ρ₀(x, y; t) = (4πλt)^{-d/2} exp(-|x - y|²/(4λt))
+    ρ_T(x, y; t) = (4πλt)^{-d/2} Π_a Σ_n exp(-(Δ_a + nL)²/(4λt))
 
-is the free propagator with |·| the minimum-image distance, and
+is the free propagator on the torus, with Δ the minimum-image difference of x and y and the
+sum over the periodic images n of every coordinate. Its n = 0 term is the open-space
+propagator ρ₀(x, y; t) = (4πλt)^{-d/2} exp(-|x - y|²/(4λt)). Further,
 
     u_{pq,j} = pair_action(U, |r|², |r′|², |r - r′|², τ, λ)
 
-is ln(ρ_rel/ρ₀_rel) for the relative displacements r and r′ of the pair's link on slice j.
+is ln(ρ_rel/ρ₀_rel) for the minimum-image relative displacements r and r′ of the pair's
+link on slice j.
 
 For bosons every permutation has weight +1, so P is sampled as a variable. Distinguishable
 particles are sampled by leaving out `Permute`, which keeps P the identity.
 
-**Minimum image.** The exact propagator on the torus is a sum over images. π keeps
-only the nearest one. For a link displacement Δ in one coordinate, the next image lies at
-L - |Δ| and carries the relative weight exp(-L(L - 2|Δ|)/(4λτ)), which is about
-exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ) ≪ L). This defines the target, not an error of the
-moves.
+**Periodic images.** ρ_T is the exact free propagator of the periodic box, and it obeys
+the Chapman–Kolmogorov identity on the torus: integrating the product of the m links of a
+segment over its interior beads gives ρ_T(x, y; mτ). For free particles π is therefore
+exact at every M, and the partition function is the sum over the momenta 2πn/L.
 
-A closed path can still wind around the box through many short links, and so can a segment
-of several links between two fixed beads. Summing π over the interior of an m-link segment
-from x to y gives the torus propagator
+The configuration stores wrapped positions only. Which image a link took is not part of
+the state: it is summed over in the weight. For a link displacement Δ in one coordinate the
+image next to the nearest one lies at L - |Δ| and carries the relative weight
+exp(-L(L - 2|Δ|)/(4λτ)), about exp(-L²/(4λτ)) for a typical link (|Δ| of order √(λτ)). In a
+box much larger than √(λτ) the sum reduces to its nearest term and ρ_T to the Gaussian of
+the minimum-image distance; the code evaluates the other images only when they can change
+the result in double precision (§3). When one time step can carry a particle half way
+across the box, with probability erfc(L/(4√(λτ))) per link coordinate, the other images
+contribute, and three places have to account for them:
 
-    ρ_T(x, y; mτ) = (4πλmτ)^{-d/2} Π_a Σ_n exp(-(Δ_a + nL)²/(4λmτ))
+- the moves, which draw every new link from the free walk in unwrapped coordinates and wrap
+  afterwards, so that a wrapped link has the density ρ_T, images included (§3, §12);
+- the weights of segments in the acceptance ratios, which are ρ_T(x, y; mτ) (§6, §12);
+- the estimators that depend on the length of a link, which take its average over the
+  images given the end points (§8, §9).
 
-with Δ the minimum-image difference, up to the single-link truncation above. Every image n
-is a different way round the box, and for mτ of order L²/λ several of them carry weight.
-The moves use ρ_T wherever they need the weight of a segment of more than one link (§3, §6,
-§12); using the nearest image there instead would never propose a winding segment, and
-would bias the chain against winding and long permutation cycles in a box comparable to the
-thermal wavelength.
+Quantities of one slice, such as the potential, the density and the pair distance
+(`PairDistance`), are functions of the wrapped positions: the distance between two beads of
+the same slice is their minimum-image distance on the torus, and no link enters it. They
+need no image average.
 
-Every move below is exact for this π under one condition: each proposed link displacement
-stays below L/2 in every coordinate, so that its unwrapped and minimum-image displacements
-agree. A Gaussian link of variance 2λτ violates it with probability erfc(L/(4√(λτ))) per
-coordinate. In the test suite the smallest margin is the hard-core test of
-`test/moves/moves.jl` (L = 3, λτ = 0.025), where the probability is 2·10⁻¹¹ per link
-coordinate. The workloads lie between 10⁻¹⁵ (`free_N4_M16`) and 10⁻⁸⁸
-(`lattice_N16_M100`). A violating proposal is accepted with a slightly wrong ratio; it is
-too rare to matter at these margins.
+A closed path can also wind around the box through many short links, and so can a segment
+of several links between two fixed beads: every image n of ρ_T(x, y; mτ) is a different way
+round the box, and for mτ of order L²/λ several of them carry weight. Using the nearest
+image there instead would never propose a winding segment, and would bias the chain
+against winding and long permutation cycles in a box comparable to the thermal wavelength.
+
+**Pair action.** u is a function of the wrapped configuration: r and r′ are the
+minimum-image separations of the pair on the two slices of the link, and dd = |r - r′|².
+No move or estimator assigns a link an image, so the chain samples π with this u exactly at
+any time step. What the images of the links decide is how close π comes to the density
+matrix of the torus, and that depends on the kind of pair action.
+
+- A primitive pair potential (`HarmonicPair`), u = -τ(U(r) + U(r′))/2, depends on the
+  separations of single slices only. It is the primitive action of the periodic potential
+  U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
+  image a link takes does not enter it. The exact finite-M reference is the transfer matrix
+  with image-summed links and U of the minimum-image separation.
+- A pair-product factor (`ContactInteraction2D`) is ρ_rel/ρ₀_rel of the relative link from
+  r to r′. With image-summed links the relative link ends at r′ + mL, m = n_p - n_q, for the
+  images n_p and n_q the two links take. With the scattering correction zero beyond the
+  interaction range R < L/2 (`interaction_range`), every m ≠ 0 term is free, and the factor
+  consistent with the image-summed links is 1 + P₀ (e^u - 1), with P₀ the probability under
+  the free link weights, given the four end points, that the relative link ends at r′. π
+  takes P₀ = 1, an error (1 - P₀)(e^u - 1) of the pair-product approximation, not of the
+  sampling. Inside the range 1 - P₀ is bounded by the image weights of the two links,
+  exp(-L(L - 2|Δ|)/(4λτ)) per coordinate, and by the weight of a link of length L/2 - R or
+  more (below that length r′ - r is the difference of the two minimum-image links). Both
+  are negligible when L/2 - R spans several link lengths √(2λτ), which is the condition for
+  using the contact interaction in a box; no test covers it with coarse links.
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
+a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
+at four beads, where a link reaches half way round the ring with probability 0.05.
+`test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicPair` on the same
+ring at four beads, distinguishable and bosons, and particles in a stiff trap on a ring of L = 3.4
+whose links, of thermal length 1.41, carry weight in other images: energy, virial energy, pair distance and exchange
+against the transfer matrix of π.
 
 ## 2. Metropolis–Hastings, the move mixture and tuning
 
@@ -184,9 +224,12 @@ On the torus the bridge between two beads is a mixture over the images of the en
 (§1): image n of coordinate a has probability exp(-(Δ_a + nL)²/(4λmτ)) / Σ_n′ exp(-(Δ_a +
 n′L)²/(4λmτ)), independently for each coordinate because the Gaussian factorises, and given
 the image the interior is the bridge B in unwrapped coordinates. The code draws the image
-(`draw_image`), moves y_m to it, builds the bridge unwrapped and wraps afterwards. The
-density of the proposal is then Π ρ₀(τ)/ρ_T(y₀, y_m; mτ), so with fixed end points the kinetic
-part of π cancels in the acceptance exactly as for the open-space bridge.
+(`draw_image`), moves y_m to it, builds the bridge unwrapped and wraps afterwards. A
+wrapped interior is reached from every unwrapped one that differs from it by box lengths,
+and summing the unwrapped density over them turns each link factor ρ₀(τ) into ρ_T(τ). The
+density of the proposal is then Π ρ_T(τ)/ρ_T(y₀, y_m; mτ), so with fixed end points the
+kinetic part of π cancels in the acceptance exactly as for the open-space bridge, also
+when single links reach across the box.
 
 The image sum is evaluated relative to the nearest image as 1 + w. With
 E = L(L - 2|Δ_a|)/(4λmτ) the nearest other image has relative weight exp(-E) and
@@ -194,6 +237,13 @@ w < 2.1 exp(-E). For E > 40 this is below 2⁻⁵³, so 1 + w is exactly 1 in do
 the other images cannot change the sum and could never be drawn, and the code evaluates
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
+
+The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
+lattice of norm 25 and L = 10 for norm 65) do evaluate the image sum, because `Reshape`
+tunes its window to between 49 and 171 links there. The probability that a bridge
+coordinate takes another image stays below 10⁻¹¹, and runs with and without the image sum
+agree within the statistical error (#54). Neither box is a multiple of the lattice period,
+and `System` rejects both (ADR 0023).
 
 The marginals of B follow from the Brownian bridge. Bead k has mean
 y₀ + (k/m)(y_m - y₀), and two beads k ≤ l have covariance 2λτ k(m-l)/m per coordinate.
@@ -356,46 +406,85 @@ bit.
 
 The partition function at fixed M is Z = ∫ dX π(X). Its logarithm has the τ dependence
 
-    ln π = -(dNM/2) ln(4πλτ) - Σ_links |Δ|²/(4λτ) - τ Σ_{p,j} V + Σ_{j,p<q} u(τ)
+    ln π = -(dNM/2) ln(4πλτ) + Σ_links Σ_a ln Σ_n exp(-(Δ_a + nL)²/(4λτ)) - τ Σ_{p,j} V + Σ_{j,p<q} u(τ)
 
-With E = -∂ ln Z/∂β and ∂/∂β = (1/M) ∂/∂τ at fixed M:
+The τ derivative of a link term is the average of (Δ_a + nL)²/(4λτ²) over the images,
 
-    E = ⟨ dN/(2τ) - Σ|Δ|²/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
+    ⟨(Δ_a + nL)²⟩ = Σ_n (Δ_a + nL)² exp(-(Δ_a + nL)²/(4λτ)) / Σ_n exp(-(Δ_a + nL)²/(4λτ)),
 
-This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`. `pair_action_derivative` is
-∂_τ u at fixed positions.
+the squared length of the link given its wrapped end points. With E = -∂ ln Z/∂β and
+∂/∂β = (1/M) ∂/∂τ at fixed M:
+
+    E = ⟨ dN/(2τ) - Σ_links Σ_a ⟨(Δ_a + nL)²⟩/(4λτ²M) + ΣV/M - Σ ∂_τ u / M ⟩
+
+This is the docstring of `ThermodynamicEnergy` and `thermodynamic_energy`; the first value
+of `link_image_moments` is Σ_a ⟨(Δ_a + nL)²⟩ and reduces to the squared minimum-image
+distance when the other images have no weight (§3). The minimum-image distance alone would
+overestimate the energy, because the longer images of a link are left out: for one free
+particle on a ring with L = 2, β = 1 and M = 16 it gives 0.07175 against the exact 0.06997.
+`pair_action_derivative` is ∂_τ u at fixed positions.
 
 For `HarmonicPair`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
 as in the code.
 
-**Validated by** every scenario test (exact finite-M energies).
+**Validated by** every scenario test (exact finite-M energies); the image average by
+`test/scenarios/free_bosons_periodic.jl` ("Links that reach across the box").
 
 ## 9. Virial energy (`VirialEnergy`)
 
-Let S = -ln π with the primitive action, plus a primitive pair potential if there is one.
-The kinetic part K = Σ|Δ|²/(4λτ) is homogeneous of degree 2 in the bead coordinates. Take
-the identity
+Let S = -ln π with a primitive pair potential if there is one. Take the identity
 
     Σ_{p,j} ∫ ∂/∂r_{p,j} · (r_{p,j} e^{-S}) dX = 0
 
-It holds when the density vanishes at the box boundary, which needs a confining potential
-(`confining`); this is why `VirialEnergy` requires one. It gives
+over the box. It holds when the density vanishes at the faces of the box; otherwise the
+integral is the boundary term L n(±L/2) of each face, which enters the energy divided by 2τ.
+A confining potential (`confining`) is necessary for this and not sufficient: the cloud
+must also be narrow against the box. `VirialEnergy` therefore requires a confining
+potential and a half side L/2 of at least six single-particle cloud sizes (`cloud_size`),
+where a Gaussian cloud has fallen to exp(-18) of its central density. For one particle with
+k = 10, β = 2, M = 4 in a box of L = 1.6, 2.5 cloud sizes, the estimator without this
+condition reads 0.421 against an exact 0.7045, and the boundary term accounts for it. It gives
+dNM = ⟨Σ r·∇S⟩.
 
-    dNM = ⟨Σ r·∇S⟩ = ⟨2K⟩ + τ⟨Σ_{p,j} r·∇V⟩ + τ⟨Σ_{j,p<q} r_{pq}·∇U(r_{pq})⟩
+The kinetic part of S is Σ_links f(D), with f(D) = -Σ_a ln Σ_n exp(-(D_a + nL)²/(4λτ)) for
+the coordinate difference D of the two end points (§1). Every bead is the end of two links,
+so Σ r·∇ of the kinetic part is Σ_links D·∇f(D), and
 
-using Euler's theorem for K and translation invariance of U, which turns
-r_p·∇_p U + r_q·∇_q U into r_pq·∇U. Substituting ⟨Σ|Δ|²/(4λτ²M)⟩ = ⟨2K⟩/(2τM) into §8
-cancels dN/(2τ) and gives
+    D_a ∂f/∂D_a = D_a ⟨D_a + nL⟩ / (2λτ),
 
-    E = ⟨ (1/M) Σ_{p,j} [V + r·∇V/2] + (1/M) Σ_{j,p<q} [U + r·∇U/2] ⟩
+with ⟨·⟩ the image average of §8. The density vanishes at the faces, so a link with weight
+has D equal to its minimum-image difference Δ. For the potential, r·∇V, and for the pair,
+translation invariance turns r_p·∇_p U + r_q·∇_q U into r_pq·∇U(r_pq), with r_pq the
+minimum-image separation when the beads stay within L/4 of the centre of the trap. Hence
+
+    dNM = ⟨ Σ_links Σ_a Δ_a⟨Δ_a + nL⟩/(2λτ) ⟩ + τ⟨Σ_{p,j} r·∇V⟩ + τ⟨Σ_{j,p<q} r_pq·∇U⟩.
+
+The kinetic term of §8 contains ⟨(Δ_a + nL)²⟩ = Δ_a⟨Δ_a + nL⟩ + X_a, with the excess
+
+    X_a = ⟨nL (Δ_a + nL)⟩ = ⟨(Δ_a + nL)²⟩ - Δ_a⟨Δ_a + nL⟩.
+
+Substituting the identity for the first part into §8 cancels dN/(2τ) and gives
+
+    E = ⟨ (1/M) Σ_{p,j} [V + r·∇V/2] + (1/M) Σ_{j,p<q} [U + r·∇U/2] - Σ_links Σ_a X_a/(4λτ²M) ⟩
+
+The excess is zero when a link has no weight in another image, and the estimator is then
+the familiar one without a kinetic term. When one time step can carry a particle across the
+box it is not: the images n ≠ 0 add to the squared length of the link and not to its virial
+Δ·∇f, and leaving X out overestimates the energy (by 0.44 for one particle in the test
+below, against an energy of 0.55). `link_image_moments` returns Σ_a X_a with the squared
+length, and `virial_energy` evaluates it only when an image of some link can contribute,
+the rule of §8, so in a large box the estimator is unchanged bit for bit.
 
 This is exact at finite M for the primitive action. Permutations do not change it, because
-K stays homogeneous of degree 2 for any `next`. The derivation needs a primitive pair
+every link enters in the same way for any `next`. The derivation needs a primitive pair
 potential, so `supports_virial` is false for the pair-product contact propagator.
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
 
-**Validated by** the harmonic scenario tests (virial estimate against the exact energy) and
-`test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
+**Validated by** the harmonic scenario tests (virial estimate against the exact energy),
+`test/scenarios/coarse_links_interacting.jl` (a stiff trap on a ring whose links carry
+weight in other images, one particle and a pair, against the transfer matrix; without the
+image term the virial estimator reads 0.498 against the exact 0.350)
+and `test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
 
 ## 10. Contact propagator derivative
 
@@ -422,6 +511,24 @@ coordinate (`test/helpers/references.jl`).
 
 **Validated by** `test/scenarios/reference_energies.jl`. The mode sum equals the direct
 ring-polymer determinant and reaches the continuum results as M → ∞.
+
+A potential without a closed form has the transfer matrix as its reference
+(`test/helpers/transfer_matrix.jl`). One closed path has Z_M = Tr T^M with
+T(x, y) = e^{-τV(x)/2} ρ_T(x, y; τ) e^{-τV(y)/2} and ρ_T the free propagator of one link on
+the torus, summed over its periodic images. On a
+regular grid the bead integrals become sums that converge faster than any power of the
+spacing for a smooth periodic V, once the spacing is below the link width √(2λτ). The energy
+of §8 is -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M, whose kinetic term is the squared link
+length averaged over the images, and the bead density is T^M(x, x)/Z_M.
+Two particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential
+is V(x₁) + V(x₂) + U(x₁ - x₂), and for bosons the path may close onto the swapped point, which adds
+Tr(S T^M) with S the exchange of the coordinates.
+
+**Validated by** `test/scenarios/transfer_matrix_reference.jl` (harmonic ring polymer, free
+ring down to four beads where the images of a link matter, grid convergence, classical
+limit). It is the reference of
+`test/scenarios/optical_lattice_one_particle.jl`, `test/scenarios/harmonic_pair_ring.jl` and
+`test/scenarios/harmonic_pair_lattice.jl`.
 
 ## 12. Canonical worm algorithm
 
@@ -697,7 +804,240 @@ each fail these tests; a recede beyond m̄ at either end is refused by
 `set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
 
-## 13. Error estimate and effective sample size (`estimate`)
+## 13. Winding number (`WindingNumber`)
+
+Follow a permutation cycle of k particles through its kM links in unwrapped coordinates,
+adding the displacement of each link in turn. The walk ends on a periodic image of its
+first bead, so the displacements of the cycle add up to a lattice vector of the torus.
+Summed over all cycles of a closed path, W_a = (1/L) Σ_links (displacement)_a is the
+winding number: how many times the paths go round the box in coordinate a.
+
+**W is not a function of the configuration.** The configuration stores wrapped beads, and
+the weight of a link is the sum over its images (§1). The link l with minimum-image
+displacement Δ_l in coordinate a went to the image n with probability
+
+    p_l(n) = exp(-(Δ_l + nL)²/(4λτ)) / Σ_n′ exp(-(Δ_l + n′L)²/(4λτ))
+
+independently of every other link and coordinate, because π is a product over links and the
+image sum of each factor is a product over coordinates. The winding of the path is then
+
+    W_a = W⁰_a + Σ_l n_l ,      W⁰_a = (1/L) Σ_l Δ_l
+
+with W⁰ the integer winding of the path that takes the nearest image of every link. Any
+average of a function of W is the average over configurations of its conditional
+expectation over the n_l, which the estimators evaluate in closed form:
+
+    E[W_a² | X] = (W⁰_a + Σ_l ⟨n_l⟩)² + Σ_l Var(n_l)
+    P(W_a = w | X) = (δ_{W⁰_a} ∗ p_1 ∗ p_2 ∗ … )(w)
+
+with ⟨n_l⟩ = (⟨X_l⟩ - Δ_l)/L and Var(n_l) = Var(X_l)/L² from the moments of the link
+displacement X_l = Δ_l + n_lL that the energies use (`image_moments`), and ∗ the convolution
+over the integers (`spread_over_images!`). `estimate` averages Σ_a E[W_a² | X], and `distribution`
+the conditional distribution, over the samples. Averaging over the images instead of
+drawing them leaves the mean unchanged and can only lower the variance.
+
+In a box much larger than √(λτ) every p_l is one at n = 0 in double precision, W = W⁰, and
+a sample is the integer winding of the stored path. The code finds the longest link
+coordinate while it sums the displacements and takes that branch when no image can
+contribute (`images_vanish`, the rule of §3), so the image terms cost nothing there.
+
+The convolution is carried on W - W⁰ and is exact. Each link moves it by at most the image
+reach r of the box, the largest |n| whose weight can change a sum of at least one in double
+precision (`image_reach`): the image terms n are largest at |Δ| = L/2, where they are
+exp(-cL²n(n-1)) + exp(-cL²n(n+1)) with c = 1/(4λτ). The N M links of one coordinate
+therefore keep W - W⁰ within ± N M r, and the buffers of `WindingNumber` have that length,
+so no partial sum leaves them. After each link the entries at either end that are exactly
+zero are dropped from the range carried, which leaves every sum unchanged bit for bit. The
+range then follows the spread of the distribution where it is representable in double
+precision, of order √(N M) windings, instead of growing by the reach of every link, and a
+sample costs of order (N M)^{3/2} rather than (N M)² operations. Only at the end are the windings outside -wmax..wmax left out, so the
+reported P(W) does not depend on wmax beyond that conditioning. A fixed window around
+-wmax..wmax would not do: partial sums of the link images leave it and come back, and on a
+ring with L²/(4λτ) = 2 and M = 256 a margin of 8 windings lost about 1 % of P(-2) for
+wmax = 2.
+
+The nearest-image winding alone is biased when links carry image weight. For one free
+particle on a ring with L = 2, β = 1 and M = 4 (5 % per link) it reads ⟨W²⟩ = 0.171 and
+P(0) = 0.83, where the exact values are 0.215 and 0.787.
+
+Two properties follow.
+
+- `Displace` translates a whole cycle, keeps every Δ_l and so keeps the conditional
+  distribution of W (§4).
+- The distribution of W changes through segments redrawn between fixed beads: `Reshape`,
+  `Permute` and the closing moves of the worm draw the image of the end point with its
+  exact weight (§3), so no dedicated winding move is needed.
+
+W belongs to closed paths; `measure!` samples in the Z sector only.
+
+**Exact reference.** For ideal bosons a cycle of k particles is one free path of length kβ.
+A twist φ of the boundary condition along one coordinate multiplies a path of winding W by
+e^{iφW} and shifts the momenta of that coordinate to (2πm + φ)/L, so
+
+    z_k(φ) = [Σ_m exp(-kβλ((2πm + φ)/L)²)] · [Σ_m exp(-kβλ(2πm/L)²)]^{d-1}
+
+and the canonical recursion Z_n(φ) = (1/n) Σ_k z_k(φ) Z_{n-k}(φ) gives the characteristic
+function ⟨e^{iφW_a}⟩ = Z_N(φ)/Z_N(0). Its Fourier coefficients are the probabilities P(W_a).
+For one particle this is P(W) ∝ exp(-W²L²/(4λβ)), the Poisson resummation of z_1(φ). Free
+links are exact at any M (§1), so the reference does not depend on M
+(`free_boson_winding` in `test/helpers/references.jl`).
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
+a box of the size of the thermal wavelength with the explicit, the canonical and the worm
+move sets, of one particle on a short ring, of one, two and three bosons at M = 4,
+where every link carries image weight, with canonical and worm moves, and of one and two
+bosons at M = 3 in a box of one coarse time step (L²/4λτ = 1.5), where the images ±2 of a
+link carry weight; summing the links over the images ±1 only fails the last by eight times
+its tolerance.
+`test/observables/winding.jl` checks that a sample is an integer in a large box and an
+image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
+that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
+ring where the winding given the beads spreads over ±10 and beyond.
+
+## 14. Superfluid fraction (`SuperfluidFraction`)
+
+Let the walls of the box move with a small velocity v. The normal component follows them
+and the superfluid stays at rest, so the superfluid fraction is the part of the mass that
+does not respond: ρ_s/ρ = (∂²F_v/∂v²)/(Nm) with F_v the free energy in the frame of the
+walls (Pollock and Ceperley, Phys. Rev. B 36, 8343 (1987)). In that frame the density matrix
+is the one at rest with a phase: a path that ends at an image of its start, displaced by
+LW, carries the factor e^{i m v·LW/ħ}. Hence
+
+    e^{-β(F_v - F_0)} = ⟨e^{i m v·WL/ħ}⟩ ,    β (F_v - F_0) = (m²L²/2ħ²) ⟨(v·W)²⟩ + O(v⁴)
+
+and, with ⟨(v·W)²⟩ = v²⟨W²⟩/d for a cubic box and λ = ħ²/2m,
+
+    ρ_s/ρ = m L² ⟨W²⟩ / (ħ² β d N) = L² ⟨W²⟩ / (2 d λ β N)
+
+with W the winding vector of §13. This is the docstring of `SuperfluidFraction`. W enters
+through ⟨W²⟩ alone, so every sample is the conditional mean square E[W² | X] of §13, with
+the images of the links summed over; in a box much larger than √(λτ) it is the squared
+integer winding of the stored path. The
+phase factor is the twist φ = m v L/ħ of §13, so the estimator is the curvature of
+ln Z_N(φ) at φ = 0 and the exact reference of §13 applies unchanged.
+
+The estimator needs the translation of the walls to be a symmetry of the paths' boundary
+condition only: an external potential that is periodic in the box moves with the walls and
+is allowed, and then ρ_s/ρ is below one even at zero temperature. A confining potential
+keeps the paths away from the boundary, every W is zero and the estimator returns zero
+whatever the system does; the constructor rejects it. A trapped system needs the area
+estimator of the non-classical moment of inertia instead (§15).
+
+In an optical lattice the walls carry the lattice, so ρ_s/ρ is the superfluid stiffness of
+the bosons in the lattice in units of the free mass: m/m* at zero temperature for ideal
+bosons, with m* the effective mass at the bottom of the lowest band. ⟨W²⟩ is summed over the
+d box axes, so the estimator is the trace of the superfluid tensor divided by d. The lattice
+must fit the box a whole number of times; otherwise the potential has a seam at the box
+edge, and the paths that wind cross it.
+
+In a finite box the fraction is positive at every temperature. For one free particle on a
+ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
+4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
+dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
+fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
+and worm moves, where the squared nearest-image winding would read 0.686 for one particle. `test/observables/winding.jl` checks the prefactor against
+`WindingNumber` with d = 3 and λ ≠ 1/2, and the rejection of a trap.
+
+## 15. Rotational superfluid fraction (`RotationalSuperfluidFraction`)
+
+Let the system rotate slowly with angular velocity ω about the axis through the origin
+normal to the plane of the first two coordinates. The normal component turns with it and the
+superfluid does not, so the superfluid fraction is the non-classical part of the moment of
+inertia, ρ_s/ρ = 1 - I/I_cl, with I = (1/β) ∂² ln Z(ω)/∂ω² at ω = 0 for Z(ω) = Tr e^{-β(H - ωL_z)},
+and I_cl = m⟨Σ_i r⊥,i²⟩ the classical moment of inertia (Sindzingre, Klein and Ceperley,
+Phys. Rev. Lett. 63, 1601 (1989)).
+
+**The rotating path integral.** e^{τωL_z} turns a point by the imaginary angle -iτω. Put
+one such factor on every link: the free propagator of the link from r to r' becomes
+ρ₀(r, R r'), and with r·R r' = cosh(τω) r·r' + i sinh(τω) (r × r')·ẑ in the plane, the log of
+the weight of the link changes by
+
+    f_l(ω) = [(cosh τω - 1) r_l·r_{l+1} + i sinh(τω) (r_l × r_{l+1})·ẑ] / (2λτ)
+
+in the in-plane coordinates. With F = Σ_l f_l, ∂² ln Z/∂ω² = ⟨F''⟩ + ⟨F'²⟩ - ⟨F'⟩² at ω = 0,
+F'(0) = i Σ_l (r_l × r_{l+1})·ẑ/(2λ) = iA/λ with A = ½ Σ_l r_l × Δr_l the area the paths
+sweep, ⟨A⟩ = 0 because reversing every path is a symmetry of π, and F''(0) = (τ/2λ) Σ_l r_l·r_{l+1}.
+Hence
+
+    I = -⟨A²⟩/(λ²β) + (1/(2λM)) ⟨Σ_l r_l·r_{l+1}⟩ .
+
+With m = 1/2λ, I_cl = (1/(2λM)) ⟨Σ_beads r⊥²⟩ is the bead average, and Σ_l r_l² = Σ_l r_{l+1}²
+over the links of closed paths, so
+
+    ρ_s/ρ = 1 - I/I_cl = ⟨Σ_l |Δr⊥,l|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ_beads r⊥²/(2λM)⟩ .
+
+This is the docstring of `RotationalSuperfluidFraction`. The ratio of the two averages is
+accumulated by `RatioAccumulator`, whose error is that of the linearised series
+(a - R b)/⟨b⟩ under the same blocking as `BinningAccumulator`.
+
+**Exact at finite M.** For a potential symmetric under the rotation, L_z commutes with V
+and with the kinetic energy, so the rotated links make Z_M(ω) = Tr[ρ_τ^M e^{βωL_z}] with ρ_τ
+the primitive one-step operator: the estimator is the curvature of the free energy at the
+bead count of the run, not only in the limit τ → 0. The link term Σ|Δr⊥|²/(4λM) is what makes
+it so. It tends to Nτ for free links and vanishes as τ → 0, where the estimator becomes the
+area formula 4m²⟨A²⟩/(βħ²I_cl) of the literature, but at finite M it is not small. For one
+particle in the 2D trap at β = 1 and M = 10 it is 0.0412 ± 0.0002 of the exact fraction
+0.1476, and the area formula alone reads 0.1059 ± 0.0009 on the same chain, 48σ below; for
+three bosons at β = 2 and M = 16 the area formula reads 0.568 ± 0.007 against 0.672. For a potential that is not symmetric the
+estimator is the curvature of the discretised Z_M(ω) of the same rotated links.
+
+**The box.** The derivation is for a trap in free space: the rotation turns the free
+propagator of each link, and the area and r⊥ are measured from the trap centre. The run
+samples the torus, and the two coincide when (i) no bead comes near the box edge, so that
+the stored coordinates are the unwrapped ones, the trap has no seam and r × Δr is the area
+of the path, and (ii) no link has weight in another image (§1, `images_vanish`), so that
+the torus propagator of every link is the free one in double precision. For a trapped cloud
+far smaller than the box both hold: (ii) needs |Δ| < L/2 - 20/(cL) for every link,
+c = 1/(4λτ), which links of length √(2λτ) meet unless the box is a few thermal steps wide,
+and (i) is the stronger condition. Then the estimator is exact as it stands, and the image
+moments that the energies use (§8) would return the minimum-image values bit for bit; there
+is nothing to average. When (i) fails, the rotation about the trap centre is not a symmetry
+of the sampled system, which is a lattice of traps with seams, and no image average repairs
+the estimator. The constructor therefore requires, besides a confining potential and at
+least two dimensions, a half side L/2 of at least six single-particle cloud sizes
+(`cloud_size`), the margin of the virial estimator (§9). This is necessary and not
+sufficient, since a repulsive interaction widens
+the cloud beyond that size. For one particle at β = 1, M = 10 (cloud ⟨x²⟩ = 1.08
+per coordinate), boxes of L = 13, 40 and 400 give bit-identical chains and the exact
+fraction within 1.3σ, while L = 6 reads 0.192 ± 0.0015 and L = 4 reads 0.373 ± 0.003
+against 0.1476. A system in a periodic box takes the winding estimator (§14).
+
+A trapped system has a
+positive fraction without exchange: one quantum particle in its ground state does not
+respond to the rotation, so I/I_cl = 2βħΩ n(n+1)/(2n+1) with n the Bose factor of the trap,
+which tends to zero at low temperature.
+
+**Local fraction.** Write the numerator as a sum over links, each link l adding
+|Δr⊥,l|²/(4λM) + A a_l/(λ²β), with a_l = ½ r_l × Δr_l its share of the area, and the
+denominator as a sum over beads of r⊥²/(2λM). Binning both by the distance r⊥ of the first
+bead of the link gives the local fraction ρ_s(r)/ρ(r) of `distribution`. Weighted by the
+denominator its average is the global fraction whenever every bead lies within `rmax`. The
+split is a choice: a link could equally be binned at its other end, and the local values
+can be negative. Only the weighted average is the response to a rotation (Kwon, Paesani and
+Whaley, Phys. Rev. B 74, 174522 (2006), for the area part).
+
+**Exact reference.** For ideal bosons a cycle of k particles is a ring of n = kM beads.
+In the plane, u = x + i·y is one complex ring whose closing link is turned by the angle
+-ikβω, so its modes are e^{iθ_j} with θ_j = (2πj - ikβω)/n and
+
+    z_k(ω) = Π_j 1/(2cosh φ - 2cos θ_j) = 1/(2cosh(nφ) - 2cosh(kβω)) ,   2cosh φ = 2 + τ²Ω²
+
+for the trap frequency Ω, times the ring of the third coordinate in three dimensions. The
+recursion Z_n = (1/n) Σ_k z_k Z_{n-k} and its second derivative, with z_k''(0) =
+2k²β² z_k(0) z_k^plane(0), give I = Z_N''/(βZ_N); the cycle-weighted bead variance gives
+I_cl (`trapped_bosons_rotation` in `test/helpers/references.jl`). The closed form is checked
+against a finite difference of the product over the modes and against the continuum value
+for one particle (`test/scenarios/reference_energies.jl`).
+
+**Validated by** `test/scenarios/harmonic_trap_rotation.jl`: one particle in the 2D trap,
+and three bosons in two and three dimensions with the canonical and the worm moves.
+`test/observables/rotation.jl` checks the systems the estimator accepts, that the local
+fraction in a single bin is the global one, that the estimate does not depend on the box
+once the cloud is far from its edges, and that a box the cloud reaches is refused.
+
+## 16. Error estimate and effective sample size (`estimate`)
 
 The samples x₁ … xₙ of an observable are correlated. With sample variance σ² and integrated
 autocorrelation time τ_int (in samples), the variance of their mean is
@@ -725,7 +1065,12 @@ cancellation between a large mean and small fluctuations, and a constant series 
 variances 0 exactly. There n_eff is defined as 0: the run holds no information about its
 error, and the error 0 is not a perfect measurement.
 
+A ratio of two averages, R = ⟨a⟩/⟨b⟩ (§15), takes the error of the linearised series
+(a - R b)/⟨b⟩ by the same blocking, with Var(a - R b) = Var(a) - 2R Cov(a, b) + R² Var(b) at
+each level. Its n_eff is σ²/error² of that series, the same definition: the error of R and
+its n_eff describe one series, and with a constant b they are exactly those of a/b.
+
 **Validated by** `test/observables/estimate.jl` (white noise, AR(1) with known s, constant
-series) and `test/observables/calibration.jl`: over AR(1) series with a known variance of
+series, a ratio with a constant denominator and one of independent series) and `test/observables/calibration.jl`: over AR(1) series with a known variance of
 the mean and over chains with exact finite-M references, the pulls are calibrated where
 n_eff is a few hundred, and far too wide where n_eff is below 40.

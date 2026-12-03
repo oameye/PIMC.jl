@@ -57,3 +57,31 @@ end
     @test abs(E) < 1.0e-6                                  # all particles in the k = 0 state
     @test f ≈ fill(1 / N, N) atol = 1.0e-6                 # every cycle length equally likely
 end
+
+@testset "The rotating-trap reference is the curvature of ln Z_M(ω)" begin
+    # Independent form: the plane weight of a cycle of n = kM beads as the product over its
+    # complex modes with the closing link turned by -ikβω, and Z_N(ω) from the recursion.
+    function lnZ(β, M, d, N, ω)
+        τ = β / M
+        function z(k)
+            n = k * M
+            plane = real(prod(1 / (2 + τ^2 - 2cos((2π * j - im * k * β * ω) / n)) for j in 0:(n - 1)))
+            return plane * (d == 3 ? exp(mode_lnz(periodic(n), τ, 1.0)) : 1.0)
+        end
+        Z = [1.0]
+        for n in 1:N
+            push!(Z, sum(z(k) * Z[n - k + 1] for k in 1:n) / n)
+        end
+        return log(Z[N + 1])
+    end
+    h = 1.0e-3
+    for (β, M, d, N) in ((1.0, 10, 2, 1), (2.0, 16, 2, 3), (2.0, 16, 3, 3))
+        _, I, I_cl = trapped_bosons_rotation(β, M, d, N)
+        curvature = (lnZ(β, M, d, N, h) - 2lnZ(β, M, d, N, 0.0) + lnZ(β, M, d, N, -h)) / h^2
+        @test I ≈ curvature / β rtol = 1.0e-5
+    end
+    # one particle, continuum: I/I_cl = 2βn(n + 1)/(2n + 1) with n the Bose factor of the trap
+    n = 1 / (exp(1.0) - 1)
+    @test first(trapped_bosons_rotation(1.0, 4000, 2, 1)) ≈ 1 - 2n * (n + 1) / (2n + 1) rtol = 1.0e-5
+    @test last(trapped_bosons_rotation(1.0, 10, 2, 1)) ≈ 2 * mode_x2(periodic(10), 0.1, 1.0, 10, 1.0)   # I_cl = m⟨x² + y²⟩
+end

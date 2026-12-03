@@ -21,12 +21,12 @@ export NoInteraction, HarmonicPair, ContactInteraction2D
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_ratio, attempts
 export thermalise!, measure!
-export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles
+export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, SuperfluidFraction, RotationalSuperfluidFraction
 export estimate, distribution
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
-public AbstractPotential, AbstractInteraction, AbstractMove, BinningAccumulator
-public potential, virial, confining, cloud_size, check_dimension, inversion_symmetric
+public AbstractPotential, AbstractInteraction, AbstractMove, BinningAccumulator, RatioAccumulator
+public potential, virial, confining, cloud_size, check_dimension, periods, inversion_symmetric
 public pair_action, pair_action_derivative, pair_virial, hardcore_radius, interaction_range, supports_virial, prepare_interaction, ContactPropagator2D
 public observe!, levy_bridge!, check_invariants
 

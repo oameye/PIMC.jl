@@ -56,7 +56,8 @@ end
            initial_extent)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
-in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
+in the periodic box [-L/2, L/2)^dim of side `L`, which must be a whole multiple of the
+[`periods`](@ref PIMC.periods) of the potential. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
@@ -102,6 +103,21 @@ function bead_count(β::Real, M::Integer, τ::Real)::Int
     return beads
 end
 
+# The box is periodic, so a potential that repeats along the axes must repeat across it: L a
+# whole multiple of each of its periods to a relative 10⁻⁸, or the boundary is a seam in V.
+function check_box(V::AbstractPotential, L::Float64, dim::Int)
+    p = periods(V)
+    isempty(p) || length(p) == dim || throw(ArgumentError("periods(V) must have one entry per axis or none, got $(length(p)) for dim = $dim"))
+    for d in eachindex(p)
+        p[d] == 0 && continue
+        isfinite(p[d]) || throw(ArgumentError("the potential has no period along axis $d, so every periodic box cuts it with a seam"))
+        k = round(L / p[d])
+        k >= 1 && abs(L - k * p[d]) <= 1.0e-8 * L && continue
+        throw(ArgumentError("the box side L = $L is not a whole multiple of the period $(p[d]) of the potential along axis $d, so the periodic box cuts it with a seam; $(max(k, 1) * p[d]) fits"))
+    end
+    return nothing
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
@@ -116,7 +132,12 @@ function System(
     0 < initial_extent <= L / 2 || throw(ArgumentError("initial_extent must lie in (0, L/2]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     step = convert(Float64, β) / beads
+    # the image sums of a link stop at MAX_IMAGES box lengths, where the Gaussian of width
+    # √(2λτ) must have vanished: its relative weight there is exp(-IMAGES_VANISH) at the bound
+    (MAX_IMAGES * L)^2 >= 4 * IMAGES_VANISH * λ * step ||
+        throw(ArgumentError("the box side L = $L is too small for the time step: L must be at least $(sqrt(4 * IMAGES_VANISH * λ * step) / MAX_IMAGES), a link reaching no further than $MAX_IMAGES box lengths"))
     check_dimension(potential, Int(dim))
+    check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
     s = System(
         Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
@@ -469,8 +490,7 @@ end
     check_invariants(s::System) -> true
 
 Verify the internal consistency of a configuration without changing it: every coordinate
-lies in the closed box [-L/2, L/2] (wrapping targets [-L/2, L/2), and rounding can land on
-L/2), the
+lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, so does the cached pair action of every pair of present links,
 the worldline bounds used for pair pruning are exact, and a
@@ -478,7 +498,7 @@ worm, if open, has a head inside the system and a gap of at most its limit, whic
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
 function check_invariants(s::System)
-    all(x -> -s.L / 2 <= x <= s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2]")
+    all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
     sort(s.next) == 1:s.N || error("the permutation `next` is not a bijection")
     (; head, slice, gap, limit) = s.worm
     0 <= gap <= limit < s.M || error("the worm gap $gap is not in 0:limit with limit $limit below M")
