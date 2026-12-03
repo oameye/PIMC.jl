@@ -19,20 +19,35 @@
     return beyond_range(s, gap)
 end
 
-"""Largest torus distance from `centre` to the first `m + 1` columns of the windows."""
+"""Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
 window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =
     max_distance(view(window, :, 1:(m + 1)), centre, s.L)
-window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}, more::Matrix{Float64}...) =
-    max(window_radius(s, centre, m, window), window_radius(s, centre, m, more...))
+
+# The windows a move marks: one (a regrown gap), an old and a new one (Reshape, Swap), or
+# two of each (Permute). The radius is computed after the check that pairs are pruned at
+# all, so a system without a finite range does not measure its windows.
+function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64})
+    pruned(s) || return nothing
+    return mark_within!(s, centre, window_radius(s, centre, m, a))
+end
+function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64}, b::Matrix{Float64})
+    pruned(s) || return nothing
+    return mark_within!(s, centre, max(window_radius(s, centre, m, a), window_radius(s, centre, m, b)))
+end
+function mark_near!(
+        s::System, centre::AbstractVector{Float64}, m::Int,
+        a::Matrix{Float64}, b::Matrix{Float64}, c::Matrix{Float64}, d::Matrix{Float64},
+    )
+    pruned(s) || return nothing
+    R = max(window_radius(s, centre, m, a), window_radius(s, centre, m, b), window_radius(s, centre, m, c), window_radius(s, centre, m, d))
+    return mark_within!(s, centre, R)
+end
 
 """
-Mark in `s.work.near` which particles may interact with the first `m + 1` columns of
-`windows`, the old and new positions of a window of beads around `centre`. Without pruning
-all stay near, and the radius of the windows is not computed.
+Mark in `s.work.near` which particles may interact with a window of beads that lies within
+distance `R` of `centre`, old and new positions included.
 """
-function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, windows::Matrix{Float64}...)
-    pruned(s) || return nothing
-    R = window_radius(s, centre, m, windows...)
+function mark_within!(s::System, centre::AbstractVector{Float64}, R::Float64)
     jc = centre_slice(s)
     # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M, System shape invariant
     @inbounds for q in 1:s.N
