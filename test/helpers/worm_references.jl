@@ -207,6 +207,33 @@ function free_ring_density_matrix(β, M, L, λ, N; nbins, rmax, images = 6)
 end
 
 """
+One-body density matrix n(r) of `N` free bosons on the square torus of side `L` (two
+dimensions), averaged over the `nbins` annuli of |r| up to `rmax` ≤ L/2, as
+`free_ring_density_matrix`: n(r) = (L²/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, with ρ_T the
+product of the image sums of the two coordinates. Each annulus integral is a midpoint sum in
+polar coordinates over `nr` radii and `nθ` angles, divided by the area of the annulus; the
+integrand is smooth, so the sum converges as the square of the steps.
+"""
+function free_torus_density_matrix(β, M, L, λ, N; nbins, rmax, nr = 200, nθ = 720, images = 6)
+    τ = β / M
+    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ)^2, N)
+    ρ1(u, t) = sum(exp(-(u + m * L)^2 / (4λ * t)) for m in (-images):images) / sqrt(4π * λ * t)
+    Δ = rmax / nbins
+    return map(1:nbins) do i
+        a = (i - 1) * Δ
+        dr, dθ = Δ / nr, 2π / nθ
+        sum(1:N) do k
+            t = (k * M - 1) * τ
+            integral = sum(1:nr) do ir
+                r = a + (ir - 0.5) * dr
+                r * dr * dθ * sum(ρ1(r * cos((iθ - 0.5) * dθ), t) * ρ1(r * sin((iθ - 0.5) * dθ), t) for iθ in 1:nθ)
+            end
+            L^2 / N * Z[N - k + 1] / Z[N + 1] * integral / (π * ((a + Δ)^2 - a^2))
+        end
+    end
+end
+
+"""
 Bound on the inverse acceptance of Close (docs/derivations.md §12.5) on a torus of side `L`
 in `d` dimensions, with a potential of at most `vmax` on the cell and gaps 1..`mbar`:
 

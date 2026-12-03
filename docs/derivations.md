@@ -1091,7 +1091,14 @@ which is e^{-τ[V(x) + V(y)]/2} times the symmetric Trotter form ⟨x| (e^{-τV/
 of the textbook estimator. The two are the same for a uniform system and differ at order τ
 under a potential. Under `TakahashiImada` V is the effective potential W of §17 and the ends
 are read unshifted, so the estimators are not of fourth order there. Second, t ≥ τ: the
-smallest gap is one link, and the equal-time density matrix is the limit t → 0.
+smallest gap is one link, and the equal-time density matrix is the limit t → 0. Read at
+t = τ, n(r) and the condensate fraction differ from their equal-time values at order τ,
+whatever the order of the action. For free bosons the k = 1 term of n(0) is
+ρ_T(0; β - τ)/ρ_T(0; β), which is (β/(β - τ))^{d/2} ≈ 1 + d/(2M) in a box much wider than the
+thermal wavelength; on the torus of the tests (d = 2, L = 2.5, β = 1) the images reduce the
+excess to 0.20 at M = 4 and 0.008 at M = 64. The references of the tests are exact at finite
+M and at the hole time τ, so the tests are exact, and both biases are relative to the
+continuum equal-time quantities.
 
 **Estimator.** A sample is taken at every scheduled step in either sector. A closed
 configuration contributes b = 1, an open one a = f(h, t, g)/(C M) and b = 0, where f is the
@@ -1136,7 +1143,10 @@ with an explicit move set and with `worm_moves`, and of three in one dimension; 
 condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
 side 2.5, where G falls by a quarter per time step, so the condensate fraction is pinned to
 the gap of one link (on the free torus G does not depend on g); and n(r) of
-one and three free bosons on the ring of side 2.5. The references are in
+one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
+the bins are annuli and the corners of the cell are left out; and G(gτ) of one and three
+bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
+(1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
 in-chain error of the condensate fraction is compared with their spread.
 

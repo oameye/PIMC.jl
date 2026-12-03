@@ -757,9 +757,12 @@ weight at the sector weight of the measurement. On a torus G(t → 0) is the occ
 the zero-momentum mode, and for ideal bosons there G(t) does not depend on t.
 
 It is the G(t) of the discretised path integral: the head and the tail carry the full bead
-weight e^{-τV} (with the effective potential of [`TakahashiImada`](@ref)), not the symmetric
-half weights of the operator e^{-τV/2} e^{-τK} e^{-τV/2}. The two agree for a uniform system
-and differ by the factor e^{-τ[V(x) + V(y)]/2} under the integral otherwise.
+weight e^{-τV} (the effective potential W of [`TakahashiImada`](@ref) under that action), not
+the symmetric half weights of the operator e^{-τV/2} e^{-τK} e^{-τV/2}. The two agree for a
+uniform system and differ by the factor e^{-τ[V(x) + V(y)]/2} under the integral otherwise,
+a relative bias of order τ against the continuum G(t) at every order of the action: under
+`TakahashiImada` it dominates the fourth-order error of the action. The tests compare with
+exact finite-M values that contain this convention.
 
 `moves` must be the tuple the estimator is measured with, and `measure!` throws an
 `ArgumentError` otherwise. `distribution(G)` returns the times gτ and the values G(gτ).
@@ -827,6 +830,14 @@ the head and the tail of worms with a gap of one link, normalised against the Z 
 through the constant C of the [`OpenClose`](@ref) among `moves` (docs/derivations.md §12.7).
 Head and tail are read as stored, also under [`TakahashiImada`](@ref), and carry the full
 bead weight e^{-τV}, as in `GreensFunction`.
+
+Reading at the hole time τ instead of 0 biases n(r) against the continuum equal-time density
+matrix at order τ, at every order of the action, so under `TakahashiImada` this bias
+dominates. For free bosons the k = 1 cycle term of n(0) is off by the factor
+(β/(β - τ))^(d/2), about 1 + d/(2M), in a box much wider than the thermal wavelength; on a
+torus of the size of the wavelength the images reduce it (d = 2, L = 2.5, β = 1, λ = 1/2:
+0.20 at M = 4, 0.008 at M = 64). The tests compare with exact finite-M values at the hole
+time τ, so they are exact; the bias is relative to the equal-time quantity of the continuum.
 
 As τ → 0, n(0) → 1, and on a torus the integral of n(r) over the box tends to L^d times the
 condensate fraction ([`CondensateFraction`](@ref)); in a large system n(r) approaches that
@@ -899,8 +910,11 @@ shortest time of the worm, one time step (docs/derivations.md §12.7). On a fini
 occupation of the zero-momentum mode is the integral of the one-body density matrix over the
 box, and in the thermodynamic limit it is the long-range limit of n(r)
 ([`OneBodyDensityMatrix`](@ref)). For ideal bosons G does not depend on the time and the
-estimate is n₀/N at every τ; with interactions it differs from the equal-time occupation by
-a term of order τ, the propagation of the N - 1 other particles over one time step.
+estimate is n₀/N at every τ. With interactions or a periodic potential it differs from the
+equal-time occupation by a term of order τ, the propagation of the system over one time step
+and the full end weights of [`GreensFunction`](@ref), at every order of the action, so under
+[`TakahashiImada`](@ref) this bias dominates the fourth-order error. The tests compare with
+exact finite-M values at the hole time τ, which contain it.
 
 A confined system has no zero-momentum mode, and the constructor throws an `ArgumentError`
 for a confining potential ([`is_confining`](@ref PIMC.is_confining)). `moves` must be the
