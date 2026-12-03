@@ -29,6 +29,12 @@ function move_size end
 """Leave tuning: a move whose tuned size is not the last one tried sets it here."""
 settle!(::AbstractMove) = nothing
 
+"""Resume tuning: undo what `settle!` set, so that tuning continues where it stopped."""
+resume!(::AbstractMove) = nothing
+
+"""Throw an `ArgumentError` if the tuning of `move` has not found a usable size."""
+check_tuned(::AbstractMove) = nothing
+
 """
 Whether `move` acts on the current sector of `s`. A move that does not is skipped by the
 driver, which is the identity kernel: `Permute` acts on closed configurations only,
@@ -578,15 +584,16 @@ with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances 
 
 w sets the time spent in the G sector and leaves the Z-sector distribution unchanged, and so
 does m̄. During thermalisation w moves up or down by a factor 1.25 after every 100 attempts,
-down when more than half of them found a worm open, and [`thermalise!`](@ref) leaves the
-median of the values it went through, which one long stay in the G sector does not move.
-If the middle half of those values spans more than a factor of about 100, no weight has been
-found and `thermalise!` throws an `ErrorException` instead of leaving one. That happens when
-the thermalisation is short against the approach from the first weight, which is far from
-the tuned one in large or strongly interacting systems. The configuration and the tuning so
-far are kept: call `thermalise!` again, which continues the search, or build `OpenClose`
-with the first `sector_weight` that the error message suggests. [`sector_weight`](@ref)
-returns the current value.
+down when more than half of them found a worm open. At the end of every
+[`thermalise!`](@ref) the move takes the median of the values w went through since it was
+built, which one long stay in the G sector does not move, and a further `thermalise!` resumes
+the tuning where it stopped, so thermalising in several calls is the same chain as one call of
+the same length. If the middle half of those values spans more than a factor of about 100, no
+weight has been found yet: [`measure!`](@ref) then throws an `ArgumentError` instead of
+starting, and its message suggests a first `sector_weight`. That happens when the
+thermalisation is short against the approach from the first weight, which is far from the
+tuned one in large or strongly interacting systems. [`sector_weight`](@ref) returns the
+current value.
 
 In a confining potential keep m̄ at or below about three quarters of M. A worm that is short
 of nearly a whole worldline is held by the potential of its few remaining beads only, so it
@@ -663,28 +670,42 @@ end
 const SECTOR_SPREAD = 21
 
 """
-Leave tuning: the sector weight becomes the median of the levels visited over all tuning
-windows. One long stay in the G sector drives the level down for as long as it lasts and the
-level then climbs back, so the level at which thermalisation happens to end can be off by
-many orders of magnitude; the median moves only by the share of the windows spent that way.
+Whether the levels of the tuning windows have settled: their middle half spans at most a
+factor of about 100. Otherwise their median is not a tuned weight either: the weight was still
+on its way from its first value, or most of the thermalisation was one long stay in a sector.
+A move that was never tuned keeps the weight it was built with and counts as settled.
+"""
+function settled(move::OpenClose)
+    sum(move.visits) == 0 && return true
+    return level_quantile(move, 0.75) - level_quantile(move, 0.25) <= SECTOR_SPREAD
+end
 
-When the middle half of the windows spans more than a factor of about 100, the median is not
-a tuned value either: the weight was still on its way from its first value, or most of the
-thermalisation was one such stay. A measurement with that weight could stay in one sector
-throughout, so this throws, and leaves the level where it is for a further `thermalise!`.
+"""
+Leave tuning: the sector weight becomes the median of the levels of all tuning windows since
+the move was built. One long stay in the G sector drives the level down for as long as it
+lasts and the level then climbs back, so the level at which thermalisation happens to end can
+be off by many orders of magnitude; the median moves only by the share of the windows spent
+that way. The level of the tuning itself is kept for `resume!`, and a
+weight that has not `settled` is left as the current level for `measure!` to refuse.
 """
 function settle!(move::OpenClose)
-    sum(move.visits) == 0 && return nothing
-    spread = level_quantile(move, 0.75) - level_quantile(move, 0.25)
-    if spread > SECTOR_SPREAD
-        factor = round(SECTOR_STEP^spread; sigdigits = 2)
-        median = round(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5); sigdigits = 2)
-        error(
-            "thermalise! ended before the sector weight of OpenClose settled: the middle half of its tuning windows still spans a factor of $factor, more than 100. The configuration and the tuning so far are kept. Call thermalise! again to continue, with more steps, or build OpenClose with a first sector_weight near $median, the median so far."
-        )
-    end
-    set_level!(move, level_quantile(move, 0.5))
+    settled(move) || return nothing
+    move.sector_weight = move.first_weight * SECTOR_STEP^level_quantile(move, 0.5)
     return nothing
+end
+
+"""Resume tuning: the sector weight is again that of the level where the tuning stopped."""
+resume!(move::OpenClose) = set_level!(move, move.level)
+
+function check_tuned(move::OpenClose)
+    settled(move) && return nothing
+    factor = round(SECTOR_STEP^(level_quantile(move, 0.75) - level_quantile(move, 0.25)); sigdigits = 2)
+    median = round(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5); sigdigits = 2)
+    throw(
+        ArgumentError(
+            "the sector weight of OpenClose has not settled: the middle half of its tuning windows spans a factor of $factor, more than 100. Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $median, the median so far."
+        )
+    )
 end
 
 # ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor

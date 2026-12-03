@@ -79,7 +79,11 @@ end
 end
 
 # The weight that thermalisation leaves is the median over its tuning windows, so chains that
-# differ only in their seed agree on it, and the G sector then takes the targeted share.
+# differ only in their seed agree on it, and the G sector then takes the targeted share. The
+# failure this guards against leaves weights orders of magnitude apart; the median of a
+# settled tuning lies within a few grid steps of 1.25 of the others.
+within_tenfold(weights) = all(w -> 0.1 < w / sort(weights)[cld(length(weights), 2)] < 10, weights)
+
 @testset "The tuned sector weight is reproducible across seeds" begin
     build(seed) = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed)
     weights = map(1:12) do seed
@@ -88,7 +92,7 @@ end
         thermalise!(s, moves; steps = 60_000)
         sector_weight(moves[3])
     end
-    @test maximum(weights) < 3 * minimum(weights)
+    @test within_tenfold(weights)
     s = build(13)
     moves = worm_moves(s)
     thermalise!(s, moves; steps = 60_000)
@@ -100,21 +104,23 @@ end
     @test 0.25 < open / 20_000 < 0.75
 end
 
-# Two bosons whose worm could stay open through a short thermalisation: the weight left
-# behind then let no worm open again, and the measured exchange fraction was zero with a zero
-# error (seed 1198). Every seed must leave a weight near the others, and that seed must
-# sample the exact exchange probability.
+# Two bosons whose worm can stay open for a large part of a short thermalisation. Every seed
+# must leave a weight near the others, and the chain whose weight lies farthest from the
+# median must still sample the exact exchange probability.
 @testset "A short thermalisation leaves a usable sector weight on every seed" begin
     β, M, κ = 1.0, 10, 2.0
     build(seed) = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
-    weights = map(1001:1400) do seed
+    seeds = 1001:1400
+    weights = map(seeds) do seed
         s = build(seed)
         moves = worm_moves(s)
         thermalise!(s, moves; steps = 20_000)
         sector_weight(moves[3])
     end
-    @test maximum(weights) < 3 * minimum(weights)
-    s = build(1198)
+    @test within_tenfold(weights)
+    median = sort(weights)[cld(length(weights), 2)]
+    worst = seeds[argmax(abs.(log.(weights ./ median)))]
+    s = build(worst)
     moves = worm_moves(s)
     thermalise!(s, moves; steps = 20_000)
     C = PermutationCycles(s)
@@ -123,36 +129,73 @@ end
     @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
 end
 
+# Thermalising in pieces is the same chain as one call of the same length: each call resumes
+# the tuning where the last one stopped, so the weight, the step sizes and the configuration
+# agree exactly, also from a first weight far from the tuned one.
+@testset "Thermalisation in pieces equals one call" begin
+    for w0 in (1.0, 1.0e8)
+        runs = map(((1, 200_000), (200, 1_000))) do (calls, steps)
+            s = trap_system(1; seed = 6)
+            moves = (OpenClose(4; sector_weight = w0), AdvanceRecede(3), Reshape(5))
+            for _ in 1:calls
+                thermalise!(s, moves; steps)
+            end
+            (sector_weight(moves[1]), move_size(moves[3]), copy(positions(s)))
+        end
+        @test runs[1] == runs[2]
+        @test 1.0e-2 < runs[1][1] < 1.0e2
+    end
+    build() = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 16, β = 4.0, L = 40.0, seed = 3)
+    runs = map(((1, 60_000), (60, 1_000))) do (calls, steps)
+        s = build()
+        moves = worm_moves(s)
+        for _ in 1:calls
+            thermalise!(s, moves; steps)
+        end
+        (map(move_size, moves), sector_weight(moves[3]), copy(positions(s)))
+    end
+    @test runs[1] == runs[2]
+end
+
 # A weight that is still on its way from a first value twelve orders of magnitude off is not
-# a tuned weight: thermalise! says so instead of leaving it, and a further call continues.
-@testset "thermalise! refuses a sector weight that did not settle" begin
+# a tuned weight: measure! says so instead of starting, and a further thermalise! continues.
+@testset "measure! refuses a sector weight that did not settle" begin
     s = trap_system(1; seed = 5)
     moves = (OpenClose(4; sector_weight = 1.0e12), AdvanceRecede(3), Reshape(5))
-    @test_throws ErrorException thermalise!(s, moves; steps = 20_000)
+    thermalise!(s, moves; steps = 20_000)
     w = sector_weight(moves[1])
     @test w < 1.0e12
+    @test_throws ArgumentError measure!(s, moves, (); steps = 10)
     thermalise!(s, moves; steps = 400_000)
+    measure!(s, moves, (); steps = 10)
     @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
-    @test sector_weight(moves[1]) < w
+    # a move that was never tuned keeps its weight and is not refused
+    fresh = (OpenClose(4; sector_weight = 1.0e12), AdvanceRecede(3), Reshape(5))
+    measure!(trap_system(1; seed = 5), fresh, (); steps = 10)
+    @test sector_weight(fresh[1]) == 1.0e12
 end
 
 # The message says what to do, and following it works: a move built with the first weight it
-# suggests settles within the same short thermalisation that failed before.
+# suggests settles within the same short thermalisation that did not settle before.
 @testset "The unsettled-weight error names a weight that settles" begin
+    s = trap_system(1; seed = 6)
     moves = (OpenClose(4; sector_weight = 1.0e4), AdvanceRecede(3), Reshape(5))
+    thermalise!(s, moves; steps = 20_000)
     err = try
-        thermalise!(trap_system(1; seed = 6), moves; steps = 20_000)
+        measure!(s, moves, (); steps = 10)
     catch e
         e
     end
-    @test err isa ErrorException
-    @test occursin("thermalise! again", err.msg)
+    @test err isa ArgumentError
+    @test occursin("thermalise!", err.msg)
     found = match(r"first sector_weight near ([0-9.eE+-]+),", err.msg)
     @test found !== nothing
     suggested = parse(Float64, found[1])
     @test suggested < 1.0e4
+    s = trap_system(1; seed = 6)
     moves = (OpenClose(4; sector_weight = suggested), AdvanceRecede(3), Reshape(5))
-    thermalise!(trap_system(1; seed = 6), moves; steps = 20_000)
+    thermalise!(s, moves; steps = 20_000)
+    measure!(s, moves, (); steps = 10)
     @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
 end
 

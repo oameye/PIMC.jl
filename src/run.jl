@@ -49,6 +49,18 @@ function settle_all!(moves::Tuple)
     return settle_all!(Base.tail(moves))
 end
 
+resume_all!(::Tuple{}) = nothing
+function resume_all!(moves::Tuple)
+    resume!(first(moves))
+    return resume_all!(Base.tail(moves))
+end
+
+check_tuned_all(::Tuple{}) = nothing
+function check_tuned_all(moves::Tuple)
+    check_tuned(first(moves))
+    return check_tuned_all(Base.tail(moves))
+end
+
 observe_all!(::Tuple{}, ::System) = nothing
 function observe_all!(observables::Tuple, s::System)
     observe!(first(observables), s)
@@ -68,17 +80,15 @@ end
 
 Apply `steps` moves, each chosen with probability proportional to its weight (the `weight`
 keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
-every move at its tuned size. Observe nothing.
-
-Throws an `ErrorException` after the steps if the sector weight of an [`OpenClose`](@ref)
-did not settle, so that a measurement cannot start from a weight that was only passing
-through. The steps taken and the tuning so far are kept: call `thermalise!` again to
-continue, or rebuild `OpenClose` with the first `sector_weight` the message suggests.
+every move at its tuned size. Observe nothing. A further call resumes the tuning where the
+previous one stopped, so several calls make the same chain as one call of the same total
+length.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     cumulative = cumulative_weights(moves)
     check_sector(s, moves)
+    resume_all!(moves)
     sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
     settle_all!(moves)
     return s
@@ -97,7 +107,10 @@ scheduled sample is skipped, and moves that do not act in the current sector
 ([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref) in the Z
 sector) leave the configuration unchanged and are not counted as attempts.
 [`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) act in both. If no move acts
-in the current sector, the run would change nothing, and this throws.
+in the current sector, the run would change nothing, and this throws. It also throws an
+`ArgumentError` when the sector weight of a thermalised [`OpenClose`](@ref) has not settled,
+because a measurement with that weight could stay in one sector throughout; the message says
+how to continue.
 """
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
@@ -105,6 +118,7 @@ function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, e
     check_all(observables, s)
     cumulative = cumulative_weights(moves)
     check_sector(s, moves)
+    check_tuned_all(moves)
     return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)
 end
 measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = 10) =
