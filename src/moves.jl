@@ -732,26 +732,29 @@ end
 largest_gap(move::OpenClose, s::System) = clamp(move.slices, 1, s.M - 1)
 
 """
-ln C(n) of the constant C(n) = w (4πλm̄τ)^(-d/2) / (n M m̄) of the G-sector weight relative
-to the Z sector (docs/derivations.md §12), at the current sector weight w of `move`, the
-largest gap m̄ and n stored worldlines, the open one included. Every use of C goes through
-this function: the acceptances of Open/Close and Insert/Remove and the G-sector estimators.
+ln[ρ_T(h, t; gτ)/(C(n) n M m̄)], the close acceptance factor, with logρ the exponent of the
+torus propagator over the gap g, (4πλgτ)^(-d/2) its normalisation, and C(n) = w (4πλm̄τ)^(-d/2)/(n M m̄)
+the constant of the G-sector weight relative to the Z sector (docs/derivations.md §12) at
+the current sector weight w of `move` and the largest gap m̄. The product C(n) n M m̄ does
+not depend on n, and the normalisations of the propagator and of C cancel to (m̄/g)^(d/2).
+This is the one expression of C: `log_sector_constant` reads it at g = m̄ and ρ = 1.
+"""
+log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
+    0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
+
+"""
+ln C(n) for n stored worldlines, the open one included, from `log_close_weight` at the
+largest gap and ρ = 1, where it is -ln[(4πλm̄τ)^(d/2) C(n) n M m̄]. The insert and remove
+acceptances and the G-sector estimators use it.
 """
 log_sector_constant(move::OpenClose, s::System, mbar::Int, n::Int) =
-    log(move.sector_weight) - 0.5 * s.dim * log(4π * s.λ * mbar * s.τ) - log(n * s.M * mbar)
+    -log_close_weight(s, move, mbar, mbar, 0.0) - 0.5 * s.dim * log(4π * s.λ * mbar * s.τ) - log(n * s.M * mbar)
 
 """
 Constant C of the G-sector weight of `s` at the current sector weight of `move` and its
 largest gap in `s` (`log_sector_constant`). The G-sector estimators divide by it (§12.7).
 """
 sector_constant(move::OpenClose, s::System) = exp(log_sector_constant(move, s, largest_gap(move, s), nparticles(s)))
-
-# ln[ρ_T(h, t; gτ) / (C N M m̄)], the close acceptance factor, with logρ the exponent of the
-# torus propagator over the gap and (4πλgτ)^(-d/2) its normalisation
-function log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64)
-    n = nparticles(s)
-    return logρ - 0.5 * s.dim * log(4π * s.λ * g * s.τ) - log_sector_constant(move, s, mbar, n) - log(n * s.M * mbar)
-end
 
 """
 Pair action of the proposed links of `window` (columns 1..m+1) on the chain from `p0`, slice

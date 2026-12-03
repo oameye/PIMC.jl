@@ -1261,7 +1261,8 @@ contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
 grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
 checks every cache with `check_invariants` while N runs through 0..capacity, with each
 interaction and both actions. `test/observables/worm_estimators_grand_canonical.jl` compares
-G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4) with the
+G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
+μ = -1, where P(n) is near uniform and falls by about e per particle) with the
 averages over P(n) of the canonical references of §12.7.
 
 ## 13. Winding number (`WindingNumber`)

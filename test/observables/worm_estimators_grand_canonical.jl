@@ -11,10 +11,13 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
-@testset "Green's function, condensate fraction and density matrix of free bosons on a ring, grand-canonical" begin
-    β, M, L, λ, μ, capacity, nbins = 1.0, 4, 2.5, 0.5, 0.0, 4, 10
+# At μ = 0 P(n) is close to uniform on 0..4; at μ = -1 it falls by about e per particle, so
+# the weights of the canonical terms, and the share of empty configurations, change.
+@testset "Green's function, condensate fraction and density matrix of free bosons on a ring, grand-canonical, μ = $μ" for (μ, base) in
+    ((0.0, 40_000), (-1.0, 41_000))
+    β, M, L, λ, capacity, nbins = 1.0, 4, 2.5, 0.5, 4, 10
     mbar = M - 1
-    x = replicas(40_000 .+ (1:24)) do seed
+    x = replicas(base .+ (1:24)) do seed
         s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         moves = (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
         thermalise!(s, moves; steps = 20_000)
@@ -32,7 +35,7 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
     exact = vcat(G, G[1] / N, n)
 
     pulls = (replica_estimates(x)[1] .- exact) ./ replica_estimates(x)[2]
-    @info "grand-canonical G-sector estimators" exact = repr(round.(exact; sigdigits = 4)) pulls = repr(round.(pulls; digits = 2))
+    @info "grand-canonical G-sector estimators, μ = $μ" exact = repr(round.(exact; sigdigits = 4)) pulls = repr(round.(pulls; digits = 2))
     # tens of columns, each a mean over 24 replicas: five errors, as in `vanishes`
     @test vanishes(x, exact)
 end
