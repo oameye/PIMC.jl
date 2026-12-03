@@ -19,8 +19,13 @@ in the interval for every finite input.
     return ifelse(y < -h, ifelse(a < -h, -h, a), ifelse(y >= h, -h, y))
 end
 
-"""Minimum-image representative of a coordinate difference."""
-@inline min_image(dx::Float64, L::Float64) = dx - L * round(dx / L)
+"""
+Minimum-image representative of a coordinate difference. It multiplies by 1/L, which a loop
+over coordinates computes once, instead of dividing every difference by L; the nearest
+period differs from that of dx/L only where dx is within rounding of a half period, where
+both images are a minimum image.
+"""
+@inline min_image(dx::Float64, L::Float64) = dx - L * round(dx * inv(L))
 
 """Squared minimum-image distance |x - y|² between two points of the box."""
 @inline function squared_distance(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)
@@ -48,6 +53,32 @@ left out of a Gaussian exp(-c x²): their weight relative to Δ itself is below 
 @inline images_vanish(reach::Float64, L::Float64, c::Float64) = c * L * (L - 2 * reach) > IMAGES_VANISH
 
 """
+Weights of the images Δ + nL (`up`) and Δ - nL (`down`) of a minimum-image coordinate
+difference Δ for one n ≥ 1, relative to Δ itself under a Gaussian exp(-c x²):
+exp(-c[(Δ ± nL)² - Δ²]) = exp(-cnL(nL ± 2Δ)). Successive n follow by multiplication
+(`next_images`): the ratio of the weights of n + 1 and n is exp(-cL(L ± 2Δ)) exp(-2ncL²),
+so two exponentials give every image, and for |Δ| ≤ L/2 every factor is at most one.
+"""
+struct ImagePair
+    up::Float64
+    down::Float64
+    up_ratio::Float64   # weight of n + 1 over weight of n, for Δ + nL
+    down_ratio::Float64 # weight of n + 1 over weight of n, for Δ - nL
+    step::Float64       # exp(-2cL²), the change of both ratios from n to n + 1
+end
+
+"""The images Δ ± L of a minimum-image coordinate difference Δ (see `ImagePair`)."""
+@inline function first_images(Δ::Float64, L::Float64, c::Float64)
+    up, down = exp(-c * L * (L + 2Δ)), exp(-c * L * (L - 2Δ))
+    step = up * down
+    return ImagePair(up, down, up * step, down * step, step)
+end
+
+"""The images Δ ± (n + 1)L, given those of Δ ± nL."""
+@inline next_images(p::ImagePair) =
+    ImagePair(p.up * p.up_ratio, p.down * p.down_ratio, p.up_ratio * p.step, p.down_ratio * p.step, p.step)
+
+"""
 Weight w of the images Δ ± nL, n ≥ 1, of a minimum-image coordinate difference Δ relative to
 Δ itself, for a Gaussian exp(-c x²): Σ_{n≠0} exp(-c[(Δ + nL)² - Δ²]). Returns zero when
 1 + w is exactly 1 in Float64 (see `IMAGES_VANISH`), and stops adding images once a term no
@@ -55,9 +86,11 @@ longer changes the sum; the terms decrease with n, so no later one would.
 """
 @inline function image_weight(Δ::Float64, L::Float64, c::Float64)
     images_vanish(abs(Δ), L, c) && return 0.0
-    total = 0.0
-    for n in 1:MAX_IMAGES
-        term = exp(-c * n * L * (n * L + 2Δ)) + exp(-c * n * L * (n * L - 2Δ))
+    images = first_images(Δ, L, c)
+    total = images.up + images.down
+    for _ in 2:MAX_IMAGES
+        images = next_images(images)
+        term = images.up + images.down
         total + term == total && break
         total += term
     end
@@ -65,19 +98,25 @@ longer changes the sum; the terms decrease with n, so no later one would.
 end
 
 """
-ln of the free propagator on the torus over a time t, up to the normalisation
-(4πλt)^(-d/2): ln Πₐ Σₙ exp(-(Δₐ + nL)²/4λt) with Δ the minimum-image difference of x and y.
-It reduces to -|Δ|²/4λt when no other image contributes.
+    torus_log_propagator(x, y, L, λ, t) -> Float64
+
+ln of the free propagator on the torus of side `L` from `x` to `y` over an imaginary time
+`t`, up to the normalisation (4πλt)^(-d/2): ln Πₐ Σₙ exp(-(Δₐ + nL)²/4λt), with Δ the
+minimum-image difference of x and y and n running over the periodic images of every
+coordinate. It is the weight that every move gives a segment of several links. The result
+agrees with the exact image sum to a few units in the last place for every Δ, and it is
+-|Δ|²/4λt when no other image can change the sum in double precision (`IMAGES_VANISH`).
+Requires (64 L)² ≥ 160 λt, the bound under which the images beyond 64 box lengths vanish.
 """
 @inline function torus_log_propagator(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
     c = 1 / (4 * λ * t)
-    rr, images = 0.0, 0.0
+    rr, images = 0.0, 1.0
     @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
         Δ = min_image(x[d] - y[d], L)
         rr += Δ^2
-        images += log(1 + image_weight(Δ, L, c))
+        images *= 1 + image_weight(Δ, L, c)
     end
-    return -rr / (4 * λ * t) + images
+    return images == 1 ? -c * rr : -c * rr + log(images)
 end
 
 """
@@ -90,12 +129,14 @@ weight.
 function image_moments(Δ::Float64, L::Float64, c::Float64)
     images_vanish(abs(Δ), L, c) && return Δ, Δ^2
     weight, first, square = 1.0, Δ, Δ^2
+    images = first_images(Δ, L, c)
     for n in 1:MAX_IMAGES
-        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+        up, down = images.up, images.down
         weight + up + down == weight && break
         weight += up + down
         first += up * (Δ + n * L) + down * (Δ - n * L)
         square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
+        images = next_images(images)
     end
     return first / weight, square / weight
 end
@@ -161,10 +202,12 @@ function spread_over_images!(
         to[k] = from[k] / norm
     end
     n = 0
+    images = first_images(Δ, L, c)
     while n < reach
-        up, down = exp(-c * (n + 1) * L * ((n + 1) * L + 2Δ)), exp(-c * (n + 1) * L * ((n + 1) * L - 2Δ))
+        up, down = images.up, images.down
         norm + up + down == norm && break
         n += 1
+        images = next_images(images)
         @inbounds to[hi + n] = 0.0 # bounds: see above
         @inbounds to[lo - n] = 0.0 # bounds: see above
         @inbounds for k in lo:hi # bounds: see above
@@ -262,11 +305,13 @@ function draw_image(rng::AbstractRNG, Δ::Float64, L::Float64, c::Float64)
     u = rand(rng) * (1 + others)
     u <= 1 && return 0
     acc = 1.0
+    images = first_images(Δ, L, c)
     for n in 1:MAX_IMAGES
-        acc += exp(-c * n * L * (n * L + 2Δ))
+        acc += images.up
         u <= acc && return n
-        acc += exp(-c * n * L * (n * L - 2Δ))
+        acc += images.down
         u <= acc && return -n
+        images = next_images(images)
     end
     return 0   # u beyond the rounded total
 end

@@ -239,6 +239,19 @@ the other images cannot change the sum and could never be drawn, and the code ev
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
 
+Below E = 40 the images follow from two exponentials. Image n + 1 of Δ ± nL has the weight
+of image n times exp(-cL(L ± 2Δ)) exp(-2ncL²), with c = 1/(4λmτ), so the first pair,
+exp(-cL(L ± 2Δ)), and the product of its two members, exp(-2cL²), give every further image
+by multiplication. For |Δ| ≤ L/2 every factor is at most one, so nothing overflows, and a
+factor that underflows belongs to an image that cannot change 1 + w. Each multiplication adds
+one rounding to a term, so image n carries a relative error of order n·2⁻⁵³ where the
+exponential of each term had one of order (exponent)·2⁻⁵³; the sum stops after at most 64
+images. The segment weight `torus_log_propagator` multiplies the factors 1 + w of its
+coordinates and takes one logarithm, none when every factor is one. Against the image sum in
+BigFloat it agrees to 8 units in the last place from cL² = 0.01, the smallest spread the
+64 images cover, to cL² = 10⁴ and across the crossover at E = 40
+(`test/system/torus_propagator.jl`).
+
 The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
 lattice of norm 25 and L = 10 for norm 65) do evaluate the image sum, because `Reshape`
 tunes its window to between 49 and 171 links there. The probability that a bridge
