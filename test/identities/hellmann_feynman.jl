@@ -12,7 +12,7 @@ include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 central(f, x; h = 1.0e-4) = (f(x + h) - f(x - h)) / 2h
-scaled(e, c) = (e.mean * c, e.error * c)
+scaled(e, c) = (; mean = e.mean * c, error = e.error * c, e.effective_samples)
 
 # ln Z_M of two particles in the d-dimensional trap with pair potential κ r²/2, up to a
 # κ-independent constant: centre of mass (ω = 1) and relative coordinate (ω² = 1 + 2κ),
