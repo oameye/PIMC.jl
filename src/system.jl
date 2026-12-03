@@ -21,13 +21,16 @@ struct Workspace
     gradient::Vector{Float64}     # dim: ∇V at one bead
     slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
     hessian::Matrix{Float64}      # dim × dim: Hessian of V at one bead
+    trial::Matrix{Float64}        # dim × N: the beads of one slice as a proposal leaves them (see load_slice!)
+    present::Vector{Bool}         # N: which beads of that slice are present
+    forces::Matrix{Float64}       # dim × N: the total force on each of them
 end
 
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(dim, M, N), zeros(M, N), fill(true, N),
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
-    zeros(dim), zeros(dim, N), zeros(dim, dim),
+    zeros(dim), zeros(dim, N), zeros(dim, dim), zeros(dim, N), fill(true, N), zeros(dim, N),
 )
 
 """
@@ -227,10 +230,13 @@ end
 The potential term of the action at one bead, which enters the weight as exp(-τ·): V(x) for
 [`Primitive`](@ref) and W(x) = V(x) + (τ²λ/12)|∇V(x)|² for [`TakahashiImada`](@ref). Every
 move evaluates the potential through this function, and the cache `pot` holds its values.
+Where the forces are coupled (`coupled_forces`) the squared gradient is not a term per bead:
+this is V(x), and the slices carry the rest (`force_sum`).
 """
 Base.@propagate_inbounds bead_potential(s::System, x::AbstractVector{Float64}) = bead_potential(s.action, s, x)
 Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}) = potential(s.potential, x)
 function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64})
+    coupled_forces(s) && return potential(s.potential, x)
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
     return v + s.τ^2 * s.λ / 12 * sum(abs2, s.work.gradient)
 end
@@ -254,6 +260,102 @@ Whether bead `j` of particle `q` is present: in the G sector the g - 1 beads bet
 and the tail are absent, which are the beads whose outgoing link is absent, except the head.
 """
 bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.head && j == s.worm.slice)
+
+# ---------------------------------------------------------------------------------------------
+# The force term of the Takahashi-Imada action with a pair potential (docs/derivations.md
+# §17): slice j carries exp(-τ (τ²λ/12) Σ_p |F_p|²) over its present beads, with the total
+# force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) from the present beads q of the same slice. It
+# is a function of the whole slice, so it is not cached: a move loads the slice into the
+# trial buffer, evaluates the sum, edits the beads it changes and evaluates it again. Both
+# values come from the same function on the same buffer.
+
+coupled_forces(s::System) = coupled_forces(s.action, s.interaction)
+
+"""The factor of the force sum in the action: ln π holds -`force_weight(s)` Σ_j Σ_p |F_p|²."""
+force_weight(s::System) = s.τ^3 * s.λ / 12
+
+"""
+Copy the beads of slice `j` and which of them are present into the trial slice
+(`work.trial`, `work.present`). An absent bead keeps its stale position there and exerts no
+force.
+"""
+function load_slice!(s::System, j::Int)
+    checkbounds(s.r, :, j, :)
+    x, present = s.work.trial, s.work.present
+    @inbounds for p in 1:s.N # bounds: the check above and the System shape invariant
+        present[p] = bead_present(s, p, j)
+        for d in 1:s.dim
+            x[d, p] = s.r[d, j, p]
+        end
+    end
+    return nothing
+end
+
+"""Put particle `p` of the trial slice at `x`, as a present bead."""
+function place_bead!(s::System, p::Int, x::AbstractVector{Float64})
+    checkbounds(s.work.trial, 1:s.dim, p)
+    checkbounds(x, 1:s.dim)
+    @inbounds for d in 1:s.dim # bounds: the two checks above
+        s.work.trial[d, p] = x[d]
+    end
+    s.work.present[p] = true
+    return nothing
+end
+
+"""
+Write the total force on every present bead of the trial slice to `work.forces` and return
+that array: column p holds ∇V(x_p) + Σ_q ∇U(x_p - x_q) over the present q ≠ p, the
+separation taken at its minimum image. Columns of absent beads are not written.
+"""
+function slice_forces!(s::System)
+    x, present, F, g = s.work.trial, s.work.present, s.work.forces, s.work.gradient
+    # bounds: here and below p, q ∈ 1:N, d ∈ 1:dim, and the three buffers are dim × N, N and
+    # dim × N by the System shape invariant
+    @inbounds for p in 1:s.N
+        present[p] || continue
+        potential_and_gradient!(g, s.potential, view(x, :, p))
+        for d in 1:s.dim
+            F[d, p] = g[d]
+        end
+    end
+    @inbounds for p in 1:(s.N - 1)
+        present[p] || continue
+        for q in (p + 1):s.N
+            present[q] || continue
+            rr = 0.0
+            for d in 1:s.dim
+                Δ = min_image(x[d, p] - x[d, q], s.L)
+                g[d] = Δ
+                rr += Δ^2
+            end
+            u = pair_gradient(s.interaction, rr)
+            for d in 1:s.dim
+                F[d, p] += u * g[d]
+                F[d, q] -= u * g[d]
+            end
+        end
+    end
+    return F
+end
+
+"""Σ_p |F_p|² over the present beads of the trial slice."""
+function trial_force_sum(s::System)
+    F, present = slice_forces!(s), s.work.present
+    total = 0.0
+    @inbounds for p in 1:s.N # bounds: see slice_forces!
+        present[p] || continue
+        for d in 1:s.dim
+            total += F[d, p]^2
+        end
+    end
+    return total
+end
+
+"""Σ_p |F_p|² over the present beads of slice `j`, which is left in the trial slice."""
+function force_sum(s::System, j::Int)
+    load_slice!(s, j)
+    return trial_force_sum(s)
+end
 
 """
 Read-only `dim × M × N` view of the bead positions of a [`System`](@ref). Writing is not

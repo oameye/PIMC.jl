@@ -17,7 +17,9 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
 - optionally `pair_virial(U, rr)` together with `has_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
 - optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
-  two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action;
+  two-body propagator over one time step, or `pair_gradient(U, rr)` together with
+  `has_gradient(U) = true` for a pair potential; either enables the
+  [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
   returns the interaction the sampler evaluates; an interaction that depends on the time
   step (such as a tabulated propagator) is built here from the system's own τ and λ.
@@ -50,6 +52,16 @@ U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. Implemented together
 `has_virial(U) = true`.
 """
 function pair_virial end
+
+"""
+    pair_gradient(U::AbstractInteraction, rr) -> Float64
+
+U′(r)/r at |r|² = `rr` for a pair potential U, so that its gradient is
+∇U(r) = `pair_gradient(U, rr)`·r. The [`TakahashiImada`](@ref) action builds the total
+force on every particle from it. Implemented together with `has_gradient(U) = true` by an
+interaction whose `pair_action` is the primitive approximation -τ/2 (U(r) + U(r′)).
+"""
+function pair_gradient end
 
 """Whether particles interact at all; only [`NoInteraction`](@ref) returns `false`."""
 interacting(::AbstractInteraction) = true
@@ -91,12 +103,21 @@ has_virial(::AbstractInteraction) = false
 Whether [`pair_action`](@ref PIMC.pair_action) of `U` is the logarithm of the exact relative
 propagator of two particles over one time step, so that the pair-product weight is exact for
 the kinetic and the pair term of two particles. Then the pair term needs no correction under
-the [`TakahashiImada`](@ref) action, which a [`System`](@ref) accepts only for such an
-interaction. A pair potential in the primitive approximation, with the link action
--τ/2 (U(r) + U(r′)), is not one: its correction would be the squared total force on every
-particle. Default `false`.
+the [`TakahashiImada`](@ref) action. A pair potential in the primitive approximation, with
+the link action -τ/2 (U(r) + U(r′)), is not one: its correction is the squared total force
+on every particle, which the action forms from [`pair_gradient`](@ref PIMC.pair_gradient).
+Default `false`.
 """
 is_exact_propagator(::AbstractInteraction) = false
+
+"""
+    has_gradient(U::AbstractInteraction) -> Bool
+
+Whether `U` is a pair potential that implements [`pair_gradient`](@ref PIMC.pair_gradient),
+as the [`TakahashiImada`](@ref) action requires of an interaction that is not an
+[`is_exact_propagator`](@ref PIMC.is_exact_propagator). Default `false`.
+"""
+has_gradient(::AbstractInteraction) = false
 
 """
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
@@ -133,6 +154,8 @@ end
 pair_action(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
 pair_action_derivative(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
 has_virial(::HarmonicInteraction) = true
+has_gradient(::HarmonicInteraction) = true
+pair_gradient(U::HarmonicInteraction, rr) = U.κ
 pair_virial(U::HarmonicInteraction, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
 
 """

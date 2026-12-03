@@ -265,6 +265,89 @@ function cached_potential(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
     return V
 end
 
+"""
+Change of the force term of the action, -`force_weight` ΔΣ|F|² over the slices of chain
+positions j0 + i - 1, i ∈ `cols`, of the chain from particle `p0`, when the bead there takes
+column i of `new` and is present: a bead that moves (Reshape, Swap) or one that is created
+(closing or advancing a worm). The window is shorter than M, so every slice is met once.
+Zero unless the forces are coupled (`coupled_forces`).
+"""
+function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, cols::UnitRange{Int})
+    coupled_forces(s) || return 0.0
+    checkbounds(new, 1:s.dim, cols)
+    Δ = 0.0
+    for i in cols
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        old = force_sum(s, j)
+        place_bead!(s, p, view(new, :, i))
+        Δ += trial_force_sum(s) - old
+    end
+    return -force_weight(s) * Δ
+end
+
+"""
+The same change for two chains, from particles `n1` and `n2`, whose beads on the same slices
+take the columns of `newA` and `newB` (Permute).
+"""
+function force_change_placed(
+        s::System, newA::Matrix{Float64}, n1::Int, newB::Matrix{Float64}, n2::Int, j0::Int, cols::UnitRange{Int},
+    )
+    coupled_forces(s) || return 0.0
+    checkbounds(newA, 1:s.dim, cols)
+    checkbounds(newB, 1:s.dim, cols)
+    Δ = 0.0
+    for i in cols
+        pa, j = chain_bead(s, n1, j0 + i - 1)
+        pb, _ = chain_bead(s, n2, j0 + i - 1)
+        old = force_sum(s, j)
+        place_bead!(s, pa, view(newA, :, i))
+        place_bead!(s, pb, view(newB, :, i))
+        Δ += trial_force_sum(s) - old
+    end
+    return -force_weight(s) * Δ
+end
+
+"""
+The same change when the beads at chain positions j0 + i - 1, i ∈ `cols`, leave the
+configuration (opening a worm, receding).
+"""
+function force_change_removed(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
+    coupled_forces(s) || return 0.0
+    Δ = 0.0
+    for i in cols
+        p, j = chain_bead(s, p0, j0 + i - 1)
+        old = force_sum(s, j)
+        s.work.present[p] = false
+        Δ += trial_force_sum(s) - old
+    end
+    return -force_weight(s) * Δ
+end
+
+"""
+The same change when the first `ncycle` particles of `work.cycle` are displaced by
+`work.shift` on every slice (Displace). The beads are shifted as `shift_worldline!` stores
+them.
+"""
+function force_change_shifted(s::System, ncycle::Int)
+    coupled_forces(s) || return 0.0
+    w = s.work
+    checkbounds(w.cycle, 1:ncycle)
+    Δ = 0.0
+    for j in 1:s.M
+        old = force_sum(s, j)
+        # bounds: the check above, the entries of w.cycle are particles of 1:N, and the
+        # trial slice is dim × N
+        @inbounds for c in 1:ncycle
+            p = w.cycle[c]
+            for d in 1:s.dim
+                w.trial[d, p] = wrap(w.trial[d, p] + w.shift[d], s.L)
+            end
+        end
+        Δ += trial_force_sum(s) - old
+    end
+    return -force_weight(s) * Δ
+end
+
 # ---------------------------------------------------------------------------------------------
 
 """
@@ -322,6 +405,7 @@ function attempt!(move::Displace, s::System)
         # an absent bead keeps its stale potential up to date but has no weight
         bead_present(s, p, j) && (logratio -= s.τ * (v - s.pot[j, p]))
     end
+    logratio += force_change_shifted(s, ncycle)
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
         @inbounds for c in 1:ncycle # bounds: see above
@@ -427,7 +511,7 @@ function attempt!(move::Reshape, s::System)
     gather_chain!(old, s, p0, j0, m)
     propose_bridge!(s, new, view(old, :, 1), view(old, :, m + 1), m)
 
-    logratio = interior_potential_change!(w.pot_a, s, new, p0, j0, m)
+    logratio = interior_potential_change!(w.pot_a, s, new, p0, j0, m) + force_change_placed(s, new, p0, j0, 2:m)
     if interacting(s.interaction)
         centre = view(old, :, 1)
         mark_near!(s, centre, m, new, old)
@@ -529,7 +613,8 @@ function attempt!(move::Permute, s::System)
     newB = propose_bridge!(s, w.bridge_b, view(oldB, :, 1), view(oldA, :, m + 1), m)
 
     logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, newA, n1, j0, m) +
-        interior_potential_change!(w.pot_b, s, newB, n2, j0, m)
+        interior_potential_change!(w.pot_b, s, newB, n2, j0, m) +
+        force_change_placed(s, newA, n1, newB, n2, j0, 2:m)
     if interacting(s.interaction)
         centre = view(oldA, :, 1)
         mark_near!(s, centre, m, newA, oldA, newB, oldB)
@@ -744,7 +829,7 @@ function attempt!(move::OpenClose, s::System)
     logρ = free_log_propagator(s, view(old, :, 1), view(old, :, g + 1), g * s.τ)
     # inverse of the close ratio: removed beads and links leave the weight
     logratio = -log_close_weight(s, move, mbar, g, logρ) + s.τ * cached_potential(s, p, j, 2:g) -
-        cached_window_action(s, p, j, g)
+        cached_window_action(s, p, j, g) + force_change_removed(s, p, j, 2:g)
     metropolis(rng, logratio) || return false
     set_worm!(s, p, j, g, mbar)
     return true
@@ -758,7 +843,7 @@ function close_worm!(move::OpenClose, s::System)
     new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
     logρ = free_log_propagator(s, view(new, :, 1), view(new, :, g + 1), g * s.τ)
     logratio = log_close_weight(s, move, mbar, g, logρ) + new_potential!(w.pot_a, s, new, 2:g) +
-        window_pair_action(s, new, p, j, g)
+        window_pair_action(s, new, p, j, g) + force_change_placed(s, new, p, j, 2:g)
     metropolis(s.rng, logratio) || return false
     write_chain!(s, new, w.pot_a, p, j, g)
     set_worm!(s, 0, 0, 0)
@@ -815,7 +900,8 @@ function advance_worm!(s::System, k::Int)
         walk[d, 1] = s.r[d, j, p]
     end
     free_walk!(s.rng, walk, s.L, s.τ, s.λ)
-    logratio = new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k)
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k) +
+        force_change_placed(s, w.bridge_a, p, j, 2:(k + 1))
     metropolis(s.rng, logratio) || return false
     write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
     p′, j′ = chain_bead(s, p, j + k)
@@ -829,7 +915,8 @@ function recede_worm!(s::System, k::Int)
     g + k <= s.worm.limit || return false
     # new head: k beads back along the chain, on the predecessor of p past slice 1
     p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
-    logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k)
+    logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k) +
+        force_change_removed(s, p′, j′, 2:(k + 1))
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p′, j′, g + k)
     return true
@@ -852,7 +939,8 @@ function advance_tail!(s::System, k::Int)
         w.bridge_a[d, i] = walk[d, k + 2 - i]
     end
     p0, j0 = chain_bead(s, p, j + g - k)
-    logratio = new_potential!(w.pot_a, s, w.bridge_a, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k)
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k) +
+        force_change_placed(s, w.bridge_a, p0, j0, 1:k)
     metropolis(s.rng, logratio) || return false
     write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
     set_worm!(s, p, j, g - k)
@@ -864,7 +952,8 @@ function recede_tail!(s::System, k::Int)
     p, j, g = s.worm.head, s.worm.slice, s.worm.gap
     g + k <= s.worm.limit || return false
     pt, jt = chain_bead(s, p, j + g)   # the tail and the k - 1 beads after it leave
-    logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k)
+    logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k) +
+        force_change_removed(s, pt, jt, 1:k)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p, j, g + k)
     return true
@@ -931,7 +1020,8 @@ function attempt!(move::Swap, s::System)
 
     old = gather_chain!(w.old_a, s, d, j, m)
     new = propose_bridge!(s, w.bridge_a, xh, view(old, :, m + 1), m)
-    logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, new, d, j, m)
+    logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, new, d, j, m) +
+        force_change_placed(s, new, d, j, 2:m)
     if interacting(s.interaction)
         centre = view(old, :, 1)
         mark_near!(s, centre, m, new, old)

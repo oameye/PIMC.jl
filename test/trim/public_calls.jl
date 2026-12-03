@@ -8,7 +8,7 @@ using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
+using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, hard_core_radius, interaction_range, has_virial, is_exact_propagator
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -99,6 +99,7 @@ end
 for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
+    has_gradient(U) && pair_gradient(U, 0.5)
     hard_core_radius(U), interaction_range(U), is_exact_propagator(U)
 end
 

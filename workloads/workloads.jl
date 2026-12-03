@@ -99,9 +99,25 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# The Takahashi-Imada action with a pair potential, where every slice carries the squared
+# total force on its particles: three particles, so the force on one has two pair terms.
+function takahashi_pair_N3_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+# The same with the worm moves: beads enter and leave the slices, and with them their forces.
+function takahashi_worm_pair_N3_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), OpenClose(4; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8,
+    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8,
 )
 
 """A workload after `steps` thermalisation steps."""
