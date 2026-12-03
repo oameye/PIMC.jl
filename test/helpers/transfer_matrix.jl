@@ -106,3 +106,55 @@ function bin_average(density::AbstractVecOrMat, nbins)
     A = real.(B * F)
     return density isa AbstractVector ? A * density : A * density * transpose(A)
 end
+
+"""
+    winding_profile(V, L, λ, β, M, N, nbins; n) -> (; fraction, profile)
+
+Exact winding superfluid fraction of `N` ideal bosons on a ring of length `L` in the
+potential `V(x)` of their coordinate, at `M` beads with the primitive action, and its local
+fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points
+(docs/derivations.md §14). With X the displacement of a link, summed over its periodic
+images, the twisted links
+
+    T₁(x, y) = e^{-τV(x)/2} Σₙ X ρ₀(X) e^{-τV(y)/2},   T₂ the same with X²,   X = y - x + nL,
+
+give for one cycle of k particles, a ring of kM links, the correlation of its winding with a
+link leaving the bead at x,
+
+    G_k(x) = [T₁ Σ_{a=0}^{kM-2} T^a T₁ T^{kM-2-a} + T₂ T^{kM-1}](x, x) :
+
+the first term pairs the link with each other link of the cycle, the second with itself. A
+link of one cycle does not correlate with the winding of another, whose mean is zero by path
+reversal. In the canonical cycle expansion, Z_n = (1/n) Σ_k Tr(T^{kM}) Z_{n-k}, the local
+superfluid weight is (M/2λβ) Σ_k Z_{N-k} G_k(x)/Z_N and the bead density of one slice is
+Σ_k Z_{N-k} T^{kM}(x, x)/Z_N; the local fraction in a bin is the ratio of their integrals over
+the bin, and the global fraction is the integral of the weight over N.
+"""
+function winding_profile(V, L, λ, β, M, N, nbins; n)
+    τ = β / M
+    x = grid_axis(L, n)
+    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)       # as in `link_matrices`
+    K0, K1, K2 = zeros(n, n), zeros(n, n), zeros(n, n)
+    for j in 1:n, i in 1:n, image in (-reach):reach
+        X = x[j] - x[i] + image * L                        # the link from x[i] to x[j]
+        ρ = exp(-X^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
+        K0[i, j] += ρ
+        K1[i, j] += ρ * X
+        K2[i, j] += ρ * X^2
+    end
+    D = Diagonal(exp.(-τ / 2 .* V.(x)))
+    T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
+    P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
+    Z = zeros(N + 1)                                       # Z[m + 1] = Z_m
+    Z[1] = 1.0
+    for m in 1:N
+        Z[m + 1] = sum(sum(P[k * M + 1][i, i] for i in 1:n) * Z[m - k + 1] for k in 1:m) / m
+    end
+    function G(k)
+        others = sum(P[a + 1] * T1 * P[k * M - 1 - a] for a in 0:(k * M - 2))
+        return [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[k * M], :, i)) for i in 1:n]
+    end
+    weight = sum(Z[N - k + 1] .* G(k) for k in 1:N) .* (M / (2λ * β * Z[N + 1]))
+    density = sum(Z[N - k + 1] .* [P[k * M + 1][i, i] for i in 1:n] for k in 1:N) ./ Z[N + 1]
+    return (; fraction = sum(weight) / N, profile = bin_average(weight, nbins) ./ bin_average(density, nbins))
+end

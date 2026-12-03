@@ -18,7 +18,9 @@ end
 function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
-    return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s))
+    return s, (Displace(0.5), Reshape(10), Permute(10)), (
+            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 32),
+        )
 end
 
 function contact_N8_M20(; seed::Integer = 1234)
@@ -72,11 +74,13 @@ function defaults_N3_M12(; seed::Integer = 1234)
 end
 
 # The lattice of lattice_N16_M100 at the same temperature with the Takahashi-Imada action,
-# which needs a quarter of the beads.
+# which needs a quarter of the beads; the density and the local superfluid fraction read the
+# shifted beads.
 function takahashi_lattice_N16_M25(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
+    moves = (Displace(0.5), Reshape(5), Permute(5))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s; nbins = 32))
 end
 
 # The Takahashi-Imada action in a trap with a pair propagator and the worm moves.

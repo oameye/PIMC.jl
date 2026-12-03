@@ -2,13 +2,18 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 using PIMC: observe!
 
 # Observables / <observable> / <workload>: one sample of a thermalised closed configuration
-# (observables are sampled in the Z sector only).
+# (observables are sampled in the Z sector only). The winding superfluid fraction with its
+# local profile is a scenario of its own, next to the global one.
+scenario(o) = string(nameof(typeof(o)))
+scenario(o::WindingSuperfluidFraction) =
+    hasmethod(distribution, Tuple{typeof(o)}) ? "WindingSuperfluidFraction, local profile" : "WindingSuperfluidFraction"
+
 function benchmark_observables!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
         s, moves, observables = thermalised(build)
         to_sector!(s, moves, Sector.Z)
         for o in observables
-            SUITE["Observables"][string(nameof(typeof(o)))][string(name)] =
+            SUITE["Observables"][scenario(o)][string(name)] =
                 @benchmarkable observe!($o, $s) setup = to_sector!($s, $moves, Sector.Z) seconds = 1
         end
     end
