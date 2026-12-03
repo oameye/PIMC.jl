@@ -3,7 +3,8 @@
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator (its
 table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
-estimators (§12), the grand-canonical worm and the compressibility (§12.8), the
+estimators (§12), the grand-canonical worm and the compressibility (§12.8), the estimators
+per particle in the grand-canonical ensemble (§12.9), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
 fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
@@ -1266,10 +1267,9 @@ is ⟨N⟩ and
 
     n₀/N = Σ_n P(n) G_n(τ) / Σ_n P(n) n ,   n(r) = Σ_n P(n) ∫ G_{M,n}(x + r, x; τ) dx / Σ_n P(n) n .
 
-In the canonical ensemble b = N is a constant and both reduce to §12.7. The estimators that
-stay refused in the grand-canonical ensemble are those whose samples presuppose a fixed
-particle number in their normalisation: the pair distribution, the cycle distribution and
-the winding superfluid fraction.
+In the canonical ensemble b = N is a constant and both reduce to §12.7. The pair
+distribution, the cycle distribution and the winding superfluid fraction divide by a
+function of N as well; §12.9 gives them the same form.
 
 **Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity, with the canonical finite-M
 Z_N and E_N of §11: from the cycle recursion for ideal bosons in the trap and on the ring,
@@ -1296,6 +1296,88 @@ interaction and both actions. `test/observables/worm_estimators_grand_canonical.
 G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
 μ = -1, where P(n) is near uniform and falls by about e per particle) with the
 averages over P(n) of the canonical references of §12.7.
+
+### 12.9 Estimators per particle in the grand-canonical ensemble
+
+**Ratio of averages.** `PairDistance`, `PermutationCycles` and `WindingSuperfluidFraction`
+estimate a quantity per particle or per pair, a/b with b a function of N: b = M N(N - 1)/2
+for the pairs of all slices, b = N for the particles, b = 2dλβN for the superfluid fraction.
+In the grand-canonical ensemble the estimate is ⟨a⟩/⟨b⟩, a ratio of two ensemble averages,
+not the average ⟨a/b⟩ of the per-sample ratios. The reason is that the physical quantity is
+a ratio of two extensive averages of the ensemble. The fraction of the particles in cycles
+of length k is the mean number of such particles over the mean number of particles; the
+superfluid fraction is the superfluid density over the density; the mean square pair
+distance is the second moment of the two-body density ρ₂(r₁, r₂), whose integral is
+⟨N(N - 1)⟩. The average of the per-sample ratios instead weighs every configuration alike
+whatever its N, Σ_N P(N) a_N/b_N, which is no property of the ensemble, and it is undefined
+where b vanishes (N = 0, or N < 2 for the pairs). The two agree when N does not fluctuate:
+in the canonical ensemble, and in the thermodynamic limit, where δN/N → 0. In the finite
+ensemble restricted to N ≤ capacity, which the sampler samples exactly, only the ratio of
+averages is the thermodynamic quantity, as for `CondensateFraction` in §12.8.
+
+**Winding superfluid fraction.** The derivation of §14 carries over with the grand
+potential Ω in place of F. With the walls moving at v, a configuration of N particles and
+winding W carries the phase e^{i m v·WL/ħ} and the weight e^{βμN} of the ensemble, so
+
+    e^{-β(Ω_v - Ω_0)} = ⟨e^{i m v·WL/ħ}⟩ ,    β ∂²Ω_v/∂v² |_{v=0} = (m²L²/ħ²) ⟨W²⟩/d
+
+with the average over the grand-canonical ensemble. The normal mass is ∂²Ω_v/∂v² at fixed
+μ, and the total mass is m⟨N⟩, hence
+
+    ρ_s/ρ = L² ⟨W²⟩ / (2 d λ β ⟨N⟩) .
+
+At fixed N it is the canonical F_v, and the two derivatives agree to O(v²): Ω_v is the
+Legendre transform of F_v, ∂Ω_v/∂v = ∂F_v/∂v at the stationary N, and the correction from
+the change of that N with v carries ∂²F/∂v∂N, which vanishes at v = 0 since F_v is even in v.
+The local profile of §14 is a ratio of sums over the samples already, so in the
+grand-canonical ensemble it is ρ_s(r)/ρ(r) with
+
+    ρ_s(r) = (L/(2dλβ)) ⟨W · Σ_l X_l δ(r - r_l)⟩ ,    ρ(r) = ⟨Σ_beads δ(r - r_b)⟩ / M ,
+
+both grand-canonical averages. The sum rule of §14 holds configuration by configuration, so
+∫ρ_s(r) dr = L²⟨W²⟩/(2dλβ) = ⟨N⟩ ρ_s/ρ and ∫ρ(r) dr = ⟨N⟩: the profile weighted by the
+density averages to the global fraction.
+
+**Cycles and pairs.** The fraction of the particles in cycles of length k is ⟨n_k⟩/⟨N⟩,
+with n_k the number of particles in cycles of length k; Σ_k n_k = N, so the fractions add up
+to one, and the exchange fraction is 1 - ⟨n_1⟩/⟨N⟩. `distribution` divides the counts
+summed over the samples by their sum, which is this ratio in both ensembles; the lengths run
+to the capacity. The mean square pair distance is ⟨Σ_j Σ_{p<q} r²_{pq}⟩/⟨M N(N - 1)/2⟩, and
+the pair-distance distribution, the histogram summed over the samples divided by its sum,
+is ⟨histogram⟩/⟨pairs below rmax⟩: the distribution of the distance in the two-body density
+of the ensemble, conditioned on r < rmax as in the canonical ensemble. A configuration with
+N particles thus counts with its N, or with its N(N - 1)/2 pairs.
+
+**One mechanism, both ensembles.** Each sample is the pair (a, b). The grand-canonical
+estimators accumulate the two series in a `RatioAccumulator` and estimate ⟨a⟩/⟨b⟩ with the
+error of the linearised series (a - Rb)/⟨b⟩ (§16). In the canonical ensemble b is a
+constant, ⟨a⟩/⟨b⟩ = ⟨a/b⟩ and the linearised series is a/b - R: a `BinningAccumulator` of a/b
+gives the same mean and error, and keeps the canonical numbers bit for bit, which a ratio
+of two sums would change by rounding. The ensemble type selects the accumulator when the
+observable is built (`per_particle_accumulator`), and an observable built for one ensemble
+refuses a system of the other. An empty configuration adds a = b = 0 to both series; when
+⟨b⟩ = 0, `estimate` throws.
+
+**Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity as in §12.8, with the canonical
+finite-M values of each N. For ideal bosons on a ring, n_k of N particles averages to
+z_k Z_{N-k}/Z_N, and ⟨W²⟩_N is the twisted-boundary sum of §13, so
+⟨n_k⟩ = Σ_N P(N) z_k Z_{N-k}/Z_N and ⟨W²⟩ = Σ_N P(N) ⟨W²⟩_N. For up to three bosons in the
+harmonic trap with the pair potential κr²/2, the orthonormal Jacobi coordinates have unit
+Jacobian and the mode partition functions do not depend on the mass, so
+Z_N = (1/N!) Σ_P z_cm Π z_rel(P), with the relative rings twisted by the permutation as in
+§11 (`harmonic_boson_ladder`); at κ = 0 it is the ideal-boson recursion to 10⁻¹⁵. The
+canonical ⟨r²⟩ per pair and exchange fraction of N = 2 and 3 then give
+⟨r²⟩ = (P(2) r²₂ + 3P(3) r²₃)/(P(2) + 3P(3)) and the exchange fraction
+(2P(2)p₂ + 3P(3)f₃)/⟨N⟩.
+
+**Validated by** `test/observables/per_particle_grand_canonical.jl`: the exchange fraction and
+the winding superfluid fraction of free bosons on a ring (capacity 4, M = 4, μ = 0 and
+μ = -1), the cycle-length fractions and the local superfluid fraction, flat at the global
+value, over 24 replicas, and the mean square pair distance and the exchange fraction of up
+to three bosons in the one-dimensional trap with κ = 1 (capacity 3, μ = 1.5), each against
+the exact ratio of averages. The average of the per-sample ratios differs by 6 to 34 errors
+in each case (0.457 against 0.575 for the exchange fraction on the ring at μ = 0, 0.573
+against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate is far from it.
 
 ## 13. Winding number (`WindingNumber`)
 

@@ -63,6 +63,23 @@ end
 twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
 
 """
+Exact finite-M canonical partition functions `Z[n + 1]` of n = 0..3 bosons in the trap with
+pair potential κ r²/2. In orthonormal Jacobi coordinates the Jacobian is one and a mode's
+partition function does not depend on its mass, so Z_n is the sum over the permutations of
+the products of the centre-of-mass ring and the relative rings, twisted as above, over n!.
+At κ = 0 it equals the ideal-boson recursion.
+"""
+function harmonic_boson_ladder(β, M, d; κ)
+    τ = β / M
+    centre = d * mode_lnz(periodic(M), τ, 1.0)
+    pair, triple = relative_ω(κ), sqrt(1 + 3κ)
+    Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, pair)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, pair))) / 2
+    classes = ((1, (0.0, 0.0)), (3, (0.0, Float64(π))), (2, (2π / 3, -2π / 3)))
+    Z3 = sum(n * exp(centre + d * sum(mode_lnz(twisted(M, φ), τ, triple) for φ in φs)) for (n, φs) in classes) / 6
+    return [1.0, exp(centre), Z2, Z3]
+end
+
+"""
 Exact finite-M energy, ⟨|rₚ - r_q|²⟩ per pair and fraction of particles in exchange cycles
 of three bosons with pair potential κ r²/2. At κ = 0 it equals `trapped_bosons(β, M, d, 3)`.
 """
@@ -118,10 +135,18 @@ particles: P(N) ∝ e^{βμN} Z_N. Returns `(; N, variance, energy, compressibil
 """
 function grand_canonical_moments(Z, E, β, μ; V)
     n = 0:(length(Z) - 1)
-    w = [exp(β * μ * k) * Z[k + 1] for k in n]
-    P = w ./ sum(w)
+    P = grand_canonical_weights(Z, β, μ)
     N1, N2 = sum(n .* P), sum(n .^ 2 .* P)
     return (; N = N1, variance = N2 - N1^2, energy = sum(E .* P), compressibility = β * V * (N2 - N1^2) / N1^2)
+end
+
+"""
+Probabilities `P[n + 1]` ∝ e^{βμn} Z_n of n = 0..capacity particles in the grand-canonical
+ensemble restricted to N ≤ capacity, from the canonical partition functions `Z[n + 1]`.
+"""
+function grand_canonical_weights(Z, β, μ)
+    w = [exp(β * μ * k) * Z[k + 1] for k in 0:(length(Z) - 1)]
+    return w ./ sum(w)
 end
 
 """Ideal bosons in the d-dimensional harmonic trap with the primitive action on M beads."""

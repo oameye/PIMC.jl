@@ -52,11 +52,7 @@ end
 # inserted or removed worldline enters every transition between one and two particles.
 @testset "Interacting bosons in a trap, capacity two" begin
     β, M, d, μ, κ, L = 1.0, 10, 1, 1.5, 3.0, 12.0
-    τ, ω = β / M, relative_ω(κ)
-    z1 = exp(d * mode_lnz(periodic(M), τ, 1.0))
-    centre = d * mode_lnz(periodic(M), τ, 1.0)
-    Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, ω)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, ω))) / 2
-    Z = [1.0, z1, Z2]
+    Z = harmonic_boson_ladder(β, M, d; κ)[1:3]
     E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true)]
     exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 72, ensemble = GrandCanonical(μ; capacity = 2))
