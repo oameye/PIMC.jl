@@ -2,7 +2,7 @@
 # It depends on moves.jl and observables.jl and nothing depends on it.
 
 @inline function step!(move::AbstractMove, s::System, tune::Bool)
-    applicable(move, s) || return nothing
+    is_applicable(move, sector(s)) || return nothing
     record!(move.stats, attempt!(move, s))
     tune && tune!(move, s)
     return nothing
@@ -30,7 +30,7 @@ end
 
 # Whether a move acts in the current sector; otherwise every step of the run would be skipped.
 acts(::Tuple{}, ::System) = false
-acts(moves::Tuple, s::System) = applicable(first(moves), s) || acts(Base.tail(moves), s)
+acts(moves::Tuple, s::System) = is_applicable(first(moves), sector(s)) || acts(Base.tail(moves), s)
 
 function check_sector(s::System, moves::Tuple)
     acts(moves, s) || throw(ArgumentError("no move acts in the current sector; an open worm needs a move other than Permute, a closed configuration a move other than AdvanceRecede and Swap"))
@@ -123,3 +123,27 @@ function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, e
 end
 measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = 10) =
     measure!(s, moves, values(observables); steps, every)
+
+"""
+    to_sector!(s, moves::Tuple, target::Sector.T; max_steps = 10_000_000)
+
+Apply moves with frozen sizes, as [`measure!`](@ref) does without observing, until `s` is in
+the sector `target`, and return `s`. Nothing is done when it already is. This is how a run
+is brought to an open worm before the head and the tail are read
+([`worm_head`](@ref), [`worm_tail`](@ref)), or to a closed configuration before a move that
+acts there alone is applied. Throws an `ArgumentError` when `s` is in the other sector and
+`moves` holds no [`OpenClose`](@ref), which alone changes the sector, and an
+`ErrorException` when `target` is not reached within `max_steps` moves.
+"""
+function to_sector!(s::System, moves::Tuple, target::Sector.T; max_steps::Integer = 10_000_000)
+    max_steps >= 0 || throw(ArgumentError("max_steps must be non-negative"))
+    sector(s) == target && return s
+    cumulative = cumulative_weights(moves)
+    any(m -> m isa OpenClose, moves) || throw(ArgumentError("only OpenClose changes the sector, and the moves hold none"))
+    check_tuned_all(moves)
+    for _ in 1:Int(max_steps)
+        select_and_step!(moves, cumulative, rand(s.rng), s, false)
+        sector(s) == target && return s
+    end
+    error("the sector $target was not reached within $max_steps moves")
+end

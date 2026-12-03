@@ -32,7 +32,7 @@ end
     for i in eachindex(moves)
         # a lone move runs only in the sector where it acts; the proof is static, so the
         # sector does not change what it covers
-        to_sector!(s, moves, home_sector(moves[i]))
+        to_sector!(s, moves, lone_sector(moves[i]))
         alone = (moves[i],)
         @test (@test_noalloc measure!(s, alone, (); steps = 100); true)
     end

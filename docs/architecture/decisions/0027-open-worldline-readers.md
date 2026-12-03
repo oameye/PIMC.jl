@@ -60,3 +60,4 @@ Option 4.
 - The readers return values, not views, so they cannot write the worm.
 - `measure!` still observes the Z sector only. An estimator that accumulates in G needs its
   own observation path, which #18 owns.
+- `to_sector!(s, moves, target)` (exported) runs the chain into a sector, and `is_applicable(move, sector)` (public) declares where a move acts. Both had been helpers of the workloads that restated what the driver knows; reading the head and the tail needs the first, and a move type added by a user needs the second.

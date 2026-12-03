@@ -5,7 +5,7 @@
 # minutes. A new public feature enters through a workload (workloads/workloads.jl) or a
 # call below.
 using PIMC
-using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, prepare_interaction
+using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
@@ -28,12 +28,13 @@ function exercise(s, moves, observables; steps = 2_000)
     end
     nparticles(s), nslices(s), timestep(s), rng_seed(s), sector(s), positions(s), permutation(s), worm_gap(s)
     check_invariants(s)
+    for m in moves
+        is_applicable(m, Sector.Z), is_applicable(m, Sector.G)
+    end
     if any(m -> m isa OpenClose, moves)
-        # a few thousand single steps pass through an open worm
-        for _ in 1:20_000
-            measure!(s, moves, (); steps = 1)
-            sector(s) == Sector.G && (worm_head(s), worm_tail(s), worm_gap(s))
-        end
+        to_sector!(s, moves, Sector.G)
+        worm_head(s), worm_tail(s), worm_gap(s)
+        to_sector!(s, moves, Sector.Z; max_steps = 100_000_000)
     end
     return nothing
 end

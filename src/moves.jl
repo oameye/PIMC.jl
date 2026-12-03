@@ -36,12 +36,15 @@ resume!(::AbstractMove) = nothing
 check_tuned(::AbstractMove) = nothing
 
 """
-Whether `move` acts on the current sector of `s`. A move that does not is skipped by the
-driver, which is the identity kernel: `Permute` acts on closed configurations only,
-`AdvanceRecede` and `Swap` on an open worm only, and `Displace`, `Reshape` and `OpenClose` in
-both sectors.
+    is_applicable(move::AbstractMove, sector::Sector.T) -> Bool
+
+Whether `move` acts on configurations of `sector`. A move that does not is skipped by the
+driver there, which is the identity kernel: [`Permute`](@ref) acts on closed configurations
+only, [`AdvanceRecede`](@ref) and [`Swap`](@ref) on an open worm only, and
+[`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) in both sectors. A new move
+type declares its sectors with a method of this function.
 """
-function applicable end
+function is_applicable end
 
 const TUNE_EVERY = 100
 
@@ -296,7 +299,7 @@ function Displace(step::Real; weight::Real = 1.0)
 end
 
 move_size(m::Displace) = m.step
-applicable(::Displace, ::System) = true
+is_applicable(::Displace, ::Sector.T) = true
 
 function attempt!(move::Displace, s::System)
     rng, w = s.rng, s.work
@@ -403,7 +406,7 @@ function Reshape(slices::Integer; weight::Real = 1.0)
 end
 
 move_size(m::Reshape) = m.slices
-applicable(::Reshape, ::System) = true
+is_applicable(::Reshape, ::Sector.T) = true
 
 """
 Whether the `m` links of the chain from particle `p0`, slice `j0`, are all present. A window
@@ -478,7 +481,7 @@ function Permute(slices::Integer; weight::Real = 1.0)
 end
 
 move_size(m::Permute) = m.slices
-applicable(::Permute, s::System) = !worm_open(s)
+is_applicable(::Permute, sector::Sector.T) = sector == Sector.Z
 
 tune!(::Permute, ::System) = nothing
 
@@ -628,7 +631,7 @@ function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.
 end
 
 move_size(m::OpenClose) = m.slices
-applicable(::OpenClose, ::System) = true
+is_applicable(::OpenClose, ::Sector.T) = true
 
 """
     sector_weight(m::OpenClose)
@@ -790,7 +793,7 @@ end
 
 move_size(m::AdvanceRecede) = m.slices
 tune!(::AdvanceRecede, ::System) = nothing
-applicable(::AdvanceRecede, s::System) = worm_open(s)
+is_applicable(::AdvanceRecede, sector::Sector.T) = sector == Sector.G
 
 function attempt!(move::AdvanceRecede, s::System)
     rng = s.rng
@@ -892,7 +895,7 @@ end
 
 move_size(m::Swap) = m.slices
 tune!(::Swap, ::System) = nothing
-applicable(::Swap, s::System) = worm_open(s)
+is_applicable(::Swap, sector::Sector.T) = sector == Sector.G
 
 function attempt!(move::Swap, s::System)
     s.N >= 2 || return false
