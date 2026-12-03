@@ -114,25 +114,11 @@ ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to 
 end
 
 """
-Pair action of the moving link (a on slice j → a′ on slice j+1) against every particle
-except `skip1` and `skip2`, whose own links on slice j are left out, except particles that
-`mark_near!` has found out of range of the moved window, and except links that are absent
-in the G sector (`link_present`).
-"""
-function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
-    total = 0.0
-    checkbounds(s.r, :, j, :)
-    @inbounds for q in 1:s.N # bounds: j checked above, q ∈ 1:N, System shape invariant
-        (q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)) && continue
-        q′, j′ = successor(s, q, j)
-        total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
-    end
-    return total
-end
-
-"""
-The same sum as [`pair_sum`](@ref) for a proposed link, which is window link `i` of trial
-layer `slot`: every term is also stored in `pair_trial[q, i, slot]`, and a skipped particle
+Pair action of a proposed link (a on slice j → a′ on slice j+1), which is window link `i`
+of trial layer `slot`, against every particle except `skip1` and `skip2`, whose own links on
+slice j are left out, except particles that `mark_near!` has found out of range of the moved
+window, and except links that are absent in the G sector (`link_present`). Every term is
+also stored in `pair_trial[q, i, slot]`, and a skipped particle
 gets zero there, for `commit_pairs!` to store once the proposal is accepted. A term of `-Inf`
 (a hard-core overlap, or a link the pair propagator gives zero weight) makes the proposal
 impossible whatever the other terms are, so the sum stops there and returns `-Inf`; the
