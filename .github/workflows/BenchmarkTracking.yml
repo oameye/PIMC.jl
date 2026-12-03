@@ -1,9 +1,14 @@
 name: Benchmark tracking
-# Every push to main runs benchmark/benchmarks.jl and appends the minimum time
-# of each benchmark to benchmark/data.js on the gh-pages branch, served as a chart per
-# benchmark at https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with
-# their own base by Benchmark.yml instead, so stacked PRs and API changes stay comparable.
+# Every commit on main that changes the package, the benchmarks or the workloads gets one
+# point in benchmark/data.js on the gh-pages branch, served as a chart per benchmark at
+# https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with their own base
+# by Benchmark.yml instead, so stacked PRs and API changes stay comparable.
 # Report only: an alert comments on the commit and never fails the run.
+#
+# A push starts one run for its newest commit only, and a merged stack is one push of
+# several commits. So the push only starts the tracking run (job `start`), and the tracking
+# run benchmarks every commit of main that is newer than the last recorded one, oldest
+# first. A run that is replaced while it waits loses nothing: the next one catches up.
 on:
   push:
     branches:
@@ -16,16 +21,58 @@ on:
       - 'Project.toml'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.event_name }}
   cancel-in-progress: false
-permissions:
-  contents: write
-  deployments: write
 jobs:
-  benchmark:
+  # The history action records the commit of a push event, which is the newest one. Started
+  # by hand (workflow_dispatch) it records the commit it is given, so the push hands over.
+  start:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run BenchmarkTracking.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      commits: ${{ steps.list.outputs.commits }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: List the commits of main without a point in the history
+        id: list
+        run: |
+          git fetch --quiet origin gh-pages
+          last=$(git show origin/gh-pages:benchmark/data.js | grep -o '"id": "[0-9a-f]\{40\}"' | tail -1 | cut -d'"' -f4)
+          if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD; then
+              # at most the ten oldest: a later run continues from there
+              commits=$(git rev-list --reverse --first-parent "$last..HEAD" -- src benchmark workloads Project.toml | head -10)
+          else
+              commits=$(git rev-parse HEAD)
+          fi
+          echo "commits=$(echo "$commits" | jq -R -s -c 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+  benchmark:
+    needs: plan
+    if: needs.plan.outputs.commits != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      deployments: write
+    strategy:
+      max-parallel: 1   # one after the other, oldest first: each appends to the same history
+      fail-fast: true
+      matrix:
+        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.commit }}
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -41,8 +88,9 @@ jobs:
           tool: julia
           output-file-path: benchmark/output.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ matrix.commit }}
           benchmark-data-dir-path: benchmark
-          auto-push: ${{ github.ref == 'refs/heads/main' }}
+          auto-push: true
           alert-threshold: '130%'
           comment-on-alert: true
           fail-on-alert: false

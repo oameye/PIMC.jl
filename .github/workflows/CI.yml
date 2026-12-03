@@ -19,7 +19,9 @@ on:
       - 'Project.toml'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # one group per pull request, whose newer push replaces the older run; one group per commit
+  # elsewhere, so that no run on main waits behind another and is replaced by a later one
+  group: ${{ github.workflow }}-${{ startsWith(github.ref, 'refs/pull/') && github.ref || github.sha }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
   test:
