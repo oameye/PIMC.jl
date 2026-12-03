@@ -313,7 +313,9 @@ function attempt!(move::Displace, s::System)
     @inbounds for c in 1:ncycle, j in 1:s.M
         p = w.cycle[c]
         for d in 1:s.dim
-            w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
+            x = wrap(s.r[d, j, p] + w.shift[d], s.L)
+            w.point[d] = x
+            w.moved_cycle[d, j, c] = x
         end
         v = bead_potential(s, w.point)
         w.pot_cycle[j, c] = v
@@ -324,28 +326,27 @@ function attempt!(move::Displace, s::System)
         δ = sqrt(sum(abs2, w.shift))
         @inbounds for c in 1:ncycle # bounds: see above
             p = w.cycle[c]
+            # the cycle was collected along the permutation, so bead 1 of its successor
+            # s.next[p] is bead 1 of the next member
+            c′ = c == ncycle ? 1 : c + 1
             for q in 1:s.N
-                w.partner[q] = !(w.incycle[q] || apart(s, p, q, δ))
-            end
-            for j in 1:s.M
-                present = link_present(s, p, j)
-                p′, j′ = successor(s, p, j)
-                # the shifted beads as shift_worldline! will store them, so that the cached
-                # action equals the one recomputed from the stored positions
-                for d in 1:s.dim
-                    w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
-                    w.point_b[d] = wrap(s.r[d, j′, p′] + w.shift[d], s.L)
-                end
-                for q in 1:s.N
-                    if !w.partner[q]
-                        w.pair_trial[q, j, c] = 0.0   # in the cycle, or out of range before and after
-                        continue
+                if w.incycle[q] || apart(s, p, q, δ)
+                    # in the cycle, or out of range before and after
+                    for j in 1:s.M
+                        w.pair_trial[q, j, c] = 0.0
                     end
+                    continue
+                end
+                for j in 1:s.M
+                    j′, cj′ = j < s.M ? (j + 1, c) : (1, c′)
                     q′, _ = successor(s, q, j)
-                    u = pair_link(s, w.point, w.point_b, view(s.r, :, j, q), view(s.r, :, j′, q′))
+                    # the shifted beads as move_worldline! will store them, so that the cached
+                    # action equals the one recomputed from the stored positions
+                    a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
+                    u = pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
                     w.pair_trial[q, j, c] = u
                     # a pair term has weight only when both links are present
-                    present && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
+                    link_present(s, p, j) && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
                 end
                 # weight zero: the remaining links cannot change it
                 logratio == -Inf && @goto evaluated
@@ -358,7 +359,7 @@ function attempt!(move::Displace, s::System)
     if accepted
         @inbounds for c in 1:ncycle # bounds: see above
             p = w.cycle[c]
-            shift_worldline!(s, p, w.shift, view(w.pot_cycle, :, c))
+            move_worldline!(s, p, view(w.moved_cycle, :, :, c), view(w.pot_cycle, :, c))
             commit_worldline_pairs!(s, p, c)
         end
         refresh_cycle_pairs!(s, ncycle)

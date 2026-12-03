@@ -78,7 +78,18 @@ cases = Dict{Type, Function}(
         moves = (OpenClose(M - 1; sector_weight = 3.0), AdvanceRecede(3), Reshape(5), Displace(1.0; weight = 8))
         E, G = dominated_run(s, moves, (ThermodynamicEnergy(s), PairDistance(s)))
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
-        return @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
+        @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
+        # three bosons, half of the time in an exchange of two beside the third particle: the
+        # displaced cycle is evaluated against a particle outside it, across the link from one
+        # member to the next. Few beads make that link a third of the pair term: dropping it
+        # for cycles of two shifts ⟨r²⟩ by about 8 standard errors
+        κ3, β3, M3 = 1.0, 2.0, 3
+        s = System(HarmonicTrap(1.0), HarmonicInteraction(κ3); N = 3, M = M3, β = β3, L = 200.0, dim = 2, λ = 0.5, seed = 37, initial_extent = 2.0)
+        E, G, C = dominated_run(s, (Displace(1.0; weight = 9), Permute(2), Reshape(2)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)))
+        E3, r2, exchanged = exact_3bosons(β3, M3, 2; κ = κ3)
+        @test agrees(estimate(E), E3)
+        @test agrees(estimate(G), r2)
+        return @test agrees(estimate(C), exchanged)
     end,
     # the largest gap is the whole worldline but one link, and a third of it: the G sector ends
     # at that gap, so the exact probability of the sector tests the limit too

@@ -48,6 +48,15 @@ end
     @test first(trapped_bosons(2.0, 4000, 2, 4)) ≈ -(lnZ4(2 + h) - lnZ4(2 - h)) / 2h rtol = 1.0e-6
 end
 
+@testset "Three interacting bosons reduce to the ideal-boson recursion at κ = 0" begin
+    for (β, M) in ((1.0, 10), (2.0, 3))
+        E, _, exchanged = exact_3bosons(β, M, 2; κ = 0.0)
+        E3, f3 = trapped_bosons(β, M, 2, 3)
+        @test E ≈ E3
+        @test exchanged ≈ 1 - f3[1]
+    end
+end
+
 @testset "Free bosons on the torus reach the classical and the ground-state limits" begin
     L, λ, d, N = 4.0, 0.5, 2, 4
     E, f = free_bosons(1.0e-3, L, λ, d, N)
