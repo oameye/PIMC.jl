@@ -114,26 +114,16 @@ ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to 
 end
 
 """
-Pair action of the moving link (a on slice j → a′ on slice j+1) against every particle
-except `skip1` and `skip2`, whose own links on slice j are left out, except particles that
-`mark_near!` has found out of range of the moved window, and except links that are absent
-in the G sector (`link_present`).
-"""
-function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
-    total = 0.0
-    checkbounds(s.r, :, j, :)
-    @inbounds for q in 1:s.N # bounds: j checked above, q ∈ 1:N, System shape invariant
-        (q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)) && continue
-        q′, j′ = successor(s, q, j)
-        total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
-    end
-    return total
-end
-
-"""
-The same sum as [`pair_sum`](@ref) for a proposed link, which is window link `i` of trial
-layer `slot`: every term is also stored in `pair_trial[q, i, slot]`, and a skipped particle
-gets zero there, for `commit_pairs!` to store once the proposal is accepted.
+Pair action of a proposed link (a on slice j → a′ on slice j+1), which is window link `i`
+of trial layer `slot`, against every particle except `skip1` and `skip2`, whose own links on
+slice j are left out, except particles that `mark_near!` has found out of range of the moved
+window, and except links that are absent in the G sector (`link_present`). Every term is
+also stored in `pair_trial[q, i, slot]`, and a skipped particle
+gets zero there, for `commit_pairs!` to store once the proposal is accepted. A term of `-Inf`
+(a hard-core overlap, or a link the pair propagator gives zero weight) makes the proposal
+impossible whatever the other terms are, so the sum stops there and returns `-Inf`; the
+trial layer is then incomplete, which is harmless because a proposal of weight zero is
+never committed.
 """
 function pair_sum_trial!(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int,
@@ -150,6 +140,7 @@ function pair_sum_trial!(
         end
         q′, j′ = successor(s, q, j)
         u = pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+        u == -Inf && return -Inf
         trial[q, i, slot] = u
         total += u
     end
@@ -356,10 +347,13 @@ function attempt!(move::Displace, s::System)
                     # a pair term has weight only when both links are present
                     present && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
                 end
+                # weight zero: the remaining links cannot change it
+                logratio == -Inf && @goto evaluated
             end
         end
     end
 
+    @label evaluated
     accepted = metropolis(rng, logratio)
     if accepted
         @inbounds for c in 1:ncycle # bounds: see above
@@ -440,6 +434,7 @@ function attempt!(move::Reshape, s::System)
             p, j = chain_bead(s, p0, j0 + i - 1)
             logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), j, p, 0, i, 1) -
                 cached_pair_sum(s, p, j, 0)
+            logratio == -Inf && break   # weight zero: the remaining links cannot change it
         end
     end
 
@@ -546,6 +541,7 @@ function attempt!(move::Permute, s::System)
             logratio += pair_sum_trial!(s, a, a′, j, pa, pb, i, 1) + pair_sum_trial!(s, b, b′, j, pa, pb, i, 2) +
                 w.pair_mutual[i] -
                 cached_pair_sum(s, pa, j, pb) - cached_pair_sum(s, pb, j, pa) - s.pairs[pb, pa, j]
+            logratio == -Inf && break   # weight zero: the remaining links cannot change it
         end
     end
 
@@ -728,6 +724,7 @@ function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int
     for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
         total += pair_sum_trial!(s, view(window, :, i), view(window, :, i + 1), j, p, 0, i, 1)
+        total == -Inf && break   # weight zero: the remaining links cannot change it
     end
     return total
 end
@@ -941,6 +938,7 @@ function attempt!(move::Swap, s::System)
             q, jj = chain_bead(s, d, j + i - 1)
             logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), jj, q, 0, i, 1) -
                 cached_pair_sum(s, q, jj, 0)
+            logratio == -Inf && break   # weight zero: the remaining links cannot change it
         end
     end
 
