@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC: potential_and_gradient!, levy_bridge!, potential, pair_action, prepare_interaction
+using PIMC: potential_and_gradient!, levy_bridge!, potential, pair_action, pair_action_derivative, prepare_interaction
 using Random: Xoshiro
 
 # Kernels / <kernel> / <case>: the primitives every move is built from.
@@ -23,6 +23,8 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
     contact = prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 32), 2, 0.1, 0.5)
     for (label, U) in (("HarmonicInteraction", HarmonicInteraction(1.0)), ("ContactPropagator", contact))
         SUITE["Kernels"]["pair_action"][label] = @benchmarkable pair_action($U, 0.5, 0.6, 0.02, 0.1, 0.5) seconds = 1
+        SUITE["Kernels"]["pair_action_derivative"][label] =
+            @benchmarkable pair_action_derivative($U, 0.5, 0.6, 0.02, 0.1, 0.5) seconds = 1
     end
     return SUITE
 end
