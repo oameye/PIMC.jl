@@ -34,10 +34,15 @@ ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2] - Σ X/(4λτ²M),
 valid for systems confined by the external potential. X is the part of the squared length
 of a link that its other periodic images add and its virial does not contain; it vanishes
-unless one time step can carry a particle half way across the box. Throws an
-`ArgumentError` unless the potential of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
-a pair virial ([`supports_virial`](@ref PIMC.supports_virial): `NoInteraction`,
-`HarmonicPair`).
+unless one time step can carry a particle half way across the box. The estimator rests on a
+density that vanishes at the faces of the box; a cloud that reaches them adds a boundary
+term of order L n(L/2)/2τ per face that it does not contain. Throws an `ArgumentError`
+unless the potential of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`),
+the half side L/2 is at least six thermal cloud sizes of one particle
+([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
+interaction has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
+`NoInteraction`, `HarmonicPair`). The bound on the box is necessary, not sufficient: a
+repulsive interaction widens the cloud.
 """
 struct VirialEnergy
     acc::BinningAccumulator
@@ -54,8 +59,25 @@ estimate(e::VirialEnergy) = estimate(e.acc)
 
 observe!(e::ThermodynamicEnergy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
+# Half box side, in single-particle cloud sizes, that an estimator derived for a cloud away
+# from the box faces requires. A Gaussian cloud has the relative density exp(-18) there.
+const CLOUD_MARGIN = 6.0
+
+"""
+Throw an `ArgumentError` unless the potential of `s` confines and the thermal cloud of one
+particle stays `CLOUD_MARGIN` sizes away from the faces of the box, which `estimator` needs.
+"""
+function check_cloud_in_box(s::System, estimator::String)
+    confining(s.potential) || throw(ArgumentError("the $estimator needs a confining potential (confining is false)"))
+    size = cloud_size(s.potential, s.λ, s.β)
+    isfinite(size) || throw(ArgumentError("the $estimator needs cloud_size of the potential, to compare the cloud with the box"))
+    s.L / 2 >= CLOUD_MARGIN * size ||
+        throw(ArgumentError("the box is too small for the $estimator: L/2 = $(s.L / 2) is below $CLOUD_MARGIN cloud sizes of $size, so the cloud reaches the faces of the box"))
+    return nothing
+end
+
 function check_observable(::VirialEnergy, s::System)
-    confining(s.potential) || throw(ArgumentError("the virial estimator needs a confining potential (confining is false)"))
+    check_cloud_in_box(s, "virial estimator")
     supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
     return nothing
 end

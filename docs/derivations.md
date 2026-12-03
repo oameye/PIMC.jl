@@ -395,8 +395,14 @@ Let S = -ln π with a primitive pair potential if there is one. Take the identit
 
     Σ_{p,j} ∫ ∂/∂r_{p,j} · (r_{p,j} e^{-S}) dX = 0
 
-over the box. It holds when the density vanishes at the faces of the box, which needs a
-confining potential (`confining`); this is why `VirialEnergy` requires one. It gives
+over the box. It holds when the density vanishes at the faces of the box; otherwise the
+integral is the boundary term L n(±L/2) of each face, which enters the energy divided by 2τ.
+A confining potential (`confining`) is necessary for this and not sufficient: the cloud
+must also be narrow against the box. `VirialEnergy` therefore requires a confining
+potential and a half side L/2 of at least six single-particle cloud sizes (`cloud_size`),
+where a Gaussian cloud has fallen to exp(-18) of its central density. For one particle with
+k = 10, β = 2, M = 4 in a box of L = 1.6, 2.5 cloud sizes, the estimator without this
+condition reads 0.421 against an exact 0.7045, and the boundary term accounts for it. It gives
 dNM = ⟨Σ r·∇S⟩.
 
 The kinetic part of S is Σ_links f(D), with f(D) = -Σ_a ln Σ_n exp(-(D_a + nL)²/(4λτ)) for

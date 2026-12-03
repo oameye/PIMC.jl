@@ -540,9 +540,10 @@ chosen bead (one of N·M), gap g uniform in 1..m̄ with m̄ = slices (at most M-
 g links and g-1 beads after the head. In the G sector it closes a worm whose gap g ≤ m̄ by
 regrowing the gap as a free bridge from head to tail. The G sector carries the weight
 C = w · (4πλm̄τ)^(-d/2) / (N M m̄) relative to the Z sector, with w the sector weight, so
-with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances are
+with ρ₀(h, t; gτ) the free propagator of the periodic box between head and tail, summed
+over the images of their separation, the acceptances are
 
-    close: min(1, (m̄/g)^(d/2) exp(-|h - t|²/4λgτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
+    close: min(1, (4πλm̄τ)^(d/2) ρ₀(h, t; gτ) exp(-τ ΣV + Σ ln ρ_pair) / w)
     open:  the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links.
 
 w sets the time spent in the G sector and leaves the Z-sector distribution unchanged. During
