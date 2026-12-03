@@ -68,32 +68,61 @@ round the box, and for mτ of order L²/λ several of them carry weight. Using t
 image there instead would never propose a winding segment, and would bias the chain
 against winding and long permutation cycles in a box comparable to the thermal wavelength.
 
-**Pair action.** u is a function of the wrapped configuration: r and r′ are the
-minimum-image separations of the pair on the two slices of the link, and dd = |r - r′|²
-for the nearest image of the relative link (`link_geometry`, §18). Where that link passes the
-antipode of the box, a pair-product factor reads it as one link with one end moved by a box
-length, and a primitive pair potential keeps the minimum image of each slice.
-No move or estimator assigns a link an image, so the chain samples π with this u exactly at
-any time step. What the images of the links decide is how close π comes to the density
-matrix of the torus, and that depends on the kind of pair action.
+**Pair action.** u is a function of the wrapped configuration, read from the four bead
+positions of the pair's two links by `link_geometry`. For a primitive pair potential r and
+r′ are the minimum-image separations of the pair on the two slices. For a pair propagator
+they are the ends of one relative link, as derived below. No move or estimator assigns a
+link an image, so the chain samples π with this u exactly at any time step. What the images
+of the links decide is how close π comes to the density matrix of the torus, and that
+depends on the kind of pair action.
 
 - A primitive pair potential (`HarmonicInteraction`), u = -τ(U(r) + U(r′))/2, depends on the
   separations of single slices only. It is the primitive action of the periodic potential
   U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
   image a link takes does not enter it. The exact finite-M reference is the transfer matrix
   with image-summed links and U of the minimum-image separation.
-- A pair-product factor (`ContactInteraction`) is ρ_rel/ρ₀_rel of the relative link from
-  r to r′. With image-summed links the relative link ends at r′ + mL, m = n_p - n_q, for the
-  images n_p and n_q the two links take. With the scattering correction zero beyond the
-  interaction range R < L/2 (`interaction_range`), every m ≠ 0 term is free, and the factor
-  consistent with the image-summed links is 1 + P₀ (e^u - 1), with P₀ the probability under
-  the free link weights, given the four end points, that the relative link ends at r′. π
-  takes P₀ = 1, an error (1 - P₀)(e^u - 1) of the pair-product approximation, not of the
-  sampling. Inside the range 1 - P₀ is bounded by the image weights of the two links,
-  exp(-L(L - 2|Δ|)/(4λτ)) per coordinate, and by the weight of a link of length L/2 - R or
-  more (below that length r′ - r is the difference of the two minimum-image links). Both
-  are negligible when L/2 - R spans several link lengths √(2λτ), which is the condition for
-  using the contact interaction in a box; no test covers it with coarse links.
+- A pair propagator (`is_pair_propagator`: `ContactInteraction`, `LiebLinigerInteraction`)
+  is ρ_rel/ρ₀_rel of one path of the relative coordinate. For two particles p and q with
+  minimum-image links Δ_p and Δ_q, the weight of one time step on the torus is, per
+  coordinate,
+
+      W = Σ_{n,m} ρ₀(Δ_p + nL) ρ₀(Δ_q + mL) R(x → x + D + (n - m)L),   D = Δ_p - Δ_q,
+
+  with x an image of the separation on the first slice and R the relative factor with
+  contact at every multiple of L. The terms with n = m move the centre of mass by a box
+  length and share the relative link of the term n = m = 0. π keeps that relative link,
+  of displacement D, and evaluates R against one image of contact: `link_geometry` keeps the
+  end nearer to contact at its minimum image and reaches the other by D. In one dimension
+  this is the image nearest the midpoint of the link, which minimises (x - c)(x′ - c) and
+  so maximises the touching probability exp(-(x - c)(x′ - c)/σ) over the images c, with
+  σ = 2λτ. In the common case D = r′ - r for the minimum images r, r′ of the separation on
+  the two slices, and the link is (r, r′). They differ by a box length when the relative
+  coordinate passes the antipode in a way the separations do not show, for instance when
+  the particles move apart by more than L/2: then (r, r′) would be a link through contact
+  of free weight exp(-(r′ - r)²/(4σ)), while the weight of the two links is that of D.
+
+  Two kinds of terms are left out. (i) The terms n ≠ m. Relative to the term n = m = 0 the
+  free weight of an image of one link is at most exp(-L(L - 2|Δ|)/(4λτ)), and that term has
+  weight exp(-Δ²/(4λτ)) relative to a link of zero length, so the image weighs at most
+  exp(-(L - |Δ|)²/(4λτ)) ≤ exp(-L²/(16λτ)) = exp(-L²/(8σ)) relative to a link of zero
+  length; since 0 ≤ R ≤ 1 for a repulsive interaction, this bounds its effect on W. (ii) The
+  other images of contact. For any image c other than the nearest, |μ - c| ≥ L/2 for the
+  midpoint μ, so the probability that the relative link touches it is
+  exp(-((μ - c)² - D²/4)/σ) ≤ exp(-(L² - D²)/(4σ)), and the relative link has free weight
+  at most exp(-(Δ_p² + Δ_q²)/(4λτ)) ≤ exp(-D²/(4σ)): the product is at most exp(-L²/(4σ)).
+  Per coordinate and link, the left-out weight is therefore below exp(-L²/(8σ)) relative to
+  a link of zero length, which is 2·10⁻⁸ at L = 12√σ, the condition for using a pair
+  propagator in a periodic box. For a finite range R < L/2 (`interaction_range`) the terms
+  (ii) vanish and those of (i) need a link longer than L/2 - R.
+
+  Keeping every term of (i) instead would replace the factor by Σ_k P_k R(x → x + D + kL),
+  with P_k the probability under the free link weights, given the four end points, that
+  n - m = k: exact for two particles up to (ii). It costs a pair action for every k with
+  weight, and the τ-derivative of a logarithm of a sum, on every link the images reach.
+
+In d ≥ 2 the nearer end is chosen by |r| against |r′|, the same rule in every coordinate.
+Where |r| = |r′| and D differs from r′ - r the reading jumps, by at most the left-out
+weight (ii), and not at all for a propagator of range below L/2, whose action is zero there.
 
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
 a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
@@ -630,12 +659,13 @@ a/ℓ = 0.32 (g0 = 8) the exact Tr(P e^{-βH}) of the upper branch is negative, 
 path-integral weight can represent it. The thesis runs at g0 = 20 (a ≈ 0.73) lie outside
 zero-range validity.
 
-**Periodic box.** The table describes one relative link through the minimum images r and r′
-of the pair separation on its two slices (§1). `System` requires rmax < L/2, so the minimum
-image of a pair inside the range is unique. A link whose relative coordinate crosses the
-boundary of the box between the slices is read as one link with one end moved by a box
-length (`link_geometry`, §18); that end lies beyond L/2 > rmax, so the link is free, as a
-pair far from contact should be.
+**Periodic box.** The table describes one relative link, of displacement D = Δ₁ - Δ₂ from the
+end nearer to contact at its minimum image (`link_geometry`, §1). `System` requires
+rmax < L/2, so the minimum image of a pair inside the range is unique. Where D differs from
+the difference r′ - r of the minimum images on the two slices, the other end lies a box
+length from its minimum image, beyond L/2 > rmax, so the link is free, as a pair that moves
+apart past the antipode should be. A bead inside the core is the nearer end, read at its
+minimum image, so the overlap is always seen.
 
 **Validated by** `test/system/contact_propagator.jl` (the tabulated propagator against an
 independent quadrature at links of every angle, and the s-wave levels of the trapped pair
@@ -1973,50 +2003,50 @@ h ≈ 1/(2z²) and P ≈ u/z: forming 1 - Q directly loses 2z² ulp. The code fo
 when E Q < 1/2. h and h′ themselves are differences of nearly equal terms at large z; for
 z ≥ 8 they come from the asymptotic series h = Σₙ (-1)ⁿ⁺¹ (2n - 1)!!/(2z²)ⁿ (20 terms, exact
 to rounding there, against 512-bit arithmetic) and q = (1 - h)/z. Below 8 the closed form
-loses at most 3·10⁻¹³ of h′. There q = √π erfcx(z) is the Chebyshev series of 43 terms in
-t = (z - 4)/4 on [0, 8], computed in 256-bit arithmetic and accurate to 9·10⁻¹⁶ relative,
+loses up to 1.5·10⁻¹³ of h and 10⁻¹¹ of h′ (9.6·10⁻¹² at z = 7.97). There q = √π erfcx(z)
+is the Chebyshev series of 43 terms in t = (z - 4)/4 on [0, 8], computed in 256-bit
+arithmetic and accurate to 1.1·10⁻¹⁵ relative (at z = 7.97),
 so that the sampling loop depends on Base alone. The action and its derivative are then
 correct to 10⁻¹² and 10⁻¹⁰ relative from z = 0.5 to 100 and up to g = 10¹², where 1 - E Q is
 10⁻¹¹.
 
-**Periodic box.** `link_geometry` takes r and r′ as the minimum images of the pair on the two
-slices. When |r′ - r| > L/2 the relative coordinate passes the antipode x = ±L/2 between
-the slices, and the two minimum images are not the ends of one link: read as they are, the
-link from r = L/2 - ε to r′ = -L/2 + ε would cross contact, which a hard core forbids and a
-finite coupling weights by 1 - Q instead of by about 1, and any link past the antipode
-longer than (√2 - 1)L would fail the side test |r|² + |r′|² > dd. For a pair propagator
-`link_geometry` therefore moves one end by a box length, so that the three numbers describe
-one link of length |Δ| ≤ L/2: the end farther from contact, so that the δ the link is read
-against is the image nearest to it and the link reads the same backwards. In the common
-case |r′ - r| ≤ L/2 nothing is moved and no rounding beyond the minimum images is done.
-
-The δ of the ring repeats at x = ±L. With the link from x to x′ = x + Δ read against the δ at
-contact, the neglected image on its side changes the factor by at most the probability that
-the link touches it, exp(-(L - |x|)(L - |x′|)/σ) ≤ exp(-L(L - 2|Δ|)/(4σ)), since |x| ≤ L/2
-and |x′| ≤ |x| + |Δ|. A link of length near L/2 is further subject to the image choice of
-§1, of weight below exp(-L²/(16σ)). Both vanish when L/2 spans several √σ; in a smaller box
-the sampled weight is still exact for this factor, and the tests compare it with the
-transfer matrix of exactly that weight.
+**Periodic box.** The relative link is that of §1: displacement D = Δ₁ - Δ₂, the
+difference of the two particles' minimum-image links, from the end nearer to contact at its
+minimum image. In one dimension contact is then the image nearest the midpoint of the link,
+the one the link most likely touches, and the reading is continuous: where |x| = |x′| the two
+choices are the same link reflected and reversed. Read from the minimum images of the
+separation on the two slices instead, two particles that move apart past the antipode would
+be read through contact, which a hard core forbids: on a ring of L = 1, A going 0.1 → 0.4
+and B going 0 → -0.3 have separations 0.1 and -0.3, but their relative link runs from 0.1
+to 0.7 and never touches contact. The left-out terms weigh below exp(-L²/(8σ)) per link
+(§1), so `LiebLinigerInteraction` is meant for L ≥ 12√σ. For two hard-core bosons at
+β = 1, M = 4, σ = 0.25, the transfer matrix of π on the torus of (x₁, x₂) lies below the
+exact energy by 0.49 at L = 4√σ, 0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ and 2·10⁻⁶ at 9√σ. Read
+from the separations on each slice, the sampled energy at 8√σ is 0.029 low.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
 weight in one dimension, the worldlines start straight, each at one point, in order at
-spacing 2 initial_extent/N, which has positive weight at any density.
+spacing 2 initial_extent/N, which has positive weight at any density of point particles.
+Every start, ordered or drawn, passes the same check for links of zero weight, so a finite
+core that does not fit throws an `ArgumentError` at construction.
 
 **Validated by** `test/system/lieb_liniger.jl`: the pair action against the eigenstate sum of
 the relative coordinate in a box with walls (odd states unshifted, even states with
 tan θ = -κ/k), to 10⁻¹², for g from 0.3 to Inf; the derivative against a central difference
 in τ; the action and derivative against the closed form in 512-bit arithmetic up to
 g = 10¹², and on both sides of the series onset z = 8; u ≤ 0; the geometry of links past
-the antipode, forwards and backwards; starting worldlines that do not cross, also for dense
-degenerate gases. `test/scenarios/lieb_liniger_pair.jl`:
+the antipode, forwards and backwards, of two particles moving apart past it, and its
+symmetry under exchange and reversal in one to three dimensions; starting worldlines that
+do not cross, also for dense degenerate gases, whose pair action is finite, and a start of
+zero weight that throws. `test/scenarios/lieb_liniger_pair.jl`:
 two bosons in a trap at g = 2 and g = Inf, energy and exchange against the exact finite-M
 transfer matrix of the relative coordinate with the eigenstate propagator and the energy
 from a difference of ln Z in τ. `test/scenarios/lieb_liniger_ring.jl`: two bosons on a ring
 of L = 4 at g = 2 (Bethe ansatz) and g = Inf (two fermions with antiperiodic momenta), exact
-at every M up to e⁻²⁰ per link, under the canonical and the worm moves; two hard-core bosons
-on a ring of L = 2 at σ = 0.25, where links pass the antipode often, against the transfer
-matrix of the sampled weight on the torus (the minimum-image reading of those links reads an
-energy of 1.88 against 1.545); four hard-core
+at every M up to e⁻⁴⁰ per link, under the canonical and the worm moves; two hard-core bosons
+on a ring of L = 8√σ at four beads, where the relative coordinate passes the antipode in one
+link in five, against the same exact energy, to 1.4·10⁻⁴ (5 % of the statistical error);
+four hard-core
 bosons against the Bose-Fermi mapping at τ = 0.1, a continuum comparison whose pair-product
 error was measured offline (0.002 ± 0.005 at τ = 0.1, -0.009 ± 0.003 at τ = 0.25).

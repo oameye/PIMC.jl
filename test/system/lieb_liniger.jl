@@ -3,8 +3,9 @@
 # central difference in τ for the derivative, and the closed form in 512-bit arithmetic where
 # double precision cancels (docs/derivations.md §18).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator, is_pair_propagator
 using SpecialFunctions: erfcx
+using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 
 const λ, τ = 0.5, 0.1
@@ -21,7 +22,7 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     U = LiebLinigerInteraction(2.0)
     @test prepare_interaction(U, 1, τ, λ) === U
     @test interaction_range(U) == Inf
-    @test is_exact_propagator(U)
+    @test is_exact_propagator(U) && is_pair_propagator(U)
 end
 
 # Links at |x|, |x′| ≤ 1.5√σ, where the free propagator is not small, on both sides of contact.
@@ -103,9 +104,9 @@ end
 end
 
 # Links whose relative coordinate passes the antipode of a ring of L = 4 between two slices
-# (σ = 0.05): read as one link on one side of contact, they carry no correction (the touching
-# probability exp(-|x||x′|/σ) is below e⁻⁴⁰), the same taken backwards; through the minimum
-# image of the far end they would cross contact.
+# (σ = 0.05), with particle B at rest: read as one link on one side of contact, they carry no
+# correction (the touching probability exp(-|x||x′|/σ) is below e⁻⁴⁰), the same taken
+# backwards; through the minimum image of the far end they would cross contact.
 @testset "a link past the antipode is one link on one side of contact" begin
     L, τa = 4.0, 0.05
     o = [0.0]
@@ -127,6 +128,50 @@ end
     @test pair_action(LiebLinigerInteraction(Inf), link_geometry(LiebLinigerInteraction(Inf), [0.3], [-0.5], o, o, zeros(1), L)..., τa, λ) == -Inf
 end
 
+# The relative link is the difference of the two particles' own links, D = Δa - Δb. On a ring
+# of L = 1, A goes 0.1 → 0.4 and B goes 0 → -0.3: they move apart by 0.6 and never meet, while
+# the minimum images of their separation on the two slices, 0.1 and -0.3, are on opposite
+# sides of contact. Read as one link from 0.1 to 0.7 it has the weight 1 - exp(-0.07/σ);
+# the same holds with the particles exchanged, the link reversed, or both, and when A crosses
+# the edge of the box. Two particles that do cross keep their crossing link.
+@testset "the relative link is the difference of the two links" begin
+    L, τa = 1.0, 0.01
+    σa = 2λ * τa
+    U = LiebLinigerInteraction(Inf)
+    one_link = (0.1^2, 0.7^2, 0.6^2)
+    @test all(link_geometry(U, [0.1], [0.4], [0.0], [-0.3], zeros(1), L) .≈ one_link)
+    @test all(link_geometry(U, [0.0], [-0.3], [0.1], [0.4], zeros(1), L) .≈ one_link)
+    @test all(link_geometry(U, [0.4], [0.1], [-0.3], [0.0], zeros(1), L) .≈ (0.7^2, 0.1^2, 0.6^2))
+    @test all(link_geometry(U, [-0.3], [0.0], [0.4], [0.1], zeros(1), L) .≈ (0.7^2, 0.1^2, 0.6^2))
+    @test pair_action(U, link_geometry(U, [0.1], [0.4], [0.0], [-0.3], zeros(1), L)..., τa, λ) ≈ log1p(-exp(-0.07 / σa))
+    # the same pair displaced by 0.45, so that A crosses the edge of the box
+    shifted = link_geometry(U, [0.1 + 0.45], [0.4 + 0.45] .- L, [0.45], [-0.3 + 0.45], zeros(1), L)
+    @test all(shifted .≈ one_link)
+    # a pair that does cross between the slices: A 0.1 → -0.1, B 0 → 0
+    @test pair_action(U, link_geometry(U, [0.1], [-0.1], [0.0], [0.0], zeros(1), L)..., τa, λ) == -Inf
+    # a primitive pair potential keeps the minimum image on each slice
+    @test all(link_geometry(HarmonicInteraction(1.0), [0.1], [0.4], [0.0], [-0.3], zeros(1), L) .≈ (0.1^2, 0.3^2, 0.4^2))
+end
+
+# In every dimension the reading of a pair propagator's link does not depend on which
+# particle is first, and reversing the link exchanges its ends: random links in a square box
+# of side 1 whose two particle links are up to half the box long, so that one in three (in
+# one dimension) to seven in ten (in three) take the joint reading.
+@testset "the link reading is symmetric under exchange and reversal, dim = $dim" for dim in (1, 2, 3)
+    U = ContactInteraction(1.0; rmax = 0.4)
+    rng = Xoshiro(7)
+    point() = rand(rng, dim) .- 0.5
+    exchanged, reversed, nearer = 0, 0, 0
+    for _ in 1:10_000
+        a, a′, b, b′ = point(), point(), point(), point()
+        rr, rr′, dd = link_geometry(U, a, a′, b, b′, zeros(dim), 1.0)
+        exchanged += all(link_geometry(U, b, b′, a, a′, zeros(dim), 1.0) .≈ (rr, rr′, dd))
+        reversed += all(link_geometry(U, a′, a, b′, b, zeros(dim), 1.0) .≈ (rr′, rr, dd))
+        nearer += min(rr, rr′) <= dim / 4 + 1.0e-12     # the nearer end keeps its minimum image
+    end
+    @test exchanged == reversed == nearer == 10_000
+end
+
 # Around z = w + u = 8, where `reflection_terms` changes from the closed form to the
 # asymptotic series, and on both sides of it: a crossing link (x = -x′ = 0.1) at the coupling
 # that puts z at each value, against the closed form in 512-bit arithmetic. The series is
@@ -141,13 +186,42 @@ end
     @test pair_action_derivative(U, link(x, x′)..., τ, λ) ≈ dv rtol = 1.0e-10
 end
 
+# The pair action summed over every pair link of the configuration, through the public API.
+function total_pair_action(s, U, L, λ)
+    r, next, N, M = positions(s), permutation(s), nparticles(s), nslices(s)
+    successor(p, j) = j < M ? (p, j + 1) : (next[p], 1)
+    total = 0.0
+    for j in 1:M, p in 1:(N - 1), q in (p + 1):N
+        (p′, j′), (q′, _) = successor(p, j), successor(q, j)
+        geometry = link_geometry(U, r[:, j, p], r[:, j′, p′], r[:, j, q], r[:, j′, q′], zeros(1), L)
+        total += pair_action(U, geometry..., timestep(s), λ)
+    end
+    return total
+end
+
 # A degenerate hard-core gas, where free closed paths of neighbours cross with certainty,
-# starts from ordered straight worldlines and is a valid configuration.
+# starts from ordered straight worldlines and is a valid configuration of positive weight.
 @testset "a dense hard-core gas constructs, N = $N, L = $L, β = $β, M = $M" for (N, L, β, M) in
     ((16, 6.0, 1.0, 16), (24, 6.0, 1.0, 16), (16, 8.0, 4.0, 40), (32, 16.0, 1.0, 20))
-    s = System(NoPotential(), LiebLinigerInteraction(Inf); N, M, β, L, dim = 1, seed = 1)
+    U = LiebLinigerInteraction(Inf)
+    s = System(NoPotential(), U; N, M, β, L, λ, dim = 1, seed = 1)
     @test PIMC.check_invariants(s)
+    @test isfinite(total_pair_action(s, U, L, λ))
     moves = canonical_moves(s)
     thermalise!(s, moves; steps = 200)
     @test PIMC.check_invariants(s)
+    @test isfinite(total_pair_action(s, U, L, λ))
+end
+
+# A user interaction with a finite core that also forbids crossing in one dimension: ten rods
+# of length 0.5 do not fit on a ring of 4, so no start has positive weight, the ordered one
+# included, and the constructor says so.
+struct HardRod <: PIMC.AbstractInteraction
+    a::Float64
+end
+PIMC.pair_action(U::HardRod, rr, rr′, dd, τ, λ) = rr < U.a^2 || rr′ < U.a^2 ? -Inf : 0.0
+PIMC.pair_action_derivative(::HardRod, rr, rr′, dd, τ, λ) = 0.0
+
+@testset "a start of zero weight throws" begin
+    @test_throws ArgumentError System(NoPotential(), HardRod(0.5); N = 10, M = 8, β = 1.0, L = 4.0, λ, dim = 1, seed = 1)
 end

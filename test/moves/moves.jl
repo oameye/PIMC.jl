@@ -28,21 +28,29 @@ end
     @test attempts(reshape) / attempts(com) ≈ 3 rtol = 0.1
 end
 
-# A hard core of a third of the thermal length √(2λτ), the largest the contact interaction
-# accepts, in a dense gas: the moves propose overlapping beads, and every move must reject
-# them, also when the pair sum stops at the first impossible link.
-@testset "Hard core is never violated" begin
-    U = ContactInteraction(2.8; rmax = 1.4, ngrid = 16)
-    s = System(NoPotential(), U; N = 6, M = 10, β = 1.0, L = 3.0, λ = 0.5, seed = 4)
-    a = exp(-2π / 2.8)   # the scattering length, the radius of the hard core
-    for moves in ((Displace(0.5), Reshape(4), Permute(4)), worm_moves(s))
-        G = PairDistance(s; nbins = 50)
-        thermalise!(s, moves; steps = 2_000)
-        measure!(s, moves, (G,); steps = 2_000)
-        r, g = distribution(G)
-        # r holds the bin centres: a bin lies inside the core when its upper edge does
-        @test all(g[r .+ step(r) / 2 .<= a] .== 0)
-        @test any(r .+ step(r) / 2 .<= a)
-        @test check_invariants(s)
+# The scattering length exp(-2π/g0) of g0 = 3 is 0.12, a core that free beads at this
+# density would enter with 28·5·πa²/L² = 0.7 bead pairs per configuration: the two closest
+# beads of different particles on one slice over the run are never inside it, for canonical
+# and worm moves alike, also when the pair sum stops at the first impossible link.
+@testset "Hard core is never violated, $name" for (name, build) in (
+        ("canonical moves", s -> (Displace(0.5), Reshape(4), Permute(4))),
+        ("worm moves", worm_moves),
+    )
+    g0, L = 3.0, 3.0
+    a = exp(-2π / g0)
+    s = System(NoPotential(), ContactInteraction(g0; rmax = 1.4, ngrid = 16); N = 8, M = 5, β = 1.0, L, λ = 0.5, seed = 4)
+    moves = build(s)
+    thermalise!(s, moves; steps = 2_000)
+    closest = Inf
+    for _ in 1:200
+        measure!(s, moves, (); steps = 10)
+        to_sector!(s, moves, Sector.Z)
+        r = positions(s)
+        for j in axes(r, 2), p in axes(r, 3), q in (p + 1):size(r, 3)
+            Δ = r[:, j, p] .- r[:, j, q]
+            closest = min(closest, sqrt(sum((Δ .- L .* round.(Δ ./ L)) .^ 2)))
+        end
     end
+    @test closest >= a
+    @test check_invariants(s)
 end

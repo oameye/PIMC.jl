@@ -4,13 +4,10 @@
 #
 # Without an external potential the pair-product weight of two particles is their exact
 # propagator over each time step, so the sampled distribution is the exact one at any M,
-# except for what the pair action leaves out on the ring (docs/derivations.md §18): the image
-# of the relative link other than the nearest, and the images of the δ at x = ±L. Both need
-# a relative link of length L/2, of relative weight below exp(-L²/(16σ)) = e⁻²⁰ per link
-# here (σ = 2λτ = 0.05, L = 4), so below 10⁻⁷ over the N M = 40 links: the comparison is
-# exact to far below the statistical error. The ring is small enough that the relative
-# coordinate crosses the antipode x = ±L/2 often, so the nearest-image relative link is
-# exercised as well as contact.
+# except for what the pair action leaves out on the ring (docs/derivations.md §1, §18): the
+# other images of the two particles' links and of contact, of weight below exp(-L²/(8σ)) =
+# e⁻⁴⁰ per link here (σ = 2λτ = 0.05, L = 4), so the comparison is exact to far below the
+# statistical error.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -56,19 +53,23 @@ end
     @test agrees(estimate(E), exact)
 end
 
-# Two hard-core bosons on a ring of two link lengths (L = 2, σ = 2λτ = 0.25): a relative link
-# passes the antipode often and reaches half the ring with weight e⁻¹, so the nearest-image
-# argument of the tests above does not hold and the reference is the exact transfer matrix
-# of the sampled weight on the torus of (x₁, x₂) (`tonks_pair_on_ring`). A link past the
-# antipode must be read as one link on one side of contact; read through the minimum image
-# of its far end it would cross contact and have zero weight.
+# Two hard-core bosons on a ring of L = 4 at σ = 2λτ = 0.25 (L = 8√σ, four beads), against two
+# free fermions with antiperiodic momenta: the exact energy of the full image sum of the
+# two-body propagator, at every M. The hard core keeps the pair near the antipode x = ±L/2,
+# which the relative coordinate passes in one link in five, and the two particles move apart
+# by more than L/2 in 6·10⁻⁴ of the links: there only their own links tell which way the
+# pair went (`link_geometry`), and the minimum images of the pair on each slice read some of
+# those links through contact. What the reading leaves out has a weight below
+# exp(-L²/(8σ)) = e⁻⁸ per link (docs/derivations.md §1); the transfer matrix of the sampled
+# weight on the torus of (x₁, x₂), evaluated offline, puts the energy 1.4·10⁻⁴ below the
+# exact one, against statistical errors of 2.5 and 3.3·10⁻³ here. With the reading from the
+# minimum images on each slice the energy is 0.029 low.
 @testset "Two hard-core bosons on a small hot ring, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 64), ("worm", worm_moves, 65))
-    βh, Mh, Lh = 1.0, 4, 2.0
-    exact = tonks_pair_on_ring(βh, Mh, Lh; λ, n = 24)
-    @test exact ≈ tonks_pair_on_ring(βh, Mh, Lh; λ, n = 16) atol = 1.0e-4
+    βh, Mh, Lh = 1.0, 4, 4.0
+    exact = tonks_ring_energy(2, βh, Lh)
     s = System(NoPotential(), LiebLinigerInteraction(Inf); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
-    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 16_000_000)
     @info "two hard-core bosons on a small hot ring, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end

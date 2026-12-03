@@ -3,7 +3,7 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial,
-    interaction_range, has_virial, prepare_interaction
+    interaction_range, has_virial, prepare_interaction, is_exact_propagator, is_pair_propagator
 
 potentials = [
     NoPotential(), HarmonicTrap(1.3),
@@ -83,6 +83,15 @@ end
     end
     @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
     @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+    # an exact propagator is a function of one relative path, read as one by link_geometry,
+    # and such a pair action is symmetric under reversing the path
+    U isa NoInteraction || !is_exact_propagator(U) || @test is_pair_propagator(U)
+    if is_pair_propagator(U)
+        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.04, 0.9, 1.2), (0.01, 0.02, 0.05))
+            @test pair_action(U, rr, rr′, dd, τ, λ) ≈ pair_action(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ pair_action_derivative(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+        end
+    end
     # the derivative matches a finite difference in τ, for interactions not fixed to one τ
     h = 1.0e-6
     τ_free = try

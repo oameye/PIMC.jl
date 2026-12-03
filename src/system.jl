@@ -130,7 +130,9 @@ is the identity permutation with free closed paths started at uniform random poi
 [-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
 inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing (the
 hard core of [`LiebLinigerInteraction`](@ref)`(Inf)`), the worldlines instead start
-straight, each at one point, in order at spacing 2 initial_extent/N. By
+straight, each at one point, in order at spacing 2 initial_extent/N. A start that keeps a
+pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
+`ArgumentError`. By
 default `initial_extent` is three thermal cloud sizes of the potential
 ([`cloud_size`](@ref PIMC.cloud_size)) and the whole box for a potential that does not
 confine. A compact start matters for a trap in a large
@@ -423,19 +425,11 @@ end
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
 Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (s.next[p], j - s.M)
 
-# Draws of one initial worldline before a hard-core placement is declared impossible.
+# Draws of one initial worldline before a placement is declared impossible.
 const PLACEMENT_ATTEMPTS = 10_000
 
 function initialise_paths!(s::System, extent::Float64)
-    if forbids_crossing(s)
-        # worldlines in order along the line, each at one point: no link crosses another, at
-        # any density, where free paths of a degenerate gas cross with certainty
-        for p in 1:nparticles(s), j in 1:s.M
-            s.r[1, j, p] = -extent + (p - 0.5) * 2extent / nparticles(s)
-        end
-    else
-        place_free_paths!(s, extent)
-    end
+    place_paths!(s, extent)
     for p in 1:nparticles(s)
         for j in 1:s.M
             s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
@@ -450,31 +444,40 @@ function initialise_paths!(s::System, extent::Float64)
     return s
 end
 
-# Whether the interaction gives a crossing link zero weight in one dimension, a hard core of
-# point particles: the link from x = √σ to -√σ through contact has pair action -Inf.
-function forbids_crossing(s::System)
-    s.dim == 1 && interacting(s.interaction) || return false
-    σ = 2s.λ * s.τ
-    return pair_action(s.interaction, σ, σ, 4σ, s.τ, s.λ) == -Inf
-end
-
-# Free closed paths from uniform random points in the extent, each redrawn while it has a
-# pair link of zero weight against the paths placed before it.
-function place_free_paths!(s::System, extent::Float64)
+# Places the worldlines one at a time, each checked against those placed before it, and
+# throws if one has a pair link of zero weight. In one dimension, when the pair action gives
+# a link through contact zero weight, every worldline is straight at one point, in order
+# along the line, which no link of another crosses at any density, where free paths of a
+# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise a
+# free closed path from a uniform random point in the extent is redrawn until it fits.
+function place_paths!(s::System, extent::Float64)
+    ordered = forbids_crossing(s)
     loop = zeros(s.dim, s.M + 1)
     for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
-            for d in 1:s.dim
-                loop[d, 1] = extent * (2 * rand(s.rng) - 1)
-                loop[d, s.M + 1] = loop[d, 1]
+            if ordered
+                fill!(loop, -extent + (p - 0.5) * 2extent / nparticles(s))
+            else
+                for d in 1:s.dim
+                    loop[d, 1] = extent * (2 * rand(s.rng) - 1)
+                    loop[d, s.M + 1] = loop[d, 1]
+                end
+                levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
-            levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             has_forbidden_link(s, loop, p) || break
-            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
+            (ordered || attempt == PLACEMENT_ATTEMPTS) && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
     return nothing
+end
+
+# Whether the interaction gives a link through contact zero weight in one dimension, a hard
+# core of point particles: the link from x = √σ to -√σ has pair action -Inf.
+function forbids_crossing(s::System)
+    s.dim == 1 && interacting(s.interaction) || return false
+    σ = 2s.λ * s.τ
+    return pair_action(s.interaction, σ, σ, 4σ, s.τ, s.λ) == -Inf
 end
 
 # Whether a link of the closed worldline `loop` (column M + 1 repeats column 1) has zero weight

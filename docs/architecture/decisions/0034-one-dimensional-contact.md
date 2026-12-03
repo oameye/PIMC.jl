@@ -13,7 +13,9 @@ hard core is its g → ∞ limit.
 Three existing pieces did not fit. The pair action received |r|², |r′|² and |r - r′|² of the
 minimum images of the pair on each slice. When the relative coordinate passes the antipode
 x = ±L/2 between two slices those are not the ends of one link: the 1D side test would read
-the link as crossing contact, which a hard core forbids. The initial placement rejected only
+the link as crossing contact, which a hard core forbids. Which link the pair took is decided
+by the two particles' own links, which the per-slice separations do not show: two particles
+that move apart past the antipode never meet. The initial placement rejected only
 beads closer than `hard_core_radius`, which a hard core of point particles that may not
 cross does not have, and free paths of a degenerate hard-core gas cross with certainty, so
 redrawing them never succeeds. And the hot path may depend on Base only (AGENTS.md), while
@@ -28,22 +30,32 @@ erfcx lives in SpecialFunctions.
   pair action branches on `isinf(g)` at run time: ln(1 - exp(-|x||x′|/σ)) on one side,
   `-Inf` for a crossing link.
 - `link_geometry(U, a, a′, b, b′, δ, L)` becomes public and owns the reading of a pair link.
-  Where a component of r′ - r exceeds L/2, a pair propagator (`is_exact_propagator`) gets one
-  link: the end farther from contact is moved by a box length, so that the link is read
-  against the nearest δ image and reads the same backwards. A primitive pair potential keeps
-  the minimum image of each slice, where its periodic potential is evaluated. In the common
-  case nothing is moved and no rounding is added. Every recorded chain of main is
-  bit-identical.
+  For a pair propagator the relative link is the dominant term of the two-particle weight:
+  displacement D = Δa - Δb, the difference of the two particles' minimum-image links, from
+  the end nearer to contact at its minimum image (derivations §1). In one dimension this is
+  the image of contact nearest the link, the reading is continuous, and it is unchanged by
+  exchanging the particles or reversing the link. Where D equals r′ - r of the per-slice
+  minimum images nothing changes and no rounding is added; every recorded chain is
+  bit-identical. The left-out images weigh below exp(-L²/(8σ)) per link, so the interaction
+  is meant for L ≥ 12√σ, stated in the docstrings.
+- A new trait `is_pair_propagator(U)` says that the pair action is a function of one path
+  of the relative coordinate, and selects that reading. It is separate from
+  `is_exact_propagator`, which says that the action is exact and admits `TakahashiImada`: an
+  approximate pair-product action is a path function too. `ContactInteraction`,
+  `ContactPropagator` and `LiebLinigerInteraction` declare it. A primitive pair potential
+  keeps the minimum image of each slice, where its periodic potential is evaluated.
 - `hard_core_radius` is deleted. It duplicated the `-Inf` region of `pair_action`, no package
   code read it once the placement evaluates the pair action, and its value 0 for the 1D hard
   core contradicted its name. The `interaction_range` contract is stated through the pair
   action: a link may stay `-Inf` with one end out of range only if its other end lies where
   every link has action `-Inf`.
-- The initial placement has one owner, `initialise_paths!`. In one dimension, when the pair
-  action of a crossing link is `-Inf`, the worldlines start straight and ordered at spacing
-  2 initial_extent/N; otherwise free paths are drawn and a worldline with any pair link of
-  zero weight is redrawn.
-- √π erfcx(z) below z = 8 is a Chebyshev series of 43 terms, accurate to 9·10⁻¹⁶ relative,
+- The initial placement has one owner, `place_paths!`. In one dimension, when the pair
+  action of a crossing link is `-Inf`, each worldline starts straight and ordered at spacing
+  2 initial_extent/N; otherwise it is a free path drawn at random. Either way it is checked
+  against the worldlines placed before it for links of zero weight: a drawn one is redrawn,
+  and an ordered one that fails, such as rods longer than the spacing, throws an
+  `ArgumentError`.
+- √π erfcx(z) below z = 8 is a Chebyshev series of 43 terms, accurate to 1.1·10⁻¹⁵ relative,
   and above it the asymptotic series serves h, h′ and q; the pair action depends on Base
   alone. SpecialFunctions stays a dependency for the Bessel functions of the 2D table setup.
 
@@ -64,6 +76,19 @@ Considered and not adopted:
   physical parameter (an attractive coupling) with a flag.
 - Only dd as the minimum image of r′ - r, with |r′|² of the wrapped end. The three numbers
   then describe no link: a link past the antipode longer than (√2 - 1)L reads as crossing.
+- The per-slice separations with the end farther from contact moved by a box length where
+  |r′ - r| > L/2. It describes one link, but not always the one the particles took: for
+  |D| > L/2 it keeps a subdominant term. On a ring of L = 8√σ it reads the energy of two
+  hard-core bosons 0.029 low, against 1.4·10⁻⁴ for the joint reading.
+- Contact at the image nearest the midpoint of the link, in every dimension. It equals the
+  chosen rule in one dimension; in d ≥ 2 it can read a bead inside a finite core against a
+  farther image when |D| is close to L, and the overlap would go unseen.
+- The probability-weighted sum over the relative images, exact for two particles up to the
+  images of contact (derivations §1). It needs a pair action for every image with weight and
+  a derivative of the logarithm of a sum on the links the images reach; where L ≥ 12√σ, as
+  required anyway, it changes the weight by less than 2·10⁻⁸ per link.
+- Selecting the reading by `is_exact_propagator`. That trait admits `TakahashiImada`; a user
+  pair-product action that is not exact would get the per-slice reading.
 - Always moving the far end r′. The result then depends on the direction of the link, and
   for a link that ends near contact it is read against the δ image farther from it.
 - The link frame for a primitive pair potential as well. Its action would no longer be the
@@ -71,9 +96,15 @@ Considered and not adopted:
   in a small box.
 - A rounding `min_image` of r′ - r on every link. Measured in separate processes, base and
   candidate alternating, it cost 5.6 % on the thermodynamic energy of the contact worm
-  workload (1706 → 1801 ns); the branch on |r′ - r| > L/2 costs 1 to 2 % there
-  (1725 to 1735 ns) and nothing outside the noise on the other contact and harmonic
-  workloads.
+  workload (1706 → 1801 ns).
+- Forming D on every link, in the same loop as the minimum images or in a second one called
+  with the caller's views. Both cost 12 to 27 % on the thermodynamic energy (an inlined loop,
+  and a call through which the views are passed and rooted). The chosen form reads a link
+  of a finite-range propagator jointly only when both ends are in range and the two
+  particles can have moved L - 2R apart; it costs nothing measurable on the energy of the
+  contact workloads and 3 to 5 % on their moves, where most evaluated pairs are in range.
+  For the one-dimensional contact gas every link is read jointly: 4 % on the energy at
+  finite g, 19 % on the hard-core energy, 1 to 3 % on the moves.
 - Falling back to an ordered start after the random placement fails. Two mechanisms, and
   the random one spends 10⁴ draws per worldline before giving up.
 - The libm erfc through `Base.libm_name`, which is not public API, or SpecialFunctions'
@@ -82,9 +113,10 @@ Considered and not adopted:
 ## Consequences
 
 - Two bosons are exact at any M against the Bethe ansatz on a ring and against the
-  transfer matrix in a trap; two hard-core bosons equal two free fermions at any τ. On a ring
-  of two link lengths the sampled hard-core pair matches the transfer matrix of its own
-  weight. For N > 2 the hard-core pair product is not exact at finite τ (derivations §18);
+  transfer matrix in a trap; two hard-core bosons equal two free fermions at any τ, and on
+  a ring of L = 8√σ, where the pair passes the antipode in one link in five, they match the
+  exact energy to 1.4·10⁻⁴. In smaller boxes the left-out images matter (20 % at L = 4√σ).
+  For N > 2 the hard-core pair product is not exact at finite τ (derivations §18);
   the four-body test compares with the Bose-Fermi mapping and states its measured error.
 - In one dimension a hard core allows only the exchanges that move every particle to its
   neighbour round the ring, which local `Permute` proposals rarely reach. The sampled

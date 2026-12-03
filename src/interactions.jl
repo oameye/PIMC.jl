@@ -16,6 +16,9 @@ a subtype implements
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `has_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
+- optionally `is_pair_propagator(U) = true` when `pair_action` is the ratio of a relative
+  pair propagator, a function of one path of the relative coordinate, so that
+  [`link_geometry`](@ref PIMC.link_geometry) reads the link as that path;
 - optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
   two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
@@ -105,30 +108,56 @@ result to several systems shares one immutable setup product between chains.
 prepare_interaction(U::AbstractInteraction, ::Int, ::Float64, ::Float64) = U
 
 """
+    is_pair_propagator(U::AbstractInteraction) -> Bool
+
+Whether [`pair_action`](@ref PIMC.pair_action) of `U` is ln(ρ_rel/ρ₀_rel) of a relative pair
+propagator, exact or approximate: a function of one path of the relative coordinate from r
+on slice j to r′ on slice j+1, which [`link_geometry`](@ref PIMC.link_geometry) then reads
+from the links of the two particles. Such a pair action must be symmetric under exchanging
+`rr` and `rr′` (a propagator is symmetric under reversing its path). A pair potential in the
+primitive approximation, -τ/2 (U(r) + U(r′)), is a function of the separations on each
+slice and is not one. Every interacting `U` with [`is_exact_propagator`](@ref
+PIMC.is_exact_propagator) declares it. Default `false`.
+"""
+is_pair_propagator(::AbstractInteraction) = false
+
+"""
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
 
 The arguments of [`pair_action`](@ref PIMC.pair_action) for one pair link in the periodic box
 of side `L`: particle A goes a → a′ and particle B goes b → b′ over one time step, with A
-displaced by `δ` (a vector, or zeros). With r and r′ the minimum images of a + δ - b and
-a′ + δ - b′, and Δ the minimum image of r′ - r, it returns |r|², |r′|² and dd = |Δ|².
-Where a component of r′ - r exceeds L/2 the relative coordinate passes the antipode of the
-box, and then:
+displaced by `δ` (a vector, or zeros). Let r and r′ be the minimum images of a + δ - b and
+a′ + δ - b′.
 
-- for a pair propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) the three
-  numbers describe one relative link: of the two ends along that axis, the one farther from
-  contact is moved by one box length, so that r′ - r = Δ. The link is not read as a link
-  through contact, it is the image nearest to contact, and the result is the same for the
-  link taken backwards;
-- for a primitive pair potential r and r′ stay the minimum images of their own slices, the
-  separations at which the periodic potential is evaluated.
+For a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) the three numbers
+describe one relative link, the dominant term of the two-particle weight: its displacement
+is D = Δa - Δb, with Δa and Δb the minimum-image links of the two particles, which the free
+weights of the links select. The end nearer to contact keeps its minimum image and the other
+end is reached from it by D, so the link is read against the contact image nearest to it.
+It returns those squared ends and dd = |D|². Where D equals r′ - r, the common case, these
+are |r|², |r′|² and |r′ - r|² with no rounding beyond the minimum images; for a propagator of
+finite range they are also returned for a link with an end beyond the range, whose action is
+zero (or `-Inf` from a core at the other end) in either reading. Where they differ by
+a box length the relative coordinate passes the antipode in a way the per-slice images do
+not show: two particles that move apart past the antipode are read on one side of contact,
+not through it. The reading is unchanged by exchanging the particles and, for a pair action
+symmetric in `rr` and `rr′`, by reversing the link. In one dimension it is continuous; in
+d ≥ 2 it jumps where |r| = |r′| and D differs from r′ - r, by at most the weight of the
+contact image left out, and not at all for a propagator of range below L/2.
 
-Otherwise both are the minimum images, and that common case costs no rounding beyond them.
+The terms the reading leaves out, the other images of the two links and of contact, carry a
+weight below exp(-L²/(8σ)) per link, with σ = 2λτ, relative to the free weight of a link of
+zero length (`docs/derivations.md` §1): below 2·10⁻⁸ for L ≥ 12√σ, the condition for
+using a pair propagator in a periodic box.
+
+For a primitive pair potential r and r′ are the minimum images, the separations at which the
+periodic potential is evaluated, and dd = |Δ|² with Δ the minimum image of r′ - r.
 """
 @inline function link_geometry(
         U::AbstractInteraction, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
         b::AbstractVector{Float64}, b′::AbstractVector{Float64}, δ, L::Float64,
     )
-    unwrap = is_exact_propagator(U)
+    path = is_pair_propagator(U)
     rr, rr′, dd = 0.0, 0.0, 0.0
     δ isa NoShift || checkbounds(δ, eachindex(a))
     # bounds: eachindex checks that the four points share their axes, and δ covers them
@@ -137,18 +166,60 @@ Otherwise both are the minimum images, and that common case costs no rounding be
         r′ = min_image(a′[d] + δ[d] - b′[d], L)
         Δ = r′ - r
         # |r|, |r′| ≤ L/2, so |Δ| ≤ L and one box length brings it back within L/2
-        if abs(Δ) > L / 2
-            shift = copysign(L, Δ)
-            Δ -= shift
-            if unwrap
-                abs(r) <= abs(r′) ? (r′ -= shift) : (r += shift)
-            end
-        end
+        !path && abs(Δ) > L / 2 && (Δ -= copysign(L, Δ))
         rr += r^2
         rr′ += r′^2
         dd += Δ^2
     end
-    return rr, rr′, dd
+    path || return rr, rr′, dd
+    # With an end beyond a finite range R the action is zero, or -Inf from a core at the other
+    # end, in this reading and in the joint one alike: the joint reading keeps the nearer end
+    # and moves the other only farther.
+    R = interaction_range(U)
+    (rr > R^2 || rr′ > R^2) && return rr, rr′, dd
+    return joint_link(a, a′, b, b′, δ, L, R, rr, rr′, dd)
+end
+
+# The relative link of displacement D = Δa - Δb, from the end nearer to contact at its
+# minimum image, given the reading (rr, rr′, dd) from the minimum images r, r′ of the
+# separation on the two slices, which it is wherever D = r′ - r. Inlined, so that the views
+# of the caller are not passed through a call.
+@inline function joint_link(a, a′, b, b′, δ, L::Float64, R::Float64, rr::Float64, rr′::Float64, dd::Float64)
+    δ isa NoShift || checkbounds(δ, eachindex(a))
+    # D differs from r′ - r by L, so |D| ≥ L - |r′ - r| ≥ L - 2R along that axis within the
+    # range, and |D| is at most the sum of the two displacements: below, D = r′ - r.
+    if isfinite(R)
+        possible = false
+        # bounds: eachindex checks that the four points share their axes
+        @inbounds for d in eachindex(a, a′, b, b′)
+            possible |= abs(a′[d] - a[d]) + abs(b′[d] - b[d]) >= L - 2R
+        end
+        possible || return rr, rr′, dd
+    end
+    # |r|² + |r + D|², |r′ - D|² + |r′|² and |D|²: the joint reading from either end
+    far′, far, DD = 0.0, 0.0, 0.0
+    joint = false
+    # bounds: eachindex checks that the four points share their axes, and δ covers them
+    @inbounds for d in eachindex(a, a′, b, b′)
+        r = min_image(a[d] + δ[d] - b[d], L)
+        r′ = min_image(a′[d] + δ[d] - b′[d], L)
+        D = relative_displacement(a′[d] - a[d], b′[d] - b[d], L)
+        # D ≡ r′ - r modulo L, so they are equal or a box length apart
+        joint |= abs(D - (r′ - r)) > L / 2
+        far′ += (r + D)^2
+        far += (r′ - D)^2
+        DD += D^2
+    end
+    joint || return rr, rr′, dd
+    return rr <= rr′ ? (rr, far′, DD) : (far, rr′, DD)
+end
+
+# D = Δa - Δb along one axis for the displacements Δa and Δb of the two particles, taken at
+# their minimum images. A displacement beyond L/2 is rare, so only it is rounded.
+@inline function relative_displacement(Δa::Float64, Δb::Float64, L::Float64)
+    abs(Δa) > L / 2 && (Δa = min_image(Δa, L))
+    abs(Δb) > L / 2 && (Δb = min_image(Δb, L))
+    return Δa - Δb
 end
 
 """Non-interacting particles."""
@@ -379,6 +450,8 @@ end
 
 is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
+is_pair_propagator(::ContactInteraction) = true
+is_pair_propagator(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
@@ -443,12 +516,16 @@ action is ln(1 - Q E): the factor E = exp(-(|x||x′| + x x′)/(2σ)) is the pr
 free relative link touches contact (1 when it crosses), and Q = √π κ√σ erfcx(κ√σ + (|x| + |x′|)/(2√σ))
 is the fraction of those paths that the δ reflects (1 for the hard core). The action is
 never positive, finite for every link at finite `g`, and `-Inf` for a crossing link at
-`g = Inf`. In a periodic box the relative link goes from the minimum image x to
-x′ = x + Δ, with Δ the minimum image of the relative displacement, so x′ may lie beyond L/2
-([`link_geometry`](@ref PIMC.link_geometry)). The δ images at x = ±L are left out; the one
-on the side of the link has a correction of at most the probability that the link touches
-it, exp(-(L - |x|)(L - |x′|)/σ) ≤ exp(-L(L - 2|Δ|)/(4σ)), an error of the pair-product
-approximation that vanishes when L/2 spans several √σ.
+`g = Inf`.
+
+In a periodic box the relative link is the difference of the two particles' own links, read
+against the image of contact nearest to it ([`link_geometry`](@ref PIMC.link_geometry)), so
+one end may lie beyond L/2. The other images of the two links and of contact are left out,
+terms of weight below exp(-L²/(8σ)) per link relative to a link of zero length
+(`docs/derivations.md` §1, §18). The interaction is meant for boxes with L ≥ 12√σ, where
+these are below 2·10⁻⁸. In smaller boxes the error grows fast: the energy of two hard-core
+bosons on a ring at four beads is low by 1.1·10⁻⁴ of itself at L = 8√σ and by 20 % at
+L = 4√σ.
 
 The interaction has no finite range (a crossing link carries a correction at any length),
 so pairs are not pruned, and no pair virial, so [`VirialEnergy`](@ref) is not available.
@@ -467,11 +544,12 @@ function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::F
 end
 
 is_exact_propagator(::LiebLinigerInteraction) = true
+is_pair_propagator(::LiebLinigerInteraction) = true
 
 # Chebyshev coefficients of √π erfcx(z) on [0, 8] in t = (z - 4)/4, the first one halved,
 # computed in 256-bit arithmetic from SpecialFunctions; truncated where the remaining terms
 # are below 10⁻¹⁷ of the smallest value, √π erfcx(8) = 0.070. The evaluation is accurate to
-# 9·10⁻¹⁶ relative on [0, 8] (derivations §18), and keeps the hot path on Base alone.
+# 1.1·10⁻¹⁵ relative on [0, 8] (derivations §18), and keeps the hot path on Base alone.
 const ERFCX_CHEBYSHEV = (
     0.4999189734800696, -0.5898341056185011, 0.33008147515702235, -0.176591898809955,
     0.09083316455379119, -0.0451155223583057, 0.021712139976828186, -0.010152648182087934,
@@ -497,8 +575,8 @@ function scaled_erfcx(z::Float64)
 end
 
 # Above this argument `reflection_terms` sums the asymptotic series; below, the closed form
-# loses at most 3·10⁻¹³ of h′ to cancellation, and 20 terms of the series are exact to
-# rounding from here on (derivations §18).
+# loses up to 1.5·10⁻¹³ of h and 10⁻¹¹ of h′ to cancellation (9.6·10⁻¹² at z = 7.97), and
+# 20 terms of the series are exact to rounding from here on (derivations §18).
 const SERIES_ONSET = 8.0
 const SERIES_TERMS = 20
 
