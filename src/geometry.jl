@@ -36,8 +36,9 @@ both images are a minimum image.
     return rr
 end
 
-# Images of a coordinate difference further than this many box lengths are not summed; their
-# weight has vanished long before.
+# Images of a coordinate difference further than this many box lengths are not summed. `System`
+# requires (MAX_IMAGES L)² ≥ 4 IMAGES_VANISH λβ, so over every segment of at most β their
+# weight has vanished.
 const MAX_IMAGES = 64
 # The sum over the images of a coordinate difference is evaluated relative to the nearest one,
 # as 1 + w in Float64. With E = c L (L - 2|Δ|) the nearest other image has relative weight
@@ -107,7 +108,8 @@ coordinate. It is the weight that every move gives a segment of several links. T
 agrees with the exact image sum to a few units in the last place for every Δ, and it is
 -|Δ|²/4λt when no other image can change the sum in double precision (`IMAGES_VANISH`).
 The sum stops at 64 box lengths: for (64 L)² < 160 λt the images beyond them still carry
-weight and are left out.
+weight and are left out. A [`System`](@ref) admits only boxes with (64 L)² ≥ 160 λβ, and no
+segment of its paths spans more than β, so its image sums are complete.
 """
 @inline function torus_log_propagator(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
     c = 1 / (4 * λ * t)

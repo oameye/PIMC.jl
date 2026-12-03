@@ -1,6 +1,6 @@
 # 0035: The image sum of a link follows from two exponentials
 
-Status: accepted
+Status: accepted; the box bound that covers its cut-off is set by ADR 0038
 
 ## Context
 

@@ -73,9 +73,10 @@ end
 # winding spreads over far more than -wmax..wmax, and partial sums of the link images leave
 # any window around it and come back. The distribution on -wmax..wmax is the same whatever
 # wmax: no weight is lost on the way. (A window of wmax + 8 lost about 1 % of P(-2) here.)
+# β = 200 is close to the largest β this box admits, 204.8, where ⟨W²⟩ = 2λβ/L² = 50.
 @testset "The winding distribution does not depend on the window it is reported on" begin
-    s = System(NoPotential(); N = 1, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11)
-    moves = (Displace(0.5), Reshape(128))
+    s = System(NoPotential(); N = 1, M = 200, β = 200.0, L = 2.0, dim = 1, seed = 11)
+    moves = (Displace(0.5), Reshape(100))
     thermalise!(s, moves; steps = 2_000)
     narrow, wide = WindingNumber(s; wmax = 2), WindingNumber(s; wmax = 40)
     measure!(s, moves, (narrow, wide); steps = 2_000)
@@ -85,7 +86,7 @@ end
     @test sum(P[abs.(windings) .> 10]) > 0.1    # beyond wmax + 8 for wmax = 2
     inner = P[abs.(windings) .<= 2]
     @test last(distribution(narrow)) ≈ inner ./ sum(inner) rtol = 1.0e-12
-    @test_throws ArgumentError measure!(System(NoPotential(); N = 2, M = 256, β = 256.0, L = 2.0, dim = 1, seed = 11), moves, (narrow,); steps = 10)
+    @test_throws ArgumentError measure!(System(NoPotential(); N = 2, M = 200, β = 200.0, L = 2.0, dim = 1, seed = 11), moves, (narrow,); steps = 10)
 end
 
 @testset "WindingSuperfluidFraction is the scaled mean square winding and needs an unconfined system" begin
