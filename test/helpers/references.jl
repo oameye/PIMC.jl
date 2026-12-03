@@ -116,6 +116,35 @@ function free_boson_winding(β, L, λ, d, N; wmax = 12, mmax = 200)
     return d * sum(W^2 * P[W + wmax + 1] for W in (-wmax):wmax), P
 end
 
+"""
+Exact finite-M non-classical rotational inertia of `N` ideal bosons in the d-dimensional
+harmonic trap (d = 2 or 3), for the rotation in the plane of the first two coordinates:
+returns `(fraction, I, I_cl)` with fraction = 1 - I/I_cl. The trap and the kinetic energy
+commute with L_z, so the rotating path integral is Z_M(ω) = Tr[ρ_τ^M e^{βωL_z}] with ρ_τ the
+primitive one-step operator. In the plane a cycle of n = kM beads is one complex mode
+u = x + i·y whose closing link is turned by the angle -ikβω, so its weight is
+Π_j 1/(2cosh φ - 2cos((2πj - ikβω)/n)) = 1/(2cosh(nφ) - 2cosh(kβω)) with 2cosh φ = 2 + τ²,
+and z_k''(0) = 2k²β² z_plane z_k. I = Z_N''/(βZ_N) from the recursion, and
+I_cl = ⟨Σ r⊥²⟩ from the bead variance of each cycle (m = 1).
+"""
+function trapped_bosons_rotation(β, M, d, N)
+    τ = β / M
+    φ = acosh(1 + τ^2 / 2)
+    plane(k) = 1 / (2cosh(k * M * φ) - 2)
+    axial(k) = d == 3 ? exp(mode_lnz(periodic(k * M), τ, 1.0)) : 1.0
+    z(k) = plane(k) * axial(k)
+    curvature(k) = 2 * (k * β)^2 * plane(k) * z(k)
+    Z, D = zeros(N + 1), zeros(N + 1)      # Z[n + 1] = Z_n(0), D[n + 1] = Z_n''(0)
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+        D[n + 1] = sum(curvature(k) * Z[n - k + 1] + z(k) * D[n - k + 1] for k in 1:n) / n
+    end
+    I = D[N + 1] / (β * Z[N + 1])
+    I_cl = sum(z(k) * Z[N - k + 1] / Z[N + 1] * 2 * mode_x2(periodic(k * M), τ, 1.0, k * M, 1.0) for k in 1:N)
+    return 1 - I / I_cl, I, I_cl
+end
+
 # Worm algorithm (docs/derivations.md §12). An open chain of ℓ links and ℓ + 1 beads has the
 # Gaussian weight ∫ ∏ρ₀(τ) e^{-τ Σ V}, a tridiagonal determinant evaluated by its continuant.
 function open_chain_weight(ℓ, τ, ω)

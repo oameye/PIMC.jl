@@ -12,13 +12,13 @@ end
 function pair_N2_M10(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
-    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), RotationalSuperfluidFraction(s; rmax = 4.0))
 end
 
 function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, integer_lattice(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
-    return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
+    return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), SuperfluidFraction(s))
 end
 
 function contact_N8_M20(; seed::Integer = 1234)
@@ -30,14 +30,15 @@ end
 
 function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s))
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s), SuperfluidFraction(s))
 end
 
 # A box of two thermal steps: every link of every configuration has its periodic images
-# evaluated, so the energy and the winding take their image branches at run time.
+# evaluated, so the energy, the winding and the superfluid fraction take their image
+# branches at run time.
 function images_N3_M4(; seed::Integer = 1234)
     s = System(NoPotential(); N = 3, M = 4, β = 0.5, L = 2.0, dim = 2, seed)
-    return s, (Displace(0.5), Reshape(3), Permute(2)), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3))
+    return s, (Displace(0.5), Reshape(3), Permute(2)), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s))
 end
 
 function worm_N4_M16(; seed::Integer = 1234)

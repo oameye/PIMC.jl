@@ -892,3 +892,146 @@ its tolerance.
 image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
 that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
 ring where the winding given the beads spreads over ±10 and beyond.
+
+## 14. Superfluid fraction (`SuperfluidFraction`)
+
+Let the walls of the box move with a small velocity v. The normal component follows them
+and the superfluid stays at rest, so the superfluid fraction is the part of the mass that
+does not respond: ρ_s/ρ = (∂²F_v/∂v²)/(Nm) with F_v the free energy in the frame of the
+walls (Pollock and Ceperley, Phys. Rev. B 36, 8343 (1987)). In that frame the density matrix
+is the one at rest with a phase: a path that ends at an image of its start, displaced by
+LW, carries the factor e^{i m v·LW/ħ}. Hence
+
+    e^{-β(F_v - F_0)} = ⟨e^{i m v·WL/ħ}⟩ ,    β (F_v - F_0) = (m²L²/2ħ²) ⟨(v·W)²⟩ + O(v⁴)
+
+and, with ⟨(v·W)²⟩ = v²⟨W²⟩/d for a cubic box and λ = ħ²/2m,
+
+    ρ_s/ρ = m L² ⟨W²⟩ / (ħ² β d N) = L² ⟨W²⟩ / (2 d λ β N)
+
+with W the winding vector of §13. This is the docstring of `SuperfluidFraction`. W enters
+through ⟨W²⟩ alone, so every sample is the conditional mean square E[W² | X] of §13, with
+the images of the links summed over; in a box much larger than √(λτ) it is the squared
+integer winding of the stored path. The
+phase factor is the twist φ = m v L/ħ of §13, so the estimator is the curvature of
+ln Z_N(φ) at φ = 0 and the exact reference of §13 applies unchanged.
+
+The estimator needs the translation of the walls to be a symmetry of the paths' boundary
+condition only: an external potential that is periodic in the box moves with the walls and
+is allowed, and then ρ_s/ρ is below one even at zero temperature. A confining potential
+keeps the paths away from the boundary, every W is zero and the estimator returns zero
+whatever the system does; the constructor rejects it. A trapped system needs the area
+estimator of the non-classical moment of inertia instead (§15).
+
+In an optical lattice the walls carry the lattice, so ρ_s/ρ is the superfluid stiffness of
+the bosons in the lattice in units of the free mass: m/m* at zero temperature for ideal
+bosons, with m* the effective mass at the bottom of the lowest band. ⟨W²⟩ is summed over the
+d box axes, so the estimator is the trace of the superfluid tensor divided by d. The lattice
+must fit the box a whole number of times; otherwise the potential has a seam at the box
+edge, and the paths that wind cross it.
+
+In a finite box the fraction is positive at every temperature. For one free particle on a
+ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
+4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
+dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
+fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
+and worm moves, where the squared nearest-image winding would read 0.686 for one particle. `test/observables/winding.jl` checks the prefactor against
+`WindingNumber` with d = 3 and λ ≠ 1/2, and the rejection of a trap.
+
+## 15. Rotational superfluid fraction (`RotationalSuperfluidFraction`)
+
+Let the system rotate slowly with angular velocity ω about the axis through the origin
+normal to the plane of the first two coordinates. The normal component turns with it and the
+superfluid does not, so the superfluid fraction is the non-classical part of the moment of
+inertia, ρ_s/ρ = 1 - I/I_cl, with I = (1/β) ∂² ln Z(ω)/∂ω² at ω = 0 for Z(ω) = Tr e^{-β(H - ωL_z)},
+and I_cl = m⟨Σ_i r⊥,i²⟩ the classical moment of inertia (Sindzingre, Klein and Ceperley,
+Phys. Rev. Lett. 63, 1601 (1989)).
+
+**The rotating path integral.** e^{τωL_z} turns a point by the imaginary angle -iτω. Put
+one such factor on every link: the free propagator of the link from r to r' becomes
+ρ₀(r, R r'), and with r·R r' = cosh(τω) r·r' + i sinh(τω) (r × r')·ẑ in the plane, the log of
+the weight of the link changes by
+
+    f_l(ω) = [(cosh τω - 1) r_l·r_{l+1} + i sinh(τω) (r_l × r_{l+1})·ẑ] / (2λτ)
+
+in the in-plane coordinates. With F = Σ_l f_l, ∂² ln Z/∂ω² = ⟨F''⟩ + ⟨F'²⟩ - ⟨F'⟩² at ω = 0,
+F'(0) = i Σ_l (r_l × r_{l+1})·ẑ/(2λ) = iA/λ with A = ½ Σ_l r_l × Δr_l the area the paths
+sweep, ⟨A⟩ = 0 because reversing every path is a symmetry of π, and F''(0) = (τ/2λ) Σ_l r_l·r_{l+1}.
+Hence
+
+    I = -⟨A²⟩/(λ²β) + (1/(2λM)) ⟨Σ_l r_l·r_{l+1}⟩ .
+
+With m = 1/2λ, I_cl = (1/(2λM)) ⟨Σ_beads r⊥²⟩ is the bead average, and Σ_l r_l² = Σ_l r_{l+1}²
+over the links of closed paths, so
+
+    ρ_s/ρ = 1 - I/I_cl = ⟨Σ_l |Δr⊥,l|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ_beads r⊥²/(2λM)⟩ .
+
+This is the docstring of `RotationalSuperfluidFraction`. The ratio of the two averages is
+accumulated by `RatioAccumulator`, whose error is that of the linearised series
+(a - R b)/⟨b⟩ under the same blocking as `BinningAccumulator`.
+
+**Exact at finite M.** For a potential symmetric under the rotation, L_z commutes with V
+and with the kinetic energy, so the rotated links make Z_M(ω) = Tr[ρ_τ^M e^{βωL_z}] with ρ_τ
+the primitive one-step operator: the estimator is the curvature of the free energy at the
+bead count of the run, not only in the limit τ → 0. The link term Σ|Δr⊥|²/(4λM) is what makes
+it so. It tends to Nτ for free links and vanishes as τ → 0, where the estimator becomes the
+area formula 4m²⟨A²⟩/(βħ²I_cl) of the literature, but at finite M it is not small. For one
+particle in the 2D trap at β = 1 and M = 10 it is 0.0412 ± 0.0002 of the exact fraction
+0.1476, and the area formula alone reads 0.1059 ± 0.0009 on the same chain, 48σ below; for
+three bosons at β = 2 and M = 16 the area formula reads 0.568 ± 0.007 against 0.672. For a potential that is not symmetric the
+estimator is the curvature of the discretised Z_M(ω) of the same rotated links.
+
+**The box.** The derivation is for a trap in free space: the rotation turns the free
+propagator of each link, and the area and r⊥ are measured from the trap centre. The run
+samples the torus, and the two coincide when (i) no bead comes near the box edge, so that
+the stored coordinates are the unwrapped ones, the trap has no seam and r × Δr is the area
+of the path, and (ii) no link has weight in another image (§1, `images_vanish`), so that
+the torus propagator of every link is the free one in double precision. For a trapped cloud
+far smaller than the box both hold: (ii) needs |Δ| < L/2 - 20/(cL) for every link,
+c = 1/(4λτ), which links of length √(2λτ) meet unless the box is a few thermal steps wide,
+and (i) is the stronger condition. Then the estimator is exact as it stands, and the image
+moments that the energies use (§8) would return the minimum-image values bit for bit; there
+is nothing to average. When (i) fails, the rotation about the trap centre is not a symmetry
+of the sampled system, which is a lattice of traps with seams, and no image average repairs
+the estimator. The constructor therefore requires, besides a confining potential and at
+least two dimensions, a half side L/2 of at least six single-particle cloud sizes
+(`cloud_size`), the margin of the virial estimator (§9). This is necessary and not
+sufficient, since a repulsive interaction widens
+the cloud beyond that size. For one particle at β = 1, M = 10 (cloud ⟨x²⟩ = 1.08
+per coordinate), boxes of L = 13, 40 and 400 give bit-identical chains and the exact
+fraction within 1.3σ, while L = 6 reads 0.192 ± 0.0015 and L = 4 reads 0.373 ± 0.003
+against 0.1476. A system in a periodic box takes the winding estimator (§14).
+
+A trapped system has a
+positive fraction without exchange: one quantum particle in its ground state does not
+respond to the rotation, so I/I_cl = 2βħΩ n(n+1)/(2n+1) with n the Bose factor of the trap,
+which tends to zero at low temperature.
+
+**Local fraction.** Write the numerator as a sum over links, each link l adding
+|Δr⊥,l|²/(4λM) + A a_l/(λ²β), with a_l = ½ r_l × Δr_l its share of the area, and the
+denominator as a sum over beads of r⊥²/(2λM). Binning both by the distance r⊥ of the first
+bead of the link gives the local fraction ρ_s(r)/ρ(r) of `distribution`. Weighted by the
+denominator its average is the global fraction whenever every bead lies within `rmax`. The
+split is a choice: a link could equally be binned at its other end, and the local values
+can be negative. Only the weighted average is the response to a rotation (Kwon, Paesani and
+Whaley, Phys. Rev. B 74, 174522 (2006), for the area part).
+
+**Exact reference.** For ideal bosons a cycle of k particles is a ring of n = kM beads.
+In the plane, u = x + i·y is one complex ring whose closing link is turned by the angle
+-ikβω, so its modes are e^{iθ_j} with θ_j = (2πj - ikβω)/n and
+
+    z_k(ω) = Π_j 1/(2cosh φ - 2cos θ_j) = 1/(2cosh(nφ) - 2cosh(kβω)) ,   2cosh φ = 2 + τ²Ω²
+
+for the trap frequency Ω, times the ring of the third coordinate in three dimensions. The
+recursion Z_n = (1/n) Σ_k z_k Z_{n-k} and its second derivative, with z_k''(0) =
+2k²β² z_k(0) z_k^plane(0), give I = Z_N''/(βZ_N); the cycle-weighted bead variance gives
+I_cl (`trapped_bosons_rotation` in `test/helpers/references.jl`). The closed form is checked
+against a finite difference of the product over the modes and against the continuum value
+for one particle (`test/scenarios/reference_energies.jl`).
+
+**Validated by** `test/scenarios/harmonic_trap_rotation.jl`: one particle in the 2D trap,
+and three bosons in two and three dimensions with the canonical and the worm moves.
+`test/observables/rotation.jl` checks the systems the estimator accepts, that the local
+fraction in a single bin is the global one, that the estimate does not depend on the box
+once the cloud is far from its edges, and that a box the cloud reaches is refused.
