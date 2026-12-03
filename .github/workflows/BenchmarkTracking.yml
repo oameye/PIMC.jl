@@ -6,37 +6,19 @@ name: Benchmark tracking
 # Report only: an alert comments on the commit and never fails the run.
 #
 # A push starts one run for its newest commit only, and a merged stack is one push of
-# several commits. So the push only starts the tracking run (job `start`), and the tracking
-# run benchmarks every commit of main that is newer than the last recorded one, oldest
-# first. A run that is replaced while it waits loses nothing: the next one catches up.
+# several commits. So this workflow is started by BenchmarkStart.yml on every push to main
+# (or by hand), and benchmarks every commit of main that is newer than the last recorded
+# one, oldest first. A run that is replaced while it waits loses nothing: the next one
+# catches up. It is started by dispatch because the history action records the commit of a
+# push event, the newest one, and only records the commit it is given when no push event
+# carries one.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/BenchmarkTracking.yml'
-      - 'src/**'
-      - 'benchmark/**'
-      - 'workloads/**'
-      - 'Project.toml'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 jobs:
-  # The history action records the commit of a push event, which is the newest one. Started
-  # by hand (workflow_dispatch) it records the commit it is given, so the push hands over.
-  start:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - run: gh workflow run BenchmarkTracking.yml --repo "$GITHUB_REPOSITORY" --ref main
-        env:
-          GH_TOKEN: ${{ github.token }}
   plan:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       commits: ${{ steps.list.outputs.commits }}
