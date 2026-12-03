@@ -14,7 +14,7 @@ The package provides:
 - Bosons in a periodic box in one, two or three dimensions, with particle exchange sampled through permutation cycles
 - External potentials (harmonic trap, optical lattices from interfering beams) and pair interactions (harmonic, 2D contact with the exact two-body propagator)
 - Canonical moves (`Displace`, `Reshape`, `Permute`) and worm moves (`OpenClose`, `AdvanceRecede`, `Swap`), each with its detailed balance derived in [`docs/derivations.md`](docs/derivations.md)
-- Energy from the thermodynamic and virial estimators, density, pair distance and permutation cycles
+- Energy from the thermodynamic and virial estimators, density, pair distance, permutation cycles and the winding number around the periodic box
 - A Monte Carlo loop that is statically dispatched, allocation-free and compiles under `juliac --trim=safe`
 - Tests against exact results at a finite number of beads, so sampling bias is detected independently of the Trotter error
 - Extensible for custom potentials, interactions and observables

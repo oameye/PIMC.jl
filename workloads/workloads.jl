@@ -30,7 +30,14 @@ end
 
 function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s))
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s))
+end
+
+# A box of two thermal steps: every link of every configuration has its periodic images
+# evaluated, so the energy and the winding take their image branches at run time.
+function images_N3_M4(; seed::Integer = 1234)
+    s = System(NoPotential(); N = 3, M = 4, β = 0.5, L = 2.0, dim = 2, seed)
+    return s, (Displace(0.5), Reshape(3), Permute(2)), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3))
 end
 
 function worm_N4_M16(; seed::Integer = 1234)
@@ -54,7 +61,7 @@ function defaults_N3_M12(; seed::Integer = 1234)
     return s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
 end
 
-const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, worm_N4_M16, worm_contact_N4_M12, defaults_N3_M12)
+const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12, defaults_N3_M12)
 
 """A workload after `steps` thermalisation steps."""
 function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)

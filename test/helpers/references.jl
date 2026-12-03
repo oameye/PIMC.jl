@@ -93,6 +93,29 @@ function free_bosons(β, L, λ, d, N; mmax = 200)
     return ideal_bosons(k -> z1(k)^d, k -> d * e1(k), N)
 end
 
+"""
+Exact winding statistics of `N` ideal bosons on the torus of side L in d dimensions: returns
+`(W², P)` with W² = ⟨Σ_a W_a²⟩ and `P[W + wmax + 1]` the probability of winding W along one
+coordinate. A twist φ of the boundary condition along one coordinate shifts its momenta to
+(2πm + φ)/L and multiplies a configuration of winding W by e^{iφW}, so Z_N(φ)/Z_N(0) is the
+characteristic function of W; it is inverted on 2 wmax + 1 angles.
+"""
+function free_boson_winding(β, L, λ, d, N; wmax = 12, mmax = 200)
+    z1(k, φ) = sum(exp(-k * β * λ * ((2π * m + φ) / L)^2) for m in (-mmax):mmax)
+    function Z(φ)
+        Zn = zeros(N + 1)
+        Zn[1] = 1.0
+        for n in 1:N
+            Zn[n + 1] = sum(z1(k, φ) * z1(k, 0.0)^(d - 1) * Zn[n - k + 1] for k in 1:n) / n
+        end
+        return Zn[N + 1]
+    end
+    K = 2 * wmax + 1
+    χ = [Z(2π * j / K) / Z(0.0) for j in 0:(K - 1)]
+    P = [sum(χ[j + 1] * cos(2π * j * W / K) for j in 0:(K - 1)) / K for W in (-wmax):wmax]
+    return d * sum(W^2 * P[W + wmax + 1] for W in (-wmax):wmax), P
+end
+
 # Worm algorithm (docs/derivations.md §12). An open chain of ℓ links and ℓ + 1 beads has the
 # Gaussian weight ∫ ∏ρ₀(τ) e^{-τ Σ V}, a tridiagonal determinant evaluated by its continuant.
 function open_chain_weight(ℓ, τ, ω)

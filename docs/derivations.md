@@ -802,3 +802,93 @@ in the shifted cases), charge a tail recede the beads one place too far along th
 each fail these tests; a recede beyond m̄ at either end is refused by
 `set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
+
+## 13. Winding number (`WindingNumber`)
+
+Follow a permutation cycle of k particles through its kM links in unwrapped coordinates,
+adding the displacement of each link in turn. The walk ends on a periodic image of its
+first bead, so the displacements of the cycle add up to a lattice vector of the torus.
+Summed over all cycles of a closed path, W_a = (1/L) Σ_links (displacement)_a is the
+winding number: how many times the paths go round the box in coordinate a.
+
+**W is not a function of the configuration.** The configuration stores wrapped beads, and
+the weight of a link is the sum over its images (§1). The link l with minimum-image
+displacement Δ_l in coordinate a went to the image n with probability
+
+    p_l(n) = exp(-(Δ_l + nL)²/(4λτ)) / Σ_n′ exp(-(Δ_l + n′L)²/(4λτ))
+
+independently of every other link and coordinate, because π is a product over links and the
+image sum of each factor is a product over coordinates. The winding of the path is then
+
+    W_a = W⁰_a + Σ_l n_l ,      W⁰_a = (1/L) Σ_l Δ_l
+
+with W⁰ the integer winding of the path that takes the nearest image of every link. Any
+average of a function of W is the average over configurations of its conditional
+expectation over the n_l, which the estimators evaluate in closed form:
+
+    E[W_a² | X] = (W⁰_a + Σ_l ⟨n_l⟩)² + Σ_l Var(n_l)
+    P(W_a = w | X) = (δ_{W⁰_a} ∗ p_1 ∗ p_2 ∗ … )(w)
+
+with ⟨n_l⟩ = (⟨X_l⟩ - Δ_l)/L and Var(n_l) = Var(X_l)/L² from the moments of the link
+displacement X_l = Δ_l + n_lL that the energies use (`image_moments`), and ∗ the convolution
+over the integers (`spread_over_images!`). `estimate` averages Σ_a E[W_a² | X], and `distribution`
+the conditional distribution, over the samples. Averaging over the images instead of
+drawing them leaves the mean unchanged and can only lower the variance.
+
+In a box much larger than √(λτ) every p_l is one at n = 0 in double precision, W = W⁰, and
+a sample is the integer winding of the stored path. The code finds the longest link
+coordinate while it sums the displacements and takes that branch when no image can
+contribute (`images_vanish`, the rule of §3), so the image terms cost nothing there.
+
+The convolution is carried on W - W⁰ and is exact. Each link moves it by at most the image
+reach r of the box, the largest |n| whose weight can change a sum of at least one in double
+precision (`image_reach`): the image terms n are largest at |Δ| = L/2, where they are
+exp(-cL²n(n-1)) + exp(-cL²n(n+1)) with c = 1/(4λτ). The N M links of one coordinate
+therefore keep W - W⁰ within ± N M r, and the buffers of `WindingNumber` have that length,
+so no partial sum leaves them. After each link the entries at either end that are exactly
+zero are dropped from the range carried, which leaves every sum unchanged bit for bit. The
+range then follows the spread of the distribution where it is representable in double
+precision, of order √(N M) windings, instead of growing by the reach of every link, and a
+sample costs of order (N M)^{3/2} rather than (N M)² operations. Only at the end are the windings outside -wmax..wmax left out, so the
+reported P(W) does not depend on wmax beyond that conditioning. A fixed window around
+-wmax..wmax would not do: partial sums of the link images leave it and come back, and on a
+ring with L²/(4λτ) = 2 and M = 256 a margin of 8 windings lost about 1 % of P(-2) for
+wmax = 2.
+
+The nearest-image winding alone is biased when links carry image weight. For one free
+particle on a ring with L = 2, β = 1 and M = 4 (5 % per link) it reads ⟨W²⟩ = 0.171 and
+P(0) = 0.83, where the exact values are 0.215 and 0.787.
+
+Two properties follow.
+
+- `Displace` translates a whole cycle, keeps every Δ_l and so keeps the conditional
+  distribution of W (§4).
+- The distribution of W changes through segments redrawn between fixed beads: `Reshape`,
+  `Permute` and the closing moves of the worm draw the image of the end point with its
+  exact weight (§3), so no dedicated winding move is needed.
+
+W belongs to closed paths; `measure!` samples in the Z sector only.
+
+**Exact reference.** For ideal bosons a cycle of k particles is one free path of length kβ.
+A twist φ of the boundary condition along one coordinate multiplies a path of winding W by
+e^{iφW} and shifts the momenta of that coordinate to (2πm + φ)/L, so
+
+    z_k(φ) = [Σ_m exp(-kβλ((2πm + φ)/L)²)] · [Σ_m exp(-kβλ(2πm/L)²)]^{d-1}
+
+and the canonical recursion Z_n(φ) = (1/n) Σ_k z_k(φ) Z_{n-k}(φ) gives the characteristic
+function ⟨e^{iφW_a}⟩ = Z_N(φ)/Z_N(0). Its Fourier coefficients are the probabilities P(W_a).
+For one particle this is P(W) ∝ exp(-W²L²/(4λβ)), the Poisson resummation of z_1(φ). Free
+links are exact at any M (§1), so the reference does not depend on M
+(`free_boson_winding` in `test/helpers/references.jl`).
+
+**Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
+a box of the size of the thermal wavelength with the explicit, the canonical and the worm
+move sets, of one particle on a short ring, of one, two and three bosons at M = 4,
+where every link carries image weight, with canonical and worm moves, and of one and two
+bosons at M = 3 in a box of one coarse time step (L²/4λτ = 1.5), where the images ±2 of a
+link carry weight; summing the links over the images ±1 only fails the last by eight times
+its tolerance.
+`test/observables/winding.jl` checks that a sample is an integer in a large box and an
+image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
+that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
+ring where the winding given the beads spreads over ±10 and beyond.
