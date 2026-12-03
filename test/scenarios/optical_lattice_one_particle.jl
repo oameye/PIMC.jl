@@ -17,6 +17,7 @@ const CASES = (
 )
 
 reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
+const EXACT = map(reference, CASES)
 
 # Density histograms of independent chains, one per seed.
 function replica_densities(c, build; replicas = 32, steps = 100_000)
@@ -27,17 +28,17 @@ function replica_densities(c, build; replicas = 32, steps = 100_000)
     end
 end
 
-@testset "$(c.name): energy, $name moves" for c in CASES,
+@testset "$(c.name): energy, $name moves" for (c, transfer) in zip(CASES, EXACT),
         (name, build) in (("canonical", canonical_moves), ("worm", worm_moves))
     s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed = 41)
     (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
-    exact = reference(c).energy
+    exact = transfer.energy
     @info "$(c.name), $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end
 
-@testset "$(c.name): density" for c in CASES[[1, 3]]
-    exact = bin_average(reference(c).density, c.nbins)
+@testset "$(c.name): density" for (c, transfer) in zip(CASES[[1, 3]], EXACT[[1, 3]])
+    exact = bin_average(transfer.density, c.nbins)
     samples = replica_densities(c, canonical_moves)
     @info "$(c.name) density" smallest_tail([a .- exact for a in samples])
     @test consistent([a .- exact for a in samples])

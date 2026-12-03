@@ -19,6 +19,7 @@
 # the head-tail displacement is taken in. On a head cycle of k particles c_q(g) is the Fourier
 # transform of the finite-M density matrix of the open chain, ρ(h, t; (kM - g)τ) with the
 # potential on its beads, averaged over k. test/moves/worm_head_tail.jl samples them.
+using LinearAlgebra: dot, tr
 
 """
 Canonical partition functions `Z[n + 1] = Z_n` of n = 0..N ideal particles from the
@@ -68,15 +69,6 @@ function head_tail_reference(z, open, cosine, N; mbar, M, harmonics = 2)
     return P, c
 end
 
-function matmul(A, B)
-    n = size(A, 1)
-    C = zeros(n, n)
-    for j in 1:n, k in 1:n, i in 1:n
-        C[i, j] += A[i, k] * B[k, j]
-    end
-    return C
-end
-
 """
 Chains of one coordinate on the ring [-L/2, L/2) with the potential `V` of that cell, by the
 transfer matrix T = ρ_T(τ) e^{-τV} on `n` midpoints, for ℓ = 1..`links`:
@@ -84,6 +76,8 @@ transfer matrix T = ρ_T(τ) e^{-τV} on `n` midpoints, for ℓ = 1..`links`:
 - `closed[ℓ]` = Tr T^ℓ, the closed ring of ℓ links;
 - `open[ℓ]` = ∫ e^{-τV(x₀)} (T^ℓ 1)(x₀) dx₀, the open chain of ℓ links and ℓ + 1 beads;
 - `cosine[ℓ, q]` = ⟨cos(2πq(x₀ - x_ℓ)/L)⟩ over that open chain, for q = 1..`harmonics`.
+
+Each sum over the grid is the Frobenius product of T^ℓ with a weight matrix built once.
 """
 function coordinate_chains(V, τ, L, λ, links; n = 240, images = 6, harmonics = 2)
     dx = L / n
@@ -91,14 +85,15 @@ function coordinate_chains(V, τ, L, λ, links; n = 240, images = 6, harmonics =
     e = exp.(-τ .* V.(x))
     ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
     T = [ρ(x[i] - x[j]) * e[j] * dx for i in 1:n, j in 1:n]
+    ends = [dx * e[i] for i in 1:n, j in 1:n]
+    moments = [dx * e[i] * cos(2π * q / L * (x[i] - x[j])) for i in 1:n, j in 1:n, q in 1:harmonics]
     closed, open, cosine, P = zeros(links), zeros(links), zeros(links, harmonics), copy(T)
     for ℓ in 1:links
-        ℓ > 1 && (P = matmul(P, T))
-        closed[ℓ] = sum(P[i, i] for i in 1:n)
-        open[ℓ] = dx * sum(e[i] * P[i, j] for i in 1:n, j in 1:n)
+        ℓ > 1 && (P = P * T)
+        closed[ℓ] = tr(P)
+        open[ℓ] = dot(ends, P)
         for q in 1:harmonics
-            k = 2π * q / L
-            cosine[ℓ, q] = dx * sum(e[i] * P[i, j] * cos(k * (x[i] - x[j])) for i in 1:n, j in 1:n) / open[ℓ]
+            cosine[ℓ, q] = dot(view(moments, :, :, q), P) / open[ℓ]
         end
     end
     return closed, open, cosine

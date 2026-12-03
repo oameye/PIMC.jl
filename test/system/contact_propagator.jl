@@ -41,7 +41,7 @@ function swave_levels(U, τ; n = 300, rhi = 6.0, nθ = 96)
     rs = a .+ (rhi - a) .* xs .^ 2
     ws = (rhi - a) .* 2 .* xs ./ n
     A = zeros(n, n)
-    for j in 1:n, i in 1:n
+    for j in 1:n, i in 1:j                  # the upper triangle, which Symmetric reads
         K0 = sum(tabulated(U, rs[i], rs[j], 2π * k / nθ, τ, λ) for k in 0:(nθ - 1)) * 2π / nθ / (4π * σ)
         A[i, j] = sqrt(rs[i] * ws[i] * rs[j] * ws[j]) * K0 * exp(-τ * (rs[i]^2 + rs[j]^2) / 8)
     end

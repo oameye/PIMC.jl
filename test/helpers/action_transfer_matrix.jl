@@ -19,16 +19,15 @@
 #     ∂_τρ_T(Δ) = Σₙ ρ₀(Δ + nL) (-1/2τ + (Δ + nL)²/4λτ²) per coordinate,
 #
 # with ∂(τW_τ)/∂τ = V for the primitive action and V + (τ²λ/4)|∇V|² for Takahashi-Imada.
-# The bead density is n(x) = T^M(x, x)/Z_M. T and ∂_τT are symmetric, so each trace is an
-# element-wise sum.
+# The bead density is n(x) = T^M(x, x)/Z_M. T, ∂_τT and T^{M-1} are symmetric, so each trace
+# is a Frobenius product and each diagonal element of T^M a column product.
 #
 # A closed path of k particles in one permutation cycle is a ring of kM beads with the same
 # time step, so ideal bosons follow from z_k = Tr T^{kM} and its energy, k times the energy of
 # `action_transfer_matrix` at kM beads (`ideal_bosons` in references.jl).
 using PIMC: Primitive, TakahashiImada, potential, potential_and_gradient!
-
-"""Cell-centred grid of `n` points on [-L/2, L/2)."""
-grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
+using LinearAlgebra: dot, kron
+include(joinpath(@__DIR__, "torus_links.jl"))
 
 # W_τ(x) and ∂(τW_τ)/∂τ at one point.
 bead_terms(::Primitive, V, x, τ, λ) = (v = potential(V, x); (v, v))
@@ -37,21 +36,6 @@ function bead_terms(::TakahashiImada, V, x, τ, λ)
     v = potential_and_gradient!(g, V, x)
     G = sum(abs2, g)
     return v + τ^2 * λ / 12 * G, v + τ^2 * λ / 4 * G
-end
-
-# One coordinate of the link: ρ_T times the grid spacing, and its τ derivative. Images
-# beyond `reach` have a weight below the smallest Float64.
-function link_matrices(L, λ, τ, n)
-    x = grid_axis(L, n)
-    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)
-    K, dK = zeros(n, n), zeros(n, n)
-    for j in 1:n, i in 1:n, image in (-reach):reach
-        Δ = x[i] - x[j] + image * L
-        ρ = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
-        K[i, j] += ρ
-        dK[i, j] += ρ * (-1 / 2τ + Δ^2 / (4λ * τ^2))
-    end
-    return K, dK
 end
 
 """
@@ -80,8 +64,8 @@ function action_transfer_matrix(V, action, L, λ, τ, M; n, dim)
     d = exp.(-τ / 2 .* w)
     T = d .* K .* d'
     dT = d .* dK .* d' .- (e .* T .+ T .* e') ./ 2
-    P = T^(M - 1)
-    Z = sum(P .* T)
-    density = vec(sum(P .* T; dims = 2)) ./ (Z * step(x)^dim)
-    return (; lnz = log(Z), energy = -sum(P .* dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
+    P = transfer_power(T, k, d, M - 1)
+    Z = dot(P, T)
+    density = [dot(view(P, :, i), view(T, :, i)) for i in axes(T, 2)] ./ (Z * step(x)^dim)
+    return (; lnz = log(Z), energy = -dot(P, dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
 end
