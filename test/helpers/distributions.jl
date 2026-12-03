@@ -1,0 +1,122 @@
+# Comparison of a sampled distribution with its exact bin probabilities, and the exact
+# finite-M distributions of the Gaussian and ideal-boson systems (primitive action).
+#
+# Samples along one chain are correlated in Monte Carlo time, and the bins of one histogram
+# are correlated with each other (they share the normalisation and the configurations). Both
+# are handled by independent replicas: every replica is its own chain with its own seed, so
+# the replica vectors of bin probabilities are independent draws whose mean is close to
+# Gaussian, and Hotelling's T² compares that mean with the exact vector using the sample
+# covariance over replicas. No autocorrelation time and no bin independence is assumed.
+using LinearAlgebra: Symmetric, cholesky, dot
+using SpecialFunctions: beta_inc, erf
+include(joinpath(@__DIR__, "references.jl"))
+
+"""
+p-value of Hotelling's T² test that the replica vectors (the columns of `x`, one row per
+bin) have mean `μ`: with R replicas and K bins, T² (R - K)/(K (R - 1)) follows the F
+distribution with (K, R - K) degrees of freedom. Returns `(p, F)`. The bins must not be
+linearly dependent, so a normalised histogram leaves at least one bin out.
+"""
+function hotelling(x::AbstractMatrix, μ::AbstractVector)
+    K, R = size(x)
+    R > K + 1 || throw(ArgumentError("Hotelling's test needs more replicas ($R) than bins ($K) plus one"))
+    m = vec(sum(x; dims = 2)) ./ R
+    S = Symmetric((x .- m) * (x .- m)' ./ (R - 1))
+    δ = m .- μ
+    F = R * dot(δ, cholesky(S) \ δ) * (R - K) / (K * (R - 1))
+    # P(F′ > F) for F′ ~ F(K, R - K) is the regularised incomplete beta function at this argument
+    return first(beta_inc((R - K) / 2, K / 2, (R - K) / (R - K + K * F))), F
+end
+
+"""
+Smallest p-value the distribution tests accept. The moment tests of this suite accept four
+standard errors, a two-sided probability of 6e-5 for a correct sampler; the distribution
+tests use the same false-failure rate.
+"""
+const P_MIN = 6.0e-5
+
+normal_cdf(x, σ) = (1 + erf(x / (σ * sqrt(2)))) / 2
+
+# Harmonic trap V = ω² x²/2 with mass 1 (λ = 1/2). A permutation cycle of k particles is one
+# closed ring of kM beads with time step τ; by translation along the ring every bead has the
+# same Gaussian marginal, with the variance of the ring per coordinate.
+cycle_variance(k, β, M; ω = 1.0) = mode_x2(periodic(k * M), β / M, ω, k * M, 1.0)
+
+"""
+Ideal bosons in the d-dimensional trap of frequency `ω` (mass 1): `(lnZ, fractions)` at
+fixed M from the cycle recursion, with `fractions[k]` the fraction of particles in cycles
+of length k.
+"""
+function trapped_boson_cycles(β, M, d, N; ω = 1.0)
+    z(k) = exp(d * mode_lnz(periodic(k * M), β / M, ω))
+    Z = zeros(N + 1)
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+    end
+    return log(Z[N + 1]), [z(k) * Z[N - k + 1] / (N * Z[N + 1]) for k in 1:N]
+end
+
+"""
+Probability that one coordinate of a bead of `N` ideal bosons in the trap lies in each of
+the intervals between consecutive `edges`: a particle is in a cycle of length k with
+probability `fractions[k]`, and its beads are then Gaussian with `cycle_variance(k)`.
+"""
+function trapped_boson_bin_probabilities(edges, β, M, d, N)
+    _, fractions = trapped_boson_cycles(β, M, d, N)
+    σ = [sqrt(cycle_variance(k, β, M)) for k in 1:N]
+    return [sum(fractions[k] * (normal_cdf(b, σ[k]) - normal_cdf(a, σ[k])) for k in 1:N) for (a, b) in zip(edges, edges[2:end])]
+end
+
+# One coordinate of the one-body density matrix of a free particle on the ring of length L at
+# inverse temperature kβ, without the factor 1/L: Σ_q exp(-kβλq²) cos(qx), q = 2πm/L. At
+# x = 0 it is the cycle partition function per dimension.
+ring_kernel(x, k, β, L, λ; mmax = 40) = sum(exp(-k * β * λ * (2π * m / L)^2) * cos(2π * m * x / L) for m in (-mmax):mmax)
+
+"""
+Probability density on the torus of the displacement Δ between two of `N` ideal bosons at
+equal imaginary time, in d = length(Δ) dimensions. The two beads lie on different cycles
+(lengths k₁, k₂; uniform in Δ) or on one cycle of length k₁ + k₂, k₁ particle periods
+apart, which gives the exchange term ρ(Δ; k₁β) ρ(Δ; k₂β):
+
+p(Δ) = Σ_{k₁,k₂ ≥ 1, k₁+k₂ ≤ N} [z(k₁) z(k₂) + ρ(Δ; k₁β) ρ(Δ; k₂β)] Z_{N-k₁-k₂} / (N (N-1) Z_N L^d),
+
+with ρ(Δ; kβ) = Π_i ring_kernel(Δ_i, k) and z(k) = ρ(0; kβ). It integrates to one because
+Σ [z(k₁) z(k₂) + z(k₁+k₂)] Z_{N-k₁-k₂} = N (N-1) Z_N. Free links are exact at any M.
+"""
+function free_boson_pair_density(Δ, β, L, λ, N)
+    d = length(Δ)
+    ρ(x, k) = prod(ring_kernel(xi, k, β, L, λ) for xi in x)
+    z(k) = ring_kernel(0.0, k, β, L, λ)^d
+    Z = zeros(N + 1)
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+    end
+    total = sum((z(k1) * z(k2) + ρ(Δ, k1) * ρ(Δ, k2)) * Z[N - k1 - k2 + 1] for k1 in 1:(N - 1) for k2 in 1:(N - k1))
+    return total / (N * (N - 1) * Z[N + 1] * L^d)
+end
+
+"""
+Integral of the two-dimensional density `p(Δ)` over the annulus a < |Δ| < b: the trapezoid
+rule in the angle, which converges spectrally for a periodic integrand, and Simpson's rule
+in the radius.
+"""
+function annulus_integral(p, a, b; nr = 24, nφ = 48)
+    h = (b - a) / nr
+    ring(r) = r * (2π / nφ) * sum(p((r * cos(φ), r * sin(φ))) for φ in range(0; step = 2π / nφ, length = nφ))
+    return h / 3 * sum((i == 0 || i == nr ? 1 : isodd(i) ? 4 : 2) * ring(a + i * h) for i in 0:nr)
+end
+
+"""
+Area of the part of the disc |Δ| < r inside the square box of side L centred on the origin,
+the measure of the minimum-image distance of a uniformly distributed pair in two
+dimensions: the whole disc up to r = L/2, the disc less four circular segments up to the
+corner at L/√2, and the box beyond.
+"""
+function disc_in_box(r, L)
+    h = L / 2
+    r <= h && return π * r^2
+    r >= h * sqrt(2) && return L^2
+    return π * r^2 - 4 * (r^2 * acos(h / r) - h * sqrt(r^2 - h^2))
+end
