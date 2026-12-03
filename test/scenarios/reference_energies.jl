@@ -50,10 +50,11 @@ end
 
 @testset "Three interacting bosons reduce to the ideal-boson recursion at κ = 0" begin
     for (β, M) in ((1.0, 10), (2.0, 3))
-        E, _, exchanged = exact_3bosons(β, M, 2; κ = 0.0)
+        E, _, exchanged, fractions = exact_3bosons(β, M, 2; κ = 0.0)
         E3, f3 = trapped_bosons(β, M, 2, 3)
         @test E ≈ E3
         @test exchanged ≈ 1 - f3[1]
+        @test fractions ≈ f3
     end
 end
 

@@ -52,7 +52,7 @@ Measured and not adopted for `Displace`:
 
 - Memory is 2 N² M floats for an interacting system (cache and trial buffer) and none otherwise. A neighbour structure is needed before N reaches the thousands.
 - A new move must commit its accepted links; `check_invariants` after every step of every workload catches a missing or wrong write, including on the hard-core worm workload.
-- A wrong read (an entry of an absent link, a wrong label) leaves the cache itself correct, so `check_invariants` cannot see it. `test/moves/worm_agreement.jl` compares the worm set with the canonical set on three interacting bosons and fails when the worm `Swap` reads the entries of absent links.
+- A wrong read (an entry of an absent link, a wrong label) leaves the cache itself correct, so `check_invariants` cannot see it. `test/moves/worm_agreement.jl` compares the worm set and the canonical set with the exact finite-M energy, pair distance and cycle-length fractions of three interacting bosons and fails when the worm `Swap` reads the entries of absent links.
 - `Displace` evaluates its proposal from the wrapped beads it will store. The golden chains of all workloads are unchanged.
 
 ## Not adopted

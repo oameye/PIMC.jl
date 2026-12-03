@@ -65,19 +65,21 @@ twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
 """
 Exact finite-M energy, ⟨|rₚ - r_q|²⟩ per pair and fraction of particles in exchange cycles
 of three bosons with pair potential κ r²/2. At κ = 0 it equals `trapped_bosons(β, M, d, 3)`.
+The fourth value holds the fractions of particles in permutation cycles of length 1, 2 and 3.
 """
 function exact_3bosons(β, M, d; κ)
     τ, ω = β / M, sqrt(1 + 3κ)
-    # (number of permutations, twist angles of the two relative modes, fraction exchanged)
-    classes = ((1, (0.0, 0.0), 0.0), (3, (0.0, Float64(π)), 2 / 3), (2, (2π / 3, -2π / 3), 1.0))
+    # (number of permutations, twist angles of the two relative modes, fractions of the
+    # particles in cycles of length 1, 2 and 3)
+    classes = ((1, (0.0, 0.0), [1.0, 0.0, 0.0]), (3, (0.0, Float64(π)), [1 / 3, 2 / 3, 0.0]), (2, (2π / 3, -2π / 3), [0.0, 0.0, 1.0]))
     lnz = [d * sum(mode_lnz(twisted(M, φ), τ, ω) for φ in φs) for (_, φs, _) in classes]
     w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(classes, lnz)]
     w ./= sum(w)
     E = d * mode_energy(periodic(M), τ, 1.0, M) +
         sum(wi * d * sum(mode_energy(twisted(M, φ), τ, ω, M) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
     r2 = sum(wi * d * sum(mode_x2(twisted(M, φ), τ, ω, M, 1.0) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
-    exchanged = sum(wi * f for (wi, (_, _, f)) in zip(w, classes))
-    return E, r2, exchanged
+    fractions = sum(wi * f for (wi, (_, _, f)) in zip(w, classes))
+    return E, r2, 1 - fractions[1], fractions
 end
 
 # N bosons without a pair interaction. A permutation cycle of k particles is one closed path
