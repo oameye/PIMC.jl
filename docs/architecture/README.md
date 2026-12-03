@@ -21,7 +21,7 @@ each under the file that defines it. Both are review rules.
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_rate`, `attempts` |
 | `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `WindingSuperfluidFraction`, `RotationalSuperfluidFraction`, `distribution`, `observe!` |
-| `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!` |
+| `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!`, `Until`, `to_sector!` |
 
 ```
 potentials ──┐

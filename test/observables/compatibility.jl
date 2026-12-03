@@ -5,7 +5,7 @@ system(; N = 2, M = 8, L = 12.0) = System(HarmonicTrap(1.0); N, M, β = 1.0, L, 
 
 @testset "Measurements reject a system of another shape" begin
     s, moves = system(), (Displace(1.0), Reshape(4))
-    @test measure!(s, moves, (Density(s), PairDistance(s), PermutationCycles(s)); steps = 10) === s
+    @test measure!(s, moves, (Density(s), PairDistance(s), PermutationCycles(s)); steps = 10) === nothing
     @test_throws ArgumentError measure!(system(M = 10), moves, (Density(s),); steps = 10)
     @test_throws ArgumentError measure!(system(L = 10.0), moves, (Density(s),); steps = 10)
     @test_throws ArgumentError measure!(system(N = 3), moves, (PermutationCycles(s),); steps = 10)
@@ -48,7 +48,7 @@ end
 @testset "Observables are read by name" begin
     s, moves = system(N = 3), (Displace(1.0), Reshape(4), Permute(4))
     obs = (E = ThermodynamicEnergy(s), r = PairDistance(s), cycles = PermutationCycles(s), n = Density(s; nbins = 8))
-    @test measure!(s, moves, obs; steps = 2_000) === s
+    @test measure!(s, moves, obs; steps = 2_000) === nothing
     E = estimate(obs.E)
     @test keys(E) == (:mean, :error, :effective_samples)
     @test E.error > 0
