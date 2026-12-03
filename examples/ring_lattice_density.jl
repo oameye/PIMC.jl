@@ -5,15 +5,12 @@
 # axes, so the box is L = 10: four unit cells, 20 atoms. The thesis box L = 8 is not a multiple
 # of the period and cuts the lattice with a seam, which `System` rejects.
 # Run: julia --project=examples examples/ring_lattice_density.jl
-# PIMC_EXAMPLE_FRACTION scales every step count (CI runs 0.01).
 using PIMC
 using Plots: heatmap, savefig
 
-const FRACTION = parse(Float64, get(ENV, "PIMC_EXAMPLE_FRACTION", "1"))
-
 function main(;
         V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 10.0, λ = 1 / π^2, seed = 1,
-        thermalisation = round(Int, FRACTION * 200_000), steps = round(Int, FRACTION * 1_000_000)
+        thermalisation = 200_000, steps = 1_000_000
     )
     U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)
     s = System(OpticalLattice(-V₀, integer_lattice(25)), U; N, M, β, L, λ, seed)
