@@ -728,9 +728,30 @@ function check_tuned(move::OpenClose)
     )
 end
 
-# ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor
-log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
-    0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
+"""Largest gap m̄ of the worms that `move` opens in `s`: its `slices`, at most M - 1."""
+largest_gap(move::OpenClose, s::System) = clamp(move.slices, 1, s.M - 1)
+
+"""
+ln C(n) of the constant C(n) = w (4πλm̄τ)^(-d/2) / (n M m̄) of the G-sector weight relative
+to the Z sector (docs/derivations.md §12), at the current sector weight w of `move`, the
+largest gap m̄ and n stored worldlines, the open one included. Every use of C goes through
+this function: the acceptances of Open/Close and Insert/Remove and the G-sector estimators.
+"""
+log_sector_constant(move::OpenClose, s::System, mbar::Int, n::Int) =
+    log(move.sector_weight) - 0.5 * s.dim * log(4π * s.λ * mbar * s.τ) - log(n * s.M * mbar)
+
+"""
+Constant C of the G-sector weight of `s` at the current sector weight of `move` and its
+largest gap in `s` (`log_sector_constant`). The G-sector estimators divide by it (§12.7).
+"""
+sector_constant(move::OpenClose, s::System) = exp(log_sector_constant(move, s, largest_gap(move, s), nparticles(s)))
+
+# ln[ρ_T(h, t; gτ) / (C N M m̄)], the close acceptance factor, with logρ the exponent of the
+# torus propagator over the gap and (4πλgτ)^(-d/2) its normalisation
+function log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64)
+    n = nparticles(s)
+    return logρ - 0.5 * s.dim * log(4π * s.λ * g * s.τ) - log_sector_constant(move, s, mbar, n) - log(n * s.M * mbar)
+end
 
 """
 Pair action of the proposed links of `window` (columns 1..m+1) on the chain from `p0`, slice
@@ -759,7 +780,7 @@ function attempt!(move::OpenClose, s::System, ::Canonical)
 end
 
 # Grand canonical: open or insert in Z, close or remove in G, each with probability 1/2, so
-# the selection of either pair cancels (docs/derivations.md §12.7).
+# the selection of either pair cancels (docs/derivations.md §12.8).
 function attempt!(move::OpenClose, s::System, ensemble::GrandCanonical)
     worldline = rand(s.rng, Bool)
     if worm_open(s)
@@ -771,7 +792,7 @@ end
 
 function open_worm!(move::OpenClose, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has no bead to open at
-    mbar = clamp(move.slices, 1, s.M - 1)
+    mbar = largest_gap(move, s)
     rng, w = s.rng, s.work
     p = rand(rng, 1:nparticles(s))
     j = rand(rng, 1:s.M)
@@ -805,10 +826,10 @@ end
 """
 ln[e^{βμ} C(n) M m̄ L^d] for a G sector of n stored worldlines: the insert acceptance factor
 before the potential and pair terms of the new worldline, and minus the remove one
-(docs/derivations.md §12.7). C(n) = w (4πλm̄τ)^(-d/2)/(n M m̄) as in `log_close_weight`.
+(docs/derivations.md §12.8).
 """
 log_insert_weight(s::System, move::OpenClose, mbar::Int, μ::Float64, n::Int) =
-    s.β * μ + log(move.sector_weight) + s.dim * log(s.L) - 0.5 * s.dim * log(4π * s.λ * mbar * s.τ) - log(n)
+    s.β * μ + log_sector_constant(move, s, mbar, n) + log(s.M * mbar) + s.dim * log(s.L)
 
 """
 Pair action of the `m` links of a new worldline, columns 1..m+1 of `window` from slice `j0`
@@ -830,7 +851,7 @@ end
 #     A = min(1, e^{βμ} C(N + 1) M m̄ L^d e^{-τ ΣV_new + Σu_new}).
 function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     nparticles(s) < capacity(s) || return false   # the sampled ensemble ends at the capacity
-    mbar = clamp(move.slices, 1, s.M - 1)
+    mbar = largest_gap(move, s)
     rng, w = s.rng, s.work
     jt = rand(rng, 1:s.M)
     g = rand(rng, 1:mbar)

@@ -110,6 +110,9 @@ mutable struct Worm
     limit::Int
 end
 
+"""The concrete type of `Ref(0)`, a mutable cell of one `Int`."""
+const IntRef = typeof(Ref(0))
+
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
            action = Primitive(), ensemble = Canonical(), seed, initial_extent)
@@ -146,7 +149,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     # system that changes size, written by insert_worldline! and remove_worldline! only; it
     # sits in a Ref so that the System itself stays immutable and its other fields are
     # loaded once in the hot loops.
-    count::Base.RefValue{Int}
+    count::IntRef
     M::Int
     β::Float64
     τ::Float64
@@ -259,8 +262,9 @@ rng_seed(s::System) = s.seed
 """
     sector(s::System) -> Sector.T
 
-`Sector.Z` when every worldline is closed, `Sector.G` while a worm is open. Measurements are
-taken in the Z sector only; in the G sector the beads of the worm's gap hold stale positions.
+`Sector.Z` when every worldline is closed, `Sector.G` while a worm is open. Observables of
+closed configurations are measured in the Z sector only, the G-sector estimators in both (see
+[`measure!`](@ref)); in the G sector the beads of the worm's gap hold stale positions.
 """
 sector(s::System) = s.worm.gap == 0 ? Sector.Z : Sector.G
 
@@ -398,8 +402,8 @@ cycles of the permutation are the exchange cycles of the configuration. It is a 
 In [`Sector.G`](@ref Sector) it keeps the order of the beads along the open worldline: the
 worm's absent links are counted along it, and the link from bead M of `p` is absent when it
 lies in the worm's gap. The gap is shorter than M, so that link can only be the one of the
-particle that holds the worm's head. Measurements are taken in `Sector.Z`, where every link
-is present.
+particle that holds the worm's head. Observables of closed configurations are measured in
+`Sector.Z`, where every link is present.
 """
 permutation(s::System) = Permutation(s)
 
@@ -704,7 +708,7 @@ end
 Remove particle `p`, an open worldline of its own (`next[p] == p`), after the worm on it has
 been closed with `set_worm!`. The last particle N takes its label: its beads, potentials,
 bound, pair actions and place in the permutation move to `p`, so the present particles stay
-1..N - 1. Particle labels carry no weight (docs/derivations.md §12.7).
+1..N - 1. Particle labels carry no weight (docs/derivations.md §12.8).
 """
 function remove_worldline!(s::System, p::Int)
     last = nparticles(s)

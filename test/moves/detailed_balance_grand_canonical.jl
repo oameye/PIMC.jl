@@ -1,4 +1,4 @@
-# Numerical validation of docs/derivations.md §12.7: OpenClose in the grand-canonical ensemble,
+# Numerical validation of docs/derivations.md §12.8: OpenClose in the grand-canonical ensemble,
 # where it also inserts and removes worldlines, leaves the exact distribution of N invariant.
 # OpenClose carries most of the selection weight; the references are the exact finite-M
 # canonical partition functions and energies of n = 0..capacity particles, weighted by

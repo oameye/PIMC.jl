@@ -44,7 +44,21 @@ end
 function worm_N4_M16(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 4, M = 16, β = 2.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), OpenClose(8; sector_weight = 0.03), AdvanceRecede(4), Swap(6))
-    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (
+            ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves),
+            OneBodyDensityMatrix(s, moves; nbins = 16, rmax = 4.0),
+        )
+end
+
+# Free bosons on a torus with the worm moves: every G-sector estimator applies, the
+# condensate fraction included.
+function worm_free_N4_M8(; seed::Integer = 1234)
+    s = System(NoPotential(); N = 4, M = 8, β = 0.5, L = 3.0, dim = 2, seed)
+    moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (
+            ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+            CondensateFraction(s, moves),
+        )
 end
 
 # Worm moves on a hard-core gas with a finite range: open links next to pruned pairs.
@@ -87,18 +101,22 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
 end
 
 # The grand-canonical ensemble: OpenClose also inserts and removes worldlines, with a pair
-# interaction between them, and N varies up to the capacity.
+# interaction between them, and N varies up to the capacity; the G-sector estimators average
+# over N.
 function grand_canonical_N2_M10(; seed::Integer = 1234)
     s = System(
         HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 10, β = 1.0, L = 13.0, seed, initial_extent = 2.0,
         ensemble = GrandCanonical(1.0; capacity = 6),
     )
     moves = (Displace(1.0), Reshape(4), OpenClose(5; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
-    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0))
+    return s, moves, (
+            ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0),
+            GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+        )
 end
 
 const WORKLOADS = (;
-    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
+    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
 )
 

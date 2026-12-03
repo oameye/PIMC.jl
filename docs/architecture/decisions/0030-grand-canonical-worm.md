@@ -25,7 +25,7 @@ problem data stays runtime data, model choices are types, one writer per piece o
 - **N lives in a `Ref` held by the immutable `System`** and is read through `nparticles`.
   It is written only by `insert_worldline!` and `remove_worldline!` in `system.jl`, which join
   the writers of 0005. Remove moves the last particle into the freed slot, so the
-  present particles stay 1..N; labels carry no weight (docs/derivations.md §12.7).
+  present particles stay 1..N; labels carry no weight (docs/derivations.md §12.8).
 - **`positions(s)` and `permutation(s)` hold the system**, not its arrays, so their size
   follows N.
 - **Insert and Remove are part of `OpenClose`.** In the grand-canonical ensemble it opens or
@@ -42,6 +42,11 @@ problem data stays runtime data, model choices are types, one writer per piece o
   grand-canonical system. The energies, `Density`, `WindingNumber` and
   `RotationalSuperfluidFraction` (a ratio of ensemble averages) hold as they are. New:
   `ParticleNumber` and `Compressibility` (κ_T = βV⟨δN²⟩/⟨N⟩²).
+- **The G-sector estimators are ensemble averages.** `GreensFunction` is the average over
+  P(N) of the canonical Green's functions propagated with H. `CondensateFraction` and
+  `OneBodyDensityMatrix` divide by ⟨N⟩, the mean of N over the Z samples, not each sample by
+  its own N, so they are ⟨n₀⟩/⟨N⟩ and ⟨∫G⟩/⟨N⟩ (docs/derivations.md §12.8). In the canonical
+  ensemble the two definitions coincide.
 
 ## Not adopted
 
@@ -66,8 +71,13 @@ problem data stays runtime data, model choices are types, one writer per piece o
 - **The thesis's e^{τμ} per present link.** It would add μ to `AdvanceRecede`, which then
   needs the ensemble, and changes nothing in the Z sector.
 - **A uniform relabelling on Insert** to make Insert and Remove inverse on labelled states. It
-  costs a random number and a slot swap, and the lumped chain (docs/derivations.md §12.7)
+  costs a random number and a slot swap, and the lumped chain (docs/derivations.md §12.8)
   already satisfies detailed balance with the same acceptance.
+- **Refusing `CondensateFraction` and `OneBodyDensityMatrix` in the grand-canonical
+  ensemble.** Both have a definition as a ratio of ensemble averages that the estimator
+  reaches by changing its denominator alone; refusing them would drop the condensate fraction
+  where it is most used. Dividing each sample by its own N was not adopted either: it
+  estimates Σ P(N) n₀(N)/N, which is not a property of the ensemble.
 - **Allowing N = 0 only by construction.** N = 0 is a state of the grand-canonical ensemble;
   `Displace`, `Reshape` and Open treat it as the identity, and an initial N = 0 is allowed.
 

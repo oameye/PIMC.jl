@@ -3,8 +3,8 @@
 # head-tail displacement, sampled through worm_head, worm_tail and worm_gap, against their
 # exact finite-M values for ideal bosons (test/helpers/worm_references.jl).
 #
-# measure! takes measurements in the Z sector only, so the chain is driven by short measure!
-# calls and the worm is read between them. The systems are those of
+# No observable reads the Fourier moments of the head-tail displacement, so the chain is
+# driven by short measure! calls and the worm is read between them. The systems are those of
 # test/moves/worm_normalisation.jl, on which Close is bounded (§12.5), so the replica spread
 # is an error bar. The references do not depend on the sector weight, so the move sets of
 # worm_moves are thermalised (which tunes the weight) and then frozen by measure!.
