@@ -401,7 +401,14 @@ every link of the pair beyond the interaction range R. Under the `interaction_ra
 contract such a term is exactly zero (ADR 0004). The sums are therefore unchanged bit for
 bit.
 
-**Validated by** `test/moves/pruning.jl` (identical chains with and without pruning).
+A pair sum also stops at its first term of `-Inf` (a hard-core overlap, or a link the pair
+propagator gives zero weight). The proposal then has π(X′) = 0 whatever the remaining terms
+are, so it is rejected exactly as with the full sum, and the Metropolis test still draws its
+random number, which keeps the random-draw order (ADR 0033).
+
+**Validated by** `test/moves/pruning.jl` (identical chains with and without pruning) and
+`test/moves/moves.jl` ("Hard core is never violated", a dense gas with the largest hard core
+the contact interaction accepts, canonical and worm moves).
 
 ## 8. Thermodynamic energy (`ThermodynamicEnergy`)
 

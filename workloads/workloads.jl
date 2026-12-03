@@ -28,6 +28,15 @@ function contact_N8_M20(; seed::Integer = 1234)
     return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# The largest hard core the contact interaction accepts at this time step (a ≈ √(2λτ)/3), in
+# a dense trapped gas: proposals overlap often enough that the moves stop evaluating a pair
+# sum at its first impossible link.
+function hardcore_N16_M20(; seed::Integer = 1234)
+    U = ContactInteraction(2.8; rmax = 2.0, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 16, M = 20, β = 2.0, L = 16.0, λ = 0.5, seed, initial_extent = 3.0)
+    return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
     return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s))
@@ -87,7 +96,7 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
 end
 
 const WORKLOADS = (;
-    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
+    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8,
 )
 
