@@ -98,15 +98,5 @@ function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
     return s, moves, measurements
 end
 
-"""The sector in which `move` acts on its own: G for the moves that need an open worm."""
-home_sector(::PIMC.AbstractMove) = Sector.Z
-home_sector(::AdvanceRecede) = Sector.G
-home_sector(::Swap) = Sector.G
-
-"""Run the full move set until the system is in `target`, so that a move can then run alone."""
-function to_sector!(s, moves, target)
-    while sector(s) != target
-        measure!(s, moves, (); steps = 1)
-    end
-    return s
-end
+"""The sector in which `move` can run alone: Z, unless it acts on an open worm only."""
+lone_sector(move) = PIMC.is_applicable(move, Sector.Z) ? Sector.Z : Sector.G

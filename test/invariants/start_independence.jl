@@ -38,10 +38,7 @@ end
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, seed)
     moves = worm_moves(s)
     thermalise!(s, moves; steps = 50_000)
-    for _ in 1:100_000
-        sector(s) == start && break
-        measure!(s, moves, (); steps = 1)
-    end
+    to_sector!(s, moves, start)
     @test sector(s) == start
     E = check(s, moves)
     @info "start independence, worm moves, run started in $start" E exact = exact_energy_2(β, M, 2; κ, bosons = true)

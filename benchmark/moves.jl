@@ -8,7 +8,7 @@ function benchmark_moves!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
         s, moves, _ = thermalised(build)
         for move in moves
-            start = to_sector!(deepcopy(s), deepcopy(moves), home_sector(move))
+            start = to_sector!(deepcopy(s), deepcopy(moves), lone_sector(move))
             alone = (move,)
             SUITE["Moves"][string(nameof(typeof(move)))][string(name)] =
                 @benchmarkable measure!(x, mv, (); steps = 1_000) setup = (x = deepcopy($start); mv = deepcopy($alone)) evals = 1 seconds = 1

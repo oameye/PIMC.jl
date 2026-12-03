@@ -23,7 +23,7 @@ export NoInteraction, HarmonicInteraction, ContactInteraction
 export Primitive, TakahashiImada
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
-export thermalise!, measure!
+export thermalise!, measure!, to_sector!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export estimate, distribution
 
@@ -31,7 +31,7 @@ export estimate, distribution
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
 public pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator
-public observe!, levy_bridge!, check_invariants
+public observe!, levy_bridge!, check_invariants, is_applicable
 
 include("geometry.jl")
 include("accumulator.jl")

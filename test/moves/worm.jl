@@ -68,6 +68,28 @@ end
     @test_throws ArgumentError measure!(z, (AdvanceRecede(3), Swap(4)), (); steps = 10)
 end
 
+@testset "to_sector! runs the chain into a sector; is_applicable says where a move acts" begin
+    s = trap_system(2; seed = 9)
+    moves = (OpenClose(4; sector_weight = 0.3), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0), Permute(4))
+    @test to_sector!(s, moves, Sector.Z) === s && sector(s) == Sector.Z
+    for target in (Sector.G, Sector.Z, Sector.G)
+        @test sector(to_sector!(s, moves, target)) == target
+        @test PIMC.check_invariants(s)
+    end
+    # nothing is drawn when the system is already there
+    before, n = copy(positions(s)), sum(attempts, moves)
+    to_sector!(s, moves, Sector.G)
+    @test positions(s) == before && sum(attempts, moves) == n
+    # without OpenClose the sector cannot change, and a budget of moves can run out
+    @test_throws ArgumentError to_sector!(s, (Reshape(4), Displace(1.0)), Sector.Z)
+    @test_throws ErrorException to_sector!(s, moves, Sector.Z; max_steps = 0)
+    @test_throws ArgumentError to_sector!(s, moves, Sector.Z; max_steps = -1)
+
+    @test all(PIMC.is_applicable(m, sec) for m in (Displace(1.0), Reshape(4), OpenClose(4)) for sec in (Sector.Z, Sector.G))
+    @test PIMC.is_applicable(Permute(4), Sector.Z) && !PIMC.is_applicable(Permute(4), Sector.G)
+    @test all(PIMC.is_applicable(m, Sector.G) && !PIMC.is_applicable(m, Sector.Z) for m in (AdvanceRecede(3), Swap(4)))
+end
+
 @testset "Thermalisation tunes the sector weight; measurement freezes it" begin
     s = trap_system(1; seed = 3)
     moves = (OpenClose(9), AdvanceRecede(3), Reshape(5))
