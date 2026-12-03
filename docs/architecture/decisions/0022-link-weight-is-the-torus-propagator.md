@@ -1,6 +1,6 @@
 # 0022: The weight of a link is the torus propagator
 
-Status: accepted
+Status: accepted; the relative link of the pair action is the nearest image of r′ - r since ADR 0034
 
 ## Context
 

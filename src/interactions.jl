@@ -9,7 +9,8 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   and `dd = |r - r′|²`; `-Inf` where the propagator vanishes;
 - `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
   used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator;
-- `hard_core_radius(U) -> Float64`: separation below which the pair action is `-Inf`;
+- optionally `hard_core_radius(U) -> Float64`: separation below which the pair action is
+  `-Inf` (default 0);
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
   its derivative are exactly zero whenever |r| > R or |r′| > R, unless the other end lies
   inside the hard core, where the action stays `-Inf` (default `Inf`). A finite range lets the
@@ -57,7 +58,12 @@ interacting(::AbstractInteraction) = true
 """
     hard_core_radius(U::AbstractInteraction) -> Float64
 
-Separation below which the pair action is `-Inf`; initial configurations avoid it. Default 0.
+Separation a below which the pair action is `-Inf`: every link with |r| < a or |r′| < a has
+zero weight. Default 0. It states the hard core that the [`interaction_range`](@ref
+PIMC.interaction_range) contract exempts; links of zero weight need not have a radius (a
+link that crosses the hard core of [`LiebLinigerInteraction`](@ref)`(Inf)`, whose radius is
+0). The initial configuration of a [`System`](@ref) avoids every link of zero weight,
+whatever its cause, by evaluating the pair action.
 """
 hard_core_radius(::AbstractInteraction) = 0.0
 
@@ -385,4 +391,109 @@ function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
     dR = interpolate_table(U.dRdσ, cell)
     dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
     return 2λ * dratio / (1 + R * E)        # ∂σ/∂τ = 2λ
+end
+
+"""
+    LiebLinigerInteraction(g)
+
+One-dimensional contact interaction g δ(x₁ - x₂), the Lieb-Liniger gas, with the exact
+two-body propagator as pair action (`docs/derivations.md`, §18). `g` is an energy times a
+length, in the units of the kinetic term λ ∂²; the Lieb-Liniger coupling of
+H = -Σ∂² + 2c Σδ is c = g/(2λ). `g` must be positive, and `g = Inf` is the hard-core
+(Tonks-Girardeau) limit, in which worldlines cannot cross and two bosons are free fermions
+(Bose-Fermi mapping). A [`System`](@ref) with this interaction needs `dim = 1`.
+
+With σ = 2λτ, κ = g/(4λ) and a link of the relative coordinate from x to x′, the pair
+action is ln(1 - Q E): the factor E = exp(-(|x||x′| + x x′)/(2σ)) is the probability that the
+free relative link touches contact (1 when it crosses), and Q = √π κ√σ erfcx(κ√σ + (|x| + |x′|)/(2√σ))
+is the fraction of those paths that the δ reflects (1 for the hard core). The action is
+never positive, finite for every link at finite `g`, and `-Inf` for a crossing link at
+`g = Inf`. In a periodic box the relative link is the nearest image of x′ - x; the
+δ images at x = ±L, ±2L, … are reached only by paths through the antipode x = L/2, which the
+pair action leaves out, an error of the pair-product approximation below
+exp(-(L/2 - |x|)(L/2 - |x′|)/σ) for a link that stays inside the box.
+
+The interaction has no finite range (a crossing link carries a correction at any length),
+so pairs are not pruned, and no pair virial, so [`VirialEnergy`](@ref) is not available.
+"""
+struct LiebLinigerInteraction <: AbstractInteraction
+    g::Float64
+    function LiebLinigerInteraction(g::Real)
+        0 < g <= Inf || throw(ArgumentError("g must be positive (Inf for the hard core), got $g"))
+        return new(Float64(g))
+    end
+end
+
+function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::Float64)
+    dim == 1 || throw(ArgumentError("LiebLinigerInteraction needs dim = 1, got $dim"))
+    return U
+end
+
+is_exact_propagator(::LiebLinigerInteraction) = true
+
+# Above this argument `reflection_terms` sums the asymptotic series; below, the closed form
+# loses at most 3·10⁻¹³ of h′ to cancellation, and 20 terms of the series are exact to
+# rounding from here on (derivations §18).
+const SERIES_ONSET = 8.0
+const SERIES_TERMS = 20
+
+# q = √π erfcx(z), h = 1 - z q and h′ = dh/dz = 2z h - q for z ≥ 0. For large z, h ≈ 1/(2z²)
+# and h′ ≈ -1/z³ are differences of nearly equal terms, so they come from the asymptotic
+# series h = Σₙ (-1)ⁿ⁺¹ (2n - 1)!!/(2z²)ⁿ there, and q = (1 - h)/z. Below, erfcx(z) =
+# exp(z²) erfc(z) with z² split exactly into hi + lo, so that the rounding of z² (up to
+# 64 ulp of the exponent) does not enter; erfc is the libm one, which needs no library
+# loaded at run time and so allocates nothing.
+function reflection_terms(z::Float64)
+    if z < SERIES_ONSET
+        hi = z * z
+        lo = fma(z, z, -hi)
+        q = sqrt(π) * exp(hi) * (1 + lo) * erfc(z)
+        h = 1 - z * q
+        return q, h, 2z * h - q
+    end
+    t = 1 / (2z^2)
+    h, h′, c = 0.0, 0.0, 1.0
+    for n in 1:SERIES_TERMS
+        c *= (2n - 1) * t   # (2n - 1)!! tⁿ
+        sign = isodd(n) ? 1.0 : -1.0
+        h += sign * c
+        h′ -= sign * 2n * c / z
+    end
+    return (1 - h) / z, h, h′
+end
+
+# The exponent a = (|x||x′| + x x′)/(2σ) of E = e⁻ᵃ: |x||x′|/σ when the relative link stays on
+# one side of contact, 0 when it crosses. 2x x′ = |x|² + |x′|² - |x - x′|², so the side is
+# read from the squared lengths exactly, without the rounding of (|x| + |x′|)² - dd.
+@inline contact_exponent(rr, rr′, dd, σ) = rr + rr′ > dd ? sqrt(rr * rr′) / σ : 0.0
+
+function pair_action(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    a = contact_exponent(rr, rr′, dd, σ)
+    isinf(U.g) && return log(-expm1(-a))   # 1 - E; -Inf for a crossing link
+    w = U.g / (4λ) * sqrt(σ)
+    u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
+    q, h, _ = reflection_terms(w + u)
+    E = exp(-a)
+    EQ = E * w * q
+    # 1 - EQ = (1 - E) + E P with P = 1 - Q = h + u q, both terms ≥ 0, when EQ is close to 1
+    return EQ < 0.5 ? log1p(-EQ) : log(-expm1(-a) + E * (h + u * q))
+end
+
+function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    a = contact_exponent(rr, rr′, dd, σ)
+    if isinf(U.g)
+        a > 0 || return 0.0   # a crossing link has zero weight and is never sampled
+        return -2λ * (a / σ) / expm1(a)
+    end
+    w = U.g / (4λ) * sqrt(σ)
+    u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
+    q, h, h′ = reflection_terms(w + u)
+    E = exp(-a)
+    Q, P = w * q, h + u * q
+    F = -expm1(-a) + E * P               # ρ/ρ₀ = 1 - E Q
+    dP = w / (2σ) * (h′ - 4u * h)        # ∂P/∂σ
+    dF = E * (dP - a / σ * Q)            # ∂F/∂σ, with ∂E/∂σ = E a/σ
+    return 2λ * dF / F                   # ∂σ/∂τ = 2λ
 end

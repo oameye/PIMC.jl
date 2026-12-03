@@ -127,9 +127,11 @@ bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
-[-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. By default that is three
-thermal cloud sizes of the potential ([`cloud_size`](@ref PIMC.cloud_size)) and the whole
-box for a potential that does not confine. A compact start matters for a trap in a large
+[-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
+inside a hard core, or a link that crosses a one-dimensional hard core) is redrawn. By
+default `initial_extent` is three thermal cloud sizes of the potential
+([`cloud_size`](@ref PIMC.cloud_size)) and the whole box for a potential that does not
+confine. A compact start matters for a trap in a large
 box: particles placed on opposite sides are close through the periodic boundary, and a pair
 potential that grows with distance can hold them there. For two particles in
 `HarmonicTrap(k)` with `HarmonicInteraction(κ)` this is a local minimum of the potential energy
@@ -423,7 +425,6 @@ Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, 
 const PLACEMENT_ATTEMPTS = 10_000
 
 function initialise_paths!(s::System, extent::Float64)
-    a = hard_core_radius(s.interaction)
     loop = zeros(s.dim, s.M + 1)
     for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
@@ -432,8 +433,8 @@ function initialise_paths!(s::System, extent::Float64)
                 loop[d, s.M + 1] = loop[d, 1]
             end
             levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
-            overlaps(s, loop, p, a) || break
-            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) particles with hard-core radius $a in the box"))
+            has_forbidden_link(s, loop, p) || break
+            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
@@ -451,10 +452,17 @@ function initialise_paths!(s::System, extent::Float64)
     return s
 end
 
-function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
-    a > 0 || return false
+# Whether a link of the closed worldline `loop` (column M + 1 repeats column 1) has zero weight
+# against a worldline placed before it: a bead inside a hard core, or a link that crosses the
+# one-dimensional hard core. The worldlines placed so far close onto themselves.
+function has_forbidden_link(s::System, loop::Matrix{Float64}, p::Int)
+    interacting(s.interaction) || return false
     for q in 1:(p - 1), j in 1:s.M
-        squared_distance(view(loop, :, j), view(s.r, :, j, q), s.L) < a^2 && return true
+        j′ = j == s.M ? 1 : j + 1
+        rr, rr′, dd = link_geometry(
+            view(loop, :, j), view(loop, :, j + 1), view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L,
+        )
+        pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ) == -Inf && return true
     end
     return false
 end

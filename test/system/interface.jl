@@ -11,8 +11,10 @@ potentials = [
     OpticalLattice(2.0, [2π * k / 3 for k in 0:2]; scale = 0.5),   # no beam at -k: the full sum
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
-specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32)]
-interactions = [prepare_interaction(U, 2, 0.1, 0.5) for U in specified]
+# The dimension each one is prepared for is the first it accepts.
+specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), LiebLinigerInteraction(Inf)]
+dimension(U) = U isa LiebLinigerInteraction ? 1 : 2
+interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
@@ -82,7 +84,7 @@ end
     # the derivative matches a finite difference in τ, for interactions not fixed to one τ
     h = 1.0e-6
     τ_free = try
-        prepare_interaction(U, 2, τ - h, λ) === U && prepare_interaction(U, 2, τ + h, λ) === U
+        prepare_interaction(U, dimension(U), τ - h, λ) === U && prepare_interaction(U, dimension(U), τ + h, λ) === U
     catch
         false
     end
