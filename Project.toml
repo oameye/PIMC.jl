@@ -4,7 +4,7 @@ version = "0.1.0"
 authors = ["Dmitry Kouznetsov <dmitry.kouznetsov@imec.be>", "Orjan Ameye <orjan.ameye@hotmail.com>"]
 
 [workspace]
-projects = ["test", "examples", "benchmark"]
+projects = ["test", "test/quality", "examples", "benchmark"]
 
 [deps]
 EnumX = "4e289a0a-7415-4d19-859d-a7e5c4648b56"

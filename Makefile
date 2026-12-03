@@ -32,7 +32,7 @@ test-serial: ## Run the ordinary suite on one worker, for debugging
 # One gate: `make quality/jet`. CI runs each gate this way.
 quality/%:
 	@echo "== $*"
-	$(JULIA) --project=test test/quality/$*.jl
+	$(JULIA) --project=test/quality test/quality/$*.jl
 
 quality: ## Run every gate in test/quality/ (one: make quality/<name>)
 	@set -e; for f in $(QUALITY); do $(MAKE) --no-print-directory quality/$$f; done
@@ -40,12 +40,13 @@ quality: ## Run every gate in test/quality/ (one: make quality/<name>)
 gates: ## Print the gate list as a JSON array (the CI matrix reads it)
 	@echo 'quality=[$(subst $(space),$(comma),$(patsubst %,"%",$(QUALITY)))]'
 
-trim: ## Record the suite's public calls and compile them with --trim=safe (TrimTrace)
+trim: ## Record the public calls of test/trim/public_calls.jl and compile them with --trim=safe (TrimTrace)
 	$(JULIA) --project=test -e 'using Pkg; Pkg.instantiate()'
 	$(JULIA) --project=@trimtrace -e 'using Pkg; Pkg.add(name="TrimTrace", version="$(TRIMTRACE_VERSION)"); Pkg.develop(path=".")'
 	$(JULIA) --project=@trimtrace -e 'using TrimTrace, PIMC; \
 	    allow = isfile("test/trim-allow.txt") ? "test/trim-allow.txt" : String[]; \
-	    r = record_and_check(PIMC; allow); display(r); passed(r) || exit(1)'
+	    r = record_and_check(PIMC; allow, test_file = "test/trim/public_calls.jl", workdir = mkpath("build/trimtrace")); \
+	    display(r); passed(r) || exit(1)'
 
 trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	$(JULIA) --project=examples/trim -e 'using Pkg; Pkg.instantiate()'

@@ -5,6 +5,7 @@ updates:
     directories:
       - "/"
       - "/test"
+      - "/test/quality"
       - "/benchmark"
       - "/examples"
       - "/examples/trim"

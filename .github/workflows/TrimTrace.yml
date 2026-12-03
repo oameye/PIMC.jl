@@ -1,6 +1,7 @@
 name: TrimTrace
-# Records the public calls of the test suite and compiles them with --trim=safe, so it reads
-# what the test suite reads. A tag runs it regardless of the paths.
+# Records the public calls of test/trim/public_calls.jl, which walks every shared workload
+# through the public API, and compiles them with --trim=safe. A tag runs it regardless of
+# the paths.
 on:
   push:
     branches:
@@ -9,7 +10,8 @@ on:
     paths:
       - '.github/workflows/TrimTrace.yml'
       - 'src/**'
-      - 'test/**'
+      - 'test/trim/**'
+      - 'test/Project.toml'
       - 'workloads/**'
       - 'Project.toml'
       - 'Makefile'
@@ -17,7 +19,8 @@ on:
     paths:
       - '.github/workflows/TrimTrace.yml'
       - 'src/**'
-      - 'test/**'
+      - 'test/trim/**'
+      - 'test/Project.toml'
       - 'workloads/**'
       - 'Project.toml'
       - 'Makefile'
@@ -39,5 +42,11 @@ jobs:
         with:
           version: "1.13"
       - uses: julia-actions/cache@v3
-      - name: Record the tests and check the calls with --trim=safe
+      - name: Record the public calls and check them with --trim=safe
         run: make trim
+      # the recorded signatures, the generated entry points and the compiler log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trimtrace
+          path: build/trimtrace
