@@ -41,13 +41,20 @@ const MAX_IMAGES = 64
 const IMAGES_VANISH = 40.0
 
 """
+Whether the images Δ ± nL of a minimum-image coordinate difference of size `reach` can be
+left out of a Gaussian exp(-c x²): their weight relative to Δ itself is below 2⁻⁵³ (see
+`IMAGES_VANISH`).
+"""
+@inline images_vanish(reach::Float64, L::Float64, c::Float64) = c * L * (L - 2 * reach) > IMAGES_VANISH
+
+"""
 Weight w of the images Δ ± nL, n ≥ 1, of a minimum-image coordinate difference Δ relative to
 Δ itself, for a Gaussian exp(-c x²): Σ_{n≠0} exp(-c[(Δ + nL)² - Δ²]). Returns zero when
 1 + w is exactly 1 in Float64 (see `IMAGES_VANISH`), and stops adding images once a term no
 longer changes the sum; the terms decrease with n, so no later one would.
 """
 @inline function image_weight(Δ::Float64, L::Float64, c::Float64)
-    c * L * (L - 2 * abs(Δ)) > IMAGES_VANISH && return 0.0
+    images_vanish(abs(Δ), L, c) && return 0.0
     total = 0.0
     for n in 1:MAX_IMAGES
         term = exp(-c * n * L * (n * L + 2Δ)) + exp(-c * n * L * (n * L - 2Δ))
@@ -71,6 +78,64 @@ It reduces to -|Δ|²/4λt when no other image contributes.
         images += log(1 + image_weight(Δ, L, c))
     end
     return -rr / (4 * λ * t) + images
+end
+
+"""
+First and second moments, ⟨Δ + nL⟩ and ⟨(Δ + nL)²⟩, over the images n of a minimum-image
+coordinate difference Δ, weighted by the Gaussian exp(-c (Δ + nL)²): the mean displacement
+and squared length a link of the torus propagator has given its end points. They are Δ and
+Δ² when the other images vanish, and the sum stops once a term no longer changes the total
+weight.
+"""
+function image_moments(Δ::Float64, L::Float64, c::Float64)
+    images_vanish(abs(Δ), L, c) && return Δ, Δ^2
+    weight, first, square = 1.0, Δ, Δ^2
+    for n in 1:MAX_IMAGES
+        up, down = exp(-c * n * L * (n * L + 2Δ)), exp(-c * n * L * (n * L - 2Δ))
+        weight + up + down == weight && break
+        weight += up + down
+        first += up * (Δ + n * L) + down * (Δ - n * L)
+        square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
+    end
+    return first / weight, square / weight
+end
+
+"""
+Image sums of the link between two points of the box under the torus propagator over a
+time t, with the images n of every coordinate weighted by exp(-(Δₐ + nL)²/4λt):
+
+- `square = Σₐ ⟨(Δₐ + nL)²⟩`, the mean squared length of the link (thermodynamic energy);
+- `excess = Σₐ ⟨nL (Δₐ + nL)⟩ = Σₐ [⟨(Δₐ + nL)²⟩ - Δₐ ⟨Δₐ + nL⟩]`, the part of it that the
+  virial of the link, Δ·∇ of its action, does not contain (virial energy).
+
+They are the squared minimum-image distance and zero when no other image contributes.
+"""
+function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
+    c = 1 / (4 * λ * t)
+    square, excess = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        first, second = image_moments(Δ, L, c)
+        square += second
+        excess += second - Δ * first
+    end
+    return square, excess
+end
+
+"""
+Squared minimum-image distance between two points of the box, and the largest coordinate
+of their minimum-image difference in absolute value.
+"""
+@inline function squared_distance_and_reach(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64)
+    rr, reach = 0.0, 0.0
+    @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
+        Δ = min_image(x[d] - y[d], L)
+        rr += Δ^2
+        # not `max`, whose NaN and signed-zero handling costs a branch: Δ is finite, and
+        # abs(Δ) and reach are never -0.0
+        reach = ifelse(abs(Δ) > reach, abs(Δ), reach)
+    end
+    return rr, reach
 end
 
 """Zero displacement, for links whose first particle is not shifted."""

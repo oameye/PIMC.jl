@@ -17,9 +17,11 @@ check_observable(o, s::System) = nothing
     ThermodynamicEnergy(s)
 
 Thermodynamic energy estimator, -∂ ln Z/∂β at fixed M:
-E = dN/2τ - Σ|Δx|²/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
-summed over all links, beads and pair links. `estimate(e)` returns the mean and its
-autocorrelation-corrected error.
+E = dN/2τ - Σ⟨|Δx|²⟩/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
+summed over all links, beads and pair links. ⟨|Δx|²⟩ is the squared length of a link
+averaged over its periodic images with the weight of the free propagator on the torus; it
+is the squared minimum-image distance unless one time step can carry a particle half way
+across the box. `estimate(e)` returns the mean and its autocorrelation-corrected error.
 """
 struct ThermodynamicEnergy
     acc::BinningAccumulator
@@ -29,11 +31,18 @@ ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 """
     VirialEnergy(s)
 
-Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2], valid for
-systems confined by the external potential. Throws an `ArgumentError` unless the potential
-of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`) and its interaction has
-a pair virial ([`supports_virial`](@ref PIMC.supports_virial): `NoInteraction`,
-`HarmonicPair`).
+Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2] - Σ X/(4λτ²M),
+valid for systems confined by the external potential. X is the part of the squared length
+of a link that its other periodic images add and its virial does not contain; it vanishes
+unless one time step can carry a particle half way across the box. The estimator rests on a
+density that vanishes at the faces of the box; a cloud that reaches them adds a boundary
+term of order L n(L/2)/2τ per face that it does not contain. Throws an `ArgumentError`
+unless the potential of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`),
+the half side L/2 is at least six thermal cloud sizes of one particle
+([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
+interaction has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
+`NoInteraction`, `HarmonicPair`). The bound on the box is necessary, not sufficient: a
+repulsive interaction widens the cloud.
 """
 struct VirialEnergy
     acc::BinningAccumulator
@@ -50,8 +59,25 @@ estimate(e::VirialEnergy) = estimate(e.acc)
 
 observe!(e::ThermodynamicEnergy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
+# Half box side, in single-particle cloud sizes, that an estimator derived for a cloud away
+# from the box faces requires. A Gaussian cloud has the relative density exp(-18) there.
+const CLOUD_MARGIN = 6.0
+
+"""
+Throw an `ArgumentError` unless the potential of `s` confines and the thermal cloud of one
+particle stays `CLOUD_MARGIN` sizes away from the faces of the box, which `estimator` needs.
+"""
+function check_cloud_in_box(s::System, estimator::String)
+    confining(s.potential) || throw(ArgumentError("the $estimator needs a confining potential (confining is false)"))
+    size = cloud_size(s.potential, s.λ, s.β)
+    isfinite(size) || throw(ArgumentError("the $estimator needs cloud_size of the potential, to compare the cloud with the box"))
+    s.L / 2 >= CLOUD_MARGIN * size ||
+        throw(ArgumentError("the box is too small for the $estimator: L/2 = $(s.L / 2) is below $CLOUD_MARGIN cloud sizes of $size, so the cloud reaches the faces of the box"))
+    return nothing
+end
+
 function check_observable(::VirialEnergy, s::System)
-    confining(s.potential) || throw(ArgumentError("the virial estimator needs a confining potential (confining is false)"))
+    check_cloud_in_box(s, "virial estimator")
     supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
     return nothing
 end
@@ -59,13 +85,17 @@ end
 observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 function thermodynamic_energy(s::System)
-    kinetic, pot = 0.0, 0.0
+    kinetic, reach, pot = 0.0, 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         p′, j′ = successor(s, p, j)
-        kinetic += squared_distance(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        rr, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        kinetic += rr
+        reach = ifelse(far > reach, far, reach) # as in squared_distance_and_reach
         pot += s.pot[j, p]
     end
+    # the links are longer than their minimum image when another image has weight
+    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
     pair = 0.0
     if interacting(s.interaction)
         @inbounds for p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
@@ -83,18 +113,39 @@ function thermodynamic_energy(s::System)
     return s.dim * s.N / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
 end
 
+"""
+Σ over the links of their image sums under the torus propagator (`link_image_moments`):
+the mean squared length, for the thermodynamic energy, and the excess over the virial of the
+links, for the virial energy, in a box that one link can cross.
+"""
+function link_image_sums(s::System)
+    square, excess = 0.0, 0.0
+    @inbounds for p in 1:s.N, j in 1:s.M # bounds: p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        p′, j′ = successor(s, p, j)
+        rr, ex = link_image_moments(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L, s.λ, s.τ)
+        square += rr
+        excess += ex
+    end
+    return square, excess
+end
+
 function virial_energy(s::System)
-    total = 0.0
+    total, reach = 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
         total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
+        p′, j′ = successor(s, p, j)
+        _, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
+        reach = ifelse(far > reach, far, reach)
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N # bounds: see above
             total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
-    return total / s.M
+    # the virial of a link that another image can take falls short of its squared length
+    excess = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) ? 0.0 : link_image_sums(s)[2]
+    return total / s.M - excess / (4 * s.λ * s.τ^2 * s.M)
 end
 
 """

@@ -13,7 +13,7 @@ each under the file that defines it. Both are review rules.
 
 | File | Owns | Public surface |
 |---|---|---|
-| `geometry.jl` | periodic box arithmetic, minimum-image distances, free-particle bridges | `levy_bridge!` |
+| `geometry.jl` | periodic box arithmetic, minimum-image distances, periodic images of links, free-particle bridges | `levy_bridge!` |
 | `accumulator.jl` | online blocking analysis | `BinningAccumulator`, `estimate` |
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `NoPotential`, `HarmonicTrap`, `OpticalLattice`, `integer_lattice`, `potential`, `virial`, `confining`, `cloud_size`, `check_dimension`, `periods` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicPair`, `ContactInteraction2D`, `pair_action`, `pair_action_derivative`, `pair_virial`, `hardcore_radius`, `interaction_range`, `supports_virial`, `prepare_interaction`, `ContactPropagator2D` |

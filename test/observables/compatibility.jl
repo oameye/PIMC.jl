@@ -38,6 +38,13 @@ end
     @test_throws ArgumentError VirialEnergy(free)
 end
 
+# The virial estimator has no boundary term, so the cloud must stay away from the faces of
+# the box: six cloud sizes, 0.707 each for k = 1 at β = 8, need L ≥ 8.5.
+@testset "VirialEnergy needs a box far larger than the cloud" begin
+    @test_throws ArgumentError VirialEnergy(System(HarmonicTrap(1.0); N = 1, M = 8, β = 8.0, L = 8.0, seed = 1))
+    @test VirialEnergy(System(HarmonicTrap(1.0); N = 1, M = 8, β = 8.0, L = 9.0, seed = 1)) isa VirialEnergy
+end
+
 @testset "Observables are read by name" begin
     s, moves = system(N = 3), (Displace(1.0), Reshape(4), Permute(4))
     obs = (E = ThermodynamicEnergy(s), r = PairDistance(s), cycles = PermutationCycles(s), n = Density(s; nbins = 8))

@@ -132,6 +132,10 @@ function System(
     0 < initial_extent <= L / 2 || throw(ArgumentError("initial_extent must lie in (0, L/2]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     step = convert(Float64, β) / beads
+    # the image sums of a link stop at MAX_IMAGES box lengths, where the Gaussian of width
+    # √(2λτ) must have vanished: its relative weight there is exp(-IMAGES_VANISH) at the bound
+    (MAX_IMAGES * L)^2 >= 4 * IMAGES_VANISH * λ * step ||
+        throw(ArgumentError("the box side L = $L is too small for the time step: L must be at least $(sqrt(4 * IMAGES_VANISH * λ * step) / MAX_IMAGES), a link reaching no further than $MAX_IMAGES box lengths"))
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))

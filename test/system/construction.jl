@@ -94,3 +94,10 @@ end
     @test_throws MethodError PIMC.BinningAccumulator(Float64[], Float64[], Int[], Float64[])
     @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end
+
+# The image sums of a link stop at 64 box lengths, so a box far narrower than one thermal
+# step is refused: L ≥ √(160 λτ)/64, here 0.0699 for λτ = 1/8.
+@testset "A box far narrower than a link is refused" begin
+    @test_throws ArgumentError System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.06, dim = 1, seed = 1)
+    @test System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.08, dim = 1, seed = 1) isa System
+end
