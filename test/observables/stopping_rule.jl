@@ -90,24 +90,38 @@ function stopped(seeds; floor, chunk, min_steps)
     return pull, effective
 end
 
+"""Pulls of the same chains measured for a fixed number of steps: the control without a stopping rule."""
+function fixed_length(seeds; steps)
+    exact = exact_energy_1(1.0, 10, 2)
+    return map(seeds) do seed
+        s, moves = thermalised_trap(seed)
+        E = ThermodynamicEnergy(s)
+        measure!(s, moves, (E,); steps)
+        e = estimate(E)
+        (e.mean - exact) / e.error
+    end
+end
+
 coverage(p) = count(x -> abs(x) < 1, p) / length(p)
 
-# Sensitivity, with 4000 seeds: the pull variance leaves its interval (0.73, 1.40) when the
-# error at the stop is 16 % too small or 17 % too large. The coverage within one error has a
-# binomial standard deviation of 0.0074; the bound 0.59 is what an error 12 % too small, the
-# tolerance of the variance test, gives (0.62) less 3.72 of those deviations.
+# The stop is tested against a control: the same 4000 chains measured for 3000 steps, the
+# median stopping point, so that what the comparison sees is the stopping rule and not the
+# calibration of the blocked error itself. Measured: the stop leaves the pull variance at
+# 1.07 (1.08 in the control) and moves the mean pull from -0.01 to +0.05. With a floor of 100
+# effective samples instead of 200 the variance is 1.29 and the mean pull 0.17.
 #
-# The residual bias, measured over the same 4000 seeds against chains of 3000 steps, the
-# median stopping point: the stop moves the mean pull from -0.01 to +0.05, leaves the pull
-# variance at 1.07 (1.08 for the fixed length), and the coverage at 0.67 (0.66), against
-# 0.683 for exact errors. The mean is bounded at 0.1 errors, twice the measured shift, plus 3.72 standard
-# errors of the mean pull.
+# Bounds: a pull variance over 4000 seeds has a relative standard error of √(2/4000) = 0.022,
+# the ratio of two of them 0.032 at most, so 1.1 is three of those; the difference of the two
+# mean pulls has a standard error of 0.023 at most, and 0.1 is what remains of a tenth of an
+# error after the measured 0.06. The absolute checks stay as a coarse guard.
 @testset "The error at the stop is not biased low when 200 effective samples are required" begin
     p, effective = stopped(1:4000; floor = 200, chunk = 100, min_steps = 1_000)
-    @info "stopped at 10 %, at least 200 effective samples" variance = pull_variance(p) mean = pull_mean(p) coverage = coverage(p) effective_samples = extrema(effective)
+    control = fixed_length(1:4000; steps = 3_000)
+    @info "stopped at 10 %, at least 200 effective samples" variance = pull_variance(p) mean = pull_mean(p) coverage = coverage(p) effective_samples = extrema(effective) control_variance = pull_variance(control) control_mean = pull_mean(control)
     @test all(>=(200), effective)
+    @test pull_variance(p) < 1.1 * pull_variance(control)
+    @test abs(pull_mean(p) - pull_mean(control)) < 0.1
     @test calibrated(p)
-    @test abs(pull_mean(p)) < 0.1 + 3.72 * sqrt(pull_variance(p) / length(p))
     @test coverage(p) > 0.59
 end
 
