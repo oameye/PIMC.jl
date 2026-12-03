@@ -1,0 +1,129 @@
+# The calls TrimTrace records and compiles with --trim=safe (`make trim`). Every shared
+# workload, and every combination of potential, interaction and action that a `System`
+# accepts, goes through every public entry point once. A run of a few thousand steps makes
+# the same calls as a long one, so this file takes seconds where the test suite takes
+# minutes. A new public feature enters through a workload (workloads/workloads.jl) or a
+# call below.
+using PIMC
+using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, prepare_interaction
+using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
+    check_dimension, periods, is_inversion_symmetric
+using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
+using Random: Xoshiro
+include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
+
+# Every public call on a system with its moves and observables.
+function exercise(s, moves, observables; steps = 2_000)
+    thermalise!(s, moves; steps)
+    measure!(s, moves, observables; steps, every = 5)
+    measure!(s, moves, (); steps = 10)
+    for o in observables
+        observe!(o, s)
+        hasmethod(estimate, Tuple{typeof(o)}) && estimate(o)
+        hasmethod(distribution, Tuple{typeof(o)}) && distribution(o)
+    end
+    for m in moves
+        move_size(m), acceptance_rate(m), attempts(m)
+        m isa OpenClose && sector_weight(m)
+    end
+    nparticles(s), nslices(s), timestep(s), rng_seed(s), sector(s), positions(s), permutation(s), worm_gap(s)
+    check_invariants(s)
+    if any(m -> m isa OpenClose, moves)
+        # a few thousand single steps pass through an open worm
+        for _ in 1:20_000
+            measure!(s, moves, (); steps = 1)
+            sector(s) == Sector.G && (worm_head(s), worm_tail(s), worm_gap(s))
+        end
+    end
+    return nothing
+end
+
+for build in WORKLOADS
+    exercise(build(; seed = 1)...)
+end
+
+# Every observable the system accepts, built with and without its keywords.
+function accepted_observables(s)
+    builders = (
+        ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
+        Density, PairDistance, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
+        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
+        s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
+        s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
+    )
+    accepted = Any[]
+    for builder in builders
+        try
+            push!(accepted, builder(s))
+        catch e
+            e isa ArgumentError || rethrow()
+        end
+    end
+    return Tuple(accepted)
+end
+
+# Every combination of potential, interaction and action that `System` accepts, with the
+# default move sets. The box of 8 holds four periods of the lattice, six cloud sizes of the
+# trap on each side and twice the range of the contact table.
+potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
+interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16))
+for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
+    s = try
+        System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, action, seed = 3)
+    catch e
+        e isa ArgumentError || rethrow()
+        continue
+    end
+    exercise(s, default(s), accepted_observables(s); steps = 1_000)
+end
+
+# The remaining shapes of the constructors: the time step in place of the bead count, the
+# keywords of a system, of the moves and of the interactions.
+System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.125, L = 16.0, λ = 0.5, dim = 3, seed = 4, initial_extent = 1.0)
+System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1)
+Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), Reshape(4; weight = 2), Permute(4; weight = 2), Permute(4; weight = 2.0)
+OpenClose(4), OpenClose(4; sector_weight = 0.3, weight = 2), AdvanceRecede(3; weight = 2), Swap(4; weight = 2)
+ContactInteraction(1.0; rmax = 1.0), ContactInteraction(1.0; rmax = 1.0, rtol = 1.0e-6)
+OpticalLattice(4.0, [2π, 0.0, -2π], [0.0, 2π, 0.0])
+
+# The extension interface: what a user potential or interaction implements, on the shipped ones.
+x, g, H = [0.3, -0.2], zeros(2), zeros(2, 2)
+for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
+    potential(V, x), virial(V, x), is_confining(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
+    has_gradient(V) && potential_and_gradient!(g, V, x)
+    has_hessian(V) && hessian!(H, V, x)
+    V isa OpticalLattice && is_inversion_symmetric(V)
+end
+for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
+    pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+    has_virial(U) && pair_virial(U, 0.5)
+    hard_core_radius(U), interaction_range(U), is_exact_propagator(U)
+end
+
+# The same functions on the arguments a user observable passes: a bead of `positions(s)`,
+# and a column of a matrix or of a three-dimensional array of its own.
+held = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 5)
+beads, column = zeros(2, 8, 2), zeros(2, 9)
+for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1)))
+    potential(V, view(positions(held), :, 1, 1))
+    for bead in (view(beads, :, 1, 1), view(column, :, 1))
+        potential(V, bead), virial(V, bead)
+        has_gradient(V) && potential_and_gradient!(g, V, bead)
+        has_hessian(V) && hessian!(H, V, bead)
+    end
+end
+for U in (NoInteraction(), HarmonicInteraction(2.0), ContactInteraction(1.0; rmax = 3.0, ngrid = 16))
+    prepared = prepare_interaction(U, 2, 0.1, 0.5)
+    prepare_interaction(prepared, 2, 0.1, 0.5)
+    hard_core_radius(U), interaction_range(U), is_exact_propagator(U), has_virial(U)
+end
+
+bridge = zeros(2, 9)
+levy_bridge!(Xoshiro(1), bridge, 8.0, 0.1, 0.5)
+
+acc = BinningAccumulator()
+foreach(k -> push!(acc, sin(k)), 1:100)
+estimate(acc), length(acc)
+ratio = RatioAccumulator()
+foreach(k -> push!(ratio, sin(k), 2.0 + cos(k)), 1:100)
+estimate(ratio), length(ratio)
