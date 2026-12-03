@@ -58,7 +58,7 @@ end
     set_moves = moves(system)
     thermalise!(system, set_moves; steps = 20_000)
     measure!(system, set_moves, (E, G, C); steps = 2_000_000, every = 10)
-    scaled(est, factor) = (est.mean / factor, est.error / factor)
+    scaled(est, factor) = (; mean = est.mean / factor, error = est.error / factor, est.effective_samples)
     @info "unit rescaling, $set moves, lengths × $s, energies × $c" energy = scaled(estimate(E), c) exact = exact_energy_2(β, M, 2; κ, bosons = true)
     @test agrees(scaled(estimate(E), c), exact_energy_2(β, M, 2; κ, bosons = true))
     @test agrees(scaled(estimate(G), s^2), exact_pair_r2(β, M, 2; κ, bosons = true))

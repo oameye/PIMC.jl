@@ -11,8 +11,7 @@
 # 19 % and 22 %. The mean pull detects a common bias of 0.37, 0.15 and 0.12 errors.
 using PIMC, Test
 using Random: Xoshiro, randn
-include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))   # includes calibration.jl
 
 # Stationary AR(1) series x' = ϕx + ξ. Its statistical inefficiency is R = (1+ϕ)/(1-ϕ) and
 # the variance of the mean of n samples is σ²/n · [1 + 2 Σₖ (1 - k/n) ϕᵏ], σ² = 1/(1-ϕ²).
