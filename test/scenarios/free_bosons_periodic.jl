@@ -104,7 +104,7 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     N > 1 && @test agrees(estimate(C), 1 - fractions[1])
 end
 
-# The system is uniform, so the local superfluid fraction of Draeger and Ceperley is flat at
+# The system is uniform, so the local winding superfluid fraction (docs/derivations.md §14) is flat at
 # the exact global value in every bin, also where every link has weight in its periodic
 # images (M = 4, L = 2). The bins are correlated through the common winding, so their errors
 # come from independent chains.

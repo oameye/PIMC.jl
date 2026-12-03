@@ -439,9 +439,10 @@ end
 """
 Mean square of the winding number along coordinate `d` given the configuration, whose
 nearest-image winding is `nearest`, with the image moments of every link
-(`image_moments`, `winding_moments`).
+(`image_moments`, `winding_moments`). The conditional mean winding and the moments of each
+link go to `sink` (`record_mean!`, `record_link!`).
 """
-function coordinate_mean_square_winding(s::System, d::Int, nearest::Int)
+function coordinate_mean_square_winding(sink, s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
     c = 1 / (4 * s.λ * s.τ)
     shift, variance = 0.0, 0.0
@@ -451,25 +452,42 @@ function coordinate_mean_square_winding(s::System, d::Int, nearest::Int)
         first, second = image_moments(Δ, s.L, c)
         shift += first - Δ
         variance += second - first^2
+        record_link!(sink, d, link_index(s, p, j), first, second - first^2)
     end
-    return last(winding_moments(nearest, shift, variance, s.L))
+    mean, square = winding_moments(nearest, shift, variance, s.L)
+    record_mean!(sink, d, mean)
+    return square
 end
 
 """
 ⟨Σ_a W_a²⟩ given the configuration, with the images of every link summed over, from the
 link displacement sums `total` and the longest link coordinate `reach` that `winding_sum!`
 returns. It is the squared nearest-image winding when no link has weight in another image.
+The conditional mean winding along each coordinate, and the moments of each link where they
+are computed, go to `sink`: `GlobalWinding()` keeps nothing.
 """
-function mean_square_winding(total::Vector{Float64}, s::System, reach::Float64)
+function mean_square_winding(sink, total::Vector{Float64}, s::System, reach::Float64)
     checkbounds(total, 1:s.dim)
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     squared = 0.0
     for d in 1:s.dim
         nearest = round(Int, total[d] / s.L)
-        squared += exact ? Float64(nearest^2) : coordinate_mean_square_winding(s, d, nearest)
+        if exact
+            record_mean!(sink, d, Float64(nearest))
+            squared += Float64(nearest^2)
+        else
+            squared += coordinate_mean_square_winding(sink, s, d, nearest)
+        end
     end
     return squared
 end
+
+"""
+Index of the link that leaves bead `j` of particle `p` in the per-link buffers of the local
+winding profile: (p - 1)M + j, in the order in which `coordinate_mean_square_winding` runs
+over the links.
+"""
+@inline link_index(s::System, p::Int, j::Int) = (p - 1) * s.M + j
 
 """
     WindingNumber(s; wmax = 8)
@@ -517,7 +535,7 @@ end
 
 function observe!(w::WindingNumber, s::System)
     reach = winding_sum!(w.total, s)
-    push!(w.acc, mean_square_winding(w.total, s, reach))
+    push!(w.acc, mean_square_winding(GlobalWinding(), w.total, s, reach))
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     for d in eachindex(w.total)
         nearest = round(Int, w.total[d] / s.L)
@@ -603,10 +621,11 @@ temperature, also for ideal bosons.
 
 `WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
 no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
-the local superfluid fraction ρ_s(r)/ρ(r) of Draeger and Ceperley on the regular grid of
-`nbins` per coordinate over the box that [`Density`](@ref) uses, which `distribution(f)`
-returns. The local superfluid density is the correlation of the total winding with the
-displacements of the links that leave the beads at r,
+the local superfluid fraction ρ_s(r)/ρ(r) on the regular grid of `nbins` per coordinate
+over the box that [`Density`](@ref) uses, which `distribution(f)` returns. The local
+superfluid density is the winding analogue of the local area estimator of Draeger and
+Ceperley for droplets (docs/derivations.md §14), the correlation of the total winding with
+the displacements of the links that leave the beads at r,
 
     ρ_s(r) = (L/(2dλβ)) ⟨W · Σ_links X_l δ(r - r_l)⟩,
 
@@ -615,7 +634,10 @@ averaged over the periodic images of the links given the beads, and ρ(r) is the
 the same beads. Each sample splits its L²⟨W²⟩/(2dλβ) over the links exactly, so the profile
 weighted by the density averages to the global fraction, configuration by configuration. A
 link is binned at its first bead, as [`Density`](@ref) reads it; locally the fraction can be
-negative, and only that weighted average is the response to moving walls.
+negative, and only that weighted average is the response to moving walls. Under the
+[`TakahashiImada`](@ref) action the beads are binned at the shifted positions that `Density`
+reads; there only the sum rule is tested, and the order in τ of the profile is not
+established.
 """
 struct WindingSuperfluidFraction{P}
     total::Vector{Float64}        # dim: link displacement sums of the current sample
@@ -623,7 +645,10 @@ struct WindingSuperfluidFraction{P}
     acc::BinningAccumulator
 end
 
-"""What `WindingSuperfluidFraction(s)` accumulates besides the global estimate: nothing."""
+"""
+What `WindingSuperfluidFraction(s)` accumulates besides the global estimate: nothing. As the
+sink of `mean_square_winding` it keeps nothing.
+"""
 struct GlobalWinding end
 
 """
@@ -674,15 +699,15 @@ fits(h::LocalWinding, s::System) =
     h.L == s.L && length(h.numerator) == h.nbins^s.dim && size(h.first) == (s.dim, s.N * s.M)
 
 function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
-    push!(f.acc, s.L^2 * mean_square_winding(f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
+    push!(f.acc, s.L^2 * mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
     return nothing
 end
 
-# The global sample is the one of `WindingSuperfluidFraction(s)`, bit for bit: the same sums
-# in the same order. The local weight of link l is Σ_a (L μ_a ⟨X_la⟩ + Var(X_la)) =
-# L E[W·X_l | X], with μ = E[W | X], whose sum over the links is L² E[W² | X]. When no link
-# has weight in another image it is L W⁰·Δ_l, zero for every link unless the path winds. When
-# links do have image weight their moments are computed once, for μ and for the weights.
+# The global sample is that of `WindingSuperfluidFraction(s)`, bit for bit: the same function,
+# `mean_square_winding`, which also leaves μ = E[W | X] and, where links have image weight,
+# the moments of every link in the profile. The local weight of link l is
+# Σ_a (L μ_a ⟨X_la⟩ + Var(X_la)) = L E[W·X_l | X], whose sum over the links is L² E[W² | X].
+# When no link has image weight it is L W⁰·Δ_l, zero for every link unless the path winds.
 function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     h, links = f.profile, s.N * s.M
     checkbounds(h.mean, 1:s.dim)
@@ -691,46 +716,19 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     checkbounds(h.bin, 1:links)
     reach = winding_sum!(f.total, s)
     bin_links!(h, s)
-    c = 1 / (4 * s.λ * s.τ)
-    squared, winds = 0.0, false
-    if images_vanish(reach, s.L, c)
-        for d in 1:s.dim
-            nearest = round(Int, f.total[d] / s.L)
-            h.mean[d] = nearest
-            squared += Float64(nearest^2)
-            winds |= nearest != 0
-        end
-        fill!(h.spread, 0.0)
-        # bounds: d ∈ 1:dim and l = (p - 1)M + j ∈ 1:N M, checked above; p ∈ 1:N and
+    fill!(h.spread, 0.0)
+    push!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach) / (2 * s.dim * s.λ * s.β * s.N))
+    if images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
+        any(!iszero, h.mean) || return nothing      # every local weight is zero
+        # bounds: d ∈ 1:dim and link_index(s, p, j) ∈ 1:N M, checked above; p ∈ 1:N and
         # j ∈ 1:M under the System shape invariant
-        winds && @inbounds for p in 1:s.N, j in 1:s.M
+        @inbounds for p in 1:s.N, j in 1:s.M
             p′, j′ = successor(s, p, j)
             for d in 1:s.dim
-                h.first[d, (p - 1) * s.M + j] = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+                h.first[d, link_index(s, p, j)] = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
             end
         end
-    else
-        fill!(h.spread, 0.0)
-        for d in 1:s.dim
-            shift, variance = 0.0, 0.0
-            # bounds: as above
-            @inbounds for p in 1:s.N, j in 1:s.M
-                p′, j′ = successor(s, p, j)
-                Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
-                first, second = image_moments(Δ, s.L, c)
-                shift += first - Δ
-                variance += second - first^2
-                l = (p - 1) * s.M + j
-                h.first[d, l] = first
-                h.spread[l] += second - first^2
-            end
-            h.mean[d], square = winding_moments(round(Int, f.total[d] / s.L), shift, variance, s.L)
-            squared += square
-        end
-        winds = true
     end
-    push!(f.acc, s.L^2 * squared / (2 * s.dim * s.λ * s.β * s.N))
-    winds || return nothing                     # every local weight is zero
     scale = 1 / (2 * s.dim * s.λ * s.β)
     # The histogram stays bounds-checked: it is only sized for the system by the keyword
     # constructor. bounds: l ∈ eachindex of both vectors, d ∈ 1:dim checked above
@@ -744,10 +742,21 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     return nothing
 end
 
+# What `mean_square_winding` leaves in the sink it is given: nothing for the global form, the
+# conditional mean winding and the moments of every link for the profile.
+record_mean!(::GlobalWinding, ::Int, ::Float64) = nothing
+record_link!(::GlobalWinding, ::Int, ::Int, ::Float64, ::Float64) = nothing
+record_mean!(h::LocalWinding, d::Int, mean::Float64) = (h.mean[d] = mean; nothing)
+function record_link!(h::LocalWinding, d::Int, l::Int, first::Float64, variance::Float64)
+    h.first[d, l] = first
+    h.spread[l] += variance
+    return nothing
+end
+
 """
-Write the bin of the first bead of every link, link (p - 1)M + j for bead j of particle p,
-and add each bead to the density histogram. Under the [`TakahashiImada`](@ref) action the
-beads are binned where [`Density`](@ref) reads them.
+Write the bin of the first bead of every link and add each bead to the density histogram.
+Under the [`TakahashiImada`](@ref) action the beads are binned where [`Density`](@ref) reads
+them.
 """
 function bin_links!(h::LocalWinding, s::System)
     checkbounds(h.bin, 1:(s.N * s.M))
@@ -756,8 +765,8 @@ function bin_links!(h::LocalWinding, s::System)
         x = observed_slice(s, j)
         for p in 1:s.N
             i = box_bin(x, p, h.L, h.nbins)
-            @inbounds h.bin[(p - 1) * s.M + j] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
-            h.denominator[i] += weight               # bounds-checked: sized by the constructor
+            @inbounds h.bin[link_index(s, p, j)] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
+            h.denominator[i] += weight                 # bounds-checked: sized by the constructor
         end
     end
     return nothing

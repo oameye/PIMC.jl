@@ -108,23 +108,29 @@ function bin_average(density::AbstractVecOrMat, nbins)
 end
 
 """
-    winding_profile(V, L, λ, β, M, nbins; n) -> (; fraction, profile)
+    winding_profile(V, L, λ, β, M, N, nbins; n) -> (; fraction, profile)
 
-Exact winding superfluid fraction of one particle on a ring of length `L` in the potential
-`V(x)` of its coordinate, at `M` beads with the primitive action, and its local fraction
-ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points (docs/derivations.md §14).
-With X the displacement of a link, summed over its periodic images, the twisted links
+Exact winding superfluid fraction of `N` ideal bosons on a ring of length `L` in the
+potential `V(x)` of their coordinate, at `M` beads with the primitive action, and its local
+fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points
+(docs/derivations.md §14). With X the displacement of a link, summed over its periodic
+images, the twisted links
 
     T₁(x, y) = e^{-τV(x)/2} Σₙ X ρ₀(X) e^{-τV(y)/2},   T₂ the same with X²,   X = y - x + nL,
 
-give the weight of link l leaving the bead at x as E[W X_l δ(x_l - x)] L =
-[T₁ Σ_{a=0}^{M-2} T^a T₁ T^{M-2-a} + T₂ T^{M-1}](x, x)/Z: the first term pairs link l with
-each other link, the second with itself. The M links are equivalent, so the local
-superfluid weight is M times it over 2λβ, its integral is the global L²⟨W²⟩/2λβ, and the
-local fraction in a bin is the integral of the weight over the bin divided by that of the
-bead density T^M(x, x)/Z.
+give for one cycle of k particles, a ring of kM links, the correlation of its winding with a
+link leaving the bead at x,
+
+    G_k(x) = [T₁ Σ_{a=0}^{kM-2} T^a T₁ T^{kM-2-a} + T₂ T^{kM-1}](x, x) :
+
+the first term pairs the link with each other link of the cycle, the second with itself. A
+link of one cycle does not correlate with the winding of another, whose mean is zero by path
+reversal. In the canonical cycle expansion, Z_n = (1/n) Σ_k Tr(T^{kM}) Z_{n-k}, the local
+superfluid weight is (M/2λβ) Σ_k Z_{N-k} G_k(x)/Z_N and the bead density of one slice is
+Σ_k Z_{N-k} T^{kM}(x, x)/Z_N; the local fraction in a bin is the ratio of their integrals over
+the bin, and the global fraction is the integral of the weight over N.
 """
-function winding_profile(V, L, λ, β, M, nbins; n)
+function winding_profile(V, L, λ, β, M, N, nbins; n)
     τ = β / M
     x = grid_axis(L, n)
     reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)       # as in `link_matrices`
@@ -138,10 +144,17 @@ function winding_profile(V, L, λ, β, M, nbins; n)
     end
     D = Diagonal(exp.(-τ / 2 .* V.(x)))
     T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
-    P = [T^a for a in 0:M]
-    Z = sum(P[M + 1][i, i] for i in 1:n)
-    others = sum(P[a + 1] * T1 * P[M - 1 - a] for a in 0:(M - 2))
-    weight = [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[M], :, i)) for i in 1:n] .* (M / (2λ * β * Z))
-    density = [P[M + 1][i, i] for i in 1:n] ./ Z
-    return (; fraction = sum(weight), profile = bin_average(weight, nbins) ./ bin_average(density, nbins))
+    P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
+    Z = zeros(N + 1)                                       # Z[m + 1] = Z_m
+    Z[1] = 1.0
+    for m in 1:N
+        Z[m + 1] = sum(sum(P[k * M + 1][i, i] for i in 1:n) * Z[m - k + 1] for k in 1:m) / m
+    end
+    function G(k)
+        others = sum(P[a + 1] * T1 * P[k * M - 1 - a] for a in 0:(k * M - 2))
+        return [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[k * M], :, i)) for i in 1:n]
+    end
+    weight = sum(Z[N - k + 1] .* G(k) for k in 1:N) .* (M / (2λ * β * Z[N + 1]))
+    density = sum(Z[N - k + 1] .* [P[k * M + 1][i, i] for i in 1:n] for k in 1:N) ./ Z[N + 1]
+    return (; fraction = sum(weight) / N, profile = bin_average(weight, nbins) ./ bin_average(density, nbins))
 end

@@ -1187,7 +1187,10 @@ ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends t
 4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
 
 **Local superfluid density.** Draeger and Ceperley (Phys. Rev. Lett. 90, 065301 (2003))
-split the response to the moving walls by where the paths carry it. Write LW = Σ_l X_l as the
+split the area estimator of a droplet (§15) by where the paths carry it,
+ρ_s(r) ∝ ⟨A A(r)⟩ with A(r) = ½ Σ_k r_k × r_{k+1} δ(r - r_k), each term placed at its first
+bead. The winding estimator splits the same way, and we derive that split here; it is the
+winding analogue of their area form, not a formula of their paper. Write LW = Σ_l X_l as the
 sum of the link displacements X_l, each link placed at its first bead r_l. The phase of the
 moving frame is then a sum over links, and the part of ∂²F_v/∂v² that a link at r carries is
 the correlation of its displacement with the total winding:
@@ -1230,10 +1233,31 @@ by its displacement X = y - x + nL in each image, T₁, or by X², T₂, gives
 
 the first term pairing link l with every other link and the second with itself. The M links
 are equivalent, so ρ_s(x) = M L E[W X_l δ(x - x_l)]/(2λβ), and the bead density is
-T^M(x, x)/Z. On a grid the sums converge faster than any power of the spacing, and the bin
-integrals are exact for the band-limited interpolant (`winding_profile` and `bin_average` in
-`test/helpers/transfer_matrix.jl`). With V = 0 the profile is flat at the global fraction of
-the momentum sum above, to 10⁻¹⁰.
+T^M(x, x)/Z.
+
+For N ideal bosons the permutation splits into cycles, and a cycle of k particles is one ring
+of kM links with the transfer matrix T. Given the permutation the cycles are independent, and
+the winding of a cycle has zero mean, since reversing that cycle alone keeps the weight and
+changes the sign of its winding. Hence a link correlates only with the winding of its own
+cycle: E[W · X_l δ(x - x_l)] = E[W_c · X_l δ(x - x_l)] for the cycle c of link l, where the
+cross terms E[W_{c′}] E[X_l δ(x - x_l)] vanish. For one cycle of k particles the correlation
+of its winding with a link at x is G_k(x)/L, with
+
+    G_k(x) = [T₁ Σ_{a=0}^{kM-2} T^a T₁ T^{kM-2-a} + T₂ T^{kM-1}](x, x) ,
+
+and the canonical cycle expansion, Z_n = (1/n) Σ_k Tr(T^{kM}) Z_{n-k}, weights the cycles of
+length k by Z_{N-k}/Z_N, as it weights the bead density of one slice,
+ρ(x) = Σ_k Z_{N-k} T^{kM}(x, x)/Z_N. Each cycle of k particles has k links on each of the M
+slices, so
+
+    ρ_s(x) = (M/(2λβ)) Σ_{k=1}^N Z_{N-k} G_k(x)/Z_N ,
+
+which for N = 1 is the formula above. Its integral is N times the global fraction, and with
+V = 0 it reproduces the momentum sum of §13 for N = 1, 2 and 3 and a flat profile, to 10⁻¹⁰.
+On a grid the sums converge faster than any power of the spacing, and the bin integrals are
+exact for the band-limited interpolant (`winding_profile` and `bin_average` in
+`test/helpers/transfer_matrix.jl`). With one particle the profile cannot tell the links of
+different particles apart; with several it can.
 
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
 dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
@@ -1243,7 +1267,8 @@ the local fraction of four bosons at M = 16 and of three bosons at M = 4, where 
 has image weight, is flat at the exact global value in each of 16 bins.
 `test/scenarios/lattice_ring_superfluid.jl`: the local fraction of one particle on a ring
 with two wells against the exact profile at M = 4, where every link has image weight, and at
-M = 16, where it varies between 0.61 in the wells and 0.99 between them.
+M = 16, where it varies between 0.61 in the wells and 0.99 between them, and of three bosons
+with exchange at M = 16.
 `test/observables/winding.jl` checks the prefactor against `WindingNumber` with d = 3 and
 λ ≠ 1/2, the rejection of a trap, and the sum rule with `Density` configuration by
 configuration in one to three dimensions, with and without image weight, and under the
