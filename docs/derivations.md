@@ -649,8 +649,11 @@ reach r of the box, the largest |n| whose weight can change a sum of at least on
 precision (`image_reach`): the image terms n are largest at |Δ| = L/2, where they are
 exp(-cL²n(n-1)) + exp(-cL²n(n+1)) with c = 1/(4λτ). The N M links of one coordinate
 therefore keep W - W⁰ within ± N M r, and the buffers of `WindingNumber` have that length,
-so no partial sum leaves them; the convolution runs over the range the distribution
-actually covers. Only at the end are the windings outside -wmax..wmax left out, so the
+so no partial sum leaves them. After each link the entries at either end that are exactly
+zero are dropped from the range carried, which leaves every sum unchanged bit for bit. The
+range then follows the spread of the distribution where it is representable in double
+precision, of order √(N M) windings, instead of growing by the reach of every link, and a
+sample costs of order (N M)^{3/2} rather than (N M)² operations. Only at the end are the windings outside -wmax..wmax left out, so the
 reported P(W) does not depend on wmax beyond that conditioning. A fixed window around
 -wmax..wmax would not do: partial sums of the link images leave it and come back, and on a
 ring with L²/(4λτ) = 2 and M = 256 a margin of 8 windings lost about 1 % of P(-2) for

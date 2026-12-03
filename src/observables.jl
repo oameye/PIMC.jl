@@ -446,6 +446,8 @@ configuration: a unit weight at the nearest-image winding, convolved with the im
 distribution of every link. The convolution is held on W - W⁰, whose range grows by at
 most the image reach per link and so never leaves the buffers (`winding_span`): no weight
 is dropped on the way, and the windings outside -wmax..wmax are left out only at the end.
+The range carried is trimmed of exact zeros at each link (`spread_over_images!`), so its
+length follows the spread of the distribution, not the N M reach the buffers allow.
 """
 function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)

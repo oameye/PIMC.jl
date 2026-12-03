@@ -126,9 +126,12 @@ end
 Convolve the distribution `from` of an integer, held on the indices lo:hi, with the
 distribution of the image index n of a minimum-image coordinate difference Δ (weights
 exp(-c (Δ + nL)²), |n| ≤ `reach`), and write the result to `to`: `to[k + n] = Σ p(n) from[k]`.
-Returns the range `(lo - n, hi + n)` the result is held on, with n the largest image that
-has weight; `to` is not written outside it. No weight is dropped when `reach` is the
-`image_reach` of the box.
+Returns the range the result is held on: `(lo - n, hi + n)`, with n the largest image that
+has weight, less the entries at either end that are exactly zero. Leaving those out drops
+nothing, and it keeps the range of a long convolution to where the distribution is
+representable in double precision instead of the full reach of its images. `to` is not
+written outside `(lo - n, hi + n)`. No weight is dropped when `reach` is the `image_reach`
+of the box.
 """
 function spread_over_images!(
         to::Vector{Float64}, from::Vector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
@@ -152,7 +155,15 @@ function spread_over_images!(
             to[k - n] += from[k] * down / norm
         end
     end
-    return lo - n, hi + n
+    start, stop = lo - n, hi + n
+    # bounds: start and stop stay within (lo - n):(hi + n), checked above
+    @inbounds while start < stop && to[start] == 0.0
+        start += 1
+    end
+    @inbounds while stop > start && to[stop] == 0.0
+        stop -= 1
+    end
+    return start, stop
 end
 
 """
