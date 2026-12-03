@@ -53,7 +53,7 @@ end
 # Free bosons on a torus with the worm moves: every G-sector estimator applies, the
 # condensate fraction included.
 function worm_free_N4_M8(; seed::Integer = 1234)
-    s = System(NoPotential(); N = 4, M = 8, β = 1.0, L = 3.0, dim = 2, seed)
+    s = System(NoPotential(); N = 4, M = 8, β = 0.5, L = 3.0, dim = 2, seed)
     moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
