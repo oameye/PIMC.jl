@@ -49,8 +49,10 @@ end
         (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s), PermutationCycles(s))
     results = sample!(s, build(s), observables; steps = 1_500_000)
     E, Ev = results
+    # the pair reference is a dense n² × n² matrix, so its cost grows as n⁶: at n = 32 the
+    # energy is converged to 2·10⁻⁸ (0.70016948 against 0.70016950 at n = 48)
     exact = N == 1 ? (; energy = particle_on_ring(V, L, λ, β / M, M; n = 64)) :
-        pair_on_ring(V, r -> κ * r^2 / 2, L, λ, β / M, M; n = 64, bosons)
+        pair_on_ring(V, r -> κ * r^2 / 2, L, λ, β / M, M; n = 32, bosons)
     @info "trapped, coarse links, $name" exact thermodynamic = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact.energy)
     @test agrees(estimate(Ev), exact.energy)
