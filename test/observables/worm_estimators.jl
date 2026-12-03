@@ -110,6 +110,33 @@ end
     compare("free ring, N = $N", x[:, M:end], exact)
 end
 
+# In two dimensions the bins are annuli, whose areas the estimator divides by, and the corners
+# of the minimum-image cell beyond L/2 are left out of every bin.
+@testset "One-body density matrix of $N free bosons on a torus in two dimensions" for (N, base) in ((1, 32_000), (3, 33_000))
+    β, M, L, λ, nbins = 1.0, 4, 2.5, 0.5, 10
+    build(seed) = System(NoPotential(); N, M, β, L, λ, dim = 2, seed)
+    moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    x = estimator_replicas(build, moves, seeds(base); nbins)
+    exact = free_torus_density_matrix(β, M, L, λ, N; nbins, rmax = L / 2)
+    compare("free torus, d = 2, N = $N", x[:, M:end], exact)
+end
+
+# Under the Takahashi-Imada action every bead, the head and the tail included, carries the
+# effective potential W = V + (τ²λ/12)|∇V|², which for the unit trap with λ = 1/2 is the trap
+# a x²/2 with a = 1 + τ²/12 (test/helpers/references.jl). The reference is that of the
+# primitive action in the stiffer trap, at the same finite M.
+@testset "Green's function of $N bosons in a trap on a torus under Takahashi-Imada" for (N, base) in ((1, 34_000), (3, 35_000))
+    β, M, L, d, mbar = 3.0, 6, 3.0, 2, 5
+    τ = β / M
+    @test close_ratio_bound(; L, λ = 0.5, τ, d, sector_weight = 0.2, mbar, vmax = ti_scale(τ) * d * L^2 / 8) < 100
+    build(seed) = System(HarmonicTrap(1.0); N, M, β, L, dim = d, λ = 0.5, action = TakahashiImada(), seed)
+    moves(s) = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
+    x = estimator_replicas(build, moves, seeds(base))
+    closed, open, _ = coordinate_chains(y -> ti_scale(τ) * y^2 / 2, τ, L, 0.5, N * M)
+    exact = greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d)
+    compare("trap on a torus, Takahashi-Imada, N = $N", x, exact)
+end
+
 @testset "Contract of the G-sector estimators" begin
     s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, seed = 1)
     moves = (OpenClose(4; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
