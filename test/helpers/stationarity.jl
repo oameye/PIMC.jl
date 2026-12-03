@@ -44,6 +44,27 @@ function worm_case(moves, mbar, seed)
     return @test agrees(g, worm_sector_probability(β, M, 2; weight = 0.3, mbar))
 end
 
+# A trap shifted by a constant, a user potential through the public interface. With a shift
+# the potential takes both signs, so the acceptances of AdvanceRecede at either end fall below
+# one in both directions, which the unshifted trap never gives a recede; and a stiff trap
+# varies along the few beads that a step adds or removes. P(G) then depends on the bead range
+# that each end charges (docs/derivations.md §12).
+struct ShiftedTrap <: PIMC.AbstractPotential
+    k::Float64
+    shift::Float64
+end
+PIMC.potential(V::ShiftedTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x) - V.shift
+PIMC.virial(V::ShiftedTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
+
+# One particle in one dimension, M = 4, gaps up to 3, sector weight 1; P(G) to about 0.1 %.
+function shifted_case(k, shift, seed)
+    β, M = 2.0, 4
+    moves = (OpenClose(M - 1), AdvanceRecede(M; weight = 4), Reshape(2))
+    build(r) = System(ShiftedTrap(k, shift); N = 1, M, β, L = 200.0, dim = 1, λ = 0.5, seed = 100 * seed + r, initial_extent = 0.5)
+    exact = worm_sector_probability(β, M, 1; weight = 1.0, mbar = M - 1, ω = sqrt(k), shift)
+    return @test agrees(g_fraction(build, moves; replicas = 16, samples = 200_000), exact)
+end
+
 cases = Dict{Type, Function}(
     Reshape => function ()
         s = trap(1; seed = 21)
@@ -79,6 +100,10 @@ cases = Dict{Type, Function}(
         worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5)), M - 1, 26)
         worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3; weight = 4), Reshape(5)), 4, 36)
         worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3), Reshape(5; weight = 4)), 4, 46)
+        # the potential at the old tail must not enter an advance, nor the bead after the
+        # removed ones a recede: a shift upwards and a stiff trap of both signs
+        shifted_case(1.0, -3.0, 47)
+        shifted_case(9.0, 1.5, 48)
         return
     end,
     Swap => function ()
