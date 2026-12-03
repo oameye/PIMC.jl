@@ -15,7 +15,7 @@ normalize_weights(w) = w ./ sum(w)
     N, M, β, L, λ = 4, 16, 1.0, 4.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, seed)
     E, C, W, F = sample!(
-        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 4), SuperfluidFraction(s));
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 4), WindingSuperfluidFraction(s));
         thermalisation = 50_000, steps = 1_500_000,
     )
     exact, fractions = free_bosons(β, L, λ, 2, N)
@@ -41,7 +41,7 @@ end
     M, β, L, λ = 16, 1.0, 2.0, 0.5
     s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed = 34)
     E, W, F = sample!(
-        s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s));
+        s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), WindingNumber(s; wmax = 3), WindingSuperfluidFraction(s));
         steps = 1_000_000,
     )
     exact, _ = free_bosons(β, L, λ, 1, 1)
@@ -83,7 +83,7 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     M, β, L, λ = 4, 1.0, 2.0, 0.5
     s = System(NoPotential(); N, M, β, L, λ, dim, seed)
     E, C, W, F = sample!(
-        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3), SuperfluidFraction(s));
+        s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s), WindingNumber(s; wmax = 3), WindingSuperfluidFraction(s));
         steps = 1_500_000,
     )
     exact, fractions = free_bosons(β, L, λ, dim, N)

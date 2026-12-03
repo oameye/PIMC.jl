@@ -893,7 +893,7 @@ image average in a small one, that `Displace` keeps it, that a trapped path has 
 that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
 ring where the winding given the beads spreads over ±10 and beyond.
 
-## 14. Superfluid fraction (`SuperfluidFraction`)
+## 14. Winding superfluid fraction (`WindingSuperfluidFraction`)
 
 Let the walls of the box move with a small velocity v. The normal component follows them
 and the superfluid stays at rest, so the superfluid fraction is the part of the mass that
@@ -908,7 +908,7 @@ and, with ⟨(v·W)²⟩ = v²⟨W²⟩/d for a cubic box and λ = ħ²/2m,
 
     ρ_s/ρ = m L² ⟨W²⟩ / (ħ² β d N) = L² ⟨W²⟩ / (2 d λ β N)
 
-with W the winding vector of §13. This is the docstring of `SuperfluidFraction`. W enters
+with W the winding vector of §13. This is the docstring of `WindingSuperfluidFraction`. W enters
 through ⟨W²⟩ alone, so every sample is the conditional mean square E[W² | X] of §13, with
 the images of the links summed over; in a box much larger than √(λτ) it is the squared
 integer winding of the stored path. The
