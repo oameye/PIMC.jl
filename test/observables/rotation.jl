@@ -37,7 +37,8 @@ end
 # The estimator is derived for a trap in free space. When the cloud is far from the box
 # edges no link has image weight and no bead wraps, so the box does not enter the chain or
 # the estimate; when the cloud reaches the edges the sampled system is a lattice of traps
-# and the estimate is not the fraction of the trap (docs/derivations.md §15).
+# and the estimate is not the fraction of the trap (docs/derivations.md §15), so the
+# constructor refuses a half side below six cloud sizes.
 @testset "The rotational fraction needs a box far larger than the cloud" begin
     include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
     exact = first(trapped_bosons_rotation(1.0, 10, 2, 1))
@@ -49,7 +50,10 @@ end
         return estimate(f)
     end
     large = fraction(400.0)
-    @test fraction(12.0) == large
+    @test fraction(13.0) == large
     @test agrees(large, exact)
-    @test fraction(6.0).mean > exact + 10 * large.error
+    # a box the cloud reaches is refused: six cloud sizes of 1.04 need L ≥ 12.48
+    small = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 12.4, seed = 51)
+    @test_throws ArgumentError RotationalSuperfluidFraction(small)
+    @test RotationalSuperfluidFraction(System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 12.5, seed = 51)) isa RotationalSuperfluidFraction
 end

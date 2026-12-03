@@ -798,10 +798,12 @@ and (i) is the stronger condition. Then the estimator is exact as it stands, and
 moments that the energies use (§8) would return the minimum-image values bit for bit; there
 is nothing to average. When (i) fails, the rotation about the trap centre is not a symmetry
 of the sampled system, which is a lattice of traps with seams, and no image average repairs
-the estimator. The constructor cannot decide (i), which depends on the cloud, so it is
-stated in the docstring and not checked: the constructor only requires a confining
-potential and at least two dimensions. For one particle at β = 1, M = 10 (cloud ⟨x²⟩ = 1.08
-per coordinate), boxes of L = 12, 40 and 400 give bit-identical chains and the exact
+the estimator. The constructor therefore requires, besides a confining potential and at
+least two dimensions, a half side L/2 of at least six single-particle cloud sizes
+(`cloud_size`), the margin of the virial estimator (§9). This is necessary and not
+sufficient, since a repulsive interaction widens
+the cloud beyond that size. For one particle at β = 1, M = 10 (cloud ⟨x²⟩ = 1.08
+per coordinate), boxes of L = 13, 40 and 400 give bit-identical chains and the exact
 fraction within 1.3σ, while L = 6 reads 0.192 ± 0.0015 and L = 4 reads 0.373 ± 0.003
 against 0.1476. A system in a periodic box takes the winding estimator (§14).
 
@@ -836,4 +838,4 @@ for one particle (`test/scenarios/reference_energies.jl`).
 and three bosons in two and three dimensions with the canonical and the worm moves.
 `test/observables/rotation.jl` checks the systems the estimator accepts, that the local
 fraction in a single bin is the global one, that the estimate does not depend on the box
-once the cloud is far from its edges, and that it is wrong when the cloud reaches them.
+once the cloud is far from its edges, and that a box the cloud reaches is refused.

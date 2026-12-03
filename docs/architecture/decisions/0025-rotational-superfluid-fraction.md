@@ -11,7 +11,7 @@ The winding estimator (`SuperfluidFraction`, derivations §14) needs paths that 
 - `RotationalSuperfluidFraction(s; nbins, rmax)` estimates
   ρ_s/ρ = ⟨Σ_links |Δr⊥|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ_beads r⊥²/(2λM)⟩,
   the second derivative of ln Z_M(ω) for the path integral whose links rotate by -iτω, at the bead count of the run. The link term is what the second derivative of each rotated link adds besides the area; it tends to Nτ for free links and vanishes as τ → 0, where the estimator becomes the literature formula.
-- It is a separate type from `SuperfluidFraction`. Its constructor requires a confining potential and at least two dimensions; the condition that the box be far larger than the cloud is documented, not checked.
+- It is a separate type from `SuperfluidFraction`. Its constructor requires a confining potential and at least two dimensions; it also requires the half side L/2 to be at least six single-particle cloud sizes (`cloud_size`, which the potential must implement), through the check and the margin the virial estimator uses (`check_cloud_in_box`), so that one bound on the box serves every estimator derived for a cloud away from its faces. One particle in the 2D trap at β = 1 reads 17 standard errors off at 2.9 cloud sizes and agrees within 1 % errors from 4.8 on. The bound is necessary, not sufficient: with a repulsive interaction the cloud is wider than `cloud_size` reports.
 - The ratio of two averages is accumulated by `RatioAccumulator` (internal): three `BinningAccumulator`s of a, b and a + b, whose block variances give the variance of the linearised series a - R b at every blocking level. The error is the delta-method error under the same plateau rule as every other observable.
 - `distribution` returns the local fraction ρ_s(r)/ρ(r) in bins of r⊥, from the same per-link and per-bead pieces as the global estimate: with one bin it is the global fraction.
 
@@ -27,6 +27,6 @@ Considered and not adopted:
 ## Consequences
 
 - The estimator is tested against the exact rotating trap at the M of the run: one particle, and three bosons in two and three dimensions with the canonical and worm moves.
-- It is exact only in a box far larger than the cloud. In a box the cloud reaches, it reads a different number (0.19 and 0.37 against 0.148 for L = 6 and 4 in the case above) without an error being raised.
+- It is exact only in a box far larger than the cloud. In a box the cloud reaches, it reads a different number (0.19 and 0.37 against 0.148 for L = 6 and 4 in the case above); the constructor refuses such a box for the cloud of one particle, and a wider interacting cloud remains the responsibility of the user.
 - The local fraction depends on a convention: a link is binned at its first bead. Only its weighted average is a response to rotation.
 - When `estimate` gains an effective sample size (PR #74), the ratio's is that of the linearised series: n_eff = Var(z)/error² with z = (a - R b)/⟨b⟩ at level one, so that it counts the independent samples the reported error stands for, as for any other observable, and is zero when z does not fluctuate.

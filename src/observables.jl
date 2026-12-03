@@ -552,9 +552,12 @@ held by a confining potential, trapped bosons or a droplet; a trapped system has
 fraction at low temperature even without exchange. It is exact only when the box is far
 larger than the cloud: no bead may come near a box edge, where the trap has a seam and the
 stored coordinates are wrapped, and no link may have weight in another periodic image. The
-constructor cannot check this, as it depends on the cloud; it throws an `ArgumentError`
-unless the potential confines ([`confining`](@ref PIMC.confining)) and `dim ≥ 2`. A system in a periodic box takes
-[`SuperfluidFraction`](@ref).
+constructor throws an `ArgumentError` unless the potential confines
+([`confining`](@ref PIMC.confining)), `dim ≥ 2`, and the half side L/2 is at least six
+thermal cloud sizes of one particle ([`cloud_size`](@ref PIMC.cloud_size), which the
+potential must implement). That bound is necessary, not sufficient: a repulsive interaction
+widens the cloud, and the box must then be chosen larger by the user. A system in a periodic
+box takes [`SuperfluidFraction`](@ref).
 
 `estimate(f)` returns the fraction, a ratio of two averages, with its error.
 `distribution(f)` returns the local fraction ρ_s(r)/ρ(r) at the centres of `nbins` bins of
@@ -580,7 +583,7 @@ function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real
 end
 
 function check_observable(::RotationalSuperfluidFraction, s::System)
-    confining(s.potential) || throw(ArgumentError("the area estimator needs a confining potential (confining is false)"))
+    check_cloud_in_box(s, "area estimator")
     s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
     return nothing
 end
