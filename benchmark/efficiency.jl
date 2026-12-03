@@ -2,23 +2,25 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 
 const EFFICIENCY_SEEDS = (1234, 1235, 1236)
 
-# The energy of `s` to a relative error of 1 %: chunks of steps until the binning error is
-# below the target and rests on at least 200 effective samples, above which it is
-# calibrated. The chain is seeded, so the number of steps is the same on every run and the
-# time measures statistical throughput, not time per step. A chain that does not reach
-# the target is an error, so that a truncated run is never recorded as a time.
-function converge!(s, moves, E; chunk = 5_000, max_chunks = 2_000)
-    for _ in 1:max_chunks
-        measure!(s, moves, (E,); steps = chunk)
-        e = estimate(E)
-        e.error < 0.01 * abs(e.mean) && e.effective_samples >= 200 && return E
-    end
-    error("energy not converged to 1 % after $(chunk * max_chunks) steps")
+# The energy to a relative error of 1 %, resting on at least 200 effective samples, above
+# which the error is calibrated.
+function one_percent(observables)
+    e = estimate(only(observables))
+    return e.error < 0.01 * abs(e.mean) && e.effective_samples >= 200
 end
 
-# One chain per seed: the step count to a fixed error fluctuates from chain to chain, and
-# the sum over seeds averages that out.
-converge_all!(chains) = foreach(c -> converge!(c...), chains)
+# Every chain measured in chunks until its energy is known to 1 %, one chain per seed: the
+# step count to a fixed error fluctuates from chain to chain, and the sum over seeds averages
+# that out. The chains are seeded, so the number of steps is the same on every run and the
+# time measures statistical throughput, not time per step. A chain that does not reach the
+# target is an error, so that a truncated run is never recorded as a time.
+function converge_all!(chains)
+    for (s, moves, E) in chains
+        measure_until!(one_percent, s, moves, (E,); chunk = 5_000, min_steps = 5_000, max_steps = 10_000_000) ||
+            error("energy not converged to 1 % after 10,000,000 steps")
+    end
+    return chains
+end
 
 function efficiency_setup(build, default_moves)
     return map(EFFICIENCY_SEEDS) do seed
