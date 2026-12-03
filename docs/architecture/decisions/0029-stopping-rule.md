@@ -1,4 +1,4 @@
-# 0028: The stopping rule `measure_until!`
+# 0029: The stopping rule `measure_until!`
 
 Status: accepted
 
