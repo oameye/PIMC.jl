@@ -30,20 +30,20 @@ With calibrated errors the suite fails falsely with probability at most
 
 P = Σ over comparisons P(|pull| > nσ) + Φ(-3.72) + 2Φ(-3.72).
 
-The sum is Bonferroni's bound over the per-comparison checks and holds whatever their correlation; the last two terms are the one-sided χ² test and the two-sided mean test, 3.0·10⁻⁴ together. A converged comparison at four errors contributes 2Φ(-4) = 6.3·10⁻⁵. A replica mean contributes the tail of Student's t: 2.1·10⁻³ at four errors over 12 replicas, 1.2·10⁻³ over 16, 4.7·10⁻⁵ at five errors over 24. `test_recorded_pulls` logs the bound of the converged comparisons and the combined test, and the count of the others.
+The sum is Bonferroni's bound over the per-comparison checks and holds whatever their correlation; the last two terms are the one-sided χ² test and the two-sided mean test, 3.0·10⁻⁴ together. A converged comparison at four errors contributes 2Φ(-4) = 6.3·10⁻⁵; this takes its pull as normal. A blocked error that rests on few blocks gives a pull with heavier tails: at the minimum of 32 blocks the tail of Student's t at four errors is 3.7·10⁻⁴, which would raise the bound of the 220 converged comparisons from 1.4 % to at most 8 %. The comparisons of the suite rest on far more blocks and their errors are conservative (mean squared pull 0.60), so the normal value is the one stated, as an assumption. A replica mean contributes the tail of Student's t: 5.6·10⁻⁴ at four errors over 24 replicas, 1.2·10⁻³ over 16, 4.7·10⁻⁵ at five errors over 24. `test_recorded_pulls` logs the bound of the converged comparisons and the combined test, and the count of the others.
 
 In the first CI run of this change (run 47093564655, on main at 5040d2d), the suite made 330 comparisons:
 
 | comparisons | count | bound |
 |---|---|---|
 | converged, four errors | 220 | 1.39·10⁻² |
-| 12 replicas, four errors (G-sector fraction) | 18 | 3.75·10⁻² |
+| 24 replicas, four errors (G-sector fraction) | 18 | 1.01·10⁻² |
 | 16 replicas, four errors | 2 | 2.3·10⁻³ |
 | 24 replicas, five errors (head-tail distribution) | 90 | 4.2·10⁻³ |
 | combined test | 1 | 3.0·10⁻⁴ |
-| **suite** | | **5.8·10⁻²** |
+| **suite** | | **3.1·10⁻²** |
 
-A simulation of the whole suite on synthetic pulls checks the bound: 92 test sets of two or three normal pulls (220 in all), correlated by ρ within a set, and the 110 replica comparisons as Student variables, 10⁶ suites each. With calibrated errors the suite fails in 5.66 % (ρ = 0) and 5.51 % (ρ = 0.8) of the runs, against the bound 5.83 %; the converged comparisons and the combined test alone fail in 1.42 % against 1.42 %, and the combined test alone in 2.0·10⁻⁴ against 3.0·10⁻⁴. The statement rests on calibrated errors: with every error 12 % too small the suite fails in 18 % of the runs, almost all of it in the per-comparison checks, and the combined test in 1.2·10⁻³, because the mean test takes unit variance; with errors 6 % too large, as for long uncorrelated runs, in 3.3 %.
+A simulation of the whole suite on synthetic pulls checks the bound, run when the G-sector fraction used 12 replicas (a tail of 2.1·10⁻³ each, 3.75·10⁻² for the 18, and a suite bound of 5.83 %): 92 test sets of two or three normal pulls (220 in all), correlated by ρ within a set, and the 110 replica comparisons as Student variables, 10⁶ suites each. With calibrated errors the suite fails in 5.66 % (ρ = 0) and 5.51 % (ρ = 0.8) of the runs, against the bound 5.83 %; the converged comparisons and the combined test alone fail in 1.42 % against 1.42 %, and the combined test alone in 2.0·10⁻⁴ against 3.0·10⁻⁴. The statement rests on calibrated errors: with every error 12 % too small the suite fails in 18 % of the runs, almost all of it in the per-comparison checks, and the combined test in 1.2·10⁻³, because the mean test takes unit variance; with errors 6 % too large, as for long uncorrelated runs, in 3.3 %.
 
 ### Measured on the suite
 
@@ -66,6 +66,6 @@ Power, from these 92 pulls: the combined test fails when every independent pull 
 
 - A weak deviation shared by many comparisons fails the suite, and the log lists the independent pulls, largest first, with their file and test set.
 - The seeds are fixed, so the suite is deterministic: the combined test changes its verdict only when the draw order changes, references are re-recorded or tests are added. The probability above is that of a false failure at such a change.
-- The suite's false-failure probability is dominated by the 18 G-sector comparisons over 12 replicas at four errors. Raising their replica count, or their threshold to the Student quantile, would lower it; it is left to those tests, whose power it changes.
+- The 18 G-sector comparisons ran over 12 replicas at four errors and gave 3.75 % of a suite bound of 5.8 %. They now run over 24 replicas, which lowers the suite bound to 3.1 % without loosening a threshold, and halves their statistical error.
 - A test set that reads two chains contributes one pull; splitting it gives the combined test more power.
 - A filtered run (`julia --project=test test/runtests.jl scenarios/`) combines the pulls of the selected files only.

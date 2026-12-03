@@ -188,7 +188,7 @@ end
 Fraction of samples in the G sector with the error from independent replicas. Only `measure!`
 runs, so the sector weight keeps the value it was built with. `build(r)` builds replica r.
 """
-function g_fraction(build, moves; replicas = 12, samples = 40_000)
+function g_fraction(build, moves; replicas = 24, samples = 40_000)
     means = map(1:replicas) do r
         s = build(r)
         mv = moves()
