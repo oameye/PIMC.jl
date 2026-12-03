@@ -54,6 +54,32 @@ function exact_pair_r2(β, M, d; κ = 0.0, bosons::Bool)
     return (1 - p) * x2_per + p * d * mode_x2(antiperiodic(M), τ, ω, M, 0.5)
 end
 
+# Three particles in the trap with pair potential U = κ r²/2 on every pair: a centre of mass
+# (ω = 1, periodic) and two relative modes of mass 1 with ω² = 1 + 3κ. A permutation turns
+# the relative plane by eigenvalues e^{±iφ}, so its ring closes with the twisted angles
+# θₖ = (2πk + φ)/M: φ = 0, 0 for the identity, 0, π for the three exchanges of two particles
+# and ±2π/3 for the two cycles of three. The pair distance summed over the three pairs is
+# 3 Σ |q|² over the relative modes q, so ⟨r²⟩ per pair is their Σ ⟨|q|²⟩.
+twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
+
+"""
+Exact finite-M energy, ⟨|rₚ - r_q|²⟩ per pair and fraction of particles in exchange cycles
+of three bosons with pair potential κ r²/2. At κ = 0 it equals `trapped_bosons(β, M, d, 3)`.
+"""
+function exact_3bosons(β, M, d; κ)
+    τ, ω = β / M, sqrt(1 + 3κ)
+    # (number of permutations, twist angles of the two relative modes, fraction exchanged)
+    classes = ((1, (0.0, 0.0), 0.0), (3, (0.0, Float64(π)), 2 / 3), (2, (2π / 3, -2π / 3), 1.0))
+    lnz = [d * sum(mode_lnz(twisted(M, φ), τ, ω) for φ in φs) for (_, φs, _) in classes]
+    w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(classes, lnz)]
+    w ./= sum(w)
+    E = d * mode_energy(periodic(M), τ, 1.0, M) +
+        sum(wi * d * sum(mode_energy(twisted(M, φ), τ, ω, M) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
+    r2 = sum(wi * d * sum(mode_x2(twisted(M, φ), τ, ω, M, 1.0) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
+    exchanged = sum(wi * f for (wi, (_, _, f)) in zip(w, classes))
+    return E, r2, exchanged
+end
+
 # N bosons without a pair interaction. A permutation cycle of k particles is one closed path
 # of kM beads with the same time step, with partition function z_k and energy
 # ε_k = -∂ ln z_k/∂β at fixed M. The canonical partition function follows from the recursion
