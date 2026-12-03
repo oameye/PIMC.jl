@@ -19,16 +19,20 @@
     return beyond_range(s, gap)
 end
 
-"""Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
-window_radius(s::System, centre::AbstractVector{Float64}, window::Matrix{Float64}, m::Int) =
+"""Largest torus distance from `centre` to the first `m + 1` columns of the windows."""
+window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =
     max_distance(view(window, :, 1:(m + 1)), centre, s.L)
+window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}, more::Matrix{Float64}...) =
+    max(window_radius(s, centre, m, window), window_radius(s, centre, m, more...))
 
 """
-Mark in `s.work.near` which particles may interact with a window of beads that lies within
-distance `R` of `centre`, old and new positions included. Without pruning all stay near.
+Mark in `s.work.near` which particles may interact with the first `m + 1` columns of
+`windows`, the old and new positions of a window of beads around `centre`. Without pruning
+all stay near, and the radius of the windows is not computed.
 """
-function mark_near!(s::System, centre::AbstractVector{Float64}, R::Float64)
+function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, windows::Matrix{Float64}...)
     pruned(s) || return nothing
+    R = window_radius(s, centre, m, windows...)
     jc = centre_slice(s)
     # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M, System shape invariant
     @inbounds for q in 1:s.N

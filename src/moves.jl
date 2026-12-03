@@ -432,7 +432,7 @@ function attempt!(move::Reshape, s::System)
     logratio = interior_potential_change!(w.pot_a, s, new, p0, j0, m)
     if interacting(s.interaction)
         centre = view(old, :, 1)
-        mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
+        mark_near!(s, centre, m, new, old)
         for i in 1:m
             p, j = chain_bead(s, p0, j0 + i - 1)
             logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), j, p, 0, i, 1) -
@@ -533,11 +533,7 @@ function attempt!(move::Permute, s::System)
         interior_potential_change!(w.pot_b, s, newB, n2, j0, m)
     if interacting(s.interaction)
         centre = view(oldA, :, 1)
-        R = max(
-            window_radius(s, centre, newA, m), window_radius(s, centre, oldA, m),
-            window_radius(s, centre, newB, m), window_radius(s, centre, oldB, m),
-        )
-        mark_near!(s, centre, R)
+        mark_near!(s, centre, m, newA, oldA, newB, oldB)
         for i in 1:m
             pa, j = chain_bead(s, n1, j0 + i - 1)
             pb, _ = chain_bead(s, n2, j0 + i - 1)
@@ -720,7 +716,7 @@ Pair action of the proposed links of `window` (columns 1..m+1) on the chain from
 function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     centre = view(window, :, 1)
-    mark_near!(s, centre, window_radius(s, centre, window, m))
+    mark_near!(s, centre, m, window)
     total = 0.0
     for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
@@ -933,7 +929,7 @@ function attempt!(move::Swap, s::System)
     logratio = logΣ - logΣ′ + interior_potential_change!(w.pot_a, s, new, d, j, m)
     if interacting(s.interaction)
         centre = view(old, :, 1)
-        mark_near!(s, centre, max(window_radius(s, centre, new, m), window_radius(s, centre, old, m)))
+        mark_near!(s, centre, m, new, old)
         for i in 1:m
             q, jj = chain_bead(s, d, j + i - 1)
             logratio += pair_sum_trial!(s, view(new, :, i), view(new, :, i + 1), jj, q, 0, i, 1) -
