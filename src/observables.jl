@@ -488,7 +488,7 @@ function distribution(w::WindingNumber)
 end
 
 """
-    SuperfluidFraction(s)
+    WindingSuperfluidFraction(s)
 
 Superfluid fraction of a system in a periodic box from the winding-number estimator of
 Pollock and Ceperley, ρ_s/ρ = L²⟨W²⟩/(2dλβN) with W the winding number of the paths
@@ -510,29 +510,29 @@ the potential has a seam at the box edge that the paths must cross to wind.
 `estimate(f)` returns the fraction with its error. In a finite box it is positive at every
 temperature, also for ideal bosons.
 """
-struct SuperfluidFraction
+struct WindingSuperfluidFraction
     total::Vector{Float64}    # dim: link displacement sums of the current sample
     acc::BinningAccumulator
 end
 
-function SuperfluidFraction(s::System)
-    f = SuperfluidFraction(zeros(s.dim), BinningAccumulator())
+function WindingSuperfluidFraction(s::System)
+    f = WindingSuperfluidFraction(zeros(s.dim), BinningAccumulator())
     check_observable(f, s)
     return f
 end
 
-function check_observable(f::SuperfluidFraction, s::System)
+function check_observable(f::WindingSuperfluidFraction, s::System)
     confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
-    length(f.total) == s.dim || throw(ArgumentError("SuperfluidFraction was built for a different dimension"))
+    length(f.total) == s.dim || throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension"))
     return nothing
 end
 
-function observe!(f::SuperfluidFraction, s::System)
+function observe!(f::WindingSuperfluidFraction, s::System)
     push!(f.acc, s.L^2 * mean_square_winding(f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
     return nothing
 end
 
-estimate(f::SuperfluidFraction) = estimate(f.acc)
+estimate(f::WindingSuperfluidFraction) = estimate(f.acc)
 
 """
     RotationalSuperfluidFraction(s; nbins = 50, rmax = L / 2)
@@ -557,7 +557,7 @@ constructor throws an `ArgumentError` unless the potential confines
 thermal cloud sizes of one particle ([`cloud_size`](@ref PIMC.cloud_size), which the
 potential must implement). That bound is necessary, not sufficient: a repulsive interaction
 widens the cloud, and the box must then be chosen larger by the user. A system in a periodic
-box takes [`SuperfluidFraction`](@ref).
+box takes [`WindingSuperfluidFraction`](@ref).
 
 `estimate(f)` returns the fraction, a ratio of two averages, with its error.
 `distribution(f)` returns the local fraction ρ_s(r)/ρ(r) at the centres of `nbins` bins of
