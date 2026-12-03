@@ -64,13 +64,36 @@ functions `z(k)` and cycle energies `ε(k)`: returns `(energy, fractions)` with
 `fractions[k]` the fraction of particles in permutation cycles of length k.
 """
 function ideal_bosons(z, ε, N)
+    Z, E = ideal_boson_ladder(z, ε, N)
+    return E[N + 1], [z(k) * Z[N - k + 1] / (N * Z[N + 1]) for k in 1:N]
+end
+
+"""
+Canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..N ideal bosons
+from the cycle partition functions `z(k)` and cycle energies `ε(k)`, by the recursion above.
+"""
+function ideal_boson_ladder(z, ε, N)
     Z, D = zeros(N + 1), zeros(N + 1)      # Z[n + 1] = Z_n, D[n + 1] = -∂Z_n/∂β
     Z[1] = 1.0
     for n in 1:N
         Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
         D[n + 1] = sum(z(k) * (ε(k) * Z[n - k + 1] + D[n - k + 1]) for k in 1:n) / n
     end
-    return D[N + 1] / Z[N + 1], [z(k) * Z[N - k + 1] / (N * Z[N + 1]) for k in 1:N]
+    return Z, D ./ Z
+end
+
+"""
+Grand-canonical moments at chemical potential μ in the ensemble restricted to N ≤ capacity,
+from the canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..capacity
+particles: P(N) ∝ e^{βμN} Z_N. Returns `(; N, variance, energy, compressibility)` with
+⟨N⟩, ⟨δN²⟩, ⟨E⟩ and κ_T = βV⟨δN²⟩/⟨N⟩² for the volume `V`.
+"""
+function grand_canonical_moments(Z, E, β, μ; V)
+    n = 0:(length(Z) - 1)
+    w = [exp(β * μ * k) * Z[k + 1] for k in n]
+    P = w ./ sum(w)
+    N1, N2 = sum(n .* P), sum(n .^ 2 .* P)
+    return (; N = N1, variance = N2 - N1^2, energy = sum(E .* P), compressibility = β * V * (N2 - N1^2) / N1^2)
 end
 
 """Ideal bosons in the d-dimensional harmonic trap with the primitive action on M beads."""

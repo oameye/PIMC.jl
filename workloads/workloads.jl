@@ -86,9 +86,20 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# The grand-canonical ensemble: OpenClose also inserts and removes worldlines, with a pair
+# interaction between them, and N varies up to the capacity.
+function grand_canonical_N2_M10(; seed::Integer = 1234)
+    s = System(
+        HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 10, β = 1.0, L = 13.0, seed, initial_extent = 2.0,
+        ensemble = GrandCanonical(1.0; capacity = 6),
+    )
+    moves = (Displace(1.0), Reshape(4), OpenClose(5; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0))
+end
+
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
-    defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8,
+    defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
 )
 
 """A workload after `steps` thermalisation steps."""

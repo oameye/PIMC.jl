@@ -13,6 +13,12 @@ that size buffers from their system implement it; [`measure!`](@ref) calls it on
 """
 check_observable(o, s::System) = nothing
 
+"""Throw an `ArgumentError` naming `what` unless the particle number of `s` is fixed."""
+function check_fixed_number(s::System, what::String)
+    fixed_particle_number(s) || throw(ArgumentError("$what needs a fixed particle number, not the grand-canonical ensemble"))
+    return nothing
+end
+
 """
     ThermodynamicEnergy(s)
 
@@ -121,7 +127,8 @@ function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
 end
 
 """
-The beads of slice `j` as a position observable reads them, a `dim × N` array: the beads
+The beads of slice `j` as a position observable reads them, a `dim × capacity` array whose
+columns 1..N are the present particles: the beads
 themselves for [`Primitive`](@ref), and for [`TakahashiImada`](@ref) the shifted beads
 x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the positions is fourth
 order. The result of the second form is a buffer of the system, valid until the next call.
@@ -300,8 +307,11 @@ function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
     return g
 end
 
-check_observable(::PairDistance, s::System) =
-    s.N >= 2 ? nothing : throw(ArgumentError("pair correlations need at least two particles"))
+function check_observable(::PairDistance, s::System)
+    check_fixed_number(s, "PairDistance, an average per pair of each configuration,")
+    s.N >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+    return nothing
+end
 
 function observe!(g::PairDistance, s::System)
     Δ = g.rmax / g.nbins
@@ -350,10 +360,17 @@ struct PermutationCycles
     visited::Vector{Bool}
 end
 
-PermutationCycles(s::System) = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
+function PermutationCycles(s::System)
+    c = PermutationCycles(zeros(s.N), BinningAccumulator(), fill(false, s.N))
+    check_observable(c, s)
+    return c
+end
 
-check_observable(c::PermutationCycles, s::System) =
-    length(c.visited) == s.N ? nothing : throw(ArgumentError("PermutationCycles was built for a different particle number"))
+function check_observable(c::PermutationCycles, s::System)
+    check_fixed_number(s, "PermutationCycles, a fraction of the particles of each configuration,")
+    length(c.visited) == s.N || throw(ArgumentError("PermutationCycles was built for a different particle number"))
+    return nothing
+end
 
 function observe!(c::PermutationCycles, s::System)
     fill!(c.visited, false)
@@ -476,7 +493,7 @@ Length of the buffers that hold the distribution of W - W⁰ given the beads: ea
 links of one coordinate moves it by at most the image reach of the box, so it lies within
 ± N M reach.
 """
-winding_span(s::System) = 2 * s.N * s.M * image_reach(s.L, 1 / (4 * s.λ * s.τ)) + 1
+winding_span(s::System) = 2 * capacity(s) * s.M * image_reach(s.L, 1 / (4 * s.λ * s.τ)) + 1
 
 function WindingNumber(s::System; wmax::Integer = 8)
     wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
@@ -587,6 +604,7 @@ function WindingSuperfluidFraction(s::System)
 end
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
+    check_fixed_number(s, "WindingSuperfluidFraction, which divides each sample by N,")
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim || throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension"))
     return nothing
@@ -701,4 +719,99 @@ function distribution(f::RotationalSuperfluidFraction)
     width = f.rmax / length(f.numerator)
     r = range(width / 2; step = width, length = length(f.numerator))
     return r, [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
+end
+
+"""
+    ParticleNumber(s)
+
+Number of particles N of each configuration, which varies in the [`GrandCanonical`](@ref)
+ensemble. `estimate(n)` returns ⟨N⟩ with its error, and `distribution(n)` the particle numbers
+0..capacity and the probability of each, from which a run that reaches the capacity, where
+the sampled ensemble is cut off, can be seen. In the [`Canonical`](@ref) ensemble N is fixed
+and the estimate has no error.
+"""
+struct ParticleNumber
+    counts::Vector{Float64}   # capacity + 1: samples with N = 0..capacity
+    acc::BinningAccumulator
+end
+
+function ParticleNumber(s::System)
+    n = ParticleNumber(zeros(capacity(s) + 1), BinningAccumulator())
+    check_observable(n, s)
+    return n
+end
+
+function check_observable(n::ParticleNumber, s::System)
+    length(n.counts) == capacity(s) + 1 || throw(ArgumentError("ParticleNumber was built for a different capacity"))
+    return nothing
+end
+
+function observe!(n::ParticleNumber, s::System)
+    n.counts[s.N + 1] += 1
+    push!(n.acc, Float64(s.N))
+    return nothing
+end
+
+estimate(n::ParticleNumber) = estimate(n.acc)
+
+"""
+    distribution(n::ParticleNumber) -> (N, P)
+
+The particle numbers 0..capacity and the fraction of the samples with each.
+"""
+function distribution(n::ParticleNumber)
+    length(n.acc) > 0 || throw(ArgumentError("no samples taken"))
+    return 0:(length(n.counts) - 1), n.counts ./ sum(n.counts)
+end
+
+"""
+    Compressibility(s)
+
+Isothermal compressibility from the fluctuations of the particle number in the
+[`GrandCanonical`](@ref) ensemble,
+
+    κ_T = β V ⟨δN²⟩ / ⟨N⟩²,    ⟨δN²⟩ = ⟨N²⟩ - ⟨N⟩²,
+
+with V = L^d the volume of the box; it is (V/⟨N⟩²) ∂⟨N⟩/∂μ at fixed β and V. For a uniform
+system in the periodic box it is the compressibility of the fluid. A trapped system has no
+volume of its own, so there κ_T⟨N⟩²/V = β⟨δN²⟩ = ∂⟨N⟩/∂μ is the quantity to read. Throws an
+`ArgumentError` in the [`Canonical`](@ref) ensemble, where N does not fluctuate.
+
+`estimate(k)` returns κ_T with its error, from the blocked variance of the series
+∂κ_T/∂⟨N²⟩ N² + ∂κ_T/∂⟨N⟩ N to first order in the errors of the two means (delta method), as for
+the ratio of [`RatioAccumulator`](@ref).
+"""
+struct Compressibility
+    volume::Float64           # β L^d
+    moments::RatioAccumulator # the joint series N² and N
+end
+
+function Compressibility(s::System)
+    k = Compressibility(s.β * s.L^s.dim, RatioAccumulator())
+    check_observable(k, s)
+    return k
+end
+
+function check_observable(k::Compressibility, s::System)
+    fixed_particle_number(s) && throw(ArgumentError("the compressibility needs the grand-canonical ensemble, where N fluctuates"))
+    k.volume == s.β * s.L^s.dim || throw(ArgumentError("Compressibility was built for a different box or temperature"))
+    return nothing
+end
+
+function observe!(k::Compressibility, s::System)
+    N = Float64(s.N)
+    push!(k.moments, N^2, N)
+    return nothing
+end
+
+function estimate(k::Compressibility)
+    acc = k.moments
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    a, b = acc.numerator.total / n, acc.denominator.total / n   # ⟨N²⟩ and ⟨N⟩
+    b != 0 || throw(ArgumentError("the mean particle number is zero"))
+    κ = k.volume * (a - b^2) / b^2
+    ca, cb = k.volume / b^2, -2 * k.volume * a / b^3          # ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩
+    err, effective_samples = blocked_error(level -> combined_variance(acc, level, ca, cb), acc.numerator.counts)
+    return (; mean = κ, error = err, effective_samples)
 end

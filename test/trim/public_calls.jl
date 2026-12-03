@@ -47,7 +47,7 @@ end
 function accepted_observables(s)
     builders = (
         ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
-        Density, PairDistance, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
+        Density, PairDistance, ParticleNumber, Compressibility, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
         s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
@@ -78,10 +78,24 @@ for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()
     exercise(s, default(s), accepted_observables(s); steps = 1_000)
 end
 
+# The grand-canonical ensemble on every combination that `System` accepts, with the worm moves,
+# which it needs.
+for V in potentials, U in interactions, action in (Primitive(), TakahashiImada())
+    s = try
+        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
+    catch e
+        e isa ArgumentError || rethrow()
+        continue
+    end
+    exercise(s, worm_moves(s), accepted_observables(s); steps = 1_000)
+end
+
 # The remaining shapes of the constructors: the time step in place of the bead count, the
 # keywords of a system, of the moves and of the interactions.
 System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.125, L = 16.0, λ = 0.5, dim = 3, seed = 4, initial_extent = 1.0)
 System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1)
+System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = Canonical())
+System(NoPotential(); N = 0, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = GrandCanonical(-1; capacity = 3))
 Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), Reshape(4; weight = 2), Permute(4; weight = 2), Permute(4; weight = 2.0)
 OpenClose(4), OpenClose(4; sector_weight = 0.3, weight = 2), AdvanceRecede(3; weight = 2), Swap(4; weight = 2)
 ContactInteraction(1.0; rmax = 1.0), ContactInteraction(1.0; rmax = 1.0, rtol = 1.0e-6)
