@@ -19,10 +19,10 @@ end
 # the sum over seeds averages that out.
 converge_all!(chains) = foreach(c -> converge!(c...), chains)
 
-function efficiency_setup(build)
+function efficiency_setup(build, default_moves)
     return map(EFFICIENCY_SEEDS) do seed
         s, _, _ = build(; seed)
-        moves = canonical_moves(s)
+        moves = default_moves(s)
         thermalise!(s, moves; steps = 20_000)
         (s, moves, ThermodynamicEnergy(s))
     end
@@ -30,15 +30,15 @@ end
 
 samples_worm(moves) = any(m -> m isa OpenClose, moves)
 
-# Efficiency / Energy to 1 % / <workload>: time for `canonical_moves` to bring the energy of
-# the workload's system to 1 % from a thermalised start, summed over the seeds. Worm
-# workloads are left out: the worm set can stay in the G sector for a whole chunk, which
-# leaves the energy without a sample.
+# Efficiency / Energy to 1 % / <workload>: time for the default move set to bring the energy
+# of the workload's system to 1 % from a thermalised start, summed over the seeds. A workload
+# built with worm moves runs `worm_moves` under its own scenario, the others `canonical_moves`.
 function benchmark_efficiency!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
-        samples_worm(build()[2]) && continue
-        SUITE["Efficiency"]["Energy to 1 %"][string(name)] =
-            @benchmarkable converge_all!(x) setup = (x = efficiency_setup($build)) evals = 1 samples = 3 seconds = 30
+        scenario, default_moves = samples_worm(build()[2]) ? ("Energy to 1 %, worm moves", worm_moves) :
+            ("Energy to 1 %", canonical_moves)
+        SUITE["Efficiency"][scenario][string(name)] =
+            @benchmarkable converge_all!(x) setup = (x = efficiency_setup($build, $default_moves)) evals = 1 samples = 3 seconds = 30
     end
     return SUITE
 end

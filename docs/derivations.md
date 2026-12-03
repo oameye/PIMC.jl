@@ -132,15 +132,25 @@ best weight grows with M, and no cost argument is claimed for the rule: the defa
 is itself M/4 beads, so the cost of a window move relative to a displacement does not depend
 on M.
 
-For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4, M from 8 to
-128), the energy gain is between 1.0 and 1.4 for every k from 2 to 64 and shows no trend in
-k. The gain in the error of the exchange fraction is between 1.0 and 1.6 with relative
-errors of 10 to 25 %. Two of its entries are undefined, because a run returned a zero error
-estimate. The worm weights are therefore known not to lose on this system, and nothing
-more.
+For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4), four seeds
+of 1.5 s each:
 
-The move sizes (the `Displace` step and the `Reshape` window) adapt only inside
-`thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
+| M | energy: k = 2 | 4 | 8 | 16 | 32 | 64 | exchange fraction: k = 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 1.05 | 1.11 | 1.17 | 1.12 | 1.14 | 1.18 | 0.98 | 1.12 | 1.14 | 1.28 | 1.29 | 1.26 |
+| 16 | 1.13 | 1.24 | 1.23 | 1.38 | 1.40 | 1.47 | 1.24 | 1.40 | 1.39 | 1.60 | 1.52 | 1.59 |
+| 32 | 1.23 | 1.27 | 1.66 | 1.52 | 1.60 | 1.74 | 1.26 | 1.46 | 1.60 | 1.60 | 1.71 | 1.75 |
+| 64 | 1.30 | 1.43 | 1.53 | 1.51 | 1.75 | 1.61 | 1.18 | 1.53 | 1.53 | 1.83 | 1.71 | 1.48 |
+| 128 | 1.30 | 1.46 | 1.63 | 1.69 | 1.83 | 1.88 | 1.35 | 1.53 | 1.51 | 1.52 | 1.95 | 1.92 |
+
+The relative errors are 2 to 20 %. The picture is that of the harmonic systems with the
+canonical set: no entry loses, and the gain levels off between 1.5 and 1.9 from k ≈ 8 on. At
+its own k = M/4 the rule gains between 1.0 (M = 8) and 1.9 (M = 128) in both observables.
+The scan is of one system and varies the worm moves together, so separate weights per worm
+move are not resolved.
+
+The move sizes (the `Displace` step and the `Reshape` window) and the sector weight of
+`OpenClose` (§12.4) adapt only inside `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
 with the kernels below. `test/moves/moves.jl` checks that the sizes are frozen.
 
 ## 3. Free-particle bridge (`levy_bridge!`)
@@ -225,9 +235,26 @@ So
 
 as in the thesis (section "Center-of-mass update") and the docstring.
 
+**In the G sector** (§12) `next` is still a bijection, so the cycle C of a particle is
+defined as in Z, and the open worldline is part of one cycle. The weight of a G configuration
+is the product of §1 over the present beads and links. A translation leaves every present
+link within C unchanged, as above, and does not change which beads and links are present,
+because the worm (head particle, head slice, gap) is unchanged. The proposal is the same
+symmetric one, so
+
+    A = min(1, exp(-τ Σ_{present beads of C} ΔV + Σ_{p∈C, q∉C, j: both links present} Δu_{pq,j}))
+
+The absent beads of the gap move with their worldline. They carry no weight, but their stored
+positions and potentials stay consistent, so the bookkeeping of the cache is the same in both
+sectors; the cached pair action of a pair with an absent link is stored but never read.
+
 **Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
 weight on two particles with a harmonic pair interaction, against the exact finite-M energy
-and ⟨r₁₂²⟩).
+and ⟨r₁₂²⟩; and with `Displace` carrying most of the weight beside the worm moves, on one
+trapped particle against the exact energy and P(G), and on two particles with a harmonic pair
+interaction and no `Swap`, hence distinguishable, against the exact energy and ⟨r₁₂²⟩).
+Counting the potential of the absent beads moves P(G) by 30σ; counting the pair action of
+absent links moves ⟨r₁₂²⟩ by 6σ to 9σ.
 
 ## 5. `Reshape`
 
@@ -256,6 +283,12 @@ as in the thesis (section "Reshape update").
 The pair sum runs over the m window links against every other particle's link on the same
 slice. The particle carrying a window link is skipped, because a particle has no pair link
 with itself.
+
+**In the G sector** a window is reshaped only if its m links are all present
+(`window_present`); otherwise the move does nothing. The weight of a G configuration is the
+product of §1 over the present beads and links, so for such a window the ratio above is
+unchanged. The move does not change the worm, so the same windows are refused in X and X′
+and the selection probabilities still cancel.
 
 Other window choices could produce the same X′: a window whose interior includes all the
 changed beads, with the extra beads resampled onto their old positions. That event has
@@ -424,15 +457,18 @@ Insert/Remove and the chemical potential belong to the grand-canonical ensemble 
 implemented.
 
 **Extended target.** A G-sector configuration Y = (r, P, h, g) is a Z configuration with a
-worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ M - 1. The g links that follow h along the
+worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ m̄, with m̄ ≤ M - 1 the largest gap of
+`OpenClose`. The g links that follow h along the
 chain, and the g - 1 beads between them, are absent; the tail t is the bead g links after
 h. Absent beads keep their storage (`Worm`), so N and the shape of r never change. The
 weight of Y is the product of §1 over the present beads and links only:
 
     π(Y) ∝ C · Π_{present links} ρ₀ · Π_{present beads} e^{-τV} · Π_{present link pairs} e^{u}
 
-with a constant C > 0. Any C leaves the Z-sector conditional distribution equal to §1,
-because Z and G configurations are disjoint and C multiplies only the latter. Measurements
+with a constant C > 0. Any C and any m̄ leave the Z-sector conditional distribution equal to
+§1, because Z and G configurations are disjoint and both only say which G configurations
+exist and what they weigh. An open worm records its m̄ (`Worm`), so every move that changes
+the gap sees the same limit. Measurements
 are therefore taken in the Z sector only (`measure!` skips the G sector), and C only controls
 how long the chain stays in G. The code writes
 
@@ -442,7 +478,7 @@ with the dimensionless sector weight w of `OpenClose` and m̄ its largest gap. A
 factor e^{-τV} per present bead is a choice of the G weight; it leaves the Z sector exact
 and gives the same per-bead bookkeeping as the potential cache.
 
-Because g < M the absent links lie on distinct slices, at chain positions j_h .. j_h + g - 1
+Because g ≤ m̄ < M the absent links lie on distinct slices, at chain positions j_h .. j_h + g - 1
 from the head particle: on p_h, and past slice M on next[p_h] (`link_present`). Every pair
 sum skips absent links, so a pair term counts only when both links are present.
 
@@ -450,7 +486,8 @@ sum skips absent links, so a pair term counts only when both links are present.
 in G, `AdvanceRecede` advances or recedes with probability 1/2 each. The move is then picked
 with the same probability in both directions and its selection weight cancels. Moves that do
 not act in the current sector are skipped (the identity kernel), so the mixture of §2 still
-satisfies detailed balance.
+satisfies detailed balance. `Permute` acts in Z only, `AdvanceRecede` and `Swap` in G only,
+and `OpenClose`, `Displace` (§4) and `Reshape` (§5) in both.
 
 ### 12.1 `OpenClose`
 
@@ -476,22 +513,31 @@ Open/Close acceptance at μ = 0, written with the dimensionless w.
 
 ### 12.2 `AdvanceRecede`
 
-**Advance** by k links, k uniform in 1..K with K = min(slices, M - 2), allowed if k < g.
-Append a free random walk of k steps of variance 2λτ to the head (`free_walk!`); the k new
-beads fill the first k absent beads. Its density is Π_{new links} ρ₀(τ), which equals the
-thesis's head drawn from ρ₀(h, ·; kτ) followed by a bridge.
+The move picks an end of the worm, head or tail, and a direction, advance or recede, each
+with probability 1/2, and k uniform in 1..K with K = min(slices, m̄ - 1).
 
-**Recede** by k, allowed if g + k < M: remove the last k links and beads; the new head is the
-bead k links before the old one (on the predecessor of p_h past slice 1).
+**Advance** by k links, allowed if k < g. At the head, append a free random walk of k steps
+of variance 2λτ (`free_walk!`); the k new beads fill the first k absent beads. Its density is
+Π_{new links} ρ₀(τ), which equals the thesis's head drawn from ρ₀(h, ·; kτ) followed by a
+bridge. At the tail the same walk starts at the tail and runs backwards in imaginary time,
+filling the last k absent beads; ρ₀ is symmetric in its end points, so the density is the
+same product over the new links.
 
-The constraints are each other's inverse: advancing by k from gap g gives gap g - k, from
-which receding by k needs g < M; receding by k from g gives g + k, from which advancing by k
-needs k < g + k. Both directions are picked with probability (1/2)(1/K), and
+**Recede** by k, allowed if g + k ≤ m̄. At the head, remove the last k links and beads; the
+new head is the bead k links before the old one (on the predecessor of p_h past slice 1). At
+the tail, remove the tail and the k - 1 beads after it with their k links; the new tail is
+the bead k links after the old one.
+
+The constraints are each other's inverse at either end: advancing by k from gap g gives gap
+g - k ≥ 1, from which receding by k needs g ≤ m̄; receding by k from g gives g + k, from which
+advancing by k needs k < g + k. K depends on the state only through m̄, which no move of an
+open worm changes. Every (end, direction, k) is picked with probability (1/4)(1/K), and
 
     A_advance = min(1, e^{-τΣV_new + Σu_new}),     A_recede = min(1, e^{τΣV_removed - Σu_removed})
 
 because the walk density cancels the kinetic weight of the new links. In the thesis the two
-also carry e^{±kτμ}, which is one at μ = 0.
+also carry e^{±kτμ}, which is one at μ = 0. The thesis moves the head only; the tail moves
+are its mirror image in imaginary time.
 
 ### 12.3 `Swap`
 
@@ -520,14 +566,129 @@ as in the thesis. Exactly one link per slice changes (old δ → α against new 
 pair change has no cross term; the head chain's present links beyond the gap count as
 partners.
 
-### 12.4 Mixing, and the thesis bias
+### 12.4 Mixing, the largest gap, the sector weight, and the thesis bias
 
-The open ratio of a stretched link grows as e^{|h - t|²/(4λgτ)}; under the Z distribution its
-variance is infinite for g < M/2. A worm opened there closes only once the head has moved, so
-sojourns in G are heavy-tailed when nothing else moves the head, and a single chain's
-binning error of the G-sector fraction is not reliable. The tests estimate that fraction
-from independent replicas. The tail moves only through the Z sector, and the canonical moves
-act in Z only; acting on the present part of a worm is left to a later change.
+A worm closes when its two ends are within a thermal distance √(4λgτ) of each other and the
+regrown beads are accepted. Three properties of the G sector decide how long that takes.
+
+**A short stub leaves the cloud.** A worm with gap g keeps M - g links. In a confining
+potential its position is held by e^{-τΣV} over its M - g + 1 beads only, against e^{-βV̄} for a
+closed worldline. At g = M - 1 two beads remain, which spread over a region where τV ≈ 1,
+far wider than the thermal cloud where βV ≈ 1. Closing from there regrows a whole worldline
+at a potential the Z sector almost never visits, so it is refused, and the weight of these
+configurations grows with M. With m̄ = M - 1 and a tail that does not move, in the trap
+(four bosons with a harmonic pair interaction, β = 2, M = 16), the mean stay in G rises from
+8 steps for a tail within 0.5 of the centre to 10³ steps for a tail between 2.5 and 3, and
+single stays of 2·10⁴ to 4·10⁴ steps occur. The largest gap m̄ bounds the stub from below: every worm keeps M - m̄ links.
+
+**Both ends move.** In G the head moves by `AdvanceRecede` and `Swap`. A tail that could
+not move would have to be found again by the head, wherever `Swap` has taken it. With
+`AdvanceRecede` acting at the tail as well, the gap travels along the worldline in both
+directions.
+
+**The rest of the configuration keeps relaxing.** `Reshape` acts on every window away from
+the gap and `Displace` on every cycle, in both sectors. Without them the worldlines that
+carry the two ends are frozen for as long as the worm is open: a worm opened before the
+configuration has thermalised, with its ends on worldlines that are still far apart, then
+stays open until the sector weight has fallen by tens of orders of magnitude. `Reshape` alone
+relaxes the shape of the worldlines but not the positions of the cycles. For 24 trapped
+bosons with a harmonic pair interaction (β = 4, M = 16, 256 chains of 10⁵ thermalisation
+steps), `Displace` in G lowered the number of further thermalisations that the chains needed
+before their weight settled from 392 to 95, and the cost of the exchange fraction from 2.1 to
+1.4; on the other systems of the table below it changed no cost by more than twice its
+error.
+
+**Choice of m̄.** Cost in steps, Var(replica mean) × steps over 160 replicas of 2·10⁵ steps
+after 10⁵ thermalisation steps, of the energy and of the exchange fraction (the fraction of
+particles in cycles of length two or more, `PermutationCycles`), for the default worm set
+with the largest gap as a fraction of M, and the longest stay in G over all replicas. Each
+cost has a relative error of about 11 %.
+
+| system | M | energy: m̄ = M/4 | M/2 | 3M/4 | M - 1 | exchange: M/4 | M/2 | 3M/4 | M - 1 | longest stay: M/2 | M - 1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| trap, harmonic pair, N = 4, β = 4 | 16 | 367 | 332 | 283 | 338 | 4.6 | 7.4 | 9.1 | 10.5 | 1195 | 3860 |
+| | 64 | 2160 | 1690 | 1910 | 2260 | 6.4 | 5.6 | 9.0 | 14.7 | 1017 | 22070 |
+| trap, harmonic pair, N = 24, β = 4 | 16 | 10100 | 10300 | 11000 | 16500 | 1.5 | 1.4 | 2.6 | 3.4 | 2125 | 4829 |
+| trap, contact, N = 8, β = 2 | 20 | (a) | 6790 | 5710 | 6430 | 15.1 | 9.9 | 7.8 | 9.6 | 1067 | 15693 |
+| | 40 | 22200 | 16300 | 19400 | 14900 | 10.7 | 9.9 | 9.0 | 11.8 | 1581 | 40210 |
+| square lattice, N = 16, β = 4, L = 8 | 25 | 14300 | 12800 | 10600 | 7360 | 10.0 | 8.1 | 5.9 | 5.7 | 697 | 258 |
+| | 50 | 28800 | 19200 | 17900 | 16900 | 10.7 | 6.4 | 5.8 | 5.2 | 585 | 307 |
+| square lattice, N = 36, β = 4, L = 12 | 25 | 89000 | 59600 | 56100 | 52100 | 14.9 | 12.6 | 10.0 | 8.7 | 1719 | 900 |
+
+(a) One chain reached a link whose displacement relative to its partners is about 5 (dd ≈ 25
+against 2λτ = 0.1). The tabulated contact pair action gives it ln ρ_pair between +28 and +40
+per pair, where a repulsive interaction has ln ρ_pair ≤ 0, because T/ρ₀ is evaluated far
+outside the accuracy of T (issue #15); the energy of that chain dominated the variance
+(2·10⁶).
+
+In the traps, m̄ = M - 1 costs 1.4 to 2.6 times more for the exchange fraction of the
+harmonic systems, the median stay in G grows from 5 steps to 9 (N = 4) and from 13 to 76
+(N = 24), and single stays of 1.6·10⁴ to 4·10⁴ steps occur in three of the five rows; the
+delocalised stub is the equilibrium of that G sector and not a transient. m̄ = M/4 gains in one entry (exchange at
+N = 4, M = 16) and loses in others. On the lattices, whose potential is bounded and leaves no
+cloud to escape from, the order reverses: M - 1 has the lowest costs, by factors of 1.1 to
+1.7 for the energy and 1.2 to 1.4 for the exchange fraction against M/2, and stays in G
+1.9 to 2.7 times shorter. `worm_moves` therefore takes m̄ = M/2 for a `confining` potential
+and m̄ = M - 1 otherwise.
+
+**Sector weight.** P(G)/P(Z) is proportional to w. During thermalisation w moves on the grid
+w₀ · 1.25^k: one step down after a window of 100 `OpenClose` attempts of which more than half
+found a worm open, one step up otherwise. A stay in G that lasts n windows drives w down by
+1.25^n, and w needs as long to climb back, so the last value is unreliable: with the
+previous rule, which kept it, chains of the trap system above ended thermalisation with
+weights between 10⁻²² and 10⁻², and those with a collapsed weight never opened a worm in
+the following measurement. `thermalise!` leaves the median of the levels of all its windows
+instead (`settle!`), which such a stay moves only by its share of the windows. Over 256 seeds
+the tuned weights then differ by a factor of at most 1.25 in every system of the table up
+to 36 particles, and of 2.4 for 24 bosons with a harmonic pair interaction, whose weight is
+near 10⁻³. The weight that acts while tuning is still the current one: falling during a
+long stay is what ends it.
+
+The median fails when more than half of the windows belong to one such stay, or to the
+approach from a first value far away. Both show in the spread of the levels: when the middle
+half of the windows spans more than 21 levels, a factor of about 100, `measure!` refuses to
+start with that weight, and a further `thermalise!` continues the search. The median is only
+the weight left for the measurement: the tuning keeps its own level, and the next
+`thermalise!` resumes from it, so a thermalisation cut into several calls is the same chain
+as one call. Resetting the walk to the median at the end of every call instead anchors it at
+the first weight when the calls are short: 200 calls of 10³ steps from w₀ = 10⁴ on one trapped
+particle left w = 2.1·10³ with a narrow spread, against 0.35 from one call. On two trapped bosons
+with a harmonic pair interaction (κ = 2, β = 1, M = 10), where the previous rule left 7 of
+400 chains after 2·10⁴ thermalisation steps with weights near 10⁻⁴ and exchange fractions as
+low as zero, the weights of the same 400 chains now lie between 0.26 and 0.41.
+
+The target of one half is taken from the same cost measure, with the default m̄ of each
+system (160 replicas as above):
+
+| system | M | energy: target 1/3 | 1/2 | 2/3 | 0.8 | exchange: 1/3 | 1/2 | 2/3 | 0.8 |
+|---|---|---|---|---|---|---|---|---|---|
+| trap, harmonic pair, N = 4, β = 4 | 16 | 345 | 332 | 325 | 449 | 8.1 | 7.4 | 6.9 | 7.2 |
+| | 64 | 1940 | 1690 | 1680 | 2670 | 8.2 | 5.6 | 6.1 | 7.9 |
+| trap, harmonic pair, N = 24, β = 4 | 16 | 10300 | 10300 | 8090 | 9950 | 2.8 | 1.4 | 1.5 | 1.3 |
+| trap, contact, N = 8, β = 2 | 20 | 6820 | 6790 | 7750 | 9160 | 12.1 | 9.9 | 7.5 | 9.3 |
+| | 40 | 17100 | 16300 | 22500 | 19200 | 15.3 | 9.9 | 7.7 | 10.1 |
+| square lattice, N = 16, β = 4, L = 8 | 25 | 11300 | 7360 | 9810 | 11900 | 9.3 | 5.7 | 5.6 | 6.1 |
+| | 50 | 17100 | 16900 | 16900 | 15400 | 7.1 | 5.2 | 4.1 | 5.5 |
+| square lattice, N = 36, β = 4, L = 12 | 25 | 53400 | 52100 | 53600 | 46500 | 12.5 | 8.7 | 10.0 | 9.2 |
+
+From 1/3 to 1/2 the exchange fraction gains in every row, by factors of 1.1 to 2.0, and the
+energy does not lose. Beyond one half nothing gains consistently: 2/3 lowers the exchange
+cost by up to 1.3 in three rows and raises it by up to 1.15 in three, raises the energy cost
+by 1.3 to 1.4 in two rows and lowers it by 1.3 in one, and 0.8 raises the energy cost by up
+to 1.6 in the trap. The median and the 99th percentile of the stays in G grow with the
+target (in the trap of four bosons at M = 16 from 5 and 78 steps at 1/2 to 6 and 118 at 2/3
+and 9 and 197 at 0.8). The target stays at one half.
+
+**What remains.** Stays in G are still broad. With the defaults, over 256 runs of 2·10⁵
+steps per system, the median stay is 5 to 6 steps (13 for 24 bosons), the 99th percentile 66
+to 111 (173 and 210 for the systems of 36 and 24 particles), and the longest about 300 on
+the lattices of 16 particles, 900 to 1600 in the other systems up to 36 particles and
+4·10³ for 24 bosons. The binning error of the G-sector fraction of a single chain is
+therefore still not trusted, and the tests estimate that fraction from independent
+replicas. A `Swap` at the tail, the mirror image of `Swap` in imaginary time, was
+implemented and measured against `Swap` at twice its weight, which spends the same attempts:
+neither the stays nor the costs changed by more than about twice their errors (ADR 0020), so
+it is not part of the move set.
 
 The thesis found the energy biased once Advance/Recede joined Open/Close (section "Worms
 algorithm" of the implementation chapter). The acceptances above agree with the thesis at
@@ -542,11 +703,21 @@ restriction is the gap condition 1 ≤ g ≤ M - 1, symmetric by construction, a
 implementation is validated directly.
 
 **Validated by** `test/moves/detailed_balance_worm.jl`: `OpenClose` and `AdvanceRecede`
-dominating the chain on one trapped particle, against the exact energy and the exact
-G-sector probability P(G)/P(Z) = C·M·Σ_g w(M - g)^d / z^d (open-chain weights w by a
-tridiagonal determinant, `test/helpers/references.jl`); `Swap` dominating on two
-trapped bosons with κ = 0 and κ = 2, the only move that changes the permutation there,
-against the exact exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close,
-drop Σ/Σ′ from `Swap`, double the walk variance or drop the potential of the new beads
-each fail these tests. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
+dominating the chain on one trapped particle, each with m̄ = M - 1 and with a small m̄ (3 and
+4), and `Reshape` dominating with m̄ = 4, against the exact energy and the exact G-sector
+probability P(G)/P(Z) = C·M·Σ_{g ≤ m̄} w(M - g)^d / z^d (open-chain weights w by a tridiagonal
+determinant, `test/helpers/references.jl`); `AdvanceRecede` dominating on one particle in
+one dimension in the trap V = ω²x²/2 - c, a user potential, with c = -3 (ω = 1) and with a
+stiff trap of both signs (ω = 3, c = 1.5), against the same P(G) with the factor
+e^{τc(1-g)} for the g - 1 absent beads. In the unshifted trap no recede is ever refused, since
+its ratio e^{τΣV} is at least one, so only the shifted cases test the bead ranges of either
+end; `Swap` dominating on two trapped bosons with
+κ = 0 and κ = 2, the only move that changes the permutation there, against the exact
+exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close, drop Σ/Σ′ from
+`Swap`, double the walk variance at the head or at the tail, drop the potential of the new
+beads at either end, charge the potential of the old tail to a tail advance (by 44σ and 9σ
+in the shifted cases), charge a tail recede the beads one place too far along the chain
+(13σ), write the tail walk in the wrong order or let `Reshape` regrow a window across the gap
+each fail these tests; a recede beyond m̄ at either end is refused by
+`set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.

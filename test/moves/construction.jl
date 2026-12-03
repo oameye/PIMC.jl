@@ -39,9 +39,16 @@ end
         @test attempts(run[2]) / attempts(run[1]) ≈ ratio rtol = 0.1
         @test attempts(run[3]) / attempts(run[1]) ≈ ratio rtol = 0.1
     end
-    # the worm set weights its window moves the same way
+    # the worm set weights its window moves the same way; Displace, Reshape and OpenClose act
+    # in both sectors, so their attempts compare whatever the time spent in each. The largest
+    # gap is half the worldline in a confining potential and all of it but one link otherwise
     worm = worm_moves(s)
+    @test move_size(worm[3]) == 8 && move_size(worm[4]) == 4 && move_size(worm[5]) == 4
+    for V in (NoPotential(), OpticalLattice(4.0, integer_lattice(1)))
+        @test move_size(worm_moves(System(V; N = 3, M = 16, β = 2.0, L = 4.0, seed = 1))[3]) == 15
+    end
     measure!(s, worm, (); steps = 40_000)
+    @test attempts(worm[3]) / attempts(worm[2]) ≈ 1 rtol = 0.1
     @test attempts(worm[2]) / attempts(worm[1]) ≈ 4 rtol = 0.1
     # every call builds fresh moves, so two systems never share counters
     @test canonical_moves(s)[1] !== canonical_moves(s)[1]

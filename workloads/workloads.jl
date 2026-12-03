@@ -35,7 +35,7 @@ end
 
 function worm_N4_M16(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 4, M = 16, β = 2.0, L = 16.0, seed, initial_extent = 2.0)
-    moves = (Displace(1.0), Reshape(5), OpenClose(15; sector_weight = 0.03), AdvanceRecede(4), Swap(6))
+    moves = (Displace(1.0), Reshape(5), OpenClose(8; sector_weight = 0.03), AdvanceRecede(4), Swap(6))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
@@ -43,7 +43,7 @@ end
 function worm_contact_N4_M12(; seed::Integer = 1234)
     U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 4, M = 12, β = 1.5, L = 16.0, seed, initial_extent = 2.0)
-    moves = (Displace(1.0), Reshape(4), OpenClose(11; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
+    moves = (Displace(1.0), Reshape(4), OpenClose(6; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
