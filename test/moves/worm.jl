@@ -212,6 +212,41 @@ end
     end
 end
 
+@testset "worm_head, worm_tail and worm_gap read the open worldline" begin
+    s = trap_system(3; seed = 5)
+    @test worm_gap(s) == 0
+    @test_throws ArgumentError worm_head(s)
+    @test_throws ArgumentError worm_tail(s)
+    mbar, M = 6, nslices(s)
+    moves = (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
+    opened, wrapped, consistent = 0, 0, true
+    for _ in 1:4_000
+        measure!(s, moves, (); steps = 5)
+        if sector(s) == Sector.Z
+            consistent &= worm_gap(s) == 0
+            continue
+        end
+        opened += 1
+        h, t, g = worm_head(s), worm_tail(s), worm_gap(s)
+        consistent &= 1 <= g <= mbar && t.slice == mod1(h.slice + g, M)
+        # the tail is on the head's particle unless the gap passes slice M
+        if h.slice + g <= M
+            consistent &= t.particle == h.particle
+        else
+            wrapped += 1
+            consistent &= 1 <= t.particle <= nparticles(s)
+        end
+    end
+    @test consistent
+    @test opened > 0 && wrapped > 0
+    # an overwhelming sector weight opens the worm: the readers are inferred
+    measure!(s, (OpenClose(mbar; sector_weight = 1.0e90),), (); steps = 1)
+    @test sector(s) == Sector.G
+    @test (@inferred worm_head(s)) isa @NamedTuple{particle::Int, slice::Int}
+    @test (@inferred worm_tail(s)) isa @NamedTuple{particle::Int, slice::Int}
+    @test (@inferred worm_gap(s)) isa Int
+end
+
 @testset "Configurations stay consistent across sector changes" begin
     s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
     moves = (Reshape(4), Displace(1.0), Permute(4), OpenClose(11; sector_weight = 0.3), AdvanceRecede(3), Swap(4))

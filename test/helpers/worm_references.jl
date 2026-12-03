@@ -1,0 +1,210 @@
+# Exact finite-M references for the G sector of the worm algorithm (docs/derivations.md §12.5
+# and §12.6), for ideal particles with λ = 1/2 unless λ is an argument.
+#
+# A G configuration whose head lies on a permutation cycle of k particles with gap g is an
+# open chain of kM - g links; the other N - k particles form closed cycles. Every quantity
+# below is a sum over (g, k) with the weight W_k(g) Z_{N-k}, where W_k(g) is the weight of the
+# open chain and Z_n the canonical partition function of n ideal particles. For a potential
+# that is a sum over the coordinates, W_k(g) and the closed-cycle weights z_k are products
+# over the dimensions of one-coordinate chain weights, which come from the transfer matrix
+# of `coordinate_chains` on a ring, from the Gaussian chains of the unbounded trap, or in
+# closed form for free particles on a torus.
+#
+# Head-to-tail distribution (§12.6). With the head h and the tail t of the worm, the
+# observables per gap g are the gap distribution P(g | G) and the Fourier moments
+#
+#     c_q(g) = ⟨cos(2πq (h_a - t_a)/L)⟩_g        (any axis a, q = 1, 2, ...)
+#
+# in the G sector. Both are bounded, and their period L makes them independent of the image
+# the head-tail displacement is taken in. On a head cycle of k particles c_q(g) is the Fourier
+# transform of the finite-M density matrix of the open chain, ρ(h, t; (kM - g)τ) with the
+# potential on its beads, averaged over k. test/moves/worm_head_tail.jl samples them.
+
+"""
+Canonical partition functions `Z[n + 1] = Z_n` of n = 0..N ideal particles from the
+closed-cycle weights `z(k)`: Z_n = (1/n) Σ_{k=1}^n z_k Z_{n-k}, Z_0 = 1.
+"""
+function canonical_partition_functions(z, N)
+    Z = zeros(N + 1)
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+    end
+    return Z
+end
+
+"""
+Weights `W[g, k] = W_k(g) Z_{N-k} / Z_N` of the G configurations of `N` ideal particles with
+gap g ≤ `mbar`, the largest gap of the worm, on a head cycle of k particles, from the closed-cycle weights `z(k)` and the
+open-chain weights `open(ℓ)` of ℓ links, both in all dimensions.
+"""
+function g_configuration_weights(z, open, N; mbar, M)
+    Z = canonical_partition_functions(z, N)
+    return [open(k * M - g) * Z[N - k + 1] / Z[N + 1] for g in 1:mbar, k in 1:N]
+end
+
+"""
+Exact probability of the G sector for `N` ideal bosons with `OpenClose(mbar; sector_weight)`
+whose worms have the gaps 1..m̄:
+
+    P(G)/P(Z) = w (4πλ m̄ τ)^(-d/2) / (N m̄) · Σ_g Σ_k W_k(g) Z_{N-k} / Z_N
+"""
+function sector_probability(z, open, N; sector_weight, mbar, λ, τ, d, M)
+    W = g_configuration_weights(z, open, N; mbar, M)
+    r = sector_weight * (4π * λ * mbar * τ)^(-d / 2) / (N * mbar) * sum(W)
+    return r / (1 + r)
+end
+
+"""
+Gap distribution `P[g]` = P(g | G) and head-to-tail moments `c[g, q]` = ⟨cos(2πq(h_a - t_a)/L)⟩
+in the G sector of `N` ideal bosons with gaps 1..`mbar`. `z(k)` and `open(ℓ)` are as in
+`sector_probability`, and `cosine(ℓ, q)` is the moment of one coordinate over an open chain
+of ℓ links. Independent of the sector weight.
+"""
+function head_tail_reference(z, open, cosine, N; mbar, M, harmonics = 2)
+    W = g_configuration_weights(z, open, N; mbar, M)
+    P = vec(sum(W; dims = 2)) ./ sum(W)
+    c = [sum(W[g, k] * cosine(k * M - g, q) for k in 1:N) / sum(W[g, :]) for g in 1:mbar, q in 1:harmonics]
+    return P, c
+end
+
+function matmul(A, B)
+    n = size(A, 1)
+    C = zeros(n, n)
+    for j in 1:n, k in 1:n, i in 1:n
+        C[i, j] += A[i, k] * B[k, j]
+    end
+    return C
+end
+
+"""
+Chains of one coordinate on the ring [-L/2, L/2) with the potential `V` of that cell, by the
+transfer matrix T = ρ_T(τ) e^{-τV} on `n` midpoints, for ℓ = 1..`links`:
+
+- `closed[ℓ]` = Tr T^ℓ, the closed ring of ℓ links;
+- `open[ℓ]` = ∫ e^{-τV(x₀)} (T^ℓ 1)(x₀) dx₀, the open chain of ℓ links and ℓ + 1 beads;
+- `cosine[ℓ, q]` = ⟨cos(2πq(x₀ - x_ℓ)/L)⟩ over that open chain, for q = 1..`harmonics`.
+"""
+function coordinate_chains(V, τ, L, λ, links; n = 240, images = 6, harmonics = 2)
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    e = exp.(-τ .* V.(x))
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    T = [ρ(x[i] - x[j]) * e[j] * dx for i in 1:n, j in 1:n]
+    closed, open, cosine, P = zeros(links), zeros(links), zeros(links, harmonics), copy(T)
+    for ℓ in 1:links
+        ℓ > 1 && (P = matmul(P, T))
+        closed[ℓ] = sum(P[i, i] for i in 1:n)
+        open[ℓ] = dx * sum(e[i] * P[i, j] for i in 1:n, j in 1:n)
+        for q in 1:harmonics
+            k = 2π * q / L
+            cosine[ℓ, q] = dx * sum(e[i] * P[i, j] * cos(k * (x[i] - x[j])) for i in 1:n, j in 1:n) / open[ℓ]
+        end
+    end
+    return closed, open, cosine
+end
+
+# Unit trap with λ = 1/2 in a periodic box of side L: the potential acts on the wrapped
+# coordinate, V = x²/2 on [-L/2, L/2).
+ring_trap_chains(τ, L, links; kwargs...) = coordinate_chains(x -> x^2 / 2, τ, L, 0.5, links; kwargs...)
+
+function ring_trap_sector_probability(β, M, L, d, N; n = 240, kwargs...)
+    τ = β / M
+    closed, open, _ = ring_trap_chains(τ, L, N * M; n)
+    return sector_probability(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; λ = 0.5, τ, d, M, kwargs...)
+end
+
+function ring_trap_head_tail(β, M, L, d, N; mbar, n = 240, harmonics = 2)
+    closed, open, cosine = ring_trap_chains(β / M, L, N * M; n, harmonics)
+    return head_tail_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, (ℓ, q) -> cosine[ℓ, q], N; mbar, M, harmonics)
+end
+
+# Free particles on the torus: a closed cycle sums the momenta 2πm/L, an open chain of
+# image-summed links integrates to the volume whatever its length, and its end-to-end
+# displacement is distributed as ρ_T(ℓτ), whose Fourier coefficient is e^{-λℓτ(2πq/L)²}.
+free_closed_cycle(k, β, L, λ; mmax = 200) = sum(exp(-k * β * λ * (2π * m / L)^2) for m in (-mmax):mmax)
+free_cosine(ℓ, q, τ, L, λ) = exp(-λ * ℓ * τ * (2π * q / L)^2)
+
+function free_sector_probability(β, M, L, λ, d, N; kwargs...)
+    return sector_probability(k -> free_closed_cycle(k, β, L, λ)^d, ℓ -> L^d, N; λ, τ = β / M, d, M, kwargs...)
+end
+
+function free_head_tail(β, M, L, λ, d, N; mbar, harmonics = 2)
+    τ = β / M
+    z(k) = free_closed_cycle(k, β, L, λ)^d
+    return head_tail_reference(z, ℓ -> L^d, (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ), N; mbar, M, harmonics)
+end
+
+# Unbounded trap with λ = 1/2: an open chain of ℓ links and n = ℓ + 1 beads is Gaussian with
+# the tridiagonal precision matrix A, A_ii = (1 or 2)/τ + τω², A_i,i±1 = -1/τ.
+open_chain_diagonal(i, n, τ, ω) = (i == 1 || i == n ? 1 / τ : 2 / τ) + τ * ω^2
+
+"""Weight ∫ Π ρ₀(τ) e^{-τ Σ V} of the open Gaussian chain of ℓ links, by the continuant of A."""
+function open_chain_weight(ℓ, τ, ω)
+    n = ℓ + 1
+    f0, f1 = 1.0, open_chain_diagonal(1, n, τ, ω)
+    for i in 2:n
+        f0, f1 = f1, open_chain_diagonal(i, n, τ, ω) * f1 - f0 / τ^2
+    end
+    return (2π * τ)^(-ℓ / 2) * (2π)^(n / 2) / sqrt(f1)
+end
+
+"""
+Variance of the end-to-end displacement x₀ - x_ℓ of the open Gaussian chain of ℓ links,
+v = uᵀA⁻¹u with u = e₁ - e_n, by a tridiagonal solve. One coordinate of the one-body density
+matrix of the finite-M chain is then the Gaussian of this variance, and its Fourier moment at
+wavenumber k is e^{-k²v/2}.
+"""
+function open_chain_end_variance(ℓ, τ, ω)
+    n = ℓ + 1
+    b = [i == 1 ? 1.0 : i == n ? -1.0 : 0.0 for i in 1:n]
+    c, y = zeros(n), zeros(n)              # forward sweep of the Thomas algorithm
+    off = -1 / τ
+    denominator = open_chain_diagonal(1, n, τ, ω)
+    c[1], y[1] = off / denominator, b[1] / denominator
+    for i in 2:n
+        denominator = open_chain_diagonal(i, n, τ, ω) - off * c[i - 1]
+        c[i] = off / denominator
+        y[i] = (b[i] - off * y[i - 1]) / denominator
+    end
+    for i in (n - 1):-1:1
+        y[i] -= c[i] * y[i + 1]
+    end
+    return y[1] - y[n]
+end
+
+"""
+Bound on the inverse acceptance of Close (docs/derivations.md §12.5) on a torus of side `L`
+in `d` dimensions, with a potential of at most `vmax` on the cell and gaps 1..`mbar`:
+
+    1/A_close ≤ max_g w (g/m̄)^{d/2} ρ̃_g(L/2)^{-d} e^{τ(g-1)vmax},  ρ̃_g(u) = Σ_n e^{-(u+nL)²/(4λgτ)}
+
+A G configuration closes at each attempt with at least the inverse of this probability, so
+the time spent in G has every moment.
+"""
+function close_ratio_bound(; L, λ, τ, d, sector_weight, mbar, vmax, images = 6)
+    return maximum(1:mbar) do g
+        ρ̃ = sum(exp(-(L / 2 + m * L)^2 / (4λ * g * τ)) for m in (-images):images)
+        sector_weight * (g / mbar)^(d / 2) * ρ̃^(-d) * exp(τ * (g - 1) * vmax)
+    end
+end
+
+"""
+Fraction of samples in the G sector with the error from independent replicas. Only `measure!`
+runs, so the sector weight keeps the value it was built with. `build(r)` builds replica r.
+"""
+function g_fraction(build, moves; replicas = 12, samples = 40_000)
+    means = map(1:replicas) do r
+        s = build(r)
+        mv = moves()
+        measure!(s, mv, (); steps = 20_000)
+        count = 0
+        for _ in 1:samples
+            measure!(s, mv, (); steps = 5)
+            count += sector(s) == Sector.G
+        end
+        count / samples
+    end
+    m = sum(means) / replicas
+    return m, sqrt(sum(abs2, means .- m) / (replicas - 1) / replicas)
+end

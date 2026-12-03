@@ -171,6 +171,42 @@ sector(s::System) = s.worm.gap == 0 ? Sector.Z : Sector.G
 worm_open(s::System) = s.worm.gap > 0
 
 """
+    worm_gap(s::System) -> Int
+
+Number of links missing from the open worldline: the head is `worm_gap(s)` links before the
+tail along the chain, and the `worm_gap(s) - 1` beads between them are absent. It lies in
+1..m̄ in [`Sector.G`](@ref Sector), with m̄ the largest gap of the [`OpenClose`](@ref) that
+opened the worm, and is 0 in `Sector.Z`.
+"""
+worm_gap(s::System) = s.worm.gap
+
+"""
+    worm_head(s::System) -> @NamedTuple{particle::Int, slice::Int}
+
+The head of the open worldline in [`Sector.G`](@ref Sector): its position is
+`positions(s)[:, slice, particle]`, and its outgoing link is the first absent one. Throws an
+`ArgumentError` in `Sector.Z`, where every worldline is closed.
+"""
+function worm_head(s::System)
+    worm_open(s) || throw(ArgumentError("the worm head is defined in Sector.G only"))
+    return (particle = s.worm.head, slice = s.worm.slice)
+end
+
+"""
+    worm_tail(s::System) -> @NamedTuple{particle::Int, slice::Int}
+
+The tail of the open worldline in [`Sector.G`](@ref Sector), the bead [`worm_gap`](@ref)
+links after the head along the chain: its position is `positions(s)[:, slice, particle]`, and
+its incoming link is the last absent one. It lies on the head's particle or, past slice M, on
+the particle that follows it in the permutation. Throws an `ArgumentError` in `Sector.Z`.
+"""
+function worm_tail(s::System)
+    worm_open(s) || throw(ArgumentError("the worm tail is defined in Sector.G only"))
+    j = s.worm.slice + s.worm.gap
+    return j <= s.M ? (particle = s.worm.head, slice = j) : (particle = s.next[s.worm.head], slice = j - s.M)
+end
+
+"""
 Whether the link from bead `j` of particle `q` to its successor is present. In the G sector
 the links at chain positions slice .. slice + gap - 1 from the head are absent; as gap < M
 they lie on the head's particle and, past slice M, on its successor.

@@ -145,32 +145,5 @@ function trapped_bosons_rotation(β, M, d, N)
     return 1 - I / I_cl, I, I_cl
 end
 
-# Worm algorithm (docs/derivations.md §12). An open chain of ℓ links and ℓ + 1 beads has the
-# Gaussian weight ∫ ∏ρ₀(τ) e^{-τ Σ V}, a tridiagonal determinant evaluated by its continuant.
-function open_chain_weight(ℓ, τ, ω)
-    n = ℓ + 1
-    diagonal(i) = (i == 1 || i == n ? 1 / τ : 2 / τ) + τ * ω^2
-    f0, f1 = 1.0, diagonal(1)
-    for i in 2:n
-        f0, f1 = f1, diagonal(i) * f1 - f0 / τ^2
-    end
-    return (2π * τ)^(-ℓ / 2) * (2π)^(n / 2) / sqrt(f1)
-end
-
-"""
-Exact probability of the G sector for one particle in the d-dimensional trap
-V = ω² r²/2 - shift, with `OpenClose(mbar; weight)`, whose worms have gaps 1..m̄:
-P(G)/P(Z) = C·M·Σ_g e^{τ shift (1-g)} w(M-g)^d / z^d, where
-C = weight (4πλ m̄ τ)^(-d/2) / (M m̄), w the open-chain and z the closed-chain weight, and the
-shift enters through the g - 1 beads that a worm of gap g lacks.
-"""
-function worm_sector_probability(β, M, d; weight, mbar, ω = 1.0, shift = 0.0)
-    τ = β / M
-    z = exp(mode_lnz(periodic(M), τ, ω))
-    r = weight * (2π * mbar * τ)^(-d / 2) / mbar *
-        sum(exp(τ * shift * (1 - g)) * open_chain_weight(M - g, τ, ω)^d for g in 1:mbar) / z^d
-    return r / (1 + r)
-end
-
 """`true` when an estimate `(value, error)` lies within `nσ` standard errors of `exact`."""
 agrees(est, exact; nσ = 4) = abs(est[1] - exact) < nσ * est[2]
