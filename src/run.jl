@@ -37,10 +37,10 @@ function check_sector(s::System, moves::Tuple)
     return nothing
 end
 
-check_all(::Tuple{}, ::System) = nothing
-function check_all(observables::Tuple, s::System)
-    check_observable(first(observables), s)
-    return check_all(Base.tail(observables), s)
+check_all(::Tuple{}, ::System, ::Tuple) = nothing
+function check_all(observables::Tuple, s::System, moves::Tuple)
+    check_observable(first(observables), s, moves)
+    return check_all(Base.tail(observables), s, moves)
 end
 
 settle_all!(::Tuple{}) = nothing
@@ -61,16 +61,18 @@ function check_tuned_all(moves::Tuple)
     return check_tuned_all(Base.tail(moves))
 end
 
-observe_all!(::Tuple{}, ::System) = nothing
-function observe_all!(observables::Tuple, s::System)
-    observe!(first(observables), s)
-    return observe_all!(Base.tail(observables), s)
+# Each observable takes the sample if it observes the current sector (`observes`).
+observe_all!(::Tuple{}, ::System, ::Sector.T) = nothing
+function observe_all!(observables::Tuple, s::System, current::Sector.T)
+    o = first(observables)
+    observes(o, current) && observe!(o, s)
+    return observe_all!(Base.tail(observables), s, current)
 end
 
 function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observables::Tuple, every::Int, tune::Bool)
     for step in 1:steps
         select_and_step!(moves, cumulative, rand(s.rng), s, tune)
-        step % every == 0 && !worm_open(s) && observe_all!(observables, s)
+        step % every == 0 && observe_all!(observables, s, sector(s))
     end
     return s
 end
@@ -102,8 +104,11 @@ weight, and take one sample of every observable after each `every` moves. `obser
 tuple or a named tuple, so results can be read by name; each must have been built for a
 system of the same shape as `s`. Pass `()` to advance the chain without observing.
 
-Samples are taken in the Z sector only: while a worm is open ([`sector`](@ref)) the
-scheduled sample is skipped, and moves that do not act in the current sector
+Observables of closed configurations take their samples in the Z sector only: while a worm
+is open ([`sector`](@ref)) their scheduled sample is skipped. The G-sector estimators
+([`GreensFunction`](@ref), [`OneBodyDensityMatrix`](@ref), [`CondensateFraction`](@ref))
+take every scheduled sample, in both sectors, and must have been built with `moves`. Moves
+that do not act in the current sector
 ([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref) in the Z
 sector) leave the configuration unchanged and are not counted as attempts.
 [`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) act in both. If no move acts
@@ -115,8 +120,8 @@ how to continue.
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    check_all(observables, s)
     cumulative = cumulative_weights(moves)
+    check_all(observables, s, moves)
     check_sector(s, moves)
     check_tuned_all(moves)
     return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)

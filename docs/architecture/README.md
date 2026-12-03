@@ -20,7 +20,7 @@ each under the file that defines it. Both are review rules.
 | `system.jl` | the configuration and every write to it; `positions` and `permutation` are read-only views | `System`, `nparticles`, `nslices`, `timestep`, `rng_seed`, `positions`, `permutation`, `check_invariants`, `Sector`, `sector`, `worm_head`, `worm_tail`, `worm_gap` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_rate`, `attempts` |
-| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `WindingSuperfluidFraction`, `RotationalSuperfluidFraction`, `distribution`, `observe!` |
+| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `WindingSuperfluidFraction`, `RotationalSuperfluidFraction`, `GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`, `distribution`, `observe!` |
 | `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!` |
 
 ```
@@ -48,7 +48,7 @@ configuration, and the driver `run.jl` is the only file that knows both.
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
 | RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
 | move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
-| accumulated samples | each observable | | `observe!` |
+| accumulated samples | each observable; a G-sector estimator also holds the `OpenClose` whose C it divides by ([0031](decisions/0031-g-sector-estimators.md)) | | `observe!` |
 
 `PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
 after every workload.

@@ -1,6 +1,6 @@
 # The worm algorithm's sector bookkeeping as seen through the public API: the initial sector,
-# argument validation, which moves act in which sector, and that measurements are taken in
-# the Z sector only.
+# argument validation, which moves act in which sector, and that observables of closed
+# configurations are measured in the Z sector only.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 

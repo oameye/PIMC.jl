@@ -712,6 +712,19 @@ function check_tuned(move::OpenClose)
     )
 end
 
+"""Largest gap m̄ of the worms that `move` opens in `s`: its `slices`, at most M - 1."""
+largest_gap(move::OpenClose, s::System) = clamp(move.slices, 1, s.M - 1)
+
+"""
+Constant C = w (4πλm̄τ)^(-d/2) / (N M m̄) of the G-sector weight relative to the Z sector
+(docs/derivations.md §12), at the current sector weight w of `move` and its largest gap m̄
+in `s`. The G-sector estimators divide by it (§12.7).
+"""
+function sector_constant(move::OpenClose, s::System)
+    mbar = largest_gap(move, s)
+    return move.sector_weight * (4π * s.λ * mbar * s.τ)^(-s.dim / 2) / (s.N * s.M * mbar)
+end
+
 # ln[ρ₀(h, t; gτ) / (C N M m̄)] for head–tail squared distance rr; the close acceptance factor
 log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
     0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
@@ -737,7 +750,7 @@ function attempt!(move::OpenClose, s::System)
         move.window_open += 1
         return close_worm!(move, s)
     end
-    mbar = clamp(move.slices, 1, s.M - 1)
+    mbar = largest_gap(move, s)
     rng, w = s.rng, s.work
     p = rand(rng, 1:s.N)
     j = rand(rng, 1:s.M)

@@ -25,6 +25,7 @@ export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
 export thermalise!, measure!, to_sector!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
+export GreensFunction, OneBodyDensityMatrix, CondensateFraction
 export estimate, distribution
 
 # Extension interface for user potentials, interactions and observables, and building blocks.

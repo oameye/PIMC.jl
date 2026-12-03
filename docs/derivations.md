@@ -2,7 +2,8 @@
 
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator (its
-table, τ derivative and validity range, §10), the canonical worm algorithm (§12), the
+table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
+estimators (§12), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
 fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
@@ -669,9 +670,10 @@ weight of Y is the product of §1 over the present beads and links only:
 with a constant C > 0. Any C and any m̄ leave the Z-sector conditional distribution equal to
 §1, because Z and G configurations are disjoint and both only say which G configurations
 exist and what they weigh. An open worm records its m̄ (`Worm`), so every move that changes
-the gap sees the same limit. Measurements
-are therefore taken in the Z sector only (`measure!` skips the G sector), and C only controls
-how long the chain stays in G. The code writes
+the gap sees the same limit. Observables of closed configurations are therefore measured in
+the Z sector only (`measure!` skips their samples in G), and for them C only controls how
+long the chain stays in G. The G-sector estimators of §12.7 divide by C, which makes the
+ratio of the two sectors a physical quantity. The code writes
 
     C = w (4πλm̄τ)^{-d/2} / (N M m̄)
 
@@ -1056,6 +1058,88 @@ torus of §12.5 with m̄ = 5 and m̄ = 3, of one and three bosons there with `wo
 (m̄ = M/2), and of three free bosons on the torus of §12.5 with an explicit move set and with
 `worm_moves`, against the exact values, with errors from 24 independent replicas.
 
+### 12.7 G-sector estimators (`GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`)
+
+The ratio of the G and Z sectors is the Green's function, once the constant C is divided
+out. We first derive the relation and then the three estimators.
+
+**The ratio of the sectors.** Write G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ for 0 < t < β, with
+ψ†(y, t) = e^{tH} ψ†(y) e^{-tH}: a particle is removed at x at time 0 and restored at y at
+time t, and the other N - 1 particles propagate in between. In first quantisation
+Z_N G(x, y; t) = Tr[e^{-(β-t)H_N} ψ†(y) e^{-tH_{N-1}} ψ(x)] is a path integral over N - 1
+closed worldlines and one open worldline that ends at x at time 0 and starts at y at time t.
+The G configurations of §12 with head h at x, tail t at y and gap g are exactly its
+discretisation at t = gτ: the head is the last bead before the gap, the tail the first after
+it, and the g links and g - 1 beads in between are absent. Summing the extended weight of §12
+over the G configurations with gap g and fixed ends, the N choices of the head particle cancel
+the 1/N! of the bosonic sum, and the M choices of the head slice are equal by translation in
+imaginary time. Hence
+
+    P(G, g, h ∈ dx, t ∈ dy) / P(Z) = C M G_M(x, y; gτ) dx dy ,
+
+which defines the finite-M Green's function G_M. For ideal particles it is
+G_M(x, y; gτ) = Σ_k ρ_ℓ(x, y) Z_{N-k}/Z_N with ρ_ℓ the open chain of ℓ = kM - g links of
+§12.5 between the fixed ends, so ∫∫ G_M = Σ_k W_k(g) Z_{N-k}/Z_N. Summing over g reproduces
+P(G)/P(Z) of §12.5, and at t = 0 the same sum with ∫ dx over the diagonal would give
+Σ_k z_k Z_{N-k}/Z_N = N, the normalisation of the one-body density matrix. The relation
+holds for every sector weight w and every largest gap m̄; only the range of the gaps
+depends on m̄.
+
+Two conventions of G_M follow from the extended weight. First, the head and the tail carry
+the full bead weight e^{-τV}, so the open chain is e^{-τV(x)} ⟨x| (e^{-τK} e^{-τV})^ℓ |y⟩,
+which is e^{-τ[V(x) + V(y)]/2} times the symmetric Trotter form ⟨x| (e^{-τV/2} e^{-τK} e^{-τV/2})^ℓ |y⟩
+of the textbook estimator. The two are the same for a uniform system and differ at order τ
+under a potential. Under `TakahashiImada` V is the effective potential W of §17 and the ends
+are read unshifted, so the estimators are not of fourth order there. Second, t ≥ τ: the
+smallest gap is one link, and the equal-time density matrix is the limit t → 0.
+
+**Estimator.** A sample is taken at every scheduled step in either sector. A closed
+configuration contributes b = 1, an open one a = f(h, t, g)/(C M) and b = 0, where f is the
+quantity estimated. The ratio of the means is
+
+    ⟨a⟩ / ⟨b⟩ = Σ_g ∫∫ f(x, y, g) G_M(x, y; gτ) dx dy ,
+
+an unbiased ratio of two averages over one chain, whose error the `RatioAccumulator` gives
+by the delta method with blocking (§16). C is that of the sector weight of the current
+`measure!` call, which is frozen there. Calls with different weights pool correctly, because
+each sample estimates P(Z) G_M in its numerator and P(Z) in its denominator. The largest gap,
+however, fixes which gaps exist, so `measure!` refuses a worm opened with another m̄ and an
+estimator built with another `OpenClose` than the one it runs with.
+
+- **`GreensFunction`**: f = [g = g′]/L^d for each g′ = 1..m̄, which is
+  G(g′τ) = L^{-d} ∫∫ G_M(x, y; g′τ) dx dy = ⟨a₀†(g′τ) a₀(0)⟩ for the uniform mode
+  a₀ = L^{-d/2} ∫ ψ of the box. For ideal bosons G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d); on the
+  torus W_k(g) = L^d and G = Σ_k Z_{N-k}/Z_N, the canonical occupation n₀ of the
+  zero-momentum mode, at every g.
+- **`CondensateFraction`**: f = [g = 1]/(N L^d), which is G(τ)/N. On a torus the occupation
+  of the zero-momentum mode per particle is the condensate fraction of the finite box. It is
+  also (1/N) ∫ n(r) dr over the box with n of the next item, and in the thermodynamic limit,
+  where n(r) tends to a constant at long range, that constant. For ideal bosons it is exact at
+  every τ; with interactions G(τ) differs from G(0) = n₀ at order τ (e.g., by e^{τμ} for a
+  condensate with chemical potential μ). A confining potential has no zero-momentum mode, so
+  the estimator is refused there.
+- **`OneBodyDensityMatrix`**: f = [g = 1] [|h - t| ∈ bin] / (N v_bin), with the minimum-image
+  distance and v_bin the volume of the spherical shell of the bin, which gives the shell
+  average of n(r) = (1/N) ∫ G_M(x + r, x; τ) dx. Every shell lies in the minimum-image cell
+  when r_max ≤ L/2, which the constructor requires. In units of the density n(0) → 1 as
+  τ → 0. For free bosons on the ring n(r) = (L/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, whose
+  shell integrals are sums of error functions over the images.
+
+The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
+bounded, for the same reason as for the G fraction.
+
+**Validated by** `test/observables/worm_estimators.jl`: G(gτ) at every gap for one, two and
+three bosons in the unit trap on the torus of §12.5 (β = 3, M = 6, L = 3, d = 2) with
+m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(gτ) and the
+condensate fraction of one and three free bosons on the torus of §12.5 in two dimensions,
+with an explicit move set and with `worm_moves`, and of three in one dimension; G(gτ) and the
+condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
+side 2.5, where G falls by a quarter per time step, so the condensate fraction is pinned to
+the gap of one link (on the free torus G does not depend on g); and n(r) of
+one and three free bosons on the ring of side 2.5. The references are in
+`test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
+in-chain error of the condensate fraction is compared with their spread.
+
 ## 13. Winding number (`WindingNumber`)
 
 Follow a permutation cycle of k particles through its kM links in unwrapped coordinates,
@@ -1120,7 +1204,7 @@ Two properties follow.
   `Permute` and the closing moves of the worm draw the image of the end point with its
   exact weight (§3), so no dedicated winding move is needed.
 
-W belongs to closed paths; `measure!` samples in the Z sector only.
+W belongs to closed paths; `measure!` samples it in the Z sector only.
 
 **Exact reference.** For ideal bosons a cycle of k particles is one free path of length kβ.
 A twist φ of the boundary condition along one coordinate multiplies a path of winding W by
