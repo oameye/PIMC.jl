@@ -106,7 +106,8 @@ minimum-image difference of x and y and n running over the periodic images of ev
 coordinate. It is the weight that every move gives a segment of several links. The result
 agrees with the exact image sum to a few units in the last place for every Δ, and it is
 -|Δ|²/4λt when no other image can change the sum in double precision (`IMAGES_VANISH`).
-Requires (64 L)² ≥ 160 λt, the bound under which the images beyond 64 box lengths vanish.
+The sum stops at 64 box lengths: for (64 L)² < 160 λt the images beyond them still carry
+weight and are left out.
 """
 @inline function torus_log_propagator(x::AbstractVector{Float64}, y::AbstractVector{Float64}, L::Float64, λ::Float64, t::Float64)
     c = 1 / (4 * λ * t)
