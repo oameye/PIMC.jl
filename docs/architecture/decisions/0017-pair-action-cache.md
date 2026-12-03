@@ -48,6 +48,32 @@ Measured and not adopted for `Displace`:
 - Skipping the refresh of a cycle pair link whose geometry (|r|², |r′|², |r - r′|²) is bit-identical before and after the shift. A common shift leaves 55 % of them identical on the contact workload, but each link then needs a second geometry; the estimated saving is about 3 % of an attempt.
 - A tolerance in `check_invariants`, lazy refresh and a relative storage of cycles: see Not adopted.
 
+### A tolerance in `check_invariants`
+
+Dropping `refresh_cycle_pairs!` needs `check_invariants` to accept a cache entry that differs from the recomputed action by the rounding of a common shift. Over 2000 random shifts of every particle of thermalised configurations (L = 16, eps(L) = 3.6 × 10⁻¹⁵), a separation changed by at most 4.3 × 10⁻¹⁵. The pair action changed on 27 % of the links of `contact_N8_M20` (largest change 1.6 × 10⁻¹⁵), 12 % of `hardcore_N16_M20` (6.7 × 10⁻¹⁵) and 73 % of `pair_N2_M10` (3.1 × 10⁻¹⁶). A tolerance is sound only if it bounds |u(g′) - u(g)| for every geometry g and every change g′ of that size, for every interaction:
+
+- `NoInteraction`: zero.
+- `HarmonicInteraction`: u = -τκ(|r|² + |r′|²)/4 is smooth, and |Δu| ≤ τκ(|r| + |r′|)δ/2 ≤ τκ√d L δ/2 for a change δ of each separation.
+- `ContactPropagator`: no bound. Its action has two steps and one singularity, and one unit in the last place can cross each of them:
+  - the hard core: u(a², ·) is finite (-10.96 for a link of zero length at contact on `contact_N8_M20`, -2.91 on `hardcore_N16_M20`), and u(prevfloat(a²), ·) = -Inf;
+  - the edge of the table: the action is 0 beyond rmax. On `hardcore_N16_M20` (rmax = 2, σ = 0.1) |u(rmax², ·)| reaches 10.2. The height of this step depends on the rmax the user chooses;
+  - the edge of the region where the upper-branch propagator ρ₀ + T is negative: there u = log1p(T/ρ₀) → -∞, and |∂u/∂r| grows like 1/e^u. A random search found 2.9 × 10⁶ at e^u = 1.9 × 10⁻⁶ on `contact_N8_M20` and 6.6 × 10⁶ at e^u = 2.3 × 10⁻⁷ on `hardcore_N16_M20`. A tolerance on the weight e^u instead of u removes this one, not the steps.
+- A user interaction: the interface admits any function of (|r|², |r′|², |r - r′|²). A rule would be a new contract, a bound on the gradient of the weight with no steps, and the shipped contact propagator does not meet it.
+
+A tolerance of, say, 10⁻¹² in u would pass every case measured, but only because no measured configuration had a separation within a few ulp of a step. That is a probability, not a bound. Within it, the check would also accept a stale entry of the same size from a real bookkeeping error.
+
+What the refresh costs, base against `refresh_cycle_pairs!` emptied, in alternating processes (three rounds, minimum, Julia 1.13.4, one thread, on a machine loaded by other jobs, where rounds varied by up to 40 %):
+
+| workload | `Moves / Displace`, µs/attempt | `Sweeps`, ms per 1000 steps |
+|---|---|---|
+| contact_N8_M20 | 11.6 → 10.2 (×0.88) | 7.93 → 7.33 (×0.92) |
+| hardcore_N16_M20 | 14.8 → 14.6 (×0.98) | 13.8 → 12.9 (×0.94) |
+| pair_N2_M10 | 0.243 → 0.237 (×0.98) | 0.406 → 0.386 (×0.95) |
+| worm_contact_N4_M12 | 0.984 → 0.952 (×0.97) | 0.836 → 0.770 (×0.92) |
+| worm_N4_M16 | 1.07 → 0.89 (×0.83) | 0.548 → 0.491 (×0.90) |
+
+The same steps matter for the acceptance of `Displace`, which takes the change of the pair action within the cycle to be zero. At a step that change is not zero. If a separation within the cycle lies within a few ulp of a or of rmax, the move can accept a configuration whose refreshed entry is `-Inf` or has jumped by up to the height of the table edge. The refresh records the new value, so the cache stays exact, and the next move that changes such a link sees it. The refresh does not make the acceptance exact. Its job is to keep the cache equal to the action of the stored positions, which the exact check verifies.
+
 ## Consequences
 
 - Memory is 2 N² M floats for an interacting system (cache and trial buffer) and none otherwise. A neighbour structure is needed before N reaches the thousands.
@@ -57,7 +83,7 @@ Measured and not adopted for `Displace`:
 
 ## Not adopted
 
-- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. Near a hard core the action is ill-conditioned, and the exact check is the guard that found the rounding issue in the first place. The refresh is 6.4 µs for a cycle of 5 on the contact workload, about 14 % of a `Displace` attempt there after acceptance and cycle choice, and nothing for cycles of one.
+- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. No sound bound exists for `ContactPropagator`. Its action steps to `-Inf` at the hard core and to 0 at the edge of its table, and its gradient is unbounded where the propagator approaches zero. A rounding of the positions can therefore change a cache entry by any amount, and no rule could cover a user interaction without a new smoothness contract (Measured, above). The exact check is also the guard that found the rounding issue in the first place. The refresh costs 2 % to 17 % of a `Displace` attempt and 5 % to 10 % of a sweep on the interacting workloads measured.
 - Refreshing the entries inside a displaced cycle lazily, when a later move first reads them: every read of the cache would test a stale mark, a cost on every move for a saving on one.
 - Storing a cycle relative to one bead, so that a common shift keeps its separations exact: it changes the representation that every move and observable reads.
 - Skipping the trial buffer and commit for a cheap pair action: the cache must stay exact for the window moves, so the entries would be recomputed on acceptance at the cost of the evaluation they replace.
