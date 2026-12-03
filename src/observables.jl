@@ -1004,17 +1004,17 @@ system in the periodic box it is the compressibility of the fluid. A trapped sys
 volume of its own, so there κ_T⟨N⟩²/V = β⟨δN²⟩ = ∂⟨N⟩/∂μ is the quantity to read. Throws an
 `ArgumentError` in the [`Canonical`](@ref) ensemble, where N does not fluctuate.
 
-`estimate(k)` returns κ_T with its error, from the blocked variance of the series
+`estimate(k)` returns κ_T with its error, from the batch-means variance of the series
 ∂κ_T/∂⟨N²⟩ N² + ∂κ_T/∂⟨N⟩ N to first order in the errors of the two means (delta method), as for
 the ratio of [`RatioAccumulator`](@ref).
 
 The particle number moves only through insert and remove, and a worldline inside an exchange
 cycle cannot be removed, so N mixes slowly near condensation: its autocorrelation time grows
-with βμ, with the dimension and with the volume. The blocked error is reliable only when the
+with βμ, with the dimension and with the volume. The error is reliable only when the
 run spans about 10³ of those times. A shorter run that stays near the capacity reports a κ_T
 that is too small together with an error that is too small; ideal bosons in a 2D trap at
 β = 12 with ⟨N⟩ = 6.6 of 8 gave errors seven times too small after 4·10⁵ steps. Independent
-replicas show it: compare their spread with the blocked error.
+replicas show it: compare their spread with the in-chain error.
 """
 struct Compressibility
     βV::Float64               # β L^d, the factor of the variance in κ_T
@@ -1043,11 +1043,11 @@ function estimate(k::Compressibility)
     acc = k.moments
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    a, b = acc.numerator.total / n, acc.denominator.total / n   # ⟨N²⟩ and ⟨N⟩
+    a, b = means(acc)                                 # ⟨N²⟩ and ⟨N⟩
     b != 0 || throw(ArgumentError("the mean particle number is zero"))
     κ = k.βV * (a - b^2) / b^2
     ca, cb = k.βV / b^2, -2 * k.βV * a / b^3          # ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩
-    err, effective_samples = blocked_error(level -> combined_variance(acc, level, ca, cb), acc.numerator.counts)
+    err, effective_samples = linear_error(acc, ca, cb)
     return (; mean = κ, error = err, effective_samples)
 end
 

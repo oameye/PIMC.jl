@@ -1,175 +1,11 @@
-const NLEVELS = 40
-# Fewest blocks a level needs for its standard error to count in the estimate.
-const MIN_BLOCKS = 32
+# Error analysis of correlated series by batch means with a doubling block length
+# (docs/derivations.md §16). One store of block sums, `HistogramAccumulator`, serves the
+# histograms and profiles read by `distribution` and the scalar accumulators read by
+# `estimate`.
 
-"""
-    BinningAccumulator()
-
-Online blocking analysis of a correlated time series in constant memory. Level `l` holds
-the sum and the sum of squares of the deviations from the first sample of the block means
-over blocks of `2^(l-1)` samples; while its count is odd it also holds the last block mean,
-waiting for a partner. Deviations from the first sample keep the variances free of
-cancellation, and make them exactly zero for a constant series. The error estimate is
-the largest standard error over levels that still hold at least 32 blocks, which is the
-plateau value once blocks are longer than the autocorrelation time.
-"""
-mutable struct BinningAccumulator
-    const deviations::Vector{Float64}
-    const squares::Vector{Float64}
-    const counts::Vector{Int}
-    const pending::Vector{Float64}
-    total::Float64
-    shift::Float64
-    BinningAccumulator() = new(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), 0.0, 0.0)
-end
-
-function Base.push!(acc::BinningAccumulator, x::Float64)
-    acc.counts[1] == 0 && (acc.shift = x)
-    acc.total += x
-    level = 1
-    # bounds: the only constructor gives every vector NLEVELS entries, and level <= NLEVELS
-    @inbounds while level <= NLEVELS
-        y = x - acc.shift
-        acc.deviations[level] += y
-        acc.squares[level] += y * y
-        acc.counts[level] += 1
-        if iseven(acc.counts[level])
-            x = (acc.pending[level] + x) / 2   # completes a block of the next level
-            level += 1
-        else
-            acc.pending[level] = x
-            break
-        end
-    end
-    return acc
-end
-
-Base.length(acc::BinningAccumulator) = acc.counts[1]
-
-# Unbiased variance of the block means of `level`, from the deviations from the first sample.
-function block_variance(acc::BinningAccumulator, level::Int)
-    k = acc.counts[level]
-    μ = acc.deviations[level] / k
-    return max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
-end
-
-"""
-    estimate(acc::BinningAccumulator) -> (; mean, error, effective_samples)
-    estimate(observable) -> (; mean, error, effective_samples)
-
-Mean of all samples, its standard error corrected for autocorrelation by blocking, and the
-effective sample size, the number of independent samples that error stands for. For an
-observable it is the estimate of its scalar: the energy, the mean square pair distance, the
-exchange fraction.
-
-The error is the largest standard error over the levels that hold at least 32 blocks, and
-never less than the naive error σ/√n of the n samples, σ² their sample variance. The
-effective sample size is n_eff = σ²/error², between 0 and n; n/n_eff is the statistical
-inefficiency, 2τ_int for an integrated autocorrelation time τ_int in samples.
-
-The error is reliable only when n_eff is large. A run not much longer than its
-autocorrelation time reports too small an error, and since a level counts only with 32
-blocks, its n_eff then stays near 32 to 64. On series with a known variance of the mean, the
-pulls (mean - exact)/error have a variance above 100 for n_eff below 40, 2 to 15 for n_eff
-from 40 to 64, 1.2 to 1.4 from 64 to 200, and 0.9 to 1.05 above 200: the error is unreliable
-below n_eff ≈ 40 and calibrated above n_eff ≈ 200. A series without fluctuations, such as an
-exchange fraction that never changed, reports error 0 and n_eff = 0, never a perfect
-measurement.
-"""
-function estimate(acc::BinningAccumulator)
-    n = acc.counts[1]
-    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    variance = level -> block_variance(acc, level)
-    err, effective_samples = blocked_error(variance, acc.counts)
-    return (; mean = acc.total / n, error = err, effective_samples)
-end
-
-"""
-Standard error of the mean and effective sample size of a series of `n = counts[1]`
-samples, from the unbiased variance `variance(level)` of its block means at each level: the
-largest standard error over level 1 and the levels that hold at least 32 blocks, and
-n_eff = variance(1)/error², or 0 when the error is 0.
-"""
-function blocked_error(variance::F, counts::Vector{Int}) where {F}
-    v₁ = variance(1)
-    err = sqrt(v₁ / counts[1])
-    for level in 2:NLEVELS
-        k = counts[level]
-        k >= MIN_BLOCKS || break
-        err = max(err, sqrt(variance(level) / k))
-    end
-    effective_samples = err > 0 ? v₁ / err^2 : 0.0
-    return err, effective_samples
-end
-
-"""
-    RatioAccumulator()
-
-Blocking analysis of the ratio ⟨a⟩/⟨b⟩ of the means of two series sampled together, for an
-estimator that is a quotient of two averages. Its error is that of the linearised series
-(a - R b)/⟨b⟩ with R the ratio (delta method), taken by the same blocking as
-[`BinningAccumulator`](@ref): at each level the variance of a - R b follows from the block
-variances of a, b and a + b.
-"""
-struct RatioAccumulator
-    numerator::BinningAccumulator
-    denominator::BinningAccumulator
-    sum::BinningAccumulator
-    RatioAccumulator() = new(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
-end
-
-function Base.push!(acc::RatioAccumulator, a::Float64, b::Float64)
-    push!(acc.numerator, a)
-    push!(acc.denominator, b)
-    push!(acc.sum, a + b)
-    return acc
-end
-
-Base.length(acc::RatioAccumulator) = length(acc.numerator)
-
-"""
-    estimate(acc::RatioAccumulator) -> (; mean, error, effective_samples)
-
-The ratio R = ⟨a⟩/⟨b⟩ of the means, its standard error and its effective sample size, all
-three those of the linearised series (a - R b)/⟨b⟩ under the blocking of
-[`BinningAccumulator`](@ref). The error is the largest over the levels that hold at least
-32 blocks, and never less than the naive error σ/√n of that series; the effective sample
-size is σ²/error², with σ² the sample variance of the linearised series, so it means what
-it means for a single series: n_eff well above 200 for a calibrated error, and 0 when the
-error is 0.
-"""
-function estimate(acc::RatioAccumulator)
-    n = length(acc)
-    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
-    b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
-    R = ā / b̄
-    variance = level -> linearised_variance(acc, level, R) / b̄^2
-    err, effective_samples = blocked_error(variance, acc.numerator.counts)
-    return (; mean = R, error = err, effective_samples)
-end
-
-"""
-Variance of the block means of a - R b at `level`, from the block variances of a, b and
-a + b: Var(a) - 2R Cov(a, b) + R² Var(b), with Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2.
-Clamped at zero, which rounding can undershoot when a - R b barely fluctuates.
-"""
-linearised_variance(acc::RatioAccumulator, level::Int, R::Float64) = combined_variance(acc, level, 1.0, -R)
-
-"""
-Variance of the block means of ca·a + cb·b at `level`, from the block variances of a, b and
-a + b: ca² Var(a) + 2 ca cb Cov(a, b) + cb² Var(b), with Cov(a, b) as in
-`linearised_variance`, clamped at zero.
-"""
-function combined_variance(acc::RatioAccumulator, level::Int, ca::Float64, cb::Float64)
-    va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
-    covariance = (block_variance(acc.sum, level) - va - vb) / 2
-    return max(ca^2 * va + 2 * ca * cb * covariance + cb^2 * vb, 0.0)
-end
-
-# Block histograms a `HistogramAccumulator` holds: twice the fewest blocks an error rests on,
-# so that merging pairs of a full set leaves `MIN_BLOCKS`.
-const NBLOCKS = 2 * MIN_BLOCKS
+# Blocks a `HistogramAccumulator` holds. Merging pairs of a full set leaves half of them, so
+# an error rests on NBLOCKS ÷ 2 to NBLOCKS - 1 complete blocks.
+const NBLOCKS = 64
 
 """
     HistogramAccumulator(npoints; denominators = 1)
@@ -181,14 +17,16 @@ averages, ⟨aᵢ⟩/⟨bᵢ⟩, sampled together. Each sample adds to the numer
 [`end_sample!`](@ref PIMC.end_sample!). With `denominators = 1` every point shares one
 denominator, such as the number of samples or of closed configurations; with
 `denominators = npoints` point i has its own, such as the density of the bin of a local
-fraction. Throws an `ArgumentError` for any other count.
+fraction. Throws an `ArgumentError` for any other count, or for fewer than one point.
 
 The samples are summed into consecutive blocks of equal length, 64 of them: when every block
 is complete, neighbours are merged in pairs and the block length doubles, so a run of any
-length ends with 32 to 63 complete blocks, each as long as the run divided by that number.
-The memory is 64 histograms of numerators and 64 of denominators, whatever the run length,
-and a sample costs only its additions, as for a histogram of means; the error of each point
-follows from the spread of its block means ([`estimate`](@ref)).
+length from 32 samples on ends with 32 to 63 complete blocks, each as long as the run divided
+by that number. The memory is 64 histograms of numerators and 64 of denominators, 512 bytes
+per point and per denominator, whatever the run length, and a sample costs only its
+additions; the error of each point follows from the spread of its block means
+([`estimate`](@ref)). Read with `estimate(acc) -> (; mean, error)` and `length(acc)`, the
+number of samples.
 """
 mutable struct HistogramAccumulator
     const numerators::Matrix{Float64}    # npoints × NBLOCKS: numerator sums of each block
@@ -207,7 +45,8 @@ end
 """
     add_numerator!(acc::HistogramAccumulator, i, a)
 
-Add `a` to the numerator of point `i` in the current sample.
+Add `a` to the numerator of point `i` in the current sample. Throws a `BoundsError` for a
+point outside `1:npoints` unless called under `@inbounds`.
 """
 Base.@propagate_inbounds function add_numerator!(acc::HistogramAccumulator, i::Int, a::Float64)
     @boundscheck checkbounds(acc.numerators, i, 1)
@@ -221,7 +60,8 @@ end
     add_denominator!(acc::HistogramAccumulator, j, b)
 
 Add `b` to denominator `j` in the current sample: `j = 1` when the points share one
-denominator, the point otherwise.
+denominator, the point otherwise. Throws a `BoundsError` for a denominator out of range
+unless called under `@inbounds`.
 """
 Base.@propagate_inbounds function add_denominator!(acc::HistogramAccumulator, j::Int, b::Float64)
     @boundscheck checkbounds(acc.denominators, j, 1)
@@ -265,47 +105,211 @@ end
 
 Base.length(acc::HistogramAccumulator) = acc.complete * acc.block_length + acc.filling
 
+"""Number of points of the histogram."""
+npoints(acc::HistogramAccumulator) = size(acc.numerators, 1)
+
+"""
+Variance of the mean of ca·aᵢ + cb·bⱼ per sample, from the spread of its block means over
+the k complete blocks of `acc`: their unbiased variance over k. Needs k ≥ 2, which every run
+of at least two samples has.
+"""
+function batch_means_variance(acc::HistogramAccumulator, i::Int, j::Int, ca::Float64, cb::Float64)
+    A, B, k, L = acc.numerators, acc.denominators, acc.complete, acc.block_length
+    block(l) = (ca * A[i, l] + cb * B[j, l]) / L
+    m = sum(block, 1:k) / k
+    return sum(l -> (block(l) - m)^2, 1:k) / ((k - 1) * k)
+end
+
 """
     estimate(acc::HistogramAccumulator) -> (; mean, error)
 
 For every point i, the ratio Rᵢ = ⟨aᵢ⟩/⟨bᵢ⟩ of the means over all samples and its standard
 error, as vectors. The error is that of the linearised series (aᵢ - Rᵢ bᵢ)/⟨bᵢ⟩ (delta method,
-as for [`RatioAccumulator`](@ref)), from the spread of its means over the k complete blocks:
-the naive standard error of k block means, which is the error of the mean once a block is
-much longer than the autocorrelation time. k lies between 32 and 63 once the run has 32
-samples, so the error rests on as many nearly independent block means, and the pulls
-(mean - exact)/error of a run long against its autocorrelation time follow Student's t
-with k - 1 degrees of freedom, of variance 1.03 to 1.07. A run not much longer than its
-autocorrelation time reports too small an error, as for [`BinningAccumulator`](@ref); the
-block means cannot tell. A point whose denominator sums to zero, such as a bin no sample
+covariance of numerator and denominator included), from the spread of its means over the k
+complete blocks: the naive standard error of k block means, which is the error of the mean
+once a block is much longer than the autocorrelation time. k lies between 32 and 63 once the
+run has 32 samples, so the pulls (mean - exact)/error of a run long against its
+autocorrelation time follow Student's t with k - 1 degrees of freedom, of variance 1.03 to
+1.07. A run not much longer than its autocorrelation time reports too small an error; the
+block means of the points cannot tell, and the effective sample size of a scalar `estimate`
+of the same chain says so. A point whose denominator sums to zero, such as a bin no sample
 reached, has mean and error zero. Throws an `ArgumentError` with fewer than two samples, and
 when a shared denominator sums to zero, so that no point is defined.
 """
 function estimate(acc::HistogramAccumulator)
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    A, B, k = acc.numerators, acc.denominators, acc.complete
-    npoints, shared = size(A, 1), size(B, 1) == 1
+    A, B = acc.numerators, acc.denominators
+    shared = size(B, 1) == 1
     shared && sum(view(B, 1, :)) == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
-    mean, error = zeros(npoints), zeros(npoints)
-    for i in 1:npoints
+    mean, error = zeros(npoints(acc)), zeros(npoints(acc))
+    for i in eachindex(mean, error)
         j = shared ? 1 : i
         b = sum(view(B, j, :))
         b == 0 && continue
         R = sum(view(A, i, :)) / b
         mean[i] = R
-        # block means of a - R b over the complete blocks, in units of the block mean of b
-        b̄ = sum(view(B, j, 1:k)) / k
-        b̄ == 0 && continue
-        z̄ = sum(view(A, i, 1:k)) / k - R * b̄
-        v = 0.0
-        for l in 1:k
-            v += (A[i, l] - R * B[j, l] - z̄)^2
-        end
-        error[i] = sqrt(v / (k - 1) / k) / abs(b̄)
+        error[i] = sqrt(batch_means_variance(acc, i, j, 1.0, -R)) / abs(b / n)
     end
     return (; mean, error)
 end
 
-"""Number of points of the histogram."""
-npoints(acc::HistogramAccumulator) = size(acc.numerators, 1)
+"""
+Standard error and effective sample size of the mean of a series of `n` samples with sample
+variance `σ²`, whose block sums are numerators and denominators of point 1 of `blocks`,
+combined as ca·a + cb·b: the batch-means error, and never less than the naive error σ/√n;
+n_eff = σ²/error², or 0 when the error is 0.
+"""
+function scalar_error(blocks::HistogramAccumulator, σ²::Float64, n::Int, ca::Float64, cb::Float64)
+    err = sqrt(max(σ² / n, batch_means_variance(blocks, 1, 1, ca, cb)))
+    return err, err > 0 ? σ² / err^2 : 0.0
+end
+
+"""
+    BinningAccumulator()
+
+Error analysis of a correlated time series in constant memory, by batch means with a
+doubling block length, as [`HistogramAccumulator`](@ref) with one point: the samples, less
+the first one, are summed into 64 blocks that merge in pairs when full, so the error rests on
+32 to 63 block means. The deviations from the first sample keep the variances free of
+cancellation, and make them exactly zero for a constant series. Add samples with
+`push!(acc, x)` and read them with [`estimate`](@ref) and `length`.
+"""
+mutable struct BinningAccumulator
+    const blocks::HistogramAccumulator  # one point: x - x₁ summed per block
+    shift::Float64                      # x₁, the first sample
+    total::Float64                      # Σ x
+    deviations::Float64                 # Σ (x - x₁)
+    squares::Float64                    # Σ (x - x₁)²
+    BinningAccumulator() = new(HistogramAccumulator(1), 0.0, 0.0, 0.0, 0.0)
+end
+
+function Base.push!(acc::BinningAccumulator, x::Float64)
+    length(acc) == 0 && (acc.shift = x)
+    y = x - acc.shift
+    acc.total += x
+    acc.deviations += y
+    acc.squares += y * y
+    add_numerator!(acc.blocks, 1, y)
+    end_sample!(acc.blocks)
+    return acc
+end
+
+Base.length(acc::BinningAccumulator) = length(acc.blocks)
+
+"""
+    estimate(acc::BinningAccumulator) -> (; mean, error, effective_samples)
+    estimate(observable) -> (; mean, error, effective_samples)
+
+Mean of all samples, its standard error corrected for autocorrelation by batch means, and the
+effective sample size, the number of independent samples that error stands for. For an
+observable it is the estimate of its scalar: the energy, the mean square pair distance, the
+exchange fraction.
+
+The error is the naive standard error of the means of the 32 to 63 complete blocks
+([`BinningAccumulator`](@ref)), and never less than the naive error σ/√n of the n samples, σ²
+their sample variance. The effective sample size is n_eff = σ²/error², between 0 and n;
+n/n_eff is the statistical inefficiency, 2τ_int for an integrated autocorrelation time τ_int
+in samples.
+
+The error is reliable only when n_eff is large. A run not much longer than its
+autocorrelation time reports too small an error, and since its blocks are then shorter than
+that time, their means are nearly the run's few independent values and n_eff stays near the
+32 to 63 blocks. On AR(1) series with a known variance of the mean the pulls
+(mean - exact)/error are calibrated above n_eff ≈ 200 and far too wide below n_eff ≈ 40
+(test/observables/calibration.jl). A series without fluctuations, such as an exchange
+fraction that never changed, reports error 0 and n_eff = 0, never a perfect measurement.
+"""
+function estimate(acc::BinningAccumulator)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    μ = acc.deviations / n
+    σ² = max(acc.squares / n - μ^2, 0.0) * n / (n - 1)
+    err, effective_samples = scalar_error(acc.blocks, σ², n, 1.0, 0.0)
+    return (; mean = acc.total / n, error = err, effective_samples)
+end
+
+"""
+    RatioAccumulator()
+
+Error analysis of the ratio ⟨a⟩/⟨b⟩ of the means of two series sampled together, for an
+estimator that is a quotient of two averages. Its error is that of the linearised series
+(a - R b)/⟨b⟩ with R the ratio (delta method), taken by the batch means of
+[`BinningAccumulator`](@ref): the blocks hold a and b, less their first samples, as the
+numerator and the denominator of one point of a [`HistogramAccumulator`](@ref). Add samples
+with `push!(acc, a, b)` and read them with [`estimate`](@ref) and `length`.
+"""
+mutable struct RatioAccumulator
+    const blocks::HistogramAccumulator  # one point: a - a₁ and b - b₁ summed per block
+    shift_a::Float64
+    shift_b::Float64
+    total_a::Float64                    # Σ a
+    total_b::Float64                    # Σ b
+    deviations_a::Float64               # Σ (a - a₁)
+    deviations_b::Float64               # Σ (b - b₁)
+    squares_a::Float64                  # Σ (a - a₁)²
+    squares_b::Float64                  # Σ (b - b₁)²
+    products::Float64                   # Σ (a - a₁)(b - b₁)
+    RatioAccumulator() = new(HistogramAccumulator(1), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+end
+
+function Base.push!(acc::RatioAccumulator, a::Float64, b::Float64)
+    if length(acc) == 0
+        acc.shift_a, acc.shift_b = a, b
+    end
+    ya, yb = a - acc.shift_a, b - acc.shift_b
+    acc.total_a += a
+    acc.total_b += b
+    acc.deviations_a += ya
+    acc.deviations_b += yb
+    acc.squares_a += ya * ya
+    acc.squares_b += yb * yb
+    acc.products += ya * yb
+    add_numerator!(acc.blocks, 1, ya)
+    add_denominator!(acc.blocks, 1, yb)
+    end_sample!(acc.blocks)
+    return acc
+end
+
+Base.length(acc::RatioAccumulator) = length(acc.blocks)
+
+"""The means ⟨a⟩ and ⟨b⟩ of the two series."""
+function means(acc::RatioAccumulator)
+    n = length(acc)
+    return acc.total_a / n, acc.total_b / n
+end
+
+"""
+Standard error and effective sample size of ca⟨a⟩ + cb⟨b⟩, from the sample variance of the
+series ca·a + cb·b and the batch means of its blocks (`scalar_error`). Needs two samples.
+"""
+function linear_error(acc::RatioAccumulator, ca::Float64, cb::Float64)
+    n = length(acc)
+    μa, μb = acc.deviations_a / n, acc.deviations_b / n
+    va = acc.squares_a / n - μa^2
+    vb = acc.squares_b / n - μb^2
+    cab = acc.products / n - μa * μb
+    σ² = max(ca^2 * va + 2 * ca * cb * cab + cb^2 * vb, 0.0) * n / (n - 1)
+    return scalar_error(acc.blocks, σ², n, ca, cb)
+end
+
+"""
+    estimate(acc::RatioAccumulator) -> (; mean, error, effective_samples)
+
+The ratio R = ⟨a⟩/⟨b⟩ of the means, its standard error and its effective sample size, all
+three those of the linearised series (a - R b)/⟨b⟩ under the batch means of
+[`BinningAccumulator`](@ref). The error is never less than the naive error σ/√n of that
+series; the effective sample size is σ²/error², with σ² the sample variance of the
+linearised series, so it means what it means for a single series: n_eff well above 200 for a
+calibrated error, and 0 when the error is 0. With a constant b the three are exactly those
+of a over b. Throws an `ArgumentError` with fewer than two samples or a zero mean of b.
+"""
+function estimate(acc::RatioAccumulator)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    ā, b̄ = means(acc)
+    b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
+    R = ā / b̄
+    err, effective_samples = linear_error(acc, 1 / b̄, -R / b̄)
+    return (; mean = R, error = err, effective_samples)
+end
