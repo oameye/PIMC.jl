@@ -199,6 +199,19 @@ end
     @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
 end
 
+# The open worm owns its largest gap: a worm opened with gaps up to 9 is closed with that
+# limit by an OpenClose of a smaller one, whatever its gap.
+@testset "Closing uses the largest gap recorded on the worm" begin
+    for seed in 1:20
+        s = trap_system(1; seed)
+        measure!(s, (OpenClose(9; sector_weight = 1.0e90),), (); steps = 1)
+        @test sector(s) == Sector.G
+        measure!(s, (OpenClose(2; sector_weight = 1.0e-90),), (); steps = 1)
+        @test sector(s) == Sector.Z
+        @test PIMC.check_invariants(s)
+    end
+end
+
 @testset "Configurations stay consistent across sector changes" begin
     s = System(HarmonicTrap(1.0), HarmonicPair(1.0); N = 3, M = 12, β = 1.0, L = 40.0, seed = 4, initial_extent = 2.0)
     moves = (Reshape(4), Displace(1.0), Permute(4), OpenClose(11; sector_weight = 0.3), AdvanceRecede(3), Swap(4))

@@ -572,10 +572,10 @@ end
 
 Moves between the Z and the G sector. In the Z sector it opens a worm: head at a uniformly
 chosen bead (one of N·M), gap g uniform in 1..m̄ with m̄ = slices (at most M-1), removing the
-g links and g-1 beads after the head. In the G sector it closes a worm whose gap g ≤ m̄ by
-regrowing the gap as a free bridge from head to tail. m̄ is the largest gap of the worm for
-as long as it stays open: the G sector holds the worms with 1 ≤ g ≤ m̄, and
-[`AdvanceRecede`](@ref) does not grow a gap beyond it. The G sector carries the weight
+g links and g-1 beads after the head. In the G sector it closes the worm by regrowing the gap
+as a free bridge from head to tail. The worm records m̄ when it opens and keeps it for as long
+as it stays open: the G sector holds the worms with 1 ≤ g ≤ m̄, [`AdvanceRecede`](@ref) does
+not grow a gap beyond it, and closing uses the recorded m̄ in C. The G sector carries the weight
 C = w · (4πλm̄τ)^(-d/2) / (N M m̄) relative to the Z sector, with w the sector weight, so
 with ρ₀(h, t; gτ) the free propagator between head and tail the acceptances are
 
@@ -729,11 +729,11 @@ function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int
 end
 
 function attempt!(move::OpenClose, s::System)
-    mbar = clamp(move.slices, 1, s.M - 1)
     if worm_open(s)
         move.window_open += 1
-        return close_worm!(move, s, mbar)
+        return close_worm!(move, s)
     end
+    mbar = clamp(move.slices, 1, s.M - 1)
     rng, w = s.rng, s.work
     p = rand(rng, 1:s.N)
     j = rand(rng, 1:s.M)
@@ -748,9 +748,9 @@ function attempt!(move::OpenClose, s::System)
     return true
 end
 
-function close_worm!(move::OpenClose, s::System, mbar::Int)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
-    g <= mbar || return false
+# The open worm owns its largest gap m̄, which also enters C; g ≤ m̄ holds by construction.
+function close_worm!(move::OpenClose, s::System)
+    p, j, g, mbar = s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit
     w = s.work
     ends = gather_chain!(w.old_a, s, p, j, g)   # columns 1 and g+1: head and tail
     new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
