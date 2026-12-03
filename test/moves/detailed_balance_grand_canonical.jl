@@ -2,9 +2,11 @@
 # where it also inserts and removes worldlines, leaves the exact distribution of N invariant.
 # OpenClose carries most of the selection weight; the references are the exact finite-M
 # canonical partition functions and energies of n = 0..capacity particles, weighted by
-# e^{βμn} and cut off at the capacity like the sampled ensemble.
+# e^{βμn} and cut off at the capacity like the sampled ensemble. In the cases that also test
+# P(N), the probabilities of N = 0..K-1 from independent replicas are compared with the exact
+# ones by Hotelling's test (helpers/distributions.jl), which needs no autocorrelation model.
 using PIMC, Test
-include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 
 function grand_canonical_run(s; steps = 400_000)
     moves = (OpenClose(nslices(s) ÷ 2; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
@@ -19,6 +21,20 @@ function compare(observables, exact)
     @test agrees(estimate(n), exact.N)
     @test agrees(estimate(κ), exact.compressibility)
     return @test agrees(estimate(E), exact.energy)
+end
+
+# P(N) for N = 0..K-1 against the exact distribution, over 40 replicas built by `build(seed)`.
+# The probabilities beyond K - 1 are left out, so that no bin is fixed by the others.
+function compare_distribution(build, exact, K; steps)
+    x = reduce(
+        hcat, map(1:40) do r
+            n = first(grand_canonical_run(build(500 + r); steps))
+            last(distribution(n))[1:K]
+        end
+    )
+    p, F = hotelling(x, exact.P[1:K])
+    @info "P(N), N < $K" F p
+    return @test p > P_MIN
 end
 
 @testset "Ideal bosons in a two-dimensional trap" begin
@@ -48,6 +64,22 @@ end
     compare(grand_canonical_run(s; steps = 2_000_000), exact)
 end
 
+# A small cloud in a large box, the case for which Insert draws the tail from the thermal
+# cloud of the trap instead of uniformly in the box (docs/derivations.md §12.8): the cloud is
+# about a disc of radius 1.5 in a box of side 40, which a uniform tail would hit in one
+# attempt of about 200.
+@testset "Ideal bosons, a small trapped cloud in a large box" begin
+    β, M, d, μ, capacity, L = 1.0, 10, 2, 0.0, 8, 40.0
+    τ = β / M
+    Z, E = ideal_boson_ladder(
+        k -> exp(d * mode_lnz(periodic(k * M), τ, 1.0)), k -> d * k * mode_energy(periodic(k * M), τ, 1.0, k * M), capacity,
+    )
+    exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+    build(seed) = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, seed, ensemble = GrandCanonical(μ; capacity))
+    compare(grand_canonical_run(build(75)), exact)
+    compare_distribution(build, exact, 4; steps = 200_000)
+end
+
 # Two bosons with a harmonic pair interaction at most: N = 0, 1, 2, so the pair action of an
 # inserted or removed worldline enters every transition between one and two particles.
 @testset "Interacting bosons in a trap, capacity two" begin
@@ -64,7 +96,8 @@ end
 end
 
 # Without a potential the inserted worldline is weighed by the volume and the kinetic terms
-# alone; z_k is the momentum sum on the ring and holds at every M.
+# alone, and its tail is drawn uniformly in the box; z_k is the momentum sum on the ring and
+# holds at every M.
 @testset "Free bosons on a ring" begin
     β, M, d, μ, λ, capacity, L = 1.0, 8, 1, 0.0, 0.5, 8, 3.0
     q2(m) = λ * (2π * m / L)^2
@@ -72,6 +105,12 @@ end
     ε(k) = d * sum(k * q2(m) * exp(-k * β * q2(m)) for m in -200:200) / z(k)^(1 / d)
     Z, E = ideal_boson_ladder(z, ε, capacity)
     exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
-    s = System(NoPotential(); N = 1, M, β, L, dim = d, λ, seed = 73, ensemble = GrandCanonical(μ; capacity))
-    compare(grand_canonical_run(s), exact)
+    build(seed) = System(NoPotential(); N = 1, M, β, L, dim = d, λ, seed, ensemble = GrandCanonical(μ; capacity))
+    compare(grand_canonical_run(build(73)), exact)
+    compare_distribution(build, exact, capacity; steps = 200_000)
+    # The flat trap is the same system, but its type draws the tail from a Gaussian, of the
+    # box width since the cloud of k = 0 is infinite. Wrapped into the ring it is uniform to
+    # 10⁻⁸; without the sum over the images of the tail its density would vary by 12 %.
+    flat = System(HarmonicTrap(0.0); N = 1, M, β, L, dim = d, λ, seed = 76, ensemble = GrandCanonical(μ; capacity))
+    compare(grand_canonical_run(flat), exact)
 end

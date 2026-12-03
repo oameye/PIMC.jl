@@ -113,15 +113,15 @@ end
 """
 Grand-canonical moments at chemical potential μ in the ensemble restricted to N ≤ capacity,
 from the canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..capacity
-particles: P(N) ∝ e^{βμN} Z_N. Returns `(; N, variance, energy, compressibility)` with
-⟨N⟩, ⟨δN²⟩, ⟨E⟩ and κ_T = βV⟨δN²⟩/⟨N⟩² for the volume `V`.
+particles: P(N) ∝ e^{βμN} Z_N. Returns `(; N, variance, energy, compressibility, P)` with
+⟨N⟩, ⟨δN²⟩, ⟨E⟩, κ_T = βV⟨δN²⟩/⟨N⟩² for the volume `V` and `P[N + 1]` = P(N).
 """
 function grand_canonical_moments(Z, E, β, μ; V)
     n = 0:(length(Z) - 1)
     w = [exp(β * μ * k) * Z[k + 1] for k in n]
     P = w ./ sum(w)
     N1, N2 = sum(n .* P), sum(n .^ 2 .* P)
-    return (; N = N1, variance = N2 - N1^2, energy = sum(E .* P), compressibility = β * V * (N2 - N1^2) / N1^2)
+    return (; N = N1, variance = N2 - N1^2, energy = sum(E .* P), compressibility = β * V * (N2 - N1^2) / N1^2, P)
 end
 
 """Ideal bosons in the d-dimensional harmonic trap with the primitive action on M beads."""
