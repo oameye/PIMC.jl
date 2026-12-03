@@ -1,6 +1,6 @@
-# 0038: `distribution` reports a batch-means error per point
+# 0042: `distribution` reports a batch-means error per point
 
-Status: accepted, the shape of the result open for discussion. Amends 0016 (the result of `distribution`) and 0031 (G-sector estimators reported means only).
+Status: accepted. Amends 0016 (the result of `distribution`) and 0031 (G-sector estimators reported means only).
 
 ## Context
 
@@ -37,11 +37,11 @@ The scalar estimators already take the ratio error by the delta method under blo
 - **Fewer stored blocks, such as 32.** The error would rest on 16 to 31 blocks: Student's t with as few as 15 degrees of freedom, variance 1.15 and heavy tails at four errors.
 - **Replica spread only.** It is what the tests used, and it needs several chains; the rule asks for an error from one run.
 - **Jackknife over the blocks.** It equals the delta method to first order for a ratio and costs a pass over the blocks per point; it would matter for a nonlinear function of several points, which no observable reports.
-- **Batch means for the scalar `estimate` as well.** It would unify the two, but change every scalar error, the effective sample size and the calibration recorded in 0024 and 0036; it is independent of this decision.
+- **Batch means for the scalar `estimate` as well**, so that one method gives every error. Implemented and measured (branch `distribution-errors-scalar-batch-means`): `BinningAccumulator` and `RatioAccumulator` kept their block sums in a one-point `HistogramAccumulator`, with the naive error as floor and n_eff = σ²/error². On the calibration files the scalar errors came out 2 to 5 % smaller than the largest blocked error over levels, and every pull variance rose, paired on the same chains: AR(1) at ϕ = 0.95 from 1.00 to 1.10 (error over exact 1.008 to 0.975), the AR(1) runs above 200 effective samples from 1.13 to 1.19, the 600 pooled energies from 1.06 to 1.11, and the 14 cases of physics chains by 0.00 to 0.11 each (mean |variance - 1| from 0.147 to 0.162); the combined pull test of the selected files went from 0.53 to 0.60. The shift is systematic, the Student tails of 32 to 63 blocks without the margin of the maximum over levels, so the scalars keep the level-wise blocking. The two methods answer different costs: a scalar can afford 40 levels, a histogram of 10⁴ points cannot.
 
 ## Consequences
 
 - Every caller that read `last(distribution(o))` reads `distribution(o).mean`; positional destructuring is unchanged.
-- `Density(s; nbins = 100)` in three dimensions would hold 64 × 10⁶ numbers (512 MiB); the docstring states the memory. `nbins = 32` in 3D is 16 MiB, `nbins = 64` in 2D 2 MiB.
+- The default grid of `Density` holds at most 10⁴ points, ⌊10^(4/d)⌋ and at most 100 per axis (100 in 1D and 2D, 21 in 3D), so its blocks take about 5 MB; the default in 3D was 100 per axis, which would now take 512 MB. An explicit `nbins` is used as given, and the docstring states the memory, 512 bytes per point.
 - `test/observables/distribution_errors.jl` tests the calibration: one pull per replica, chosen by the replica index, over correlated AR(1) series and over chains with exact finite-M densities, cycle fractions, Green's functions and one-body density matrices; the error of independent samples fails the same test.
 - The pulls do not enter the combined pull test of 0036, which takes only estimates that state at least 200 effective samples.

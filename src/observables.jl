@@ -213,14 +213,18 @@ function virial_energy(s::System)
 end
 
 """
-    Density(s; nbins = 100)
+    Density(s; nbins)
 
 Histogram of bead positions on a regular grid of `nbins` per dimension over the box. Under
 the [`TakahashiImada`](@ref) action every bead is binned at x + (τ²λ/6)∇V(x).
 `distribution(d)` returns the bin-centre axes and the number density, which integrates to N,
-with its error. The histogram holds `nbins^dim` points, and the error analysis keeps 64 block
-histograms of that size (`HistogramAccumulator`): 2 MiB for `nbins = 64` in two dimensions,
-16 MiB for `nbins = 32` and 512 MiB for `nbins = 100` in three.
+with its error.
+
+The histogram holds `nbins^dim` points, and its error analysis keeps 64 block histograms of
+that size (`HistogramAccumulator`), 512 bytes per point. The default `nbins` keeps the grid at
+no more than 10⁴ points: 100 per axis in one and two dimensions, 21 in three (9261 points),
+⌊10^(4/dim)⌋ in general, about 5 MB. An `nbins` given explicitly is used as given: `nbins = 64`
+in three dimensions takes 134 MB.
 """
 struct Density
     nbins::Int
@@ -230,7 +234,10 @@ struct Density
     acc::HistogramAccumulator   # nbins^dim points over one shared denominator, the samples
 end
 
-function Density(s::System; nbins::Integer = 100)
+"""Default bins per axis of `Density`: at most 100, and at most 10⁴ points in `dim` dimensions."""
+default_density_bins(dim::Int) = min(100, floor(Int, 1.0e4^(1 / dim)))
+
+function Density(s::System; nbins::Integer = default_density_bins(s.dim))
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     return Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(Int(nbins)^s.dim))
 end

@@ -1,6 +1,6 @@
 # 0031: G-sector estimators observe both sectors and divide by the C of their own OpenClose
 
-Status: accepted. Builds on 0020 and 0027; the errors of `distribution` are in 0038.
+Status: accepted. Builds on 0020 and 0027; the errors of `distribution` are in 0042.
 
 ## Context
 

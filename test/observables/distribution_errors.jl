@@ -8,7 +8,7 @@
 # chains with exact finite-M references. Errors that ignore the autocorrelation are too small,
 # and the same test rejects them.
 using PIMC, Test
-using PIMC: HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
+using PIMC: HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!
 using Random: Xoshiro, randn
 using SpecialFunctions: erf
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
@@ -56,6 +56,17 @@ end
 
 # White noise: the block means are independent at every block length, so the error of the
 # mean of n samples is σ/√n up to the scatter of 32 to 63 block variances.
+# The default grid of Density holds at most 10⁴ points, whatever the dimension, so that its 64
+# block histograms stay small; an explicit nbins is used as given.
+@testset "Density bounds its default grid, $(dim)D" for (dim, nbins) in ((1, 100), (2, 100), (3, 21))
+    s = System(NoPotential(); N = 1, M = 4, β = 1.0, L = 2.0, dim, seed = 1)
+    d, explicit = Density(s), Density(s; nbins = 4)
+    foreach(_ -> (observe!(d, s); observe!(explicit, s)), 1:2)
+    @test length(distribution(d).axis) == nbins
+    @test length(distribution(d).mean) == nbins^dim <= 10^4
+    @test length(distribution(explicit).mean) == 4^dim
+end
+
 @testset "HistogramAccumulator of white noise" begin
     rng = Xoshiro(5)
     acc = HistogramAccumulator(1)
