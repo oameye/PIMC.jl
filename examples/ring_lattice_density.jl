@@ -4,12 +4,14 @@
 # lattice wave number is 2π and λ = ħ²/2m = 1/π². The lattice repeats with period 5 along the
 # axes, so the box is L = 10: four unit cells, 20 atoms. The thesis box L = 8 is not a multiple
 # of the period and cuts the lattice with a seam, which `System` rejects.
+# The default coupling g = 1 keeps a/√(2λτ) = 0.03 inside the validity range of the contact
+# propagator; at g = 2 and M = 200 it is 0.61, and `ContactInteraction2D` rejects the table.
 # Run: julia --project=examples examples/ring_lattice_density.jl
 using PIMC
 using Plots: heatmap, savefig
 
 function main(;
-        V₀ = 6.0, g = 2.0, N = 20, M = 200, β = 5.0, L = 10.0, λ = 1 / π^2, seed = 1,
+        V₀ = 6.0, g = 1.0, N = 20, M = 200, β = 5.0, L = 10.0, λ = 1 / π^2, seed = 1,
         thermalisation = 200_000, steps = 1_000_000
     )
     U = ContactInteraction2D(g; rmax = 1.0, ngrid = 200)

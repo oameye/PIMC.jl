@@ -152,6 +152,10 @@ function System(
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
+    # A finite range describes a pair through its minimum image, which is unique only below L/2.
+    reach = interaction_range(U)
+    isfinite(reach) && 2reach >= L &&
+        throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
     check_action(action, potential, U)
     s = System(
         Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action,
