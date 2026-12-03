@@ -1186,11 +1186,66 @@ In a finite box the fraction is positive at every temperature. For one free part
 ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
 4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
 
+**Local superfluid density.** Draeger and Ceperley (Phys. Rev. Lett. 90, 065301 (2003))
+split the response to the moving walls by where the paths carry it. Write LW = Σ_l X_l as the
+sum of the link displacements X_l, each link placed at its first bead r_l. The phase of the
+moving frame is then a sum over links, and the part of ∂²F_v/∂v² that a link at r carries is
+the correlation of its displacement with the total winding:
+
+    ρ_s(r) = (m L/(ħ²β d)) ⟨W · Σ_l X_l δ(r - r_l)⟩ = (L/(2dλβ)) ⟨W · Σ_l X_l δ(r - r_l)⟩ ,
+
+with ∫ρ_s(r) dr = L²⟨W²⟩/(2dλβ) = N ρ_s/ρ, the global fraction of the box times N. As for
+W², the image of each link is summed over given the beads. The links are independent given
+the beads, so with μ_a = E[W_a | X] and the image moments ⟨X_la⟩, Var(X_la) of §13,
+
+    L E[W_a X_la | X] = Σ_m E[X_ma X_la | X] = L μ_a ⟨X_la⟩ + Var(X_la) ,
+
+because E[X_m X_l] = ⟨X_m⟩⟨X_l⟩ for m ≠ l, and Σ_m ⟨X_ma⟩ = L μ_a. Each sample adds
+Σ_a (L μ_a ⟨X_la⟩ + Var(X_la))/(2dλβ) for every link to the bin of its first bead, and 1/M
+for every bead to the density of the same bin. Summed over the links the first is
+Σ_a (L²μ_a² + Σ_l Var(X_la))/(2dλβ) = L² E[W² | X]/(2dλβ), N times the global sample, and
+the second is N; this holds in every configuration, to rounding, since Σ_l ⟨X_la⟩ is L μ_a
+up to the rounding of the minimum-image sum. `distribution` returns their ratio,
+ρ_s(r)/ρ(r), on the grid of `Density`: the local fraction weighted by the density and
+averaged over the box is the global fraction. In a box where no link has image weight,
+⟨X_la⟩ = Δ_la, the variances vanish and μ is the integer winding W⁰, and the weight of a
+link is L W⁰·Δ_l/(2dλβ).
+
+Placing a link at its first bead is a convention, as for the area estimator of §15: placing
+it at its second bead, or at its midpoint, changes the profile on the scale of a link and
+leaves its integral. The local values can be negative. In a uniform system the profile is
+flat at the global fraction by translation invariance, which the reference of free bosons
+tests. Under the Takahashi-Imada action (§17) the beads are binned at the shifted positions
+that `Density` reads, so the sum rule with `Density` holds there as well; the global fraction
+needs no correction under that action, and the order in τ of the local profile is not
+established.
+
+**Exact local reference.** For one particle on a ring of length L in a potential V(x), the
+transfer matrix T(x, y) = e^{-τV(x)/2} ρ_T(x, y) e^{-τV(y)/2} of §11, with the link weighted
+by its displacement X = y - x + nL in each image, T₁, or by X², T₂, gives
+
+    L E[W X_l δ(x - x_l)] = [T₁ Σ_{a=0}^{M-2} T^a T₁ T^{M-2-a} + T₂ T^{M-1}](x, x)/Z ,
+
+the first term pairing link l with every other link and the second with itself. The M links
+are equivalent, so ρ_s(x) = M L E[W X_l δ(x - x_l)]/(2λβ), and the bead density is
+T^M(x, x)/Z. On a grid the sums converge faster than any power of the spacing, and the bin
+integrals are exact for the band-limited interpolant (`winding_profile` and `bin_average` in
+`test/helpers/transfer_matrix.jl`). With V = 0 the profile is flat at the global fraction of
+the momentum sum above, to 10⁻¹⁰.
+
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
 dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
 fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
-and worm moves, where the squared nearest-image winding would read 0.686 for one particle. `test/observables/winding.jl` checks the prefactor against
-`WindingNumber` with d = 3 and λ ≠ 1/2, and the rejection of a trap.
+and worm moves, where the squared nearest-image winding would read 0.686 for one particle;
+the local fraction of four bosons at M = 16 and of three bosons at M = 4, where every link
+has image weight, is flat at the exact global value in each of 16 bins.
+`test/scenarios/lattice_ring_superfluid.jl`: the local fraction of one particle on a ring
+with two wells against the exact profile at M = 4, where every link has image weight, and at
+M = 16, where it varies between 0.61 in the wells and 0.99 between them.
+`test/observables/winding.jl` checks the prefactor against `WindingNumber` with d = 3 and
+λ ≠ 1/2, the rejection of a trap, and the sum rule with `Density` configuration by
+configuration in one to three dimensions, with and without image weight, and under the
+Takahashi-Imada action.
 
 ## 15. Rotational superfluid fraction (`RotationalSuperfluidFraction`)
 

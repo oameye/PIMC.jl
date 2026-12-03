@@ -109,3 +109,53 @@ end
     lattice = System(OpticalLattice(2.0, lattice_angles(1); scale = 0.5); N = 2, M = 16, β = 1.0, L = 4.0, seed = 5)
     @test measure!(lattice, (Reshape(12),), (WindingSuperfluidFraction(lattice),); steps = 100) === nothing
 end
+
+# The local fraction of each bin times the density of the same beads, integrated over the
+# box, is N times the global fraction of the same configuration: the local superfluid weight
+# of a sample is L E[W·X_l | X] per link, and the links sum to L² E[W² | X]. Checked one
+# configuration at a time, in boxes where no link and where every link has image weight, in
+# one to three dimensions, and under the Takahashi-Imada action in a lattice, where both
+# histograms read the shifted beads.
+@testset "The local winding superfluid fraction sums to the global one in each configuration" begin
+    cases = (
+        (NoPotential(), (; N = 3, M = 64, β = 1.0, L = 2.0, dim = 2), 4),
+        (NoPotential(), (; N = 3, M = 4, β = 1.0, L = 2.0, dim = 2), 4),
+        (NoPotential(), (; N = 2, M = 4, β = 1.0, L = 2.0, dim = 1), 8),
+        (NoPotential(), (; N = 2, M = 8, β = 1.0, L = 2.0, dim = 3, λ = 0.7), 3),
+        (OpticalLattice(2.0, lattice_angles(1); scale = 0.5), (; N = 3, M = 8, β = 1.0, L = 4.0, action = TakahashiImada()), 4),
+    )
+    for (V, parameters, nbins) in cases
+        s = System(V; parameters..., seed = 7)
+        window = max(2, s.M ÷ 2)
+        moves = (Displace(0.5), Reshape(window), Permute(window))
+        Δ, dim = parameters.L / nbins, get(parameters, :dim, 2)
+        wound = 0
+        for _ in 1:30
+            thermalise!(s, moves; steps = 200)
+            f, d = WindingSuperfluidFraction(s; nbins), Density(s; nbins)
+            foreach(_ -> (observe!(f, s); observe!(d, s)), 1:2)   # `estimate` needs two samples
+            local_fraction, density = last(distribution(f)), last(distribution(d))
+            global_fraction = estimate(f).mean
+            wound += global_fraction > 0
+            @test sum(local_fraction .* density) * Δ^dim / nparticles(s) ≈ global_fraction rtol = 1.0e-10 atol = 1.0e-14
+            @test all(iszero, local_fraction[density .== 0])
+        end
+        @test wound > 5                         # the box is short enough to wind
+    end
+end
+
+@testset "WindingSuperfluidFraction: one bin is the global fraction; the grid is that of Density" begin
+    s = System(NoPotential(); N = 3, M = 4, β = 1.0, L = 2.0, dim = 2, seed = 8)
+    one, grid, density = WindingSuperfluidFraction(s; nbins = 1), WindingSuperfluidFraction(s; nbins = 5), Density(s; nbins = 5)
+    @test_throws ArgumentError distribution(one)
+    measure!(s, (Displace(0.5), Reshape(3), Permute(2)), (one, grid, density); steps = 20_000)
+    axis, fraction = distribution(one)
+    @test collect(axis) == [0.0]
+    @test fraction[1] ≈ estimate(one).mean rtol = 1.0e-10
+    @test estimate(grid) == estimate(one)
+    @test first(distribution(grid)) == first(distribution(density))
+    @test length(last(distribution(grid))) == 25
+    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 0)
+    @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 3.0, dim = 2, seed = 8), (Reshape(3),), (grid,); steps = 10)
+    @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 8), (Reshape(3),), (grid,); steps = 10)
+end

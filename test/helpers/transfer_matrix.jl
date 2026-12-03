@@ -106,3 +106,42 @@ function bin_average(density::AbstractVecOrMat, nbins)
     A = real.(B * F)
     return density isa AbstractVector ? A * density : A * density * transpose(A)
 end
+
+"""
+    winding_profile(V, L, λ, β, M, nbins; n) -> (; fraction, profile)
+
+Exact winding superfluid fraction of one particle on a ring of length `L` in the potential
+`V(x)` of its coordinate, at `M` beads with the primitive action, and its local fraction
+ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points (docs/derivations.md §14).
+With X the displacement of a link, summed over its periodic images, the twisted links
+
+    T₁(x, y) = e^{-τV(x)/2} Σₙ X ρ₀(X) e^{-τV(y)/2},   T₂ the same with X²,   X = y - x + nL,
+
+give the weight of link l leaving the bead at x as E[W X_l δ(x_l - x)] L =
+[T₁ Σ_{a=0}^{M-2} T^a T₁ T^{M-2-a} + T₂ T^{M-1}](x, x)/Z: the first term pairs link l with
+each other link, the second with itself. The M links are equivalent, so the local
+superfluid weight is M times it over 2λβ, its integral is the global L²⟨W²⟩/2λβ, and the
+local fraction in a bin is the integral of the weight over the bin divided by that of the
+bead density T^M(x, x)/Z.
+"""
+function winding_profile(V, L, λ, β, M, nbins; n)
+    τ = β / M
+    x = grid_axis(L, n)
+    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)       # as in `link_matrices`
+    K0, K1, K2 = zeros(n, n), zeros(n, n), zeros(n, n)
+    for j in 1:n, i in 1:n, image in (-reach):reach
+        X = x[j] - x[i] + image * L                        # the link from x[i] to x[j]
+        ρ = exp(-X^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
+        K0[i, j] += ρ
+        K1[i, j] += ρ * X
+        K2[i, j] += ρ * X^2
+    end
+    D = Diagonal(exp.(-τ / 2 .* V.(x)))
+    T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
+    P = [T^a for a in 0:M]
+    Z = sum(P[M + 1][i, i] for i in 1:n)
+    others = sum(P[a + 1] * T1 * P[M - 1 - a] for a in 0:(M - 2))
+    weight = [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[M], :, i)) for i in 1:n] .* (M / (2λ * β * Z))
+    density = [P[M + 1][i, i] for i in 1:n] ./ Z
+    return (; fraction = sum(weight), profile = bin_average(weight, nbins) ./ bin_average(density, nbins))
+end
