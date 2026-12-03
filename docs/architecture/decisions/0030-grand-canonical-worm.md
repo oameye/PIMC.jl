@@ -22,9 +22,9 @@ problem data stays runtime data, model choices are types, one writer per piece o
   The sampled ensemble is the grand-canonical one restricted to N ≤ capacity: an insert into a
   full system is the identity. `ParticleNumber` and its `distribution` show whether a run
   reached the capacity.
-- **N is the one mutable field of `System`**, now a `mutable struct` whose other fields are
-  `const`. It is written only by `insert_worldline!` and `remove_worldline!` in `system.jl`,
-  which join the writers of 0005. Remove moves the last particle into the freed slot, so the
+- **N lives in a `Ref` held by the immutable `System`** and is read through `nparticles`.
+  It is written only by `insert_worldline!` and `remove_worldline!` in `system.jl`, which join
+  the writers of 0005. Remove moves the last particle into the freed slot, so the
   present particles stay 1..N; labels carry no weight (docs/derivations.md §12.7).
 - **`positions(s)` and `permutation(s)` hold the system**, not its arrays, so their size
   follows N.
@@ -44,6 +44,11 @@ problem data stays runtime data, model choices are types, one writer per piece o
   `ParticleNumber` and `Compressibility` (κ_T = βV⟨δN²⟩/⟨N⟩²).
 
 ## Not adopted
+
+- **`System` as a `mutable struct` with `const` fields and a mutable `N`.** Measured: the
+  Primitive `Density` observation became 1.10 to 1.25 times slower on three workloads, because
+  loads from a mutable object are not hoisted out of the bead loop as those from an immutable
+  one are. With the count in a `Ref` the system is immutable again.
 
 - **Growing arrays.** Reallocating when N passes the capacity removes the truncation, but
   every array of `System` and `Workspace` would have to be replaceable, the views returned by

@@ -32,6 +32,17 @@ end
     compare(grand_canonical_run(s), exact)
 end
 
+# Under the fourth-order action the inserted beads carry W = V + (τ²λ/12)|∇V|², which in the
+# unit trap is again harmonic (references.jl, `ti_trapped_bosons`), so Z_N and E_N are exact.
+@testset "Ideal bosons in a trap, Takahashi-Imada" begin
+    β, M, d, μ, capacity, L = 3.0, 4, 2, 0.6, 8, 10.0
+    τ, ω = β / M, sqrt(ti_scale(β / M))
+    Z, E = ideal_boson_ladder(k -> exp(d * mode_lnz(periodic(k * M), τ, ω)), k -> d * k * ti_mode_energy(periodic(k * M), τ, k * M), capacity)
+    exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+    s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, action = TakahashiImada(), seed = 74, ensemble = GrandCanonical(μ; capacity))
+    compare(grand_canonical_run(s), exact)
+end
+
 # Two bosons with a harmonic pair interaction at most: N = 0, 1, 2, so the pair action of an
 # inserted or removed worldline enters every transition between one and two particles.
 @testset "Interacting bosons in a trap, capacity two" begin

@@ -122,7 +122,7 @@ in the G sector (`link_present`).
 function pair_sum(s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int)
     total = 0.0
     checkbounds(s.r, :, j, :)
-    @inbounds for q in 1:s.N # bounds: j checked above, q ∈ 1:N, System shape invariant
+    @inbounds for q in 1:nparticles(s) # bounds: j checked above, q ∈ 1:N, System shape invariant
         (q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)) && continue
         q′, j′ = successor(s, q, j)
         total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
@@ -143,7 +143,7 @@ function pair_sum_trial!(
     trial = s.work.pair_trial
     checkbounds(s.r, :, j, :)
     checkbounds(trial, :, i, slot)
-    @inbounds for q in 1:s.N # bounds: the two checks above, q ∈ 1:N, System shape invariant
+    @inbounds for q in 1:nparticles(s) # bounds: the two checks above, q ∈ 1:N, System shape invariant
         if q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)
             trial[q, i, slot] = 0.0
             continue
@@ -164,7 +164,7 @@ pruning is needed; links that are absent in the G sector are left out.
 function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
     total = 0.0
     checkbounds(s.pairs, :, p, j)
-    @inbounds for q in 1:s.N # bounds: the check above and q ∈ 1:N
+    @inbounds for q in 1:nparticles(s) # bounds: the check above and q ∈ 1:N
         (q == p || q == skip || !link_present(s, q, j)) && continue
         total += s.pairs[q, p, j]
     end
@@ -303,10 +303,10 @@ move_size(m::Displace) = m.step
 is_applicable(::Displace, ::Sector.T) = true
 
 function attempt!(move::Displace, s::System)
-    s.N >= 1 || return false   # an empty grand-canonical system has nothing to move
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
     ncycle = 0
-    p = rand(rng, 1:s.N)
+    p = rand(rng, 1:nparticles(s))
     while true
         ncycle += 1
         w.cycle[ncycle] = p
@@ -335,7 +335,7 @@ function attempt!(move::Displace, s::System)
         δ = sqrt(sum(abs2, w.shift))
         @inbounds for c in 1:ncycle # bounds: see above
             p = w.cycle[c]
-            for q in 1:s.N
+            for q in 1:nparticles(s)
                 w.partner[q] = !(w.incycle[q] || apart(s, p, q, δ))
             end
             for j in 1:s.M
@@ -347,7 +347,7 @@ function attempt!(move::Displace, s::System)
                     w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
                     w.point_b[d] = wrap(s.r[d, j′, p′] + w.shift[d], s.L)
                 end
-                for q in 1:s.N
+                for q in 1:nparticles(s)
                     if !w.partner[q]
                         w.pair_trial[q, j, c] = 0.0   # in the cycle, or out of range before and after
                         continue
@@ -425,10 +425,10 @@ function window_present(s::System, p0::Int, j0::Int, m::Int)
 end
 
 function attempt!(move::Reshape, s::System)
-    s.N >= 1 || return false   # an empty grand-canonical system has nothing to reshape
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to reshape
     rng, w = s.rng, s.work
     m = rand(rng, 2:clamp(move.slices, 2, s.M - 1))
-    p0 = rand(rng, 1:s.N)
+    p0 = rand(rng, 1:nparticles(s))
     j0 = rand(rng, 1:s.M)
     window_present(s, p0, j0, m) || return false
     old, new = w.old_a, w.bridge_a
@@ -494,25 +494,25 @@ function chain_end(s::System, k::Int, jm::Int)
 end
 
 function attempt!(move::Permute, s::System)
-    s.N >= 2 || return false
+    nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 2, s.M - 1)
-    n1 = rand(rng, 1:s.N)
+    n1 = rand(rng, 1:nparticles(s))
     j0 = rand(rng, 1:s.M)
     jm = j0 + m
     t = m * s.τ
     x1, E1 = view(s.r, :, j0, n1), chain_end(s, n1, jm)
 
     # forward weights and n₂
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = free_log_propagator(s, x1, chain_end(s, k, jm), t) +
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
-    maxw, total = shifted_total(w.logweights, s.N)
+    maxw, total = shifted_total(w.logweights, nparticles(s))
     u = rand(rng) * total
-    n2 = s.N
+    n2 = nparticles(s)
     acc = 0.0
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         acc += exp(w.logweights[k] - maxw)
         if u <= acc
             n2 = k
@@ -524,11 +524,11 @@ function attempt!(move::Permute, s::System)
 
     # Σ′(n₁): in the new configuration chains n₁ and n₂ end at each other's old end points
     E2 = chain_end(s, n2, jm)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         Ek = k == n1 ? E2 : (k == n2 ? E1 : chain_end(s, k, jm))
         w.logweights[k] = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
     end
-    maxw′, total′ = shifted_total(w.logweights, s.N)
+    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     oldA, oldB = gather_chain!(w.old_a, s, n1, j0, m), gather_chain!(w.old_b, s, n2, j0, m)
@@ -770,10 +770,10 @@ function attempt!(move::OpenClose, s::System, ensemble::GrandCanonical)
 end
 
 function open_worm!(move::OpenClose, s::System)
-    s.N >= 1 || return false   # an empty grand-canonical system has no bead to open at
+    nparticles(s) >= 1 || return false   # an empty grand-canonical system has no bead to open at
     mbar = clamp(move.slices, 1, s.M - 1)
     rng, w = s.rng, s.work
-    p = rand(rng, 1:s.N)
+    p = rand(rng, 1:nparticles(s))
     j = rand(rng, 1:s.M)
     g = rand(rng, 1:mbar)
     old = gather_chain!(w.old_a, s, p, j, g)
@@ -829,7 +829,7 @@ end
 # walk density cancelling the kinetic weight of the new links,
 #     A = min(1, e^{βμ} C(N + 1) M m̄ L^d e^{-τ ΣV_new + Σu_new}).
 function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
-    s.N < capacity(s) || return false   # the sampled ensemble ends at the capacity
+    nparticles(s) < capacity(s) || return false   # the sampled ensemble ends at the capacity
     mbar = clamp(move.slices, 1, s.M - 1)
     rng, w = s.rng, s.work
     jt = rand(rng, 1:s.M)
@@ -840,11 +840,11 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
         walk[d, 1] = wrap(s.L * (rand(rng) - 0.5), s.L)
     end
     free_walk!(rng, walk, s.L, s.τ, s.λ)
-    logratio = log_insert_weight(s, move, mbar, ensemble.μ, s.N + 1) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
+    logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links)
     metropolis(rng, logratio) || return false
     insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
-    p = s.N
+    p = nparticles(s)
     set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
     commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
     return true
@@ -858,7 +858,7 @@ function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     s.next[p] == p || return false   # the open worldline spans other particles
     links = s.M - g
     jt = mod1(j + g, s.M)
-    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, s.N) + s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
+    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s)) + s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
         cached_window_action(s, p, jt, links)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, 0, 0, 0)
@@ -996,7 +996,7 @@ tune!(::Swap, ::System) = nothing
 is_applicable(::Swap, sector::Sector.T) = sector == Sector.G
 
 function attempt!(move::Swap, s::System)
-    s.N >= 2 || return false
+    nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 1, s.M - 1)
     p, j, g = s.worm.head, s.worm.slice, s.worm.gap
@@ -1004,29 +1004,29 @@ function attempt!(move::Swap, s::System)
     xh = view(s.r, :, j, p)
 
     # every particle other than the head's has a present path from slice j to its α (§12)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
     end
-    maxw, total = shifted_total(w.logweights, s.N)
+    maxw, total = shifted_total(w.logweights, nparticles(s))
     u = rand(rng) * total
     d = 0
     acc = 0.0
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         acc += exp(w.logweights[k] - maxw)
         if u <= acc && k != p
             d = k
             break
         end
     end
-    d == 0 && (d = p == s.N ? s.N - 1 : s.N)   # u beyond the rounded total
+    d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
     logΣ = maxw + log(total)
 
     # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
     xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
-    for k in 1:s.N
+    for k in 1:nparticles(s)
         w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
     end
-    maxw′, total′ = shifted_total(w.logweights, s.N)
+    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     old = gather_chain!(w.old_a, s, d, j, m)

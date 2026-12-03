@@ -95,3 +95,12 @@ end
     to_sector!(s, moves, Sector.Z)
     @test size(x, 3) == nparticles(s) == length(P)
 end
+
+@testset "positions and permutation are bounded by N, not by the storage" begin
+    s = gc_system(1, 4)
+    @test_throws BoundsError positions(s)[9]
+    @test_throws BoundsError positions(s)[1, 1, 2]
+    @test_throws BoundsError permutation(s)[3]
+    @test positions(s)[8] == positions(s)[1, 8, 1]
+    @test permutation(s)[1] == 1
+end
