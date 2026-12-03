@@ -19,12 +19,16 @@ struct Workspace
     partner::Vector{Bool}         # N: particles a displaced worldline is evaluated against
     pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
     pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
+    gradient::Vector{Float64}     # dim: ∇V at one bead
+    slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
+    hessian::Matrix{Float64}      # dim × dim: Hessian of V at one bead
 end
 
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(M, N), fill(true, N),
     zeros(dim), fill(false, N), cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
+    zeros(dim), zeros(dim, N), zeros(dim, dim),
 )
 
 """
@@ -52,12 +56,14 @@ mutable struct Worm
 end
 
 """
-    System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5, seed,
-           initial_extent)
+    System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
+           action = Primitive(), seed, initial_extent)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
-in the periodic box [-L/2, L/2)^dim of side `L`, which must be a whole multiple of the
-[`periods`](@ref PIMC.periods) of the potential. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
+in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale, and
+`action` the factorisation of one time step: [`Primitive`](@ref), with an error of order τ²,
+or [`TakahashiImada`](@ref), of order τ⁴. `L` must be a whole multiple of the
+[`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
@@ -77,7 +83,7 @@ in it, and none at L = 16 did; at κ = k/2 and L = 200 none did. All random numb
 returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
 """
-struct System{P <: AbstractPotential, I <: AbstractInteraction}
+struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction}
     dim::Int
     N::Int
     M::Int
@@ -87,8 +93,9 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction}
     λ::Float64
     potential::P
     interaction::I
+    action::A
     r::Array{Float64, 3}
-    pot::Matrix{Float64}      # M × N: V at every bead, kept in step with r by every move
+    pot::Matrix{Float64}      # M × N: bead_potential at every bead, kept in step with r by every move
     radius::Vector{Float64}   # N: worldline bound, see refresh_bounds!
     pairs::Array{Float64, 3}  # N × N × M: pair action of link j of p against link j of q, see commit_pairs!
     next::Vector{Int}
@@ -127,7 +134,7 @@ end
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
-        seed::Integer = rand(RandomDevice(), UInt64),
+        action::AbstractAction = Primitive(), seed::Integer = rand(RandomDevice(), UInt64),
         initial_extent::Real = min(L / 2, 3 * cloud_size(potential, Float64(λ), Float64(β))),
     )
     N >= 1 || throw(ArgumentError("need at least one particle, got N = $N"))
@@ -145,8 +152,9 @@ function System(
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
+    check_action(action, potential, U)
     s = System(
-        Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U,
+        Int(dim), Int(N), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action,
         zeros(dim, beads, N), zeros(beads, N), zeros(N), interacting(U) ? zeros(N, N, beads) : zeros(0, 0, 0), collect(1:N), Worm(0, 0, 0, 0),
         Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, Int(N), interacting(U)),
     )
@@ -210,6 +218,18 @@ function worm_tail(s::System)
     worm_open(s) || throw(ArgumentError("the worm tail is defined in Sector.G only"))
     j = s.worm.slice + s.worm.gap
     return j <= s.M ? (particle = s.worm.head, slice = j) : (particle = s.next[s.worm.head], slice = j - s.M)
+end
+
+"""
+The potential term of the action at one bead, which enters the weight as exp(-τ·): V(x) for
+[`Primitive`](@ref) and W(x) = V(x) + (τ²λ/12)|∇V(x)|² for [`TakahashiImada`](@ref). Every
+move evaluates the potential through this function, and the cache `pot` holds its values.
+"""
+Base.@propagate_inbounds bead_potential(s::System, x::AbstractVector{Float64}) = bead_potential(s.action, s, x)
+Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}) = potential(s.potential, x)
+function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64})
+    v = potential_and_gradient!(s.work.gradient, s.potential, x)
+    return v + s.τ^2 * s.λ / 12 * sum(abs2, s.work.gradient)
 end
 
 """
@@ -325,7 +345,7 @@ function initialise_paths!(s::System, extent::Float64)
     end
     for p in 1:s.N
         for j in 1:s.M
-            s.pot[j, p] = potential(s.potential, view(s.r, :, j, p))
+            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
         end
         refresh_bounds!(s, p)
     end
@@ -580,7 +600,7 @@ function check_invariants(s::System)
         1 <= head <= s.N && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
     for p in 1:s.N, j in 1:s.M
-        s.pot[j, p] === potential(s.potential, view(s.r, :, j, p)) ||
+        s.pot[j, p] === bead_potential(s, view(s.r, :, j, p)) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if interacting(s.interaction)

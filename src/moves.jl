@@ -238,7 +238,7 @@ function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix
     checkbounds(pot, m)
     @inbounds for i in 2:m # bounds: check_window, and pot holds m entries
         p, j = chain_bead(s, p0, j0 + i - 1)
-        v = potential(s.potential, view(new, :, i))
+        v = bead_potential(s, view(new, :, i))
         pot[i] = v
         ΔV += v - s.pot[j, p]
     end
@@ -254,7 +254,7 @@ function new_potential!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, c
     checkbounds(pot, cols)
     V = 0.0
     @inbounds for i in cols # bounds: both checks above
-        v = potential(s.potential, view(new, :, i))
+        v = bead_potential(s, view(new, :, i))
         pot[i] = v
         V += v
     end
@@ -321,7 +321,7 @@ function attempt!(move::Displace, s::System)
         for d in 1:s.dim
             w.point[d] = wrap(s.r[d, j, p] + w.shift[d], s.L)
         end
-        v = potential(s.potential, w.point)
+        v = bead_potential(s, w.point)
         w.pot_cycle[j, c] = v
         # an absent bead keeps its stale potential up to date but has no weight
         bead_present(s, p, j) && (logratio -= s.τ * (v - s.pot[j, p]))

@@ -2,7 +2,7 @@
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
 using PIMC, Test
-using PIMC: potential, virial, periods, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
+using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, hardcore_radius,
     interaction_range, supports_virial, prepare_interaction
 
 potentials = [
@@ -39,6 +39,21 @@ end
         @test potential(V, x) isa Float64
         fd = sum(x[i] * (potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2)
         @test virial(V, x) ≈ fd atol = 1.0e-6 rtol = 1.0e-6
+        @test PIMC.supports_gradient(V) && PIMC.supports_hessian(V)
+        g = fill(NaN, 2)
+        @test potential_and_gradient!(g, V, x) === potential(V, x)
+        central = [(potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2]
+        @test g ≈ central atol = 1.0e-6 rtol = 1.0e-6
+        @test sum(x .* g) ≈ virial(V, x) atol = 1.0e-12 rtol = 1.0e-12
+        # the Hessian against a central difference of the gradient, column by column
+        H = fill(NaN, 2, 2)
+        @test hessian!(H, V, x) === H
+        gradient_at(y) = (gy = zeros(2); potential_and_gradient!(gy, V, y); gy)
+        for b in 1:2
+            column = (gradient_at(x .+ h .* (1:2 .== b)) .- gradient_at(x .- h .* (1:2 .== b))) ./ 2h
+            @test H[:, b] ≈ column atol = 1.0e-5 rtol = 1.0e-6
+        end
+        @test H == H'
     end
     # declared periods are periods: none, or one per axis
     p = periods(V)

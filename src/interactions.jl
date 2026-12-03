@@ -16,6 +16,8 @@ minimum-image displacement is `r` on slice j and `r′` on slice j+1, a subtype 
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `supports_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
+- optionally `exact_pair_propagator(U) = true` when `pair_action` is that of the exact
+  two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
   returns the interaction the sampler evaluates; an interaction that depends on the time
   step (such as a tabulated propagator) is built here from the system's own τ and λ.
@@ -82,6 +84,19 @@ Default `false`.
 supports_virial(::AbstractInteraction) = false
 
 """
+    exact_pair_propagator(U::AbstractInteraction) -> Bool
+
+Whether [`pair_action`](@ref PIMC.pair_action) of `U` is the logarithm of the exact relative
+propagator of two particles over one time step, so that the pair-product weight is exact for
+the kinetic and the pair term of two particles. Then the pair term needs no correction under
+the [`TakahashiImada`](@ref) action, which a [`System`](@ref) accepts only for such an
+interaction. A pair potential in the primitive approximation, with the link action
+-τ/2 (U(r) + U(r′)), is not one: its correction would be the squared total force on every
+particle. Default `false`.
+"""
+exact_pair_propagator(::AbstractInteraction) = false
+
+"""
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
 
 The interaction a [`System`](@ref) of dimension `dim`, time step `τ` and kinetic scale `λ`
@@ -99,6 +114,7 @@ interacting(::NoInteraction) = false
 pair_action(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 pair_action_derivative(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 supports_virial(::NoInteraction) = true
+exact_pair_propagator(::NoInteraction) = true
 pair_virial(::NoInteraction, rr) = 0.0
 
 """
@@ -229,6 +245,8 @@ function prepare_interaction(U::ContactPropagator2D, dim::Int, τ::Float64, λ::
 end
 
 hardcore_radius(U::ContactPropagator2D) = U.a
+exact_pair_propagator(::ContactInteraction2D) = true
+exact_pair_propagator(::ContactPropagator2D) = true
 interaction_range(U::ContactPropagator2D) = sqrt(U.rmax2)
 
 # Bilinear interpolation on the uniform table; callers guarantee a ≤ r1, r2 ≤ rmax.

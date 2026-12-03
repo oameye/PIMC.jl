@@ -147,3 +147,29 @@ end
 
 """`true` when an estimate `(value, error)` lies within `nσ` standard errors of `exact`."""
 agrees(est, exact; nσ = 4) = abs(est[1] - exact) < nσ * est[2]
+
+# Takahashi-Imada action (docs/derivations.md §17). In the trap V = r²/2 with λ = 1/2 the
+# effective potential W = V + (τ²λ/12)|∇V|² = a r²/2 with a = 1 + τ²/12 is again harmonic, so
+# every reference above holds with the frequency ω = √a. The frequency depends on τ, which
+# adds ½ (dω²/dτ) τ ⟨x²⟩ = (τ²/12)⟨x²⟩ per coordinate to -∂ ln z/∂β at fixed M, and position
+# observables are read at the shifted bead x̃ = a x.
+ti_scale(τ) = 1 + τ^2 / 12
+ti_mode_energy(θs, τ, M) = mode_energy(θs, τ, sqrt(ti_scale(τ)), M) + τ^2 / 12 * mode_x2(θs, τ, sqrt(ti_scale(τ)), M, 1.0)
+
+"""Ideal bosons in the d-dimensional harmonic trap with the Takahashi-Imada action on M beads."""
+function ti_trapped_bosons(β, M, d, N)
+    τ = β / M
+    z(k) = exp(d * mode_lnz(periodic(k * M), τ, sqrt(ti_scale(τ))))
+    ε(k) = d * k * ti_mode_energy(periodic(k * M), τ, k * M)
+    return ideal_bosons(z, ε, N)
+end
+
+"""Exact finite-M ⟨|x̃₁ - x̃₂|²⟩ at the shifted beads for two ideal bosons under Takahashi-Imada."""
+function ti_pair_r2(β, M, d)
+    τ = β / M
+    ω = sqrt(ti_scale(τ))
+    a = d * mode_lnz(periodic(M), τ, ω)
+    b = d * mode_lnz(antiperiodic(M), τ, ω)
+    p = 1 / (1 + exp(a - b))
+    return ti_scale(τ)^2 * d * ((1 - p) * mode_x2(periodic(M), τ, ω, M, 0.5) + p * mode_x2(antiperiodic(M), τ, ω, M, 0.5))
+end

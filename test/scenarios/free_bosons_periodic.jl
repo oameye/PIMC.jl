@@ -124,3 +124,29 @@ end
     @test agrees(estimate(W), W²)
     @test windings ≈ inner atol = 1.0e-3
 end
+
+# A time step so coarse that a single link reaches half way round the ring with probability
+# erfc(L/(4√(λτ))) = 0.05: the periodic images of every link carry weight
+# (docs/derivations.md §1). Free links are exact at any M, so the references are the same
+# momentum sums. The minimum-image length of the links in place of their average over the
+# images would give the energy 0.3322 for one particle, five times the exact 0.0700.
+worm_ring(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Reshape(3), Displace(0.5))
+worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(3), Displace(0.5))
+
+@testset "Links that reach across the box, $name" for (name, N, dim, build, seed) in (
+        ("one particle, Reshape", 1, 1, s -> (Displace(0.5), Reshape(3)), 41),
+        ("one particle, worm", 1, 1, worm_ring, 42),
+        ("two bosons, Permute", 2, 1, s -> (Displace(0.5), Reshape(3), Permute(2)), 43),
+        ("two bosons, Swap", 2, 1, worm_exchange, 44),
+        ("three bosons, canonical moves", 3, 2, canonical_moves, 45),
+        ("three bosons, worm moves", 3, 2, worm_moves, 46),
+    )
+    M, β, L, λ = 4, 1.0, 2.0, 0.5
+    s = System(NoPotential(); N, M, β, L, λ, dim, seed)
+    E, C = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s)); steps = 1_500_000)
+    exact, fractions = free_bosons(β, L, λ, dim, N)
+    @info "coarse links, $name" exact energy = estimate(E) exchange = (N > 1 ? estimate(C) : nothing) exact_exchange = 1 - fractions[1]
+    @test agrees(estimate(E), exact)
+    N == 1 && @test !agrees(estimate(E), 0.3322)
+    N > 1 && @test agrees(estimate(C), 1 - fractions[1])
+end

@@ -1,7 +1,7 @@
 # Shared workload corpus: benchmarks, JET/inference/allocation checks and the trim entry
 # point all read these, so a new public feature gets a workload here. Public API only.
 # Each workload returns a seeded system, its move tuple and its measurement tuple; every
-# exported potential, interaction, move and measurement appears in at least one of them.
+# exported potential, interaction, action, move and measurement appears in at least one of them.
 using PIMC
 
 function trap_N1_M10(; seed::Integer = 1234)
@@ -62,7 +62,34 @@ function defaults_N3_M12(; seed::Integer = 1234)
     return s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
 end
 
-const WORKLOADS = (; trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12, defaults_N3_M12)
+# The lattice of lattice_N16_M100 at the same temperature with the Takahashi-Imada action,
+# which needs a quarter of the beads.
+function takahashi_lattice_N16_M25(; seed::Integer = 1234)
+    V = OpticalLattice(4.0, integer_lattice(1); scale = 0.5)
+    s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
+end
+
+# The Takahashi-Imada action in a trap with a pair propagator and the worm moves.
+function takahashi_worm_contact_N4_M8(; seed::Integer = 1234)
+    U = ContactInteraction2D(1.0; rmax = 1.5, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 4, M = 8, β = 1.5, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+# The Takahashi-Imada action in a trap with every estimator it supports, the virial energy
+# with its Hessian term included.
+function takahashi_trap_N2_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+const WORKLOADS = (;
+    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_contact_N4_M12,
+    defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8,
+)
 
 """A workload after `steps` thermalisation steps."""
 function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
