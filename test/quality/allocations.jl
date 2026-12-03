@@ -3,13 +3,15 @@
 # potential and interaction, each move alone, each observable, and a full sweep with
 # observables, for every workload. Throw branches (argument validation) are exempt.
 using PIMC, StrictMode, StrictModeTest, Test
-using PIMC: observe!, potential, virial, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, levy_bridge!, prepare_interaction
+using PIMC: observe!, potential, virial, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, levy_bridge!, torus_log_propagator, prepare_interaction
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 @testset "bridge sampler" begin
     rng, bridge = Xoshiro(1), zeros(2, 11)
     @test (@test_noalloc levy_bridge!(rng, bridge, 8.0, 0.1, 0.5); true)
+    # a box that the segment crosses, where the other images are summed
+    @test (@test_noalloc torus_log_propagator(view(bridge, :, 1), view(bridge, :, 11), 1.0, 0.5, 1.0); true)
 end
 
 @testset "action terms" begin

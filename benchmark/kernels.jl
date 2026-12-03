@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC: potential_and_gradient!, levy_bridge!, potential, pair_action, pair_action_derivative, prepare_interaction
+using PIMC: potential_and_gradient!, levy_bridge!, torus_log_propagator, potential, pair_action, pair_action_derivative, prepare_interaction
 using Random: Xoshiro
 
 # Kernels / <kernel> / <case>: the primitives every move is built from.
@@ -9,6 +9,14 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
         bridge = zeros(2, npoints)
         SUITE["Kernels"]["levy_bridge!"]["points=$npoints"] =
             @benchmarkable levy_bridge!($rng, $bridge, 16.0, 0.1, 0.5) seconds = 1
+    end
+    # one segment weight in two dimensions, at the spread cL² = L²/4λt of its images: the
+    # other images vanish at 80 except near the cell boundary, and a link crosses the box at 0.1
+    xs, ys = 2.0 .* (rand(rng, 2, 100) .- 0.5), 2.0 .* (rand(rng, 2, 100) .- 0.5)
+    for spread in (0.1, 1.0, 8.0, 80.0)
+        t = 2.0^2 / (4 * 0.5 * spread)
+        SUITE["Kernels"]["torus_log_propagator"]["cL²=$spread, 100 pairs"] =
+            @benchmarkable sum(i -> torus_log_propagator(view($xs, :, i), view($ys, :, i), 2.0, 0.5, $t), 1:100) seconds = 1
     end
     x, g = [0.3, -0.2], zeros(2)
     for (label, V) in (

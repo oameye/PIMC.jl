@@ -1,0 +1,52 @@
+# The free propagator of the torus, ln Πₐ Σₙ exp(-(Δₐ + nL)²/4λt), against the image sum in
+# BigFloat: over the whole minimum-image cell, from a box many link lengths wide, where the
+# other images are skipped, to one that a link crosses many times over, and across the
+# crossover where they start to be evaluated (§3 of the derivations).
+using PIMC, Test
+
+setprecision(BigFloat, 256)
+
+# ln Σₙ exp(-c (Δ + nL)²) with every image of relative weight above e⁻²⁰⁰, for |Δ| up to 4L.
+function exact_log_image_sum(Δ::Float64, L::Float64, c::Float64)
+    Δb, Lb, cb = big(Δ), big(L), big(c)
+    nmax = ceil(Int, sqrt(200 / (cb * Lb^2))) + 8
+    return log(sum(exp(-cb * (Δb + n * Lb)^2) for n in -nmax:nmax))
+end
+
+const L, λ = 2.0, 0.5
+# cL² from the smallest box `System` admits for one link, 40/64², to a box whose other images
+# vanish everywhere but within 2·10⁻³ L of the cell boundary
+const SPREADS = (0.01, 0.02, 0.05, 0.1, 0.3, 1.0, π, 5.0, 10.0, 20.0, 39.0, 40.0, 41.0, 80.0, 160.0, 400.0, 1.0e3, 1.0e4)
+
+# The coordinate differences of one cell: a grid with the edges, and the differences around
+# cL(L - 2|Δ|) = 40, where the other images start to be evaluated.
+function differences(c::Float64)
+    crossover = filter(Δ -> abs(Δ) <= L / 2, [L / 2 - E / (2c * L) for E in 30:0.5:50])
+    return vcat(range(-L / 2, L / 2; length = 401), crossover, -crossover, prevfloat(L / 2), nextfloat(-L / 2))
+end
+
+relative_error(got, exact) = Float64(abs(got - exact) / max(1, abs(exact)))
+
+@testset "one coordinate agrees with the BigFloat image sum, cL² = $a" for a in SPREADS
+    c = a / L^2
+    t = 1 / (4λ * c)
+    worst = maximum(differences(c)) do Δ
+        relative_error(PIMC.torus_log_propagator([Δ], [0.0], L, λ, t), exact_log_image_sum(Δ, L, c))
+    end
+    @test worst <= 8eps()
+end
+
+@testset "three coordinates agree with the BigFloat image sum, cL² = $a" for a in SPREADS
+    c = a / L^2
+    t = 1 / (4λ * c)
+    Δs = differences(c)
+    worst = 0.0
+    for (i, Δ) in enumerate(Δs)
+        # the points need not be minimum images of each other
+        x = [Δ + 3L, Δs[mod1(7i, length(Δs))], Δs[mod1(13i + 5, length(Δs))] - L]
+        y = [0.0, 0.0, 0.0]
+        exact = sum(exact_log_image_sum(x[d], L, c) for d in 1:3)
+        worst = max(worst, relative_error(PIMC.torus_log_propagator(x, y, L, λ, t), exact))
+    end
+    @test worst <= 16eps()
+end
