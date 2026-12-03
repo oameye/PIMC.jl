@@ -786,23 +786,156 @@ implementation is validated directly.
 
 **Validated by** `test/moves/detailed_balance_worm.jl`: `OpenClose` and `AdvanceRecede`
 dominating the chain on one trapped particle, each with m̄ = M - 1 and with a small m̄ (3 and
-4), and `Reshape` dominating with m̄ = 4, against the exact energy and the exact G-sector
-probability P(G)/P(Z) = C·M·Σ_{g ≤ m̄} w(M - g)^d / z^d (open-chain weights w by a tridiagonal
-determinant, `test/helpers/references.jl`); `AdvanceRecede` dominating on one particle in
-one dimension in the trap V = ω²x²/2 - c, a user potential, with c = -3 (ω = 1) and with a
-stiff trap of both signs (ω = 3, c = 1.5), against the same P(G) with the factor
-e^{τc(1-g)} for the g - 1 absent beads. In the unshifted trap no recede is ever refused, since
-its ratio e^{τΣV} is at least one, so only the shifted cases test the bead ranges of either
-end; `Swap` dominating on two trapped bosons with
+4), and `Reshape` and `Displace` dominating beside the worm moves, against the exact energy;
+the same move sets on one particle in the unit trap on a torus, where Close is bounded
+(§12.5), against the exact G-sector probability with the gaps 1..m̄
+(`test/helpers/worm_references.jl`); `AdvanceRecede` dominating on one particle in one
+dimension on a ring, in the trap V = ω²x²/2 - c on the cell, a user potential, with c = -3
+(ω = 1, L = 3) and with a stiff trap of both signs (ω = 3, c = 1.5, L = 2.5), against the same
+G-sector probability from the transfer matrix. In the unshifted trap no recede is ever
+refused, since its ratio e^{τΣV} is at least one, so only the shifted cases test the bead
+ranges of either end; `Swap` dominating on two trapped bosons with
 κ = 0 and κ = 2, the only move that changes the permutation there, against the exact
 exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close, drop Σ/Σ′ from
 `Swap`, double the walk variance at the head or at the tail, drop the potential of the new
-beads at either end, charge the potential of the old tail to a tail advance (by 44σ and 9σ
+beads at either end, charge the potential of the old tail to a tail advance (by 74σ and 5σ
 in the shifted cases), charge a tail recede the beads one place too far along the chain
-(13σ), write the tail walk in the wrong order or let `Reshape` regrow a window across the gap
+(11σ in the stiff case), write the tail walk in the wrong order or let `Reshape` regrow a window across the gap
 each fail these tests; a recede beyond m̄ at either end is refused by
 `set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
+
+### 12.5 Weight of the G sector
+
+The fraction of the chain spent in G is fixed by the extended target alone, so it tests the
+normalisation of every worm move and not only the Z-sector marginal. The gaps of the worm
+are 1 ≤ g ≤ m̄, the largest gap of `OpenClose`, whichever moves are present.
+
+For ideal particles the sums over configurations factorise over permutation cycles. A
+closed cycle of k particles is a ring of kM links with partition function z_k, and the
+Z sector sums to N! Z_N with the recursion Z_n = (1/n) Σ_{k=1}^{n} z_k Z_{n-k} of §11. In G
+the cycle that holds the head lacks g links and g - 1 beads; it is an open chain of kM - g
+links and kM - g + 1 beads with weight
+
+    W_k(g) = ∫ Π_{present links} ρ₀(τ) Π_{present beads} e^{-τV}
+
+integrated over all its beads, head and tail included. There are N M choices of the head
+bead, (N - 1)!/(N - k)! ways to complete the head's cycle to length k, and the remaining
+N - k particles sum to (N - k)! Z_{N-k}. Hence
+
+    P(G)/P(Z) = C · N M · (N - 1)! Σ_g Σ_k W_k(g) Z_{N-k} / (N! Z_N)
+              = w (4πλm̄τ)^{-d/2} / (N m̄) · Σ_{g=1}^{m̄} Σ_{k=1}^{N} W_k(g) Z_{N-k} / Z_N
+
+with C of the extended target. Particles kept distinguishable (no `Swap` and no `Permute`)
+have only k = 1, and Z_{N-1}/Z_N becomes 1/z_1: the ratio is then the one-particle ratio
+whatever N, because the N head particles share the factor 1/N of C.
+
+On the torus without a potential every link is the image-summed ρ_T of §1, which integrates
+to one over the box, so W_k(g) = L^d for every k and g while
+z_k = (Σ_m e^{-kβλ(2πm/L)²})^d, and
+
+    P(G)/P(Z) = w (4πλm̄τ)^{-d/2} L^d / N · Σ_k Z_{N-k} / Z_N
+
+With a potential that is a sum over the coordinates, z_k and W_k(g) are products over the
+dimensions of the traces and of the end-summed powers of the one-coordinate transfer matrix
+T = ρ_T(τ) e^{-τV}: z_k = (Tr T^{kM})^d and W_k(g) = (∫ e^{-τV(x)} (T^{kM-g} 1)(x) dx)^d. For
+the harmonic trap in a box the potential acts on the wrapped coordinate, V = x²/2 on
+[-L/2, L/2), and the matrix is built on a grid. In an unbounded trap the chains are Gaussian
+and W_k(g) is a tridiagonal determinant per dimension.
+
+A change of the definition of C changes the prefactor in these expressions and nothing
+else.
+
+**Which systems allow a precise test.** The spread of independent replicas is an error bar
+of the G fraction only if the time spent in G has a finite variance. A G configuration Y
+leaves G through Close, which regrows the gap as a bridge b and accepts with min(1, 1/R),
+where
+
+    R(Y, b) = C N M m̄ e^{τΣV_int} / ρ₀(h, t; gτ)
+
+is the ratio of the Open that restores Y from the closed configuration X = Y ∪ b (pair terms
+omitted for ideal particles). If only Close moved Y, the chain would stay in Y for a geometric
+time of mean 1/E_b[min(1, 1/R)]. Seen from a random time in G, the mean sojourn is the second
+moment of the sojourns per entry divided by the first, so the variance is finite when
+E_G[1/E_b[min(1, 1/R)]] is. Since π_Z R = π_G × (bridge density) up to a constant, and by
+Jensen's inequality 1/E_b[1/R] ≤ E_b[R], a sufficient condition is
+
+    E_Z[R²] ∝ E_{G × bridge}[R] < ∞ .
+
+Moves that change Y inside G are left out of this argument; the condition is meant as a
+sufficient criterion, and it is not a necessary one.
+
+In the unbounded trap log R is, up to a constant, the quadratic form x·Bx/2 in the beads of
+X, with B = τ on the g - 1 beads of the gap plus (2λgτ)^{-1} on the head-tail difference,
+against the Z action x·Ax/2. The moment E_Z[R²] is finite only if A - 2B is positive
+definite. The kinetic term breaks that for short gaps, because the head-tail difference of
+a free Z ring has variance 2λτ g(M - g)/M, which needs g > M/2; the potential term breaks it for
+long gaps when the removed beads sit far out in the trap (one bead alone needs τ² < 2 in
+units of the trap). For one particle at β = 1, M = 10 every gap except g = 5 fails, and for
+every 4 ≤ M ≤ 10 and 0.5 ≤ τ ≤ 2 some gap fails. In that regime replica means of the G
+fraction are skewed: at 200 replicas they scattered by -8 to +5 of their nominal errors
+around the exact value.
+
+On a torus R is bounded. The image sum ρ_T(h, t; gτ) is smallest at a separation of L/2 along
+every axis and the potential is bounded by V_max on the cell, so
+
+    1/A_close ≤ R_max = max_g w (g/m̄)^{d/2} ρ̃_g(L/2)^{-d} e^{τ(g-1)V_max},
+    ρ̃_g(u) = Σ_n e^{-(u + nL)²/(4λgτ)} .
+
+Every Close attempt then succeeds with probability at least 1/R_max, the stay in G is
+bounded by a geometric law, and every moment is finite. The bound is a useful criterion only
+when R_max is moderate: it grows as e^{dL²/(16λτ)} in the free case, so the box must be of the
+size of the cloud and the time step not too fine. The precise tests use the unit trap on a
+torus of side 3 at β = 3, M = 6 (R_max = 52 at w = 1, with V_max = dL²/8 in the corners of
+the cell) and free bosons on a torus of side 2.5 at β = 1, M = 4 (R_max = 22 at w = 0.5). A
+free torus of side 4 at M = 16 has R_max ~ 5·10²⁵, where the bound guarantees nothing.
+
+**Validated by** `test/moves/worm_normalisation.jl`, on a torus of side 3 with the unit trap
+at β = 3, M = 6: the G-sector fraction of two and three bosons, of two distinguishable
+particles, and of one particle with `OpenClose` alone at two values of m̄; and of one and
+three free bosons on a torus of side 2.5, the size of the thermal wavelength, at β = 1,
+M = 4. The sector weights run from 0.05 to 1, the errors come from independent replicas, and
+the file checks R_max < 100 for its systems. `test/helpers/stationarity.jl` compares the
+G fraction of one particle in the same trap on a torus with `OpenClose` and with
+`AdvanceRecede` dominating. The references are in `test/helpers/worm_references.jl`;
+`test/moves/worm_references.jl` checks the transfer matrix against the Gaussian chains on a
+wide ring and against the free torus in closed form, and for grid convergence.
+`test/scenarios/thesis_worm_energies.jl` runs the thesis's own benchmark of §12.4, one and
+two particles in the trap at T = 1 with 100 beads, with Open/Close and Advance/Recede and
+then with `Swap`, against the exact finite-M energy with both estimators.
+
+### 12.6 Head-to-tail distribution
+
+The distribution of the worm's ends tests the G-sector conditional itself, beyond its total
+weight. For ideal particles the G configurations of §12.5 with gap g and a head cycle of k
+particles have the weight W_k(g) Z_{N-k}, whatever C, so the gap distribution is
+
+    P(g | G) = Σ_k W_k(g) Z_{N-k} / Σ_{g′,k} W_k(g′) Z_{N-k} ,
+
+with g′ over 1..m̄. It does not depend on w, and on m̄ only through the range of the gaps. Given g and k, the head and the tail
+are the ends of an open chain of ℓ = kM - g links, so along each axis their displacement is
+distributed as the finite-M density matrix of that chain, ∝ ∫ e^{-τV(h)} T^ℓ(h, t) with the
+transfer matrix T of §12.5. The observable is the Fourier moment
+
+    c_q(g) = ⟨cos(2πq(h_a - t_a)/L)⟩_g = Σ_k W_k(g) Z_{N-k} c_q^{(ℓ)} / Σ_k W_k(g) Z_{N-k}
+
+with c_q^{(ℓ)} the moment of one open chain. It is bounded, and its period L makes it the same
+for every image of the displacement. Free particles on a torus have c_q^{(ℓ)} = e^{-λℓτ(2πq/L)²};
+in the unbounded trap the chain is Gaussian with the end-to-end variance uᵀA⁻¹u, u = e₁ - e_n,
+of its tridiagonal precision matrix, and c_q^{(ℓ)} = e^{-(2πq/L)² uᵀA⁻¹u/2}. On the torus of the
+tests at q = 1 the moments lie between 0.03 and 0.34 and fall with the number of bosons,
+because longer head cycles carry longer chains.
+
+`test/helpers/worm_references.jl` gives P(g | G) and c_q(g) (`head_tail_reference`), and
+`test/moves/worm_references.jl` checks them against the Gaussian chains on a wide ring and
+against the free closed forms.
+
+**Validated by** `test/moves/worm_head_tail.jl`, which reads the worm through `worm_head`,
+`worm_tail` and `worm_gap` between short `measure!` calls (measurements see the Z sector
+only): P(g | G) and c_q(g) for q = 1, 2 of one, two and three bosons in the unit trap on the
+torus of §12.5 with m̄ = 5 and m̄ = 3, of one and three bosons there with `worm_moves`
+(m̄ = M/2), and of three free bosons on the torus of §12.5 with an explicit move set and with
+`worm_moves`, against the exact values, with errors from 24 independent replicas.
 
 ## 13. Winding number (`WindingNumber`)
 

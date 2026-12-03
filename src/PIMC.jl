@@ -16,6 +16,7 @@ using Random: AbstractRNG, RandomDevice, Xoshiro
 using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, timestep, rng_seed, Sector, sector
+export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, integer_lattice
 export NoInteraction, HarmonicPair, ContactInteraction2D
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
