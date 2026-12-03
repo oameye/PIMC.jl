@@ -39,15 +39,15 @@ of a link that its other periodic images add and its virial does not contain; it
 unless one time step can carry a particle half way across the box. The estimator rests on a
 density that vanishes at the faces of the box; a cloud that reaches them adds a boundary
 term of order L n(L/2)/2τ per face that it does not contain. Throws an `ArgumentError`
-unless the potential of `s` confines ([`confining`](@ref PIMC.confining): `HarmonicTrap`),
+unless the potential of `s` confines ([`is_confining`](@ref PIMC.is_confining): `HarmonicTrap`),
 the half side L/2 is at least six thermal cloud sizes of one particle
 ([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
-interaction has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
-`NoInteraction`, `HarmonicPair`). The bound on the box is necessary, not sufficient: a
+interaction has a pair virial ([`has_virial`](@ref PIMC.has_virial):
+`NoInteraction`, `HarmonicInteraction`). The bound on the box is necessary, not sufficient: a
 repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) action the bead
 term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
 ([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
-[`supports_hessian`](@ref PIMC.supports_hessian)), which makes it fourth order like
+[`has_hessian`](@ref PIMC.has_hessian)), which makes it fourth order like
 [`ThermodynamicEnergy`](@ref).
 """
 struct VirialEnergy
@@ -74,7 +74,7 @@ Throw an `ArgumentError` unless the potential of `s` confines and the thermal cl
 particle stays `CLOUD_MARGIN` sizes away from the faces of the box, which `estimator` needs.
 """
 function check_cloud_in_box(s::System, estimator::String)
-    confining(s.potential) || throw(ArgumentError("the $estimator needs a confining potential (confining is false)"))
+    is_confining(s.potential) || throw(ArgumentError("the $estimator needs a confining potential (is_confining is false)"))
     size = cloud_size(s.potential, s.λ, s.β)
     isfinite(size) || throw(ArgumentError("the $estimator needs cloud_size of the potential, to compare the cloud with the box"))
     s.L / 2 >= CLOUD_MARGIN * size ||
@@ -85,7 +85,7 @@ end
 function check_observable(::VirialEnergy, s::System)
     check_cloud_in_box(s, "virial estimator")
     check_virial(s.action, s.potential)
-    supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
+    has_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (has_virial is false)"))
     return nothing
 end
 
@@ -562,7 +562,7 @@ the response to a slow motion of the box walls, the fraction of the mass that do
 follow them, and applies to systems that are uniform or periodic in the box: free or
 interacting bosons, and bosons in an [`OpticalLattice`](@ref). A confined system takes
 [`RotationalSuperfluidFraction`](@ref); here an `ArgumentError` is thrown for a confining
-potential ([`confining`](@ref PIMC.confining)), whose paths never wind.
+potential ([`is_confining`](@ref PIMC.is_confining)), whose paths never wind.
 
 In an optical lattice the walls carry the lattice with them, so the estimator measures the
 superfluid stiffness of the bosons in the lattice in units of the free mass, ρ_s/ρ = m/m*
@@ -587,7 +587,7 @@ function WindingSuperfluidFraction(s::System)
 end
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
-    confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
+    is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim || throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension"))
     return nothing
 end
@@ -618,7 +618,7 @@ fraction at low temperature even without exchange. It is exact only when the box
 larger than the cloud: no bead may come near a box edge, where the trap has a seam and the
 stored coordinates are wrapped, and no link may have weight in another periodic image. The
 constructor throws an `ArgumentError` unless the potential confines
-([`confining`](@ref PIMC.confining)), `dim ≥ 2`, and the half side L/2 is at least six
+([`is_confining`](@ref PIMC.is_confining)), `dim ≥ 2`, and the half side L/2 is at least six
 thermal cloud sizes of one particle ([`cloud_size`](@ref PIMC.cloud_size), which the
 potential must implement). That bound is necessary, not sufficient: a repulsive interaction
 widens the cloud, and the box must then be chosen larger by the user. A system in a periodic

@@ -19,7 +19,7 @@ The winding estimator (`WindingSuperfluidFraction`, derivations §14) needs path
 Considered and not adopted:
 
 - The literature formula 4m²⟨A²⟩/(βħ²I_cl). It has no exact finite-M reference, and at finite M it is not the curvature of ln Z_M: for one particle in the 2D trap at β = 1, M = 10 it reads 0.106 where the curvature is 0.148, a Trotter-size difference that a test against an exact value at the same M would have to tolerate.
-- One `SuperfluidFraction` that picks the winding or the area estimator from `confining`. The two are responses to different perturbations (moving walls, rotation), differ in a finite system, and each is meaningless where the other applies; a single name would hide which one a user measured.
+- One `SuperfluidFraction` that picks the winding or the area estimator from `is_confining`. The two are responses to different perturbations (moving walls, rotation), differ in a finite system, and each is meaningless where the other applies; a single name would hide which one a user measured.
 - The mean of the per-sample ratio a/b. It is a different quantity, biased at every run length, and has no exact reference.
 - Jackknife over stored blocks for the ratio error. It needs the block series in memory; the three running accumulators give the same delta-method error in constant memory and share the blocking of every other observable.
 - A local density as its own observable. It would repeat the pass over the links and the area of the global estimate, and its only check is that it sums to the global value, which holds by construction when both come from one pass.

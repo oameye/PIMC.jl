@@ -5,7 +5,7 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 @testset "Harmonic pair interaction, bosons" begin
     β, M, κ = 1.0, 10, 2.0
-    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 4, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 4, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     E, Ev, G, C = sample!(s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s), PermutationCycles(s)))
     exact = exact_energy_2(β, M, 2; κ, bosons = true)

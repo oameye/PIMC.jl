@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-The box of a `System` is periodic. A potential that repeats along the axes represents the infinite lattice only when the side L is a whole multiple of its period; otherwise the potential jumps at the boundary and the simulated system is a lattice with a seam. `OpticalLattice(depth, integer_lattice(n))` repeats with period √n along the axes, 5 for n = 25 and √65 for n = 65. The ring-lattice runs of the thesis (arXiv:2406.03959, Ch. 5) used L = 8 for n = 25 and L = 10 for n = 65, and the ring-lattice example used L = 16; none of these is a multiple (#69). Nothing in the package noticed.
+The box of a `System` is periodic. A potential that repeats along the axes represents the infinite lattice only when the side L is a whole multiple of its period; otherwise the potential jumps at the boundary and the simulated system is a lattice with a seam. `OpticalLattice(depth, lattice_angles(n))` repeats with period √n along the axes, 5 for n = 25 and √65 for n = 65. The ring-lattice runs of the thesis (arXiv:2406.03959, Ch. 5) used L = 8 for n = 25 and L = 10 for n = 65, and the ring-lattice example used L = 16; none of these is a multiple (#69). Nothing in the package noticed.
 
 The period follows from the beams. V is depth/n² times Σᵢⱼ exp(i(kᵢ - kⱼ)·x), a sum of Fourier components at the wave-vector differences with positive coefficients, so a translation by p along axis d leaves V unchanged exactly when every difference has (kᵢ - kⱼ)_d p ∈ 2πℤ. Some beam sets have no such p: five beams at 72° give components in the ratio of the golden mean. Others are periodic along each axis with periods in an irrational ratio, such as three beams at 120° (2/√3 and 2/3), and no square box fits them.
 

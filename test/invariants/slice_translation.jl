@@ -55,14 +55,14 @@ end
 
 const β, M = 1.0, 12
 # tabulated once for the time step and kinetic scale of every chain below
-const contact = prepare_interaction(ContactInteraction2D(1.0; rmax = 3.0, ngrid = 60), 2, β / M, 0.5)
+const contact = prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 60), 2, β / M, 0.5)
 trap(N, interaction) = seed ->
 (HarmonicTrap(1.0), System(HarmonicTrap(1.0), interaction; N, M, β, L = 200.0, seed))
 
 @testset "Slice averages do not depend on the slice: $name, $set moves" for
     (name, build, quantities, seeds, steps) in (
             ("one particle in the trap", trap(1, NoInteraction()), (:V, :link), 1:48, 60_000),
-            ("three bosons with a harmonic pair interaction", trap(3, HarmonicPair(0.5)), (:V, :pair, :link), 101:148, 40_000),
+            ("three bosons with a harmonic pair interaction", trap(3, HarmonicInteraction(0.5)), (:V, :pair, :link), 101:148, 40_000),
             ("three bosons with a contact interaction", trap(3, contact), (:V, :pair, :link), 201:248, 20_000),
         ),
         (set, moves) in (("canonical", canonical_moves), ("worm", worm_moves))

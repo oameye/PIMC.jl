@@ -13,11 +13,11 @@ const WEIGHTS = (1, 2, 4, 8, 16, 32, 64)
 
 systems = (
     ("trap, N = 1, β = 1", (M, seed) -> System(HarmonicTrap(1.0); N = 1, M, β = 1.0, L = 16.0, seed), (10, 40)),
-    ("trap, harmonic pair, N = 2, β = 1", (M, seed) -> System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 2, M, β = 1.0, L = 16.0, seed), (10, 40)),
+    ("trap, harmonic pair, N = 2, β = 1", (M, seed) -> System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, M, β = 1.0, L = 16.0, seed), (10, 40)),
     ("free, N = 4, β = 1, L = 4", (M, seed) -> System(NoPotential(); N = 4, M, β = 1.0, L = 4.0, seed), (16,)),
-    ("trap, harmonic pair, N = 4, β = 4", (M, seed) -> System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M, β = 4.0, L = 40.0, seed), (8, 16, 32, 64, 128)),
-    ("trap, contact, N = 8, β = 2", (M, seed) -> System(HarmonicTrap(1.0), ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32); N = 8, M, β = 2.0, L = 32.0, seed, initial_extent = 3.0), (10, 20, 40)),
-    ("square lattice, N = 16, β = 4", (M, seed) -> System(OpticalLattice(4.0, integer_lattice(1); scale = 0.5); N = 16, M, β = 4.0, L = 8.0, seed), (25, 50, 100)),
+    ("trap, harmonic pair, N = 4, β = 4", (M, seed) -> System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 4, M, β = 4.0, L = 40.0, seed), (8, 16, 32, 64, 128)),
+    ("trap, contact, N = 8, β = 2", (M, seed) -> System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 3.0, ngrid = 32); N = 8, M, β = 2.0, L = 32.0, seed, initial_extent = 3.0), (10, 20, 40)),
+    ("square lattice, N = 16, β = 4", (M, seed) -> System(OpticalLattice(4.0, lattice_angles(1); scale = 0.5); N = 16, M, β = 4.0, L = 8.0, seed), (25, 50, 100)),
 )
 
 # (error² × time, exchange error² × time) of one run with the given move tuple

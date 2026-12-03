@@ -38,7 +38,7 @@ end
     s2 = mode_x2(periodic(M), β / M, relative_ω(κ), M, 0.5)
     exact = conditional_bins(r -> 1 - exp(-r^2 / (2 * s2)), rmax, nbins)
     x = replicas(
-        r -> System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 2000 + r, initial_extent = 2.0),
+        r -> System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 2000 + r, initial_extent = 2.0),
         s -> (Displace(1.0), Reshape(5)), s -> PairDistance(s; nbins, rmax),
     )
     p, F = hotelling(x, exact)

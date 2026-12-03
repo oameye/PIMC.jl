@@ -1,11 +1,11 @@
 using PIMC, Test
-using PIMC: hardcore_radius
+using PIMC: hard_core_radius
 
 @testset "Every move runs and keeps beads in the box" begin
-    s = System(OpticalLattice(4.0, integer_lattice(1)); N = 4, M = 20, β = 1.0, L = 4.0, seed = 1)
+    s = System(OpticalLattice(4.0, lattice_angles(1)); N = 4, M = 20, β = 1.0, L = 4.0, seed = 1)
     for move in (Displace(1.0), Reshape(5), Permute(5))
         thermalise!(s, (move,); steps = 2_000)
-        @test 0.0 <= acceptance_ratio(move) <= 1.0
+        @test 0.0 <= acceptance_rate(move) <= 1.0
         @test all(abs.(positions(s)) .<= 2.0)
     end
 end
@@ -29,11 +29,11 @@ end
 end
 
 @testset "Hard core is never violated" begin
-    U = ContactInteraction2D(1.0; rmax = 1.4, ngrid = 16)
+    U = ContactInteraction(1.0; rmax = 1.4, ngrid = 16)
     s = System(NoPotential(), U; N = 6, M = 20, β = 1.0, L = 3.0, λ = 0.5, seed = 4)
     G = PairDistance(s; nbins = 50)
     thermalise!(s, (Displace(0.5), Reshape(4), Permute(4)); steps = 2_000)
     measure!(s, (Displace(0.5), Reshape(4), Permute(4)), (G,); steps = 2_000)
     r, g = distribution(G)
-    @test all(g[r .< hardcore_radius(U) - step(r)] .== 0)
+    @test all(g[r .< hard_core_radius(U) - step(r)] .== 0)
 end

@@ -73,12 +73,12 @@ No move or estimator assigns a link an image, so the chain samples π with this 
 any time step. What the images of the links decide is how close π comes to the density
 matrix of the torus, and that depends on the kind of pair action.
 
-- A primitive pair potential (`HarmonicPair`), u = -τ(U(r) + U(r′))/2, depends on the
+- A primitive pair potential (`HarmonicInteraction`), u = -τ(U(r) + U(r′))/2, depends on the
   separations of single slices only. It is the primitive action of the periodic potential
   U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
   image a link takes does not enter it. The exact finite-M reference is the transfer matrix
   with image-summed links and U of the minimum-image separation.
-- A pair-product factor (`ContactInteraction2D`) is ρ_rel/ρ₀_rel of the relative link from
+- A pair-product factor (`ContactInteraction`) is ρ_rel/ρ₀_rel of the relative link from
   r to r′. With image-summed links the relative link ends at r′ + mL, m = n_p - n_q, for the
   images n_p and n_q the two links take. With the scattering correction zero beyond the
   interaction range R < L/2 (`interaction_range`), every m ≠ 0 term is free, and the factor
@@ -94,7 +94,7 @@ matrix of the torus, and that depends on the kind of pair action.
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
 a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
 at four beads, where a link reaches half way round the ring with probability 0.05.
-`test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicPair` on the same
+`test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicInteraction` on the same
 ring at four beads, distinguishable and bosons, and particles in a stiff trap on a ring of L = 3.4
 whose links, of thermal length 1.41, carry weight in other images: energy, virial energy, pair distance and exchange
 against the transfer matrix of π.
@@ -425,7 +425,7 @@ overestimate the energy, because the longer images of a link are left out: for o
 particle on a ring with L = 2, β = 1 and M = 16 it gives 0.07175 against the exact 0.06997.
 `pair_action_derivative` is ∂_τ u at fixed positions.
 
-For `HarmonicPair`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
+For `HarmonicInteraction`, u = -τ(U(r) + U(r′))/2 with U = κr²/2, so ∂_τ u = -(κ/2)(rr + rr′)/2,
 as in the code.
 
 **Validated by** every scenario test (exact finite-M energies); the image average by
@@ -439,7 +439,7 @@ Let S = -ln π with a primitive pair potential if there is one. Take the identit
 
 over the box. It holds when the density vanishes at the faces of the box; otherwise the
 integral is the boundary term L n(±L/2) of each face, which enters the energy divided by 2τ.
-A confining potential (`confining`) is necessary for this and not sufficient: the cloud
+A confining potential (`is_confining`) is necessary for this and not sufficient: the cloud
 must also be narrow against the box. `VirialEnergy` therefore requires a confining
 potential and a half side L/2 of at least six single-particle cloud sizes (`cloud_size`),
 where a Gaussian cloud has fallen to exp(-18) of its central density. For one particle with
@@ -478,7 +478,7 @@ the rule of §8, so in a large box the estimator is unchanged bit for bit.
 
 This is exact at finite M for the primitive action. Permutations do not change it, because
 every link enters in the same way for any `next`. The derivation needs a primitive pair
-potential, so `supports_virial` is false for the pair-product contact propagator.
+potential, so `has_virial` is false for the pair-product contact propagator.
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
 
 **Validated by** the harmonic scenario tests (virial estimate against the exact energy),
@@ -534,7 +534,7 @@ for a repulsive interaction (`test/system/interactions.jl` checks this over the 
     ∂(T/ρ₀_rel)/∂σ = (∂R/∂σ + R (s - dd)/(4σ²)) E
     ∂_τ u = 2λ ∂(T/ρ₀_rel)/∂σ / (1 + R E)
 
-This is `pair_action_derivative(::ContactPropagator2D)`.
+This is `pair_action_derivative(::ContactPropagator)`.
 
 **Negative weights.** The upper-branch propagator ρ₀_rel + T is not positive everywhere. At
 fixed radii it is negative for the links with c (1 - cos φ) < ln(-R), where φ is the angle
@@ -829,7 +829,7 @@ delocalised stub is the equilibrium of that G sector and not a transient. m̄ = 
 N = 4, M = 16) and loses in others. On the lattices, whose potential is bounded and leaves no
 cloud to escape from, the order reverses: M - 1 has the lowest costs, by factors of 1.1 to
 1.7 for the energy and 1.2 to 1.4 for the exchange fraction against M/2, and stays in G
-1.9 to 2.7 times shorter. `worm_moves` therefore takes m̄ = M/2 for a `confining` potential
+1.9 to 2.7 times shorter. `worm_moves` therefore takes m̄ = M/2 for a `is_confining` potential
 and m̄ = M - 1 otherwise.
 
 **Sector weight.** P(G)/P(Z) is proportional to w. During thermalisation w moves on the grid
@@ -1435,7 +1435,7 @@ sums over the same phases kⱼ·x, so one pass of `sincos` over the beams gives 
 amplitudes and their gradients together. A bead under the action then costs one evaluation
 of the beams, as under the primitive action. The Hessian is `hessian!`, the full d × d
 matrix, from which the estimator forms r·Hg. A potential declares the two with
-`supports_gradient` and `supports_hessian`; `System` checks the first and `VirialEnergy`
+`has_gradient` and `has_hessian`; `System` checks the first and `VirialEnergy`
 the second at construction, so a missing derivative is an `ArgumentError` there.
 
 **Chin action.** A genuine fourth-order factorisation (Chin and Chen 2002; Sakkos,
@@ -1539,10 +1539,10 @@ What is implemented corrects the external potential only:
   of about 0.004 and separates the action from the primitive one, but it would also pass a
   residual τ² term of up to a third of the primitive error.
 - Any other interaction is rejected at construction. An interaction is accepted only when
-  it declares `exact_pair_propagator`, that its pair action is the exact two-body
-  propagator (`NoInteraction`, `ContactInteraction2D`); the default is to refuse, so a user
+  it declares `is_exact_propagator`, that its pair action is the exact two-body
+  propagator (`NoInteraction`, `ContactInteraction`); the default is to refuse, so a user
   pair potential is not run silently at second order. A pair potential in the primitive
-  approximation (`HarmonicPair`) is one that is refused. Its correction is the squared
+  approximation (`HarmonicInteraction`) is one that is refused. Its correction is the squared
   total force F_p above, which is not a sum over pairs, and correcting the external part alone leaves the result at second order
   (the two "pair primitive" lines of the table). Expanded, Σ_p |F_p|² holds three-body
   terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither the cache of one value per bead nor

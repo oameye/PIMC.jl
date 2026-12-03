@@ -1,7 +1,7 @@
 # Interacting particles on a ring so short against a time step that the periodic images of
 # every link carry weight (docs/derivations.md §1), against the exact transfer matrix of the
 # sampled weight: image-summed links, and the pair and external potentials of the wrapped
-# positions. The pair action of `HarmonicPair` is a function of the minimum-image separation
+# positions. The pair action of `HarmonicInteraction` is a function of the minimum-image separation
 # on each slice, so it does not depend on the image a link takes, and the pair distance is an
 # equal-time quantity; neither needs an average over the images (§1, §9, §11).
 using PIMC, Test
@@ -22,7 +22,7 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
         ("bosons, worm", true, worm_exchange, 53),
     )
     β, κ = 1.0, 1.0
-    s = System(NoPotential(), HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed)
+    s = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed)
     E, G, C = sample!(s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 1_500_000)
     exact = pair_on_ring(x -> 0.0, r -> κ * r^2 / 2, L, λ, β / M, M; n = 32, bosons)
     @info "harmonic pair, coarse links, $name" exact energy = estimate(E) r2 = estimate(G) exchange = estimate(C)
@@ -44,7 +44,7 @@ end
     )
     β, k, κ, L, M = 16.0, 40.0, 1.0, 3.4, 8
     V(x) = k * x^2 / 2
-    s = System(HarmonicTrap(k), HarmonicPair(κ); N, M, β, L, λ, dim = 1, seed)
+    s = System(HarmonicTrap(k), HarmonicInteraction(κ); N, M, β, L, λ, dim = 1, seed)
     observables = N == 1 ? (ThermodynamicEnergy(s), VirialEnergy(s)) :
         (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s), PermutationCycles(s))
     results = sample!(s, build(s), observables; steps = 1_500_000)

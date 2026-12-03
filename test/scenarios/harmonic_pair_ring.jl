@@ -25,7 +25,7 @@ end
 
 @testset "Harmonic pair on a ring, distinguishable" begin
     exact = exact_pair(; bosons = false)
-    s = System(NoPotential(), HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed = 43)
+    s = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed = 43)
     E, G = sample!(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)); steps = 1_000_000)
     @info "harmonic pair on a ring, distinguishable" exact energy = estimate(E) r2 = estimate(G)
     @test agrees(estimate(E), exact.energy)
@@ -35,7 +35,7 @@ end
 @testset "Harmonic pair on a ring, bosons, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 44), ("worm", worm_moves, 45))
     exact = exact_pair(; bosons = true)
-    s = System(NoPotential(), HarmonicPair(κ); N = 2, M, β, L, λ, dim = 1, seed)
+    s = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed)
     E, G, C = sample!(
         s, build(s), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)); steps = 1_000_000,
     )

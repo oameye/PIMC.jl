@@ -106,6 +106,6 @@ end
     flat = System(NoPotential(); N = 3, M = 16, β = 1.0, L = 3.0, seed = 5)
     @test_throws ArgumentError measure!(flat, (Reshape(12),), (f,); steps = 10)
     @test_throws ArgumentError estimate(WindingSuperfluidFraction(flat))
-    lattice = System(OpticalLattice(2.0, integer_lattice(1); scale = 0.5); N = 2, M = 16, β = 1.0, L = 4.0, seed = 5)
+    lattice = System(OpticalLattice(2.0, lattice_angles(1); scale = 0.5); N = 2, M = 16, β = 1.0, L = 4.0, seed = 5)
     @test measure!(lattice, (Reshape(12),), (WindingSuperfluidFraction(lattice),); steps = 100) === lattice
 end

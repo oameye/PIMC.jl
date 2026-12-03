@@ -7,7 +7,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 const β, M, κ = 1.0, 12, 0.5
 bosons(; seed, initial_extent, N = 2) =
-    System(HarmonicTrap(1.0), HarmonicPair(κ); N, M, β, L = 200.0, seed, initial_extent)
+    System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, M, β, L = 200.0, seed, initial_extent)
 
 function check(s, moves; steps = 2_000_000)
     E, G, C = ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)
@@ -35,7 +35,7 @@ end
 @testset "Results do not depend on the sector in which the run starts ($start)" for
     (start, seed) in ((Sector.Z, 4), (Sector.G, 5))
 
-    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, seed)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, seed)
     moves = worm_moves(s)
     thermalise!(s, moves; steps = 50_000)
     for _ in 1:100_000
@@ -52,7 +52,7 @@ end
 # and give the energy of a canonical chain started inside the cloud. With this seed the worm
 # once stayed open for the whole run (#16).
 @testset "A worm chain from the default start agrees with a canonical chain" begin
-    trapped(; seed, start...) = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 3, M, β, L = 16.0, seed, start...)
+    trapped(; seed, start...) = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 3, M, β, L = 16.0, seed, start...)
     s, c = trapped(; seed = 5), trapped(; seed = 6, initial_extent = 0.5)
     energies = map(((s, worm_moves(s)), (c, canonical_moves(c)))) do (system, moves)
         thermalise!(system, moves; steps = 20_000)

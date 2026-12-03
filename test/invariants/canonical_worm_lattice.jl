@@ -1,7 +1,7 @@
 # Two samplers of one distribution. Bosons with a contact interaction in an optical lattice
 # have no exact reference, but the canonical moves (permutations by Permute) and the worm
 # moves (permutations by Swap in the G sector) must give the same energy, density, pair
-# distances and exchange. The square lattice of integer_lattice(1) has period 1, so a box of
+# distances and exchange. The square lattice of lattice_angles(1) has period 1, so a box of
 # integer side holds whole unit cells; at this depth and temperature the thermal wavelength
 # √(2λβ) is close to the distance 1/√2 between neighbouring wells, and four in ten
 # particles take part in exchange.
@@ -10,8 +10,8 @@ using PIMC: prepare_interaction
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const N, M, β, L, λ = 4, 16, 2.0, 2.0, 1 / π^2
-const lattice = OpticalLattice(-4.0, integer_lattice(1))
-const contact = prepare_interaction(ContactInteraction2D(2.0; rmax = 0.9, ngrid = 60), 2, β / M, λ)
+const lattice = OpticalLattice(-4.0, lattice_angles(1))
+const contact = prepare_interaction(ContactInteraction(2.0; rmax = 0.9, ngrid = 60), 2, β / M, λ)
 
 # Energy, exchange fraction, mean square pair distance, the density on a grid of 4 × 4 cells
 # per unit cell folded onto one cell, and the pair-distance histogram.

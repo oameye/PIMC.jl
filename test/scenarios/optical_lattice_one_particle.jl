@@ -11,9 +11,9 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const λ = 1 / π^2
 const CASES = (
-    (name = "square lattice", V = OpticalLattice(-6.0, integer_lattice(1)), period = 1.0, L = 2.0, β = 1.0, M = 8, grid = 24, nbins = 8),
-    (name = "square lattice, low temperature", V = OpticalLattice(-6.0, integer_lattice(1)), period = 1.0, L = 2.0, β = 3.0, M = 24, grid = 32, nbins = 8),
-    (name = "ring lattice", V = OpticalLattice(-6.0, integer_lattice(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
+    (name = "square lattice", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 1.0, M = 8, grid = 24, nbins = 8),
+    (name = "square lattice, low temperature", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 3.0, M = 24, grid = 32, nbins = 8),
+    (name = "ring lattice", V = OpticalLattice(-6.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
 )
 
 reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
@@ -68,7 +68,7 @@ end
 # here. The grid of the transfer matrix cannot resolve links this short, so the quadrature of
 # the Boltzmann weight is the reference.
 @testset "Heavy particle in the lattice is classical" begin
-    V, L, β, M, nbins = OpticalLattice(-3.0, integer_lattice(1)), 2.0, 1.0, 3, 8
+    V, L, β, M, nbins = OpticalLattice(-3.0, lattice_angles(1)), 2.0, 1.0, 3, 8
     x = grid_axis(L, 96)
     v = [PIMC.potential(V, [a, b]) for a in x, b in x]
     w = exp.(-β .* v)

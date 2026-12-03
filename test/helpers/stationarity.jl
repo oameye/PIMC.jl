@@ -66,7 +66,7 @@ cases = Dict{Type, Function}(
     end,
     Displace => function ()
         κ = 2.0
-        s = trap(2; interaction = HarmonicPair(κ), seed = 22)
+        s = trap(2; interaction = HarmonicInteraction(κ), seed = 22)
         E, G = dominated_run(s, (Displace(1.0; weight = 9), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)))
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
         @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
@@ -74,7 +74,7 @@ cases = Dict{Type, Function}(
         # only its present beads (one particle, P(G)) and links (two particles without Swap,
         # so distinguishable, ⟨r₁₂²⟩) carry weight
         worm_case(mbar -> (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(3), Reshape(5), Displace(1.0; weight = 8)), 32; mbar = M - 1, ring_mbar = 5)
-        s = trap(2; interaction = HarmonicPair(κ), seed = 35)
+        s = trap(2; interaction = HarmonicInteraction(κ), seed = 35)
         moves = (OpenClose(M - 1; sector_weight = 3.0), AdvanceRecede(3), Reshape(5), Displace(1.0; weight = 8))
         E, G = dominated_run(s, moves, (ThermodynamicEnergy(s), PairDistance(s)))
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
@@ -102,7 +102,7 @@ cases = Dict{Type, Function}(
     Swap => function ()
         # no Permute: permutations change only through the worm
         for (κ, seed) in ((0.0, 27), (2.0, 28))
-            s = trap(2; interaction = HarmonicPair(κ), seed)
+            s = trap(2; interaction = HarmonicInteraction(κ), seed)
             moves = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(3), Swap(4; weight = 4), Reshape(5), Displace(1.0))
             E, C = dominated_run(s, moves, (ThermodynamicEnergy(s), PermutationCycles(s)))
             @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
@@ -112,7 +112,7 @@ cases = Dict{Type, Function}(
     end,
     Permute => function ()
         for (κ, seed) in ((0.0, 23), (2.0, 24))
-            s = trap(2; interaction = HarmonicPair(κ), seed)
+            s = trap(2; interaction = HarmonicInteraction(κ), seed)
             E, C = dominated_run(s, (Permute(5; weight = 4), Reshape(5)), (ThermodynamicEnergy(s), PermutationCycles(s)))
             @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
             @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = true))

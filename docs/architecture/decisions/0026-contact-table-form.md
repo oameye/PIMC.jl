@@ -4,10 +4,10 @@ Status: accepted
 
 ## Context
 
-`ContactPropagator2D` tabulated the scattering correction T(r, r′; σ) and formed the pair
+`ContactPropagator` tabulated the scattering correction T(r, r′; σ) and formed the pair
 action as ln(1 + 4πσ T exp(dd/(4σ))). T is a quadrature result with an absolute error of
 about 10⁻⁴ rtol/(4πσ), and the factor exp(dd/(4σ)) multiplies that error. For
-`ContactInteraction2D(1.0; rmax = 3.0, ngrid = 32)` at σ = 0.1 and radii 2.632 and 2.594 the
+`ContactInteraction(1.0; rmax = 3.0, ngrid = 32)` at σ = 0.1 and radii 2.632 and 2.594 the
 pair action was 4·10⁻¹³ at dd = 1, 6.5 at dd = 15 and 27.9 at dd = 23.5, where a repulsive
 interaction has ln ρ_pair ≤ 0. Worm moves reach such links: closing a worm of one link
 proposes the link from head to tail whatever their distance. On the trapped contact gas
@@ -47,7 +47,7 @@ pair.
   observables are documented as unreliable near the limit.
 - `System` throws an `ArgumentError` when a finite `interaction_range` is not below L/2, so
   the minimum image of a pair inside the range is unique. Interactions of infinite range,
-  such as `HarmonicPair`, are not limited.
+  such as `HarmonicInteraction`, are not limited.
 
 Considered and not adopted:
 

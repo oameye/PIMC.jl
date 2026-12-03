@@ -6,7 +6,7 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 @testset "Worm and canonical moves agree for three interacting bosons" begin
-    build(seed) = System(HarmonicTrap(1.0), HarmonicPair(2.0); N = 3, M = 8, β = 1.5, L = 40.0, seed)
+    build(seed) = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 3, M = 8, β = 1.5, L = 40.0, seed)
     function run(moves, seed)
         s = build(seed)
         E, G, C = sample!(

@@ -27,7 +27,7 @@ end
 @testset "Hellmann-Feynman, pair coupling, $(bosons ? "bosons" : "distinguishable")" for bosons in (false, true)
     # ∂U/∂κ = r²/2 for the one pair, so ∂F_M/∂κ = ⟨r²⟩/2 with the slice-averaged ⟨r²⟩.
     β, M, κ = 1.0, 10, 2.0
-    s = System(HarmonicTrap(1.0), HarmonicPair(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 41 + bosons, initial_extent = 2.0)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = 2, λ = 0.5, seed = 41 + bosons, initial_extent = 2.0)
     moves = bosons ? (Displace(1.0), Reshape(5), Permute(5)) : (Displace(1.0), Reshape(5))
     (G,) = sample!(s, moves, (PairDistance(s),))
     exact = central(k -> -pair_lnz(β, M, 2, k; bosons) / β, κ)

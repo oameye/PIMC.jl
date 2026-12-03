@@ -27,7 +27,7 @@ end
 
 @testset "Worm moves on the contact gas: no link has a positive pair action" begin
     N, M, β, L, rmax = 8, 20, 2.0, 16.0, 3.0
-    U = prepare_interaction(ContactInteraction2D(1.0; rmax, ngrid = 32), 2, β / M, 0.5)
+    U = prepare_interaction(ContactInteraction(1.0; rmax, ngrid = 32), 2, β / M, 0.5)
     s = System(HarmonicTrap(1.0), U; N, M, β, L, seed = 19, initial_extent = 3.0)
     moves = (Displace(1.0), Reshape(5), OpenClose(5; sector_weight = 0.03), AdvanceRecede(5), Swap(5))
     thermalise!(s, moves; steps = 20_000)
