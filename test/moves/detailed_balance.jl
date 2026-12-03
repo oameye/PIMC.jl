@@ -6,11 +6,10 @@ using PIMC, Test, Random
 using PIMC: levy_bridge!
 include(joinpath(@__DIR__, "..", "helpers", "stationarity.jl"))
 
-@testset "Lévy bridge samples the free bridge" begin
-    m, τ, λ, L = 6, 0.1, 0.5, 100.0
-    y0, ym = [0.1, -0.2], [0.5, 0.3]
-    n = 200_000
-    rng = Xoshiro(1)
+# Sums and products of the interior beads of `n` bridges between `y0` and `ym`. A function,
+# so that the sampling loop is compiled with concrete types.
+function bridge_moments(y0, ym, m, τ, λ, L, n; seed)
+    rng = Xoshiro(seed)
     bridge = zeros(2, m + 1)
     sums = zeros(2, m - 1)
     products = zeros(2, m - 1, m - 1)
@@ -25,6 +24,14 @@ include(joinpath(@__DIR__, "..", "helpers", "stationarity.jl"))
             end
         end
     end
+    return sums, products
+end
+
+@testset "Lévy bridge samples the free bridge" begin
+    m, τ, λ, L = 6, 0.1, 0.5, 100.0
+    y0, ym = [0.1, -0.2], [0.5, 0.3]
+    n = 200_000
+    sums, products = bridge_moments(y0, ym, m, τ, λ, L, n; seed = 1)
     for d in 1:2, k in 1:(m - 1)
         mean = sums[d, k] / n
         exact_mean = y0[d] + (k / m) * (ym[d] - y0[d])
