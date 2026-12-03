@@ -2,7 +2,7 @@
 # scattering correction by an independent quadrature, and the s-wave levels of the trapped
 # pair (Busch et al.) through the transfer matrix of the relative coordinate at finite τ.
 using PIMC, Test
-using PIMC: pair_action, prepare_interaction, hard_core_radius
+using PIMC: pair_action, prepare_interaction
 using LinearAlgebra: Symmetric, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 
@@ -34,9 +34,8 @@ end
 # Lowest s-wave levels of two particles in the unit trap (λ = 1/2) from the m = 0 channel of
 # the relative transfer matrix ρ_pair(r, r′; τ) e^{-τ(V(r) + V(r′))/2}, V(r) = r²/4, on a
 # graded radial grid from the hard core to `rhi`.
-function swave_levels(U, τ; n = 300, rhi = 6.0, nθ = 96)
+function swave_levels(U, a, τ; n = 300, rhi = 6.0, nθ = 96)
     λ, σ = 0.5, τ
-    a = hard_core_radius(U)
     xs = ((1:n) .- 0.5) ./ n
     rs = a .+ (rhi - a) .* xs .^ 2
     ws = (rhi - a) .* 2 .* xs ./ n
@@ -57,6 +56,6 @@ end
     for (g0, tolerance) in ((1.0, 3.0e-4), (2.0, 1.0e-3), (2.494, 4.5e-3))
         U = prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 200), 2, τ, 0.5)
         exact = contact_swave_levels(exp(-2π / g0); nmax = 2)[1:2]
-        @test all(abs.(swave_levels(U, τ) .- exact) .< tolerance)
+        @test all(abs.(swave_levels(U, exp(-2π / g0), τ) .- exact) .< tolerance)
     end
 end

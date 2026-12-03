@@ -15,7 +15,7 @@ module PIMC
 using EnumX: @enumx
 using QuadGK: quadgk
 using Random: AbstractRNG, RandomDevice, Xoshiro
-using SpecialFunctions: besselj0, bessely0, erfc
+using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
@@ -34,7 +34,7 @@ export estimate, distribution
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
-public pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator
+public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 
 include("geometry.jl")

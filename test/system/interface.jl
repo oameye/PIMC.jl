@@ -2,7 +2,7 @@
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
 using PIMC, Test
-using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, hard_core_radius,
+using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial,
     interaction_range, has_virial, prepare_interaction
 
 potentials = [
@@ -67,11 +67,13 @@ end
 
 @testset "Interaction contract: $(nameof(typeof(U)))" for U in interactions
     τ, λ = 0.1, 0.5
-    a, R = hard_core_radius(U), interaction_range(U)
-    @test a >= 0 && R > a
-    # a link inside the hard core has zero weight, even with its other end beyond the range
-    a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
-    a > 0 && isfinite(R) && @test pair_action(U, (1.01R)^2, (a / 2)^2, 1.0, τ, λ) == -Inf
+    R = interaction_range(U)
+    @test R > 0
+    # a link that starts at contact has zero weight for a hard core; then a link that ends
+    # there has zero weight too, even with its other end beyond the range
+    core = pair_action(U, 1.0e-12, 0.25, 0.25, τ, λ) == -Inf
+    core && @test pair_action(U, 0.25, 1.0e-12, 0.25, τ, λ) == -Inf
+    core && isfinite(R) && @test pair_action(U, (1.01R)^2, 1.0e-12, (1.01R)^2, τ, λ) == -Inf
     # a link with either end beyond the range has exactly zero action and derivative
     if isfinite(R)
         for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))

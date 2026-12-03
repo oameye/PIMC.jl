@@ -8,7 +8,7 @@ using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
+using PIMC: pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -119,7 +119,8 @@ end
 for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0))
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
-    hard_core_radius(U), interaction_range(U), is_exact_propagator(U)
+    interaction_range(U), is_exact_propagator(U)
+    link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)
 end
 
 # The same functions on the arguments a user observable passes: a bead of `positions(s)`,
@@ -137,7 +138,7 @@ end
 for (U, dim) in ((NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1))
     prepared = prepare_interaction(U, dim, 0.1, 0.5)
     prepare_interaction(prepared, dim, 0.1, 0.5)
-    hard_core_radius(U), interaction_range(U), is_exact_propagator(U), has_virial(U)
+    interaction_range(U), is_exact_propagator(U), has_virial(U)
 end
 
 bridge = zeros(2, 9)

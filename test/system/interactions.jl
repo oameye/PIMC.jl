@@ -1,20 +1,18 @@
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, hard_core_radius, prepare_interaction
+using PIMC: pair_action, pair_action_derivative, prepare_interaction
 
 @testset "Harmonic pair action" begin
     U = HarmonicInteraction(2.0)
     # primitive pair action -τ/2 (U(r) + U(r′)), U = κ r²/2, arguments are squared lengths
     @test pair_action(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -0.1 / 2 * (1.0 + 4.0)
     @test pair_action_derivative(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -(1.0 + 4.0) / 2
-    @test hard_core_radius(U) == 0.0
 end
 
 @testset "2D contact interaction (pair-product)" begin
     g0, λ, τ = 1.6, 0.5, 0.1
     spec = ContactInteraction(g0; rmax = 4.0, ngrid = 24)
     U = prepare_interaction(spec, 2, τ, λ)
-    a = hard_core_radius(U)
-    @test a ≈ exp(-2π / g0)
+    a = exp(-2π / g0)   # the scattering length, the radius of the hard core
     @test pair_action(U, (a / 2)^2, 1.0, 1.0, τ, λ) == -Inf
     # far apart the pair propagator reduces to the free one
     @test abs(pair_action(U, 3.5^2, 3.6^2, 0.01, τ, λ)) < 1.0e-3
@@ -40,8 +38,7 @@ end
 
 # Over the links of every pair of radii in [a, rmax] at 25 angles: the number with a positive
 # pair action, and whether the τ-derivative is finite wherever the action is.
-function scan_links(U, τ, λ; rmax = 3.0)
-    a = hard_core_radius(U)
+function scan_links(U, a, τ, λ; rmax = 3.0)
     positive, derivative_finite = 0, true
     for r in range(a, rmax; length = 40), r′ in range(a, rmax; length = 40), θ in range(0, π; length = 25)
         dd = r^2 + r′^2 - 2r * r′ * cos(θ)
@@ -61,7 +58,7 @@ end
     for g0 in (0.5, 1.0, 2.0), τ in (0.05, 0.1, 0.2)
         λ = 0.5
         U = prepare_interaction(ContactInteraction(g0; rmax = 3.0, ngrid = 48), 2, τ, λ)
-        positive, derivative_finite = scan_links(U, τ, λ)
+        positive, derivative_finite = scan_links(U, exp(-2π / g0), τ, λ)
         @test positive == 0
         @test derivative_finite
     end

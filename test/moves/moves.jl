@@ -1,5 +1,5 @@
 using PIMC, Test
-using PIMC: hard_core_radius, prepare_interaction, check_invariants
+using PIMC: check_invariants
 
 @testset "Every move runs and keeps beads in the box" begin
     s = System(OpticalLattice(4.0, lattice_angles(1)); N = 4, M = 20, β = 1.0, L = 4.0, seed = 1)
@@ -34,7 +34,7 @@ end
 @testset "Hard core is never violated" begin
     U = ContactInteraction(2.8; rmax = 1.4, ngrid = 16)
     s = System(NoPotential(), U; N = 6, M = 10, β = 1.0, L = 3.0, λ = 0.5, seed = 4)
-    a = hard_core_radius(prepare_interaction(U, 2, timestep(s), 0.5))
+    a = exp(-2π / 2.8)   # the scattering length, the radius of the hard core
     for moves in ((Displace(0.5), Reshape(4), Permute(4)), worm_moves(s))
         G = PairDistance(s; nbins = 50)
         thermalise!(s, moves; steps = 2_000)

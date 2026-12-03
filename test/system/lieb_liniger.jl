@@ -3,7 +3,7 @@
 # central difference in τ for the derivative, and the closed form in 512-bit arithmetic where
 # double precision cancels (docs/derivations.md §18).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, hard_core_radius, interaction_range, is_exact_propagator
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
 using SpecialFunctions: erfcx
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 
@@ -20,7 +20,6 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(1.0); N = 2, M = 10, β = 1.0, L = 4.0)
     U = LiebLinigerInteraction(2.0)
     @test prepare_interaction(U, 1, τ, λ) === U
-    @test hard_core_radius(U) == 0.0 && hard_core_radius(LiebLinigerInteraction(Inf)) == 0.0
     @test interaction_range(U) == Inf
     @test is_exact_propagator(U)
 end
@@ -101,4 +100,54 @@ end
         order(j) = circshift(sortperm(r[1, j, :]), 1 - argmin(sortperm(r[1, j, :])))
         @test all(j -> order(j) == order(1), 1:8)
     end
+end
+
+# Links whose relative coordinate passes the antipode of a ring of L = 4 between two slices
+# (σ = 0.05): read as one link on one side of contact, they carry no correction (the touching
+# probability exp(-|x||x′|/σ) is below e⁻⁴⁰), the same taken backwards; through the minimum
+# image of the far end they would cross contact.
+@testset "a link past the antipode is one link on one side of contact" begin
+    L, τa = 4.0, 0.05
+    o = [0.0]
+    for (x, x′) in ((0.8, -1.4), (1.0, -1.1), (1.2, -1.3))
+        far = x′ + L    # the end farther from contact, moved by one box length
+        for U in (LiebLinigerInteraction(Inf), LiebLinigerInteraction(5.0))
+            forward = link_geometry(U, [x], [x′], o, o, zeros(1), L)
+            backward = link_geometry(U, [x′], [x], o, o, zeros(1), L)
+            @test all(forward .≈ (x^2, far^2, (far - x)^2))
+            @test all(backward .≈ (far^2, x^2, (far - x)^2))
+            @test 0 >= pair_action(U, forward..., τa, λ) > -1.0e-15
+            @test pair_action(U, forward..., τa, λ) == pair_action(U, backward..., τa, λ)
+        end
+        # a primitive pair potential sees the minimum image on each slice
+        @test all(link_geometry(HarmonicInteraction(1.0), [x], [x′], o, o, zeros(1), L) .≈ (x^2, x′^2, (L - abs(x - x′))^2))
+    end
+    # a link within half the box is read as it is, without further rounding
+    @test link_geometry(LiebLinigerInteraction(Inf), [0.3], [-0.5], o, o, zeros(1), L) === (0.3^2, 0.5^2, (-0.5 - 0.3)^2)
+    @test pair_action(LiebLinigerInteraction(Inf), link_geometry(LiebLinigerInteraction(Inf), [0.3], [-0.5], o, o, zeros(1), L)..., τa, λ) == -Inf
+end
+
+# Around z = w + u = 8, where `reflection_terms` changes from the closed form to the
+# asymptotic series, and on both sides of it: a crossing link (x = -x′ = 0.1) at the coupling
+# that puts z at each value, against the closed form in 512-bit arithmetic. The series is
+# not accurate far below the onset, and the closed form cancels far above it.
+@testset "action and derivative across the series onset, z = $z" for z in (0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 7.99, 8.01, 12.0, 30.0, 100.0)
+    x, x′ = 0.1, -0.1
+    u = (abs(x) + abs(x′)) / (2 * sqrt(σ))
+    g = 4λ * (z - u) / sqrt(σ)
+    U = LiebLinigerInteraction(g)
+    v, dv = closed_form(g, x, x′, τ, λ)
+    @test pair_action(U, link(x, x′)..., τ, λ) ≈ v rtol = 1.0e-12
+    @test pair_action_derivative(U, link(x, x′)..., τ, λ) ≈ dv rtol = 1.0e-10
+end
+
+# A degenerate hard-core gas, where free closed paths of neighbours cross with certainty,
+# starts from ordered straight worldlines and is a valid configuration.
+@testset "a dense hard-core gas constructs, N = $N, L = $L, β = $β, M = $M" for (N, L, β, M) in
+    ((16, 6.0, 1.0, 16), (24, 6.0, 1.0, 16), (16, 8.0, 4.0, 40), (32, 16.0, 1.0, 20))
+    s = System(NoPotential(), LiebLinigerInteraction(Inf); N, M, β, L, dim = 1, seed = 1)
+    @test PIMC.check_invariants(s)
+    moves = canonical_moves(s)
+    thermalise!(s, moves; steps = 200)
+    @test PIMC.check_invariants(s)
 end

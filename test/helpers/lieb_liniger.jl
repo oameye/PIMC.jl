@@ -4,6 +4,8 @@
 # The relative coordinate x = x₁ - x₂ of two particles with kinetic scale λ diffuses with
 # constant D = 2λ, so its Hamiltonian is H = -D ∂² + g δ(x), with κ = g/(2D) = g/(4λ) the
 # inverse length of the δ: the derivative jumps by 2κ ψ(0) across contact.
+using LinearAlgebra: dot, kron
+include(joinpath(@__DIR__, "torus_links.jl"))
 
 """
     line_propagator(g, λ, σ, xs, ys; Λ) -> Matrix
@@ -127,4 +129,63 @@ function tonks_ring_energy(N, β, L; λ = 0.5)
     z(k) = (-1)^(k + 1) * w(k)
     ε(k) = k * sum(λ * q^2 * exp(-k * β * λ * q^2) for q in ks) / w(k)
     return ideal_bosons(z, ε, N)[1]
+end
+
+"""
+    tonks_pair_on_ring(β, M, L; λ = 0.5, n) -> energy
+
+Exact finite-M energy of the sampled distribution of two hard-core bosons on a ring of
+length `L`, also when links reach round the ring. The pair is one point (x₁, x₂) of the
+torus; a time step carries the torus links of both particles (`link_matrices`, images
+summed) and the hard-core factor of their relative link from r to r′, the minimum images of
+x₁ - x₂ on its two slices, with the end farther from contact moved by L when r′ - r exceeds
+L/2: 1 - exp(-r r′/σ) when r r′ > 0 and 0 when the link crosses contact. The geometry is written out here, not taken
+from the package. For bosons the path may close onto the swapped point. The energy is
+-Tr(S′T^{M-1}∂_τT)/Tr(S′T^M) with ∂_τ of the factor -exp(-a) a/τ, a = r r′/σ. The factor
+has kinks along contact and jumps where the link is L/2 long, both on grid nodes (n even),
+so the sums are extrapolated in h² from n and 3n/2 points.
+"""
+function tonks_pair_on_ring(β, M, L; λ = 0.5, n)
+    iseven(n) || throw(ArgumentError("n must be even"))
+    coarse, fine = tonks_pair_on_grid(β, M, L, λ, n), tonks_pair_on_grid(β, M, L, λ, 3n ÷ 2)
+    return (9fine - 4coarse) / 5
+end
+
+function tonks_pair_on_grid(β, M, L, λ, n)
+    τ = β / M
+    σ = 2λ * τ
+    x = grid_axis(L, n)
+    k, dk = link_matrices(L, λ, τ, n)
+    wrap(v) = v - L * round(v / L)
+    rel = [wrap(a - b) for b in x for a in x]     # column-major: x₁ runs fastest
+    F, dF = zeros(n^2, n^2), zeros(n^2, n^2)
+    function factor(r, r′, wrapped)
+        if wrapped                  # past the antipode: move the end farther from contact
+            shift = copysign(L, r′ - r)
+            abs(r) <= abs(r′) ? (r′ -= shift) : (r += shift)
+        end
+        r * r′ > 0 || return 0.0, 0.0
+        a = r * r′ / σ
+        return -expm1(-a), -exp(-a) * a / τ
+    end
+    for j in eachindex(rel), i in eachindex(rel)
+        r, r′ = rel[i], rel[j]
+        gap = abs(r′ - r) - L / 2
+        if abs(gap) < 1.0e-9 * L
+            # the weight jumps where the link is half the ring long, on a grid node: the
+            # mean of its two sides keeps the sum second order in h
+            f₋, d₋ = factor(r, r′, false)
+            f₊, d₊ = factor(r, r′, true)
+            F[i, j], dF[i, j] = (f₋ + f₊) / 2, (d₋ + d₊) / 2
+        else
+            F[i, j], dF[i, j] = factor(r, r′, gap > 0)
+        end
+    end
+    K = kron(k, k)
+    T = K .* F
+    dT = (kron(dk, k) .+ kron(k, dk)) .* F .+ K .* dF
+    P = T^(M - 1)
+    swap = vec(permutedims(reshape(1:(n^2), n, n)))
+    S = P[swap, :]
+    return -(dot(P, dT) + dot(S, dT)) / (dot(P, T) + dot(S, T))
 end

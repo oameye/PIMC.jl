@@ -247,30 +247,6 @@ end
 struct NoShift end
 Base.getindex(::NoShift, ::Int) = 0.0
 
-"""
-Geometry of one pair link: particle A goes a → a′ and particle B goes b → b′ over one time
-step, with A displaced by `δ`. Returns (|r|², |r′|², |r - r′|²) for the minimum-image
-separations r = a + δ - b and r′ = a′ + δ - b′, the arguments of every pair action, with
-r - r′ taken as its own minimum image: the relative link is the nearest image of r′ - r, so
-a pair that moves past the antipode of the box is not read as a link through contact.
-"""
-@inline function link_geometry(
-        a::AbstractVector{Float64}, a′::AbstractVector{Float64}, b::AbstractVector{Float64},
-        b′::AbstractVector{Float64}, δ, L::Float64,
-    )
-    rr, rr′, dd = 0.0, 0.0, 0.0
-    δ isa NoShift || checkbounds(δ, eachindex(a))
-    # bounds: eachindex checks that the four points share their axes, and δ covers them
-    @inbounds for d in eachindex(a, a′, b, b′)
-        r = min_image(a[d] + δ[d] - b[d], L)
-        r′ = min_image(a′[d] + δ[d] - b′[d], L)
-        rr += r^2
-        rr′ += r′^2
-        dd += min_image(r - r′, L)^2
-    end
-    return rr, rr′, dd
-end
-
 """Largest minimum-image distance from `centre` to a column of `points`."""
 function max_distance(points::AbstractMatrix{Float64}, centre::AbstractVector{Float64}, L::Float64)
     R = 0.0

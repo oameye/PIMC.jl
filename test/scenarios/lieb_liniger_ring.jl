@@ -55,3 +55,20 @@ end
     @info "four hard-core bosons on a ring" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end
+
+# Two hard-core bosons on a ring of two link lengths (L = 2, σ = 2λτ = 0.25): a relative link
+# passes the antipode often and reaches half the ring with weight e⁻¹, so the nearest-image
+# argument of the tests above does not hold and the reference is the exact transfer matrix
+# of the sampled weight on the torus of (x₁, x₂) (`tonks_pair_on_ring`). A link past the
+# antipode must be read as one link on one side of contact; read through the minimum image
+# of its far end it would cross contact and have zero weight.
+@testset "Two hard-core bosons on a small hot ring, $name moves" for (name, build, seed) in
+    (("canonical", canonical_moves, 64), ("worm", worm_moves, 65))
+    βh, Mh, Lh = 1.0, 4, 2.0
+    exact = tonks_pair_on_ring(βh, Mh, Lh; λ, n = 24)
+    @test exact ≈ tonks_pair_on_ring(βh, Mh, Lh; λ, n = 16) atol = 1.0e-4
+    s = System(NoPotential(), LiebLinigerInteraction(Inf); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
+    @info "two hard-core bosons on a small hot ring, $name moves" exact energy = estimate(E)
+    @test agrees(estimate(E), exact)
+end
