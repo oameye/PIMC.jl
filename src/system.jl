@@ -16,7 +16,6 @@ struct Workspace
     moved_cycle::Array{Float64, 3} # dim × M × N: beads of the shifted cycle, wrapped into the box
     pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
     near::Vector{Bool}            # N: particles that may interact with the moved window
-    partner::Vector{Bool}         # N: particles a displaced worldline is evaluated against
     pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
     pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
     gradient::Vector{Float64}     # dim: ∇V at one bead
@@ -27,7 +26,7 @@ end
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(dim, M, N), zeros(M, N), fill(true, N),
-    fill(false, N), cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
+    cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
 )
 
@@ -528,11 +527,13 @@ function commit_worldline_pairs!(s::System, p::Int, slot::Int)
     interacting(s.interaction) || return nothing
     checkbounds(s.pairs, :, p, :)
     checkbounds(s.work.pair_trial, :, :, slot)
-    @inbounds for j in 1:s.M, q in 1:s.N # bounds: the checks above
+    @inbounds for q in 1:s.N # bounds: the checks above
         s.work.incycle[q] && continue
-        u = s.work.pair_trial[q, j, slot]
-        s.pairs[q, p, j] = u
-        s.pairs[p, q, j] = u
+        for j in 1:s.M
+            u = s.work.pair_trial[q, j, slot]
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
     end
     return nothing
 end

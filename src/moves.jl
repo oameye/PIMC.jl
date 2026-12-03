@@ -339,24 +339,23 @@ function attempt!(move::Displace, s::System)
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
             for q in 1:s.N
-                w.partner[q] = !(w.incycle[q] || apart(s, p, q, δ))
-            end
-            for j in 1:s.M
-                present = link_present(s, p, j)
-                j′, cj′ = j < s.M ? (j + 1, c) : (1, c′)
-                # the shifted beads as move_worldline! will store them, so that the cached
-                # action equals the one recomputed from the stored positions
-                a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
-                for q in 1:s.N
-                    if !w.partner[q]
-                        w.pair_trial[q, j, c] = 0.0   # in the cycle, or out of range before and after
-                        continue
+                if w.incycle[q] || apart(s, p, q, δ)
+                    # in the cycle, or out of range before and after
+                    for j in 1:s.M
+                        w.pair_trial[q, j, c] = 0.0
                     end
+                    continue
+                end
+                for j in 1:s.M
+                    j′, cj′ = j < s.M ? (j + 1, c) : (1, c′)
                     q′, _ = successor(s, q, j)
+                    # the shifted beads as move_worldline! will store them, so that the cached
+                    # action equals the one recomputed from the stored positions
+                    a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                     u = pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
                     w.pair_trial[q, j, c] = u
                     # a pair term has weight only when both links are present
-                    present && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
+                    link_present(s, p, j) && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
                 end
             end
         end

@@ -33,7 +33,15 @@ Per attempt on the contact workload: `Reshape` 5.7 → 3.5 µs, `Permute` 3.3 �
 
 `Displace` did not gain at first. With long permutation cycles it saves the old action against the few particles outside the cycle but pays for the recomputation inside it (13.7 → 14.6 µs on the contact workload). With a cheap pair action the bookkeeping cost more than the evaluation it saves (243 → 330 ns for two particles with a harmonic pair interaction). The default mixture attempts `Displace` once per M/4 window moves, which is why the end-to-end numbers above still gain.
 
-`Displace` now wraps every shifted bead once, into `Workspace.moved_cycle`, from which it evaluates the potential and the pair links and which `move_worldline!` copies on acceptance; before, each bead was wrapped up to four times. Per attempt, base and candidate alternating: contact N = 8, M = 20, 13.7 → 12.7 µs; harmonic pair N = 2, 358 → 282 ns; `worm_N4_M16` 1.62 → 1.33 µs; non-interacting workloads unchanged or faster.
+`Displace` now gains. It wraps every shifted bead once, into `Workspace.moved_cycle`. The potential and the pair links are evaluated from that buffer, and `move_worldline!` copies it on acceptance; before, each bead was wrapped up to four times. It also evaluates the pair links particle by particle (all links of the displaced worldline against one partner, then the next), which skips a partner outside the range once instead of once per link. And `apart` returns at once for an interaction of infinite range. Per attempt, measured in alternating processes:
+
+| workload | cache, before | now | before the cache |
+|---|---|---|---|
+| contact, N = 8, M = 20 | 13.7 µs | 11.8 µs | 13.2 µs |
+| harmonic pair, N = 2, M = 10 | 359 ns | 240 ns | 234 ns |
+| `worm_N4_M16` | 1.63 µs | 1.08 µs | |
+
+The figures before the cache were measured at the parent of the commit that introduced it, in the same session; that version also lacked the presence tests of the G sector, which cost about 14 ns on the harmonic pair. The remaining 6 ns there, about 2 %, are the cost of the cache for a cheap pair action: the commit of the accepted links (19 ns per accepted worldline of 10 links) and the trial buffer. They are accepted. Evaluating the old action again instead of reading it would cost more than it saves, and recomputing the entries on acceptance instead of committing them costs 11 ns per link against 2 ns. The pair terms of the acceptance are summed in a different order than before (partner by partner instead of slice by slice); the golden chains are unchanged.
 
 Measured and not adopted for `Displace`:
 

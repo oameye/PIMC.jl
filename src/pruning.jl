@@ -14,6 +14,7 @@
 
 """Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
 @inline function apart(s::System, p::Int, q::Int, δ::Float64)
+    pruned(s) || return false   # an infinite range never prunes; skip the distance
     jc = centre_slice(s)
     gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
     return beyond_range(s, gap)
