@@ -40,7 +40,9 @@ end
         thermalise!(s, moves; steps = 2_000)
         measure!(s, moves, (G,); steps = 2_000)
         r, g = distribution(G)
-        @test all(g[r .< a] .== 0)
+        # r holds the bin centres: a bin lies inside the core when its upper edge does
+        @test all(g[r .+ step(r) / 2 .<= a] .== 0)
+        @test any(r .+ step(r) / 2 .<= a)
         @test check_invariants(s)
     end
 end
