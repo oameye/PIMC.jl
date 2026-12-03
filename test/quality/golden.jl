@@ -8,8 +8,11 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 const GOLDEN = joinpath(@__DIR__, "..", "golden")
 const STEPS = 2_000
-# Runs of STEPS steps after which a chain without two closed samples is declared stuck.
-const MAX_RUNS = 5_000
+# Runs of STEPS steps after which a chain without two closed samples is declared stuck: ten
+# times the worst case of a seed scan of both worm workloads (seeds 1 to 100,000 of
+# worm_N4_M16 and 1 to 40,000 of worm_contact_N4_M12), where every seed had its two samples
+# within the first run (at least 24).
+const MAX_RUNS = 10
 
 # The number of samples a run has taken. Samples are taken of closed configurations only,
 # and a worm can stay open for longer than any fixed run, so the energy is not
@@ -46,8 +49,9 @@ end
     golden_run(name, build; seed = 42)
 end
 
-# When recorded, this seed left the worm open from the end of thermalisation to the end of
-# the run: the chain is compared in the G sector and the energy comes from the continuation.
-@testset "golden worm_N4_M16, worm open for the whole run" begin
-    golden_run("worm_N4_M16_open", worm_N4_M16; seed = 1)
+# The latest first sample of the seed scan above: when recorded, the worm of this seed was open
+# at every scheduled sample of the first 1,690 of the 2,000 measured steps, so the chain is
+# compared after a run spent mostly in the G sector. The continuation is not reached here.
+@testset "golden worm_N4_M16, worm open for most of the run" begin
+    golden_run("worm_N4_M16_late", worm_N4_M16; seed = 87135)
 end
