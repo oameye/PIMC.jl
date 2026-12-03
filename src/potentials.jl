@@ -5,6 +5,12 @@ External one-body potential. A subtype implements
 
 - `potential(V, x::AbstractVector{Float64}) -> Float64`, the value V(x);
 - `virial(V, x::AbstractVector{Float64}) -> Float64`, x·∇V(x), used by [`VirialEnergy`](@ref);
+- optionally `potential_and_gradient!(g, V, x::AbstractVector{Float64}) -> Float64`, which
+  writes ∇V(x) to `g` and returns V(x) from one evaluation, together with
+  `supports_gradient(V) = true`, which enables the [`TakahashiImada`](@ref) action;
+- optionally `hessian!(H, V, x::AbstractVector{Float64}) -> H`, which writes the Hessian of V
+  at x to `H`, together with `supports_hessian(V) = true`, which enables
+  [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action;
 - optionally `confining(V) = true` for a potential that confines the particles, which enables
   [`VirialEnergy`](@ref) and halves the largest worm gap of [`worm_moves`](@ref);
 - optionally `cloud_size(V, λ, β)`, the width of the thermal cloud of one particle, from which
@@ -31,6 +37,46 @@ x·∇V(x) at one bead, used by [`VirialEnergy`](@ref). Required for every
 [`AbstractPotential`](@ref).
 """
 function virial end
+
+"""
+    potential_and_gradient!(g::AbstractVector{Float64}, V::AbstractPotential, x::AbstractVector{Float64}) -> Float64
+
+Write the gradient ∇V(x) at one bead to `g`, which has the length of `x`, and return the
+value V(x), equal to [`potential`](@ref PIMC.potential)`(V, x)` bit for bit. The two share
+their work (for [`OpticalLattice`](@ref) the phases of the beams), so a bead under the
+[`TakahashiImada`](@ref) action costs one evaluation. That action and its estimators call
+it; a potential used only with the [`Primitive`](@ref) action need not implement it. A
+potential that implements it declares [`supports_gradient`](@ref PIMC.supports_gradient).
+"""
+function potential_and_gradient! end
+
+"""
+    hessian!(H::AbstractMatrix{Float64}, V::AbstractPotential, x::AbstractVector{Float64}) -> H
+
+Write the Hessian ∂²V/∂xₐ∂x_b at one bead to `H`, a square matrix of the length of `x`, and
+return `H`. Used by [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action; other
+uses need not implement it. A potential that implements it declares
+[`supports_hessian`](@ref PIMC.supports_hessian).
+"""
+function hessian! end
+
+"""
+    supports_gradient(V::AbstractPotential) -> Bool
+
+Whether `V` implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!). A
+[`System`](@ref) with the [`TakahashiImada`](@ref) action throws an `ArgumentError` at
+construction for a potential without it. Default `false`.
+"""
+supports_gradient(::AbstractPotential) = false
+
+"""
+    supports_hessian(V::AbstractPotential) -> Bool
+
+Whether `V` implements [`hessian!`](@ref PIMC.hessian!). [`VirialEnergy`](@ref) under the
+[`TakahashiImada`](@ref) action throws an `ArgumentError` at construction for a potential
+without it. Default `false`.
+"""
+supports_hessian(::AbstractPotential) = false
 
 """
     confining(V::AbstractPotential) -> Bool
@@ -76,6 +122,10 @@ struct NoPotential <: AbstractPotential end
 
 potential(::NoPotential, x::AbstractVector{Float64}) = 0.0
 virial(::NoPotential, x::AbstractVector{Float64}) = 0.0
+potential_and_gradient!(g::AbstractVector{Float64}, ::NoPotential, x::AbstractVector{Float64}) = (fill!(g, 0.0); 0.0)
+hessian!(H::AbstractMatrix{Float64}, ::NoPotential, x::AbstractVector{Float64}) = fill!(H, 0.0)
+supports_gradient(::NoPotential) = true
+supports_hessian(::NoPotential) = true
 
 """
     HarmonicTrap(k)
@@ -93,6 +143,24 @@ cloud_size(V::HarmonicTrap, λ::Float64, β::Float64) =
     V.k > 0 && λ > 0 && β > 0 ? sqrt(sqrt(2λ / V.k) / (2 * tanh(β * sqrt(2λ * V.k) / 2))) : Inf
 potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x)
 virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
+
+supports_gradient(::HarmonicTrap) = true
+supports_hessian(::HarmonicTrap) = true
+
+function potential_and_gradient!(g::AbstractVector{Float64}, V::HarmonicTrap, x::AbstractVector{Float64})
+    for d in eachindex(g, x)
+        g[d] = V.k * x[d]
+    end
+    return potential(V, x)
+end
+
+function hessian!(H::AbstractMatrix{Float64}, V::HarmonicTrap, x::AbstractVector{Float64})
+    axes(H) == (eachindex(x), eachindex(x)) || throw(DimensionMismatch("H must be square with the axes of x"))
+    for b in eachindex(x), a in eachindex(x)
+        H[a, b] = a == b ? V.k : 0.0
+    end
+    return H
+end
 
 """
     integer_lattice(n) -> Vector{Float64}
@@ -262,4 +330,75 @@ function virial(V::OpticalLattice, x::AbstractVector{Float64})
         end
     end
     return V.depth * 2 * (s * xds + c * xdc) / V.nbeams
+end
+
+supports_gradient(::OpticalLattice) = true
+supports_hessian(::OpticalLattice) = true
+
+# One pass over the beams for V and ∇V. With I = s² + c² the intensity, ∇I = 2s ∇s + 2c ∇c with
+# ∇s = Σ cos φⱼ kⱼ/n and ∇c = -Σ sin φⱼ kⱼ/n. The amplitudes are summed in the order of
+# `lattice_amplitudes` and sincos equals sin and cos bit for bit, so V is that of `potential`.
+function potential_and_gradient!(g::AbstractVector{Float64}, V::OpticalLattice, x::AbstractVector{Float64})
+    checkbounds(g, 2)
+    s, c, ds1, ds2, dc1, dc2 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    x1, x2 = x[1], x[2]
+    if V.paired
+        # the beams at k and -k contribute equally to c and ∇c, and s = 0
+        @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+            sφ, cφ = sincos(V.kx[j] * x1 + V.ky[j] * x2)
+            c += cφ
+            t = 2 * sφ
+            dc1 -= t * V.kx[j]
+            dc2 -= t * V.ky[j]
+        end
+        c = 2c / V.nbeams
+    else
+        @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+            sφ, cφ = sincos(V.kx[j] * x1 + V.ky[j] * x2)
+            s += sφ
+            c += cφ
+            ds1 += cφ * V.kx[j]
+            ds2 += cφ * V.ky[j]
+            dc1 -= sφ * V.kx[j]
+            dc2 -= sφ * V.ky[j]
+        end
+        s, c = s / V.nbeams, c / V.nbeams
+    end
+    g[1] = V.depth * 2 * (s * ds1 + c * dc1) / V.nbeams
+    g[2] = V.depth * 2 * (s * ds2 + c * dc2) / V.nbeams
+    return V.depth * (s * s + c * c)
+end
+
+# ∂ₐ∂_b I = 2(∂ₐs ∂_b s + ∂ₐc ∂_b c + s ∂ₐ∂_b s + c ∂ₐ∂_b c) with ∂ₐ∂_b s = -Σ sin φⱼ kₐkᵦ/n and
+# ∂ₐ∂_b c = -Σ cos φⱼ kₐkᵦ/n. For a paired lattice the sine sums vanish and the cosine sums
+# double over one beam of each pair.
+function hessian!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVector{Float64})
+    axes(H) == (1:2, 1:2) || throw(DimensionMismatch("H must be 2 × 2"))
+    w = V.paired ? 2.0 : 1.0
+    s, c, ds1, ds2, dc1, dc2 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    s11, s12, s22, c11, c12, c22 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    x1, x2 = x[1], x[2]
+    @inbounds for j in eachindex(V.kx) # bounds: the constructor gives kx and ky equal axes
+        k1, k2 = V.kx[j], V.ky[j]
+        sφ, cφ = sincos(k1 * x1 + k2 * x2)
+        if !V.paired
+            s += sφ
+            ds1 += cφ * k1
+            ds2 += cφ * k2
+            s11 -= sφ * k1 * k1
+            s12 -= sφ * k1 * k2
+            s22 -= sφ * k2 * k2
+        end
+        c += w * cφ
+        dc1 -= w * sφ * k1
+        dc2 -= w * sφ * k2
+        c11 -= w * cφ * k1 * k1
+        c12 -= w * cφ * k1 * k2
+        c22 -= w * cφ * k2 * k2
+    end
+    f = V.depth * 2 / V.nbeams^2
+    H[1, 1] = f * (ds1 * ds1 + dc1 * dc1 + s * s11 + c * c11)
+    H[1, 2] = H[2, 1] = f * (ds1 * ds2 + dc1 * dc2 + s * s12 + c * c12)
+    H[2, 2] = f * (ds2 * ds2 + dc2 * dc2 + s * s22 + c * c22)
+    return H
 end

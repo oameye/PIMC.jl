@@ -47,7 +47,7 @@ end
 end
 
 # The corpus promise of workloads.jl: every exported model type appears in a workload.
-@testset "Workloads cover every exported potential, interaction, move and measurement" begin
+@testset "Workloads cover every exported potential, interaction, action, move and measurement" begin
     exported(T) = Set(
         x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
             Base.unwrap_unionall(x) isa DataType && !isabstracttype(x) && Base.unwrap_unionall(x) <: T
@@ -55,13 +55,14 @@ end
     used = Set{Any}()
     for build in WORKLOADS
         s, moves, measurements = build()
-        P, I = typeof(s).parameters
-        push!(used, P, I)
+        P, I, A = typeof(s).parameters
+        push!(used, P, I, A)
         foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
     end
     @test exported(PIMC.AbstractPotential) ⊆ used
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
     @test all(T -> T in used || prepared(T) in used, exported(PIMC.AbstractInteraction))
+    @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada)) ⊆ used
     @test exported(PIMC.AbstractMove) ⊆ used
     # the package's own observables; a test file may add its own method to the public `observe!`
     measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!) if m.module === PIMC)

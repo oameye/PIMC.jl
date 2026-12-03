@@ -21,7 +21,9 @@ E = dN/2τ - Σ⟨|Δx|²⟩/(4λτ²M) + ΣV/M - Σ ∂τ ln ρ_pair/M,
 summed over all links, beads and pair links. ⟨|Δx|²⟩ is the squared length of a link
 averaged over its periodic images with the weight of the free propagator on the torus; it
 is the squared minimum-image distance unless one time step can carry a particle half way
-across the box. `estimate(e)` returns the mean and its autocorrelation-corrected error.
+across the box. Under the [`TakahashiImada`](@ref) action V is replaced by
+∂(τW)/∂τ = V + (τ²λ/4)|∇V|². `estimate(e)` returns the mean and its
+autocorrelation-corrected error.
 """
 struct ThermodynamicEnergy
     acc::BinningAccumulator
@@ -42,7 +44,11 @@ the half side L/2 is at least six thermal cloud sizes of one particle
 ([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
 interaction has a pair virial ([`supports_virial`](@ref PIMC.supports_virial):
 `NoInteraction`, `HarmonicPair`). The bound on the box is necessary, not sufficient: a
-repulsive interaction widens the cloud.
+repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) action the bead
+term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
+([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
+[`supports_hessian`](@ref PIMC.supports_hessian)), which makes it fourth order like
+[`ThermodynamicEnergy`](@ref).
 """
 struct VirialEnergy
     acc::BinningAccumulator
@@ -78,11 +84,62 @@ end
 
 function check_observable(::VirialEnergy, s::System)
     check_cloud_in_box(s, "virial estimator")
+    check_virial(s.action, s.potential)
     supports_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (supports_virial is false)"))
     return nothing
 end
 
 observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
+
+# ∂(τ·bead_potential)/∂τ at bead j of particle p: V for the primitive action, from the cache,
+# and V + (τ²λ/4)|∇V|² for Takahashi-Imada, from one evaluation of V and ∇V.
+Base.@propagate_inbounds energy_potential(::Primitive, s::System, j::Int, p::Int) = s.pot[j, p]
+function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
+    v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
+    return v + s.τ^2 * s.λ / 4 * sum(abs2, s.work.gradient)
+end
+
+# The bead term of the virial estimator (docs/derivations.md §9 and §17): V + x·∇V/2 for the
+# primitive action, and V + (τ²λ/4)|g|² + x·g/2 + (τ²λ/12) x·Hg for Takahashi-Imada, with
+# g = ∇V and H the Hessian of V at the bead.
+Base.@propagate_inbounds virial_potential(::Primitive, s::System, j::Int, p::Int) =
+    s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
+function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
+    x, g, H = view(s.r, :, j, p), s.work.gradient, s.work.hessian
+    v = potential_and_gradient!(g, s.potential, x)
+    hessian!(H, s.potential, x)
+    c = s.τ^2 * s.λ / 12
+    G, xg, xHg = 0.0, 0.0, 0.0
+    for a in eachindex(g, x)
+        G += g[a]^2
+        xg += x[a] * g[a]
+        for b in eachindex(g)
+            xHg += x[a] * H[a, b] * g[b]
+        end
+    end
+    return v + 3c * G + xg / 2 + c * xHg
+end
+
+"""
+The beads of slice `j` as a position observable reads them, a `dim × N` array: the beads
+themselves for [`Primitive`](@ref), and for [`TakahashiImada`](@ref) the shifted beads
+x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the positions is fourth
+order. The result of the second form is a buffer of the system, valid until the next call.
+"""
+Base.@propagate_inbounds observed_slice(s::System, j::Int) = observed_slice(s.action, s, j)
+Base.@propagate_inbounds observed_slice(::Primitive, s::System, j::Int) = view(s.r, :, j, :)
+function observed_slice(::TakahashiImada, s::System, j::Int)
+    checkbounds(s.r, :, j, :)
+    x̃, g = s.work.slice, s.work.gradient
+    c = s.τ^2 * s.λ / 6
+    @inbounds for p in 1:s.N # bounds: the check above and the System shape invariant
+        potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
+        for d in 1:s.dim
+            x̃[d, p] = wrap(s.r[d, j, p] + c * g[d], s.L)
+        end
+    end
+    return x̃
+end
 
 function thermodynamic_energy(s::System)
     kinetic, reach, pot = 0.0, 0.0, 0.0
@@ -92,7 +149,7 @@ function thermodynamic_energy(s::System)
         rr, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         kinetic += rr
         reach = ifelse(far > reach, far, reach) # as in squared_distance_and_reach
-        pot += s.pot[j, p]
+        pot += energy_potential(s.action, s, j, p)
     end
     # the links are longer than their minimum image when another image has weight
     images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
@@ -133,7 +190,7 @@ function virial_energy(s::System)
     total, reach = 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     @inbounds for p in 1:s.N, j in 1:s.M
-        total += s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
+        total += virial_potential(s.action, s, j, p)
         p′, j′ = successor(s, p, j)
         _, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         reach = ifelse(far > reach, far, reach)
@@ -151,7 +208,8 @@ end
 """
     Density(s; nbins = 100)
 
-Histogram of bead positions on a regular grid of `nbins` per dimension over the box.
+Histogram of bead positions on a regular grid of `nbins` per dimension over the box. Under
+the [`TakahashiImada`](@ref) action every bead is binned at x + (τ²λ/6)∇V(x).
 `distribution(d)` returns the bin-centre axes and the number density, which integrates to N.
 """
 mutable struct Density
@@ -178,14 +236,17 @@ end
 # system other than the one the histogram was sized for.
 function observe!(h::Density, s::System)
     Δ = h.L / h.nbins
-    for p in 1:s.N, j in 1:s.M
-        index, stride = 1, 1
-        for d in 1:s.dim
-            i = clamp(floor(Int, (s.r[d, j, p] + h.L / 2) / Δ), 0, h.nbins - 1)
-            index += i * stride
-            stride *= h.nbins
+    for j in 1:s.M
+        x = observed_slice(s, j)
+        for p in 1:s.N
+            index, stride = 1, 1
+            for d in 1:s.dim
+                i = clamp(floor(Int, (x[d, p] + h.L / 2) / Δ), 0, h.nbins - 1)
+                index += i * stride
+                stride *= h.nbins
+            end
+            h.counts[index] += 1
         end
-        h.counts[index] += 1
     end
     h.samples += 1
     return nothing
@@ -219,7 +280,8 @@ end
     PairDistance(s; nbins = 100, rmax = L / 2)
 
 Histogram of minimum-image pair distances over all slices and pairs, and the mean square
-pair distance ⟨|rₚ - r_q|²⟩ per configuration. `estimate(g)` returns the mean square
+pair distance ⟨|rₚ - r_q|²⟩ per configuration. Under the [`TakahashiImada`](@ref) action
+every bead is read at x + (τ²λ/6)∇V(x). `estimate(g)` returns the mean square
 distance with its error; `distribution(g)` returns bin centres and the normalised
 distance distribution.
 """
@@ -245,11 +307,14 @@ function observe!(g::PairDistance, s::System)
     Δ = g.rmax / g.nbins
     total = 0.0
     # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
-    @inbounds for j in 1:s.M, p in 1:(s.N - 1), q in (p + 1):s.N
-        rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L)
-        total += rr
-        i = floor(Int, sqrt(rr) / Δ) + 1
-        i <= length(g.counts) && (g.counts[i] += 1)
+    @inbounds for j in 1:s.M
+        x = observed_slice(s, j)
+        for p in 1:(s.N - 1), q in (p + 1):s.N
+            rr = squared_distance(view(x, :, p), view(x, :, q), s.L)
+            total += rr
+            i = floor(Int, sqrt(rr) / Δ) + 1
+            i <= length(g.counts) && (g.counts[i] += 1)
+        end
     end
     push!(g.acc, total / (s.M * s.N * (s.N - 1) ÷ 2))
     return nothing

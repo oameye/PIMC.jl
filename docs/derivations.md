@@ -3,8 +3,8 @@
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator's τ
 derivative, the canonical worm algorithm (§12), the winding number and the superfluid
-fractions (§13 to §15) and the error estimate (§16). It starts from the thesis
-(arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
+fractions (§13 to §15), the error estimate (§16) and the fourth-order action (§17). It starts
+from the thesis (arXiv:2406.03959, Ch. 4) and states where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
 
@@ -1207,3 +1207,283 @@ its n_eff describe one series, and with a constant b they are exactly those of a
 series, a ratio with a constant denominator and one of independent series) and `test/observables/calibration.jl`: over AR(1) series with a known variance of
 the mean and over chains with exact finite-M references, the pulls are calibrated where
 n_eff is a few hundred, and far too wide where n_eff is below 40.
+
+## 17. Fourth-order action (`TakahashiImada`)
+
+The primitive action of §1 comes from exp(-τH) ≈ exp(-τV/2) exp(-τT) exp(-τV/2) with
+T = -λ∇², which leaves an error of order τ² in every observable. The cost of every move and
+observable is linear in M, so a higher order in τ buys speed directly.
+
+**Commutator.** For a local potential, [V, [T, V]] = 2λ|∇V|².
+
+**Takahashi–Imada.** Replacing V by the effective potential
+
+    W_τ(x) = V(x) + (τ²λ/12) |∇V(x)|²
+
+in the primitive action makes the partition function correct to order τ⁴:
+Tr[(exp(-τT) exp(-τW_τ))^M] = Z + O(τ⁴). Only the potential term of π changes, so every
+move of §4 to §6 and §12 is unchanged with V replaced by W_τ, and so is the potential cache.
+
+For N particles V is the total potential energy Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q) and the
+gradient is taken with respect to all coordinates:
+
+    W_τ = V + (τ²λ/12) Σ_p |F_p|²,    F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q)
+
+With a pair potential the correction is a sum of squared total forces, so it is not a sum
+over pairs: moving one bead changes F_q of every particle on its slice. Without a pair
+potential, or with a pair-product action in place of U (§10), F_p = ∇V(x_p).
+
+The factorisation is fourth order for the trace only: a plain average of an observable over
+the chain is still second order. Every estimator below is a derivative of ln Z with respect
+to a parameter or a source, taken on the fourth-order Z, and is therefore fourth order.
+They are written for one particle in an external potential, with g = ∇V and G = |∇V|², so
+W_τ = V + (τ²λ/12) G; with a pair potential g becomes the total force F_p above and G the
+sum Σ_p |F_p|².
+
+*Thermodynamic energy.* E = -∂ ln Z/∂β at fixed M as in §8, with
+∂(τW_τ)/∂τ = V + (τ²λ/4) G:
+
+    E = ⟨ dN/(2τ) - Σ⟨|Δ + nL|²⟩/(4λτ²M) + (1/M) Σ [V + (τ²λ/4) G] - (1/M) Σ ∂_τ u ⟩
+
+The kinetic term, the image average of §8, and the pair term are those of §8 and are not
+changed by the factorisation, which acts on the bead factors alone.
+
+*Virial energy.* The identity of §9 holds for any potential term, here W_τ: the link part
+of r·∇S is that of §9 and the bead part is τ r·∇W_τ. Eliminating the kinetic term from the
+thermodynamic estimator as in §9 gives
+
+    E = ⟨ (1/M) Σ [V + (τ²λ/4) G + ½ r·∇V + (τ²λ/12) r·Hg] - Σ_links Σ_a X_a/(4λτ²M) ⟩
+
+where H is the Hessian of V and ∇G = 2Hg. It needs r·Hg from the potential: k²|r|² for the
+trap. Its expectation equals that of the thermodynamic estimator exactly, as in §9. As in §9
+it needs a confining potential, and the pair term of §9 is unchanged where a pair virial
+exists; with the interactions `TakahashiImada` accepts that is `NoInteraction` only.
+
+*Coarse links.* The image treatment of §8 and §9 is a property of the link factors ρ_T and
+the factorisation one of the bead factors, so the two compose without a cross term: the
+kinetic term of the thermodynamic estimator and the excess X of the virial estimator are
+those of the primitive action, and the bead terms are the ones above. Tested on a ring
+where the other images of the links change the exact energy by 0.144 (below).
+
+*Potential and kinetic energy.* With the source ηV, W_τ gains η[V + (τ²λ/6) G], so
+
+    ⟨V⟩ = ⟨ (1/M) Σ [V + (τ²λ/6) G] ⟩,    ⟨T⟩ = E - ⟨V⟩ - ⟨U⟩
+
+*One-body position observables* (density, moments). With the source ηA(x), W_τ gains
+η[A + (τ²λ/6) g·∇A] + O(η²), so ⟨A⟩ = ⟨A + (τ²λ/6) g·∇A⟩. To the same order this is A at
+the shifted bead
+
+    x̃ = x + (τ²λ/6) ∇V(x)
+
+so a histogram is fourth order when it bins x̃ instead of x, with no extra variance. The
+source enters the bead factors only, so the estimator holds unchanged when the links reach
+across the box (§1): the images a link takes do not appear in it. The shifted bead is
+wrapped into the box, which is exact for an observable that is periodic in the box (a
+density histogram, a function of the minimum-image pair separation); for one that is not,
+such as a moment about the centre of a trap, it needs the shifted beads to stay inside the
+box, as the virial estimator needs of the beads themselves.
+
+*Two-body position observables* (pair distance, pair distribution). The source
+η Σ_{p<q} B(x_p - x_q) is a potential, and the cross term of |∇_p(ΣV + ηΣB)|² is
+(τ²λ/6) η Σ_{p<q} (g_p - g_q)·∇B. Hence B is taken at x̃_p - x̃_q: the same shifted beads.
+
+*Permutation statistics* (cycle lengths, exchange fraction). Z = Σ_σ Z_σ with
+Z_σ = Tr[P_σ exp(-βH)], and P_σ commutes with every factor, so each Z_σ is fourth order.
+The fraction of configurations with a given cycle structure is Z_σ/Z and needs no
+correction.
+
+*Winding number and superfluid fraction in the periodic box.* The winding sectors are a
+decomposition of the trace by the topology of the paths, Z = Σ_W Z_W, which the
+factorisation does not touch, so ⟨W²⟩ needs no correction.
+
+*Area estimator of the superfluid fraction in a trap.* A rotation adds -ωL_z to T. As
+[L_z, V] is a function of position, [V, [L_z, V]] = 0 and W_τ does not depend on ω, so the
+area estimator keeps its form.
+
+*Specific heat.* With ε the thermodynamic estimator above, C = β²[⟨ε²⟩ - ⟨ε⟩² - ⟨∂ε/∂β⟩] and
+∂ε/∂β = (1/M) ∂ε/∂τ at fixed positions:
+
+    ∂ε/∂τ = -dN/(2τ²) + Σ|Δ|²/(2λτ³M) + (τλ/2M) Σ G - (1/M) Σ ∂²_τ u
+
+*G-sector observables* (one-body density matrix, Matsubara Green's function). These are
+matrix elements between different end points, not traces, so the factorisation gives them
+to order τ² only. The worm moves still sample the Z sector of the fourth-order π exactly.
+
+*Interface.* The action and the estimators need from a potential V and its gradient g at
+the same point, and the virial estimator also the Hessian H. The first is one call,
+`potential_and_gradient!`, which writes g and returns V: for the optical lattice both are
+sums over the same phases kⱼ·x, so one pass of `sincos` over the beams gives the
+amplitudes and their gradients together. A bead under the action then costs one evaluation
+of the beams, as under the primitive action. The Hessian is `hessian!`, the full d × d
+matrix, from which the estimator forms r·Hg. A potential declares the two with
+`supports_gradient` and `supports_hessian`; `System` checks the first and `VirialEnergy`
+the second at construction, so a missing derivative is an `ArgumentError` there.
+
+**Chin action.** A genuine fourth-order factorisation (Chin and Chen 2002; Sakkos,
+Casulleras and Boronat 2009) splits one step into three kinetic links of lengths t₁τ, t₁τ,
+2t₀τ with potential weights v₁, v₂, v₁ and commutator terms in the potential, with
+t₁ = 1/2 - t₀, v₁ = 1/(6(1 - 2t₀)²), v₂ = 1 - 2v₁ and
+u₀ = [1 - 1/(1 - 2t₀) + 1/(6(1 - 2t₀)³)]/12. Its beads are of three kinds and its links of two
+lengths, so the bridge sampler, the permutation weights, the worm moves and every observable
+would depend on the slice index.
+
+**Exact comparison.** For the harmonic oscillator every factor is a Gaussian, and
+Z = 1/√(-det(Sᴹ - 1)) with S the product of the 2 × 2 shear matrices of one step. With
+ħ = m = ω = 1 the beads needed for a given relative error of the energy are
+
+| β | error | primitive | Takahashi–Imada | Chin (t₀ = 0.1215, a₁ = 0.33) | Chin (t₀ = 0.0724, a₁ = 0) |
+|---|---|---|---|---|---|
+| 2 | 10⁻³ | 21 | 4 | 3 | 6 |
+| 2 | 10⁻⁵ | 203 | 10 | 6 | 18 |
+| 10 | 10⁻³ | 112 | 16 | 12 | 27 |
+| 10 | 10⁻⁴ | 354 | 29 | 18 | 48 |
+| 10 | 10⁻⁵ | 1118 | 52 | 27 | 84 |
+
+(Chin counts all three kinds of bead.) The measured order is 2.00 for the primitive action
+and 4.00 for Takahashi–Imada and for the Chin action at generic parameters; the first Chin
+column is the parameter set tuned for the oscillator.
+
+For ⟨x²⟩ at β = 10 the plain average is second order under all three, also under Chin when
+taken at one kind of bead, because no bead sits at the symmetric point of its step. The
+shifted-bead estimator under Takahashi–Imada is fourth order and reaches 10⁻³ with 8 beads,
+against 112 for the primitive action.
+
+**Exact checks of the estimators.** Each line is the relative error against the exact
+value for harmonic systems at M = 8 and M = 32, and the order measured between M = 32 and 64
+(β = 10 unless stated):
+
+| quantity | action and estimator | M = 8 | M = 32 | order |
+|---|---|---|---|---|
+| specific heat | primitive | 2.6·10² | 2.6·10¹ | 1.96 |
+| specific heat | Takahashi–Imada, formula above | 4.7·10¹ | 2.8·10⁻¹ | 3.97 |
+| ⟨x⁴⟩ | Takahashi–Imada, plain average | 3.9·10⁻¹ | 3.2·10⁻² | 1.98 |
+| ⟨x⁴⟩ | Takahashi–Imada, shifted bead | 1.5·10⁻³ | 5.5·10⁻⁷ | 5.80 |
+| exchange probability of two bosons, β = 2 | primitive | 8.1·10⁻⁴ | 5.1·10⁻⁵ | 2.00 |
+| exchange probability of two bosons, β = 2 | Takahashi–Imada, no correction | 1.7·10⁻⁶ | 6.6·10⁻⁹ | 4.00 |
+| ⟨r²⟩ of a harmonically bound pair, κ = 2 | total force, shifted beads | 3.2·10⁻² | 3.0·10⁻⁵ | 5.87 |
+| ⟨r²⟩ of the same pair | trap corrected, pair primitive | 2.7·10⁻¹ | 4.1·10⁻² | 1.90 |
+| energy of the same pair | trap corrected, pair primitive | 4.0·10⁻¹ | 5.4·10⁻² | 1.91 |
+| moment of inertia, rotating 2D trap, β = 4 | primitive | 4.3·10⁻² | 2.7·10⁻³ | 2.00 |
+| moment of inertia, rotating 2D trap, β = 4 | Takahashi–Imada, W independent of ω | 3.5·10⁻⁴ | 1.4·10⁻⁶ | 4.00 |
+
+The virial and potential-energy estimators agree with the derivatives of ln Z to 10⁻⁴⁴,
+the working precision. The specific heat is small at β = 10, which is why its relative
+errors are large; the order is what the line shows. The two "pair primitive" lines confirm
+that correcting only the external potential leaves a primitive pair potential at second
+order.
+
+**Choice.** Takahashi–Imada with the estimators above. It gets most of the reduction in
+beads, changes only the potential term, and keeps uniform links. It needs the gradient of
+the external potential.
+
+**Implementation.** The action is a type parameter of `System`: `Primitive` (the default,
+§1) or `TakahashiImada`. One function, `bead_potential`, gives the potential term of a bead,
+V for the first and W_τ for the second, and it is the only place where the two differ in
+the sampler: every move calls it where §4 to §6 and §12 have V, and the potential cache
+holds its values. With the primitive action the code path and the chain are unchanged bit
+for bit.
+
+What is implemented corrects the external potential only:
+
+    W_τ(x) = V(x) + (τ²λ/12) |∇V(x)|²
+
+- Without a pair interaction this is the whole correction and Z is fourth order.
+- With a pair propagator in place of a pair potential (the contact gas, §10) W_τ is the
+  whole correction as well. Split H = A + B with A = Σ_p V(x_p) and B = T + Σ_{p<q} U. The
+  Takahashi–Imada argument holds for any A and B: the symmetric product has the error
+  τ³(α[A,[A,B]] + β[B,[A,B]]), and since [B,[A,B]] = [H,[A,B]] - [A,[A,B]] the first
+  part is a similarity transformation that leaves the trace unchanged to this order, so
+  correcting A by (τ²/24)[A,[B,A]] suffices. A pair term U commutes with A (both multiply
+  by a function of the positions), so [A,[B,A]] = [A,[T,A]] = 2λΣ_p|∇V(x_p)|², the
+  correction W_τ already applies. For two particles the pair propagator is e^{-τB} exactly,
+  and the result is fourth order. For three or more particles the pair-product form of
+  e^{-τB} has an error of its own, present without the external potential and unchanged by
+  the action.
+
+  Measured for two distinguishable particles in the trap with g0 = 2 at β = 1 (deviation
+  from the continuum energy 4.559055, `exact_contact_energy`):
+
+  | M | primitive | Takahashi–Imada | Takahashi–Imada, no interaction (exact) |
+  |---|---|---|---|
+  | 3 | -0.0481 ± 0.0021 | (-5.8 ± 1.6)·10⁻⁴ | -3.0·10⁻⁴ |
+  | 4 | -0.0241 ± 0.0024 | (-1.2 ± 1.9)·10⁻⁴ | -0.96·10⁻⁴ |
+  | 8 | -0.0059 ± 0.0036 | | -0.06·10⁻⁴ |
+
+  (Primitive: 3·10⁷ steps, table of 320 points; Takahashi–Imada: two chains of 2.4·10⁹
+  steps, table of 640 points.) The primitive error falls as τ² (ratio 2.0 ± 0.2 from M = 3
+  to 4, against 1.78). With the action the error at M = 3 is 1.2 % of the primitive one and
+  exceeds the trap's own fourth-order error by (-2.8 ± 1.6)·10⁻⁴, 1.8 standard errors; at
+  M = 4 it is zero within its error. Any τ² term is thus bounded by that excess, below 1 % of
+  the primitive error, and the data agree with fourth order, as derived. Accepting the
+  combination without a warning is therefore proper. The bound comes from these long runs
+  only: the contact test of `test/scenarios/takahashi_imada.jl`, at 10⁷ steps, has an error
+  of about 0.004 and separates the action from the primitive one, but it would also pass a
+  residual τ² term of up to a third of the primitive error.
+- Any other interaction is rejected at construction. An interaction is accepted only when
+  it declares `exact_pair_propagator`, that its pair action is the exact two-body
+  propagator (`NoInteraction`, `ContactInteraction2D`); the default is to refuse, so a user
+  pair potential is not run silently at second order. A pair potential in the primitive
+  approximation (`HarmonicPair`) is one that is refused. Its correction is the squared
+  total force F_p above, which is not a sum over pairs, and correcting the external part alone leaves the result at second order
+  (the two "pair primitive" lines of the table). Expanded, Σ_p |F_p|² holds three-body
+  terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither the cache of one value per bead nor
+  the cache of one value per pair of links, and every move would need a per-slice force
+  cache. That is the second stage (#36).
+
+The estimators, by observable:
+
+| observable | under `TakahashiImada` | order |
+|---|---|---|
+| `ThermodynamicEnergy` | V replaced by V + (τ²λ/4)G, from one call of `potential_and_gradient!` per bead | τ⁴ |
+| `PermutationCycles` | unchanged | τ⁴ |
+| `Density`, `PairDistance` | every bead read at x̃ = x + (τ²λ/6)∇V(x), wrapped into the box | τ⁴ |
+| `VirialEnergy` | V + (τ²λ/4)G + ½ r·g + (τ²λ/12) r·Hg per bead, from `potential_and_gradient!` and `hessian!` | τ⁴ |
+
+The shifted bead is exact to first order in the source, which is all a linear response
+needs, and its own error is of order τ⁴: A(x̃) = A + (τ²λ/6) g·∇A + O(τ⁴). For the trap
+x̃ = (1 + τ²λk/6) x and W_τ = (1 + τ²λk/6) V, so both the weight and the observables stay
+Gaussian and every reference of §11 carries over with the frequency √(1 + τ²λk/6) ω. The
+dependence of that frequency on τ adds (τ²λk²/6)⟨x²⟩ per coordinate to -∂ ln Z/∂β, which is
+the term (τ²λ/4)G - (τ²λ/12)G of the estimator.
+
+**Fourth order beyond the trap.** For one particle in an optical lattice, which is not
+Gaussian, the exact finite-M energy is the transfer matrix on a grid
+(`test/helpers/action_transfer_matrix.jl`): Z_M = Tr T^M with T = D K D, K the torus propagator of
+one step and D = exp(-τW_τ/2) on the diagonal, and E = -Tr(T^{M-1} ∂_τT)/Tr T^M with
+∂_τ(τW_τ) on the diagonal of ∂_τT. For the square lattice of depth 20 and period 2 in the
+box L = 2 (one period), β = 0.8, λ = 0.05, with the grid converged to 10⁻⁸ or better:
+
+| M | primitive | Takahashi–Imada |
+|---|---|---|
+| 4 | -15.708948604 | -15.409132418 |
+| 8 | -15.488229900 | -15.406595987 |
+| 16 | -15.427340410 | -15.406476149 |
+| 32 | -15.411714665 | -15.406469422 |
+| 64 | -15.407782160 | -15.406469014 |
+
+The order from three successive M, log₂[(E_M - E_2M)/(E_2M - E_4M)], is 1.86, 1.96, 1.99 for
+the primitive action and 4.40, 4.16, 4.04 for Takahashi–Imada (M = 4, 8, 16 up to 16, 32,
+64). The lattice energy converges as τ⁴, as the trap's does; Takahashi–Imada at M = 8 is
+closer to the limit than the primitive action at M = 64.
+
+**Validated by** `test/scenarios/takahashi_imada.jl`: the exact energy of the trap
+converges with order 4.00 against 2.00 for the primitive action, and that of the lattice
+above with order 4 against 2 between M = 8, 16 and 32. The sampled thermodynamic and virial
+energies of one particle in two and three dimensions, the energy and cycle fractions of two
+and three bosons under the canonical and the worm moves, and the pair distance of two
+bosons at the shifted beads agree with the exact values at M = 4 to 8, where the primitive
+values lie many standard errors away. With coarse links (a trap of k = 40 on a ring of
+L = 3.4, λτ = 1, β = 16, M = 8, where the half side is six cloud sizes as the virial
+estimator needs and the nearest-image links would read the energy of one particle 0.144
+higher) both energies of one particle and of two bosons, and their
+exchange fraction, agree with the transfer matrix with image-summed links. In the lattice both actions agree with their own
+transfer matrix at M = 4, and Takahashi–Imada also at M = 8, and disagree with the other.
+For the virial estimator with its Hessian term the potential must confine, so one particle
+in a trap plus the lattice of depth 2, in a box of five periods, is tested: both energies agree with the transfer
+matrix of the action at M = 4 and the virial energy disagrees with the primitive one. The
+density of one particle in the trap at the shifted beads agrees with the exact Gaussian
+profile of variance a²⟨x²⟩ bin by bin (χ² over the resolved bins, errors from independent
+batches), and the plain bead profile is rejected. `test/system/action.jl`
+checks what each action accepts, that the cache of W_τ survives every move, and the
+positions the observables read. `test/system/interface.jl` checks the gradient of every
+potential against a finite difference.
