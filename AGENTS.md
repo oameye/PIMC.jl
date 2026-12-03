@@ -40,6 +40,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 
 ## API rules
 
+- **Breaking changes are free for now.** The package has no release and no users to migrate. Any change to the public API that improves it is allowed: rename, remove or reshape without deprecation, alias or compatibility layer, and migrate every caller in the same change.
 - **Export only what a user types.** A name is exported when a user needs it to set up, run or read a simulation. Abstract types, helpers and building blocks are not exported.
 - **`public` marks the extension interface.** A non-exported name that users may rely on, such as a function to implement for a new potential, is declared `public`. Everything else is internal and may change.
 - No leading underscore as a substitute for API design.
