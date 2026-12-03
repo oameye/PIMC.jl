@@ -21,7 +21,7 @@ export NoInteraction, HarmonicPair, ContactInteraction2D
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_ratio, attempts
 export thermalise!, measure!
-export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, SuperfluidFraction, RotationalSuperfluidFraction
+export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export estimate, distribution
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
