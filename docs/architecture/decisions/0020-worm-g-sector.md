@@ -29,7 +29,8 @@ Measured causes (docs/derivations.md §12.4):
 ## Decision
 
 - **The G sector ends at the largest gap m̄ of `OpenClose`.** An open worm records that limit
-  (`Worm.limit`), and `AdvanceRecede` does not recede beyond it. `worm_moves` sets
+  (`Worm.limit`) when it opens and owns it until it closes: `AdvanceRecede` does not recede
+  beyond it, and closing takes m̄ in C from the worm, not from the move that closes it. `worm_moves` sets
   m̄ = M/2 when the potential is `confining` and m̄ = M - 1 otherwise. The limit and the
   sector weight define the extended ensemble; neither changes the Z-sector distribution.
 - **`AdvanceRecede` acts at the head and at the tail**, each with probability 1/2. The tail
@@ -37,15 +38,35 @@ Measured causes (docs/derivations.md §12.4):
 - **`Reshape` acts in both sectors**, on windows whose links are all present.
 - **`Displace` acts in both sectors**, with the potential and pair sums over the present
   beads and links. Only `Permute` is left to the Z sector, where `Swap` replaces it in G.
-- **The sector weight left by `thermalise!` is the median** of the values it went through,
-  on the grid w₀ · 1.25^k, with a target of half of the `OpenClose` attempts in G. The acting
-  weight during thermalisation is still the current one.
-- **`thermalise!` throws when the weight did not settle**: when the middle half of its tuning
-  windows spans more than a factor of about 100, the median is not a tuned value. The
-  steps are kept and a further call continues. A measurement therefore cannot start from a
-  weight that was only passing through (#70).
+- **The sector weight left by `thermalise!` is the median** of the values it went through
+  since the move was built, on the grid w₀ · 1.25^k, with a target of half of the `OpenClose`
+  attempts in G. The acting weight during thermalisation is still the current one.
+- **Tuning resumes where it stopped.** The median is the weight that a measurement uses; the
+  level of the tuning walk is kept beside it, and the next `thermalise!` continues from that
+  level. Thermalising in several calls is therefore the same chain as one call of the same
+  total length, bit for bit.
+- **`measure!` refuses a weight that did not settle**: when the middle half of the tuning
+  windows spans more than a factor of about 100, the median is not a tuned value, and
+  `measure!` throws an `ArgumentError` that suggests a first weight. `thermalise!` itself does
+  not throw, so a thermalisation in short pieces runs on, and a measurement cannot start from
+  a weight that was only passing through (#70).
 
 Considered and not adopted:
+
+- **Settling by resetting the tuning walk to the median.** Measured: from a first weight of
+  10⁴ on one trapped particle, 200 calls of 10³ steps left w = 2.1·10³ and reported it as
+  settled, against 0.35 from one call of 2·10⁵ steps; the next measurement spent 99.98 % of
+  its time in G. Each short call moves the walk a few levels and the reset pulls it back to a
+  median that is anchored at the first weight.
+- **The median over the windows of the current call only.** A short call then sees a few
+  windows of a walk still on its way, so the result depends on how the thermalisation is cut
+  into calls, and a call of a few windows has no meaningful spread to judge.
+- **Forgetting windows older than a horizon.** It needs a further parameter, and it does not
+  remove the dependence on the cut into calls, which comes from resetting the walk, not from
+  its memory.
+- **Throwing from `thermalise!`** when the weight has not settled. Every early piece of a
+  thermalisation in short calls would throw, although the chain is fine and continues; the
+  weight matters only once a measurement starts, which is where the check now sits.
 
 - **m̄ = M - 1 in a trap, relying on the other changes.** Measured (docs/derivations.md
   §12.4): in the trap the exchange fraction costs 1.4 to 2.6 times as much as at M/2, the

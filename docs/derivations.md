@@ -621,8 +621,13 @@ long stay is what ends it.
 
 The median fails when more than half of the windows belong to one such stay, or to the
 approach from a first value far away. Both show in the spread of the levels: when the middle
-half of the windows spans more than 21 levels, a factor of about 100, `thermalise!` throws
-instead of leaving a weight, and a further call continues the search. On two trapped bosons
+half of the windows spans more than 21 levels, a factor of about 100, `measure!` refuses to
+start with that weight, and a further `thermalise!` continues the search. The median is only
+the weight left for the measurement: the tuning keeps its own level, and the next
+`thermalise!` resumes from it, so a thermalisation cut into several calls is the same chain
+as one call. Resetting the walk to the median at the end of every call instead anchors it at
+the first weight when the calls are short: 200 calls of 10³ steps from w₀ = 10⁴ on one trapped
+particle left w = 2.1·10³ with a narrow spread, against 0.35 from one call. On two trapped bosons
 with a harmonic pair interaction (κ = 2, β = 1, M = 10), where the previous rule left 7 of
 400 chains after 2·10⁴ thermalisation steps with weights near 10⁻⁴ and exchange fractions as
 low as zero, the weights of the same 400 chains now lie between 0.26 and 0.41.
@@ -676,11 +681,18 @@ implementation is validated directly.
 dominating the chain on one trapped particle, each with m̄ = M - 1 and with a small m̄ (3 and
 4), and `Reshape` dominating with m̄ = 4, against the exact energy and the exact G-sector
 probability P(G)/P(Z) = C·M·Σ_{g ≤ m̄} w(M - g)^d / z^d (open-chain weights w by a tridiagonal
-determinant, `test/helpers/references.jl`); `Swap` dominating on two trapped bosons with
+determinant, `test/helpers/references.jl`); `AdvanceRecede` dominating on one particle in
+one dimension in the trap V = ω²x²/2 - c, a user potential, with c = -3 (ω = 1) and with a
+stiff trap of both signs (ω = 3, c = 1.5), against the same P(G) with the factor
+e^{τc(1-g)} for the g - 1 absent beads. In the unshifted trap no recede is ever refused, since
+its ratio e^{τΣV} is at least one, so only the shifted cases test the bead ranges of either
+end; `Swap` dominating on two trapped bosons with
 κ = 0 and κ = 2, the only move that changes the permutation there, against the exact
 exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close, drop Σ/Σ′ from
 `Swap`, double the walk variance at the head or at the tail, drop the potential of the new
-beads at either end, write the tail walk in the wrong order or let `Reshape` regrow a window
-across the gap each fail these tests; a recede beyond m̄ at either end is refused by
+beads at either end, charge the potential of the old tail to a tail advance (by 44σ and 9σ
+in the shifted cases), charge a tail recede the beads one place too far along the chain
+(13σ), write the tail walk in the wrong order or let `Reshape` regrow a window across the gap
+each fail these tests; a recede beyond m̄ at either end is refused by
 `set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
 bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
