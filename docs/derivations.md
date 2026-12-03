@@ -1250,13 +1250,39 @@ and detailed balance is checked with the unlabelled weights.
 
 **Insert** (Z, N → G, N + 1), with probability 1/2 when `OpenClose` acts in Z (Open takes the
 other half). Pick the tail slice j_t uniformly among M, the gap g uniformly in 1..m̄ and the
-tail position x uniformly in the box, then draw the M - g links of the new worldline as a free
-walk from x (`free_walk!`), which ends at the head on slice j_t + M - g. The g - 1 beads
+tail position x from a density q on the box, then draw the M - g links of the new worldline as
+a free walk from x (`free_walk!`), which ends at the head on slice j_t + M - g. The g - 1 beads
 between head and tail are absent. The proposal density is
 
-    T_insert = (1/2) (1/M) (1/m̄) L^{-d} Π_{new links} ρ_T(τ),
+    T_insert = (1/2) (1/M) (1/m̄) q(x) Π_{new links} ρ_T(τ),
 
 since the wrapped walk has the image-summed link density of §1.
+
+**Tail density.** Any q that is positive on the whole box, exact to sample and exact to
+evaluate gives a valid pair of moves, because q enters T_insert and nothing else; it changes
+only how often an insert lands where it is accepted. q depends on x alone, not on the
+configuration, so Remove evaluates it at the tail of the worldline it deletes without
+reconstructing anything. The potential type chooses it at compile time (`tail_density`):
+
+- q(x) = L^{-d}, uniform, for every potential that does not say where the particles are.
+  Drawn as x_a = wrap(L(u_a - 1/2)) with u_a uniform in [0, 1).
+- In a `HarmonicTrap`, the Gaussian of standard deviation σ about the origin wrapped into the
+  box,
+
+      q(x) = Π_a (2πσ²)^{-1/2} Σ_n e^{-(x_a + nL)²/(2σ²)},
+
+  with σ = min(s_1, L) and s_1 the one-particle cloud size of the trap (`cloud_size`). A
+  normal draw y_a of standard deviation σ wrapped into the box, x_a = wrap(y_a), has exactly
+  this density: every y_a = x_a - nL lands on x_a, so the density of x_a is the sum over the
+  images n. Nothing is truncated or redrawn, so no correction enters. The image sum is that of
+  the torus propagator (§1, `image_weight`) with c = 1/(2σ²); σ ≤ L keeps the images it leaves
+  out below the double-precision resolution of the sum. A trap with k ≤ 0 has an infinite
+  cloud, so σ = L, and q is uniform to a relative 2e^{-2π²}, about 10⁻⁸, per coordinate.
+
+The thermal cloud is the marginal of one bead of a single particle in the trap in the
+continuum limit, which is what a worldline of its own, the inserted one, follows in an ideal
+gas. Then e^{-τΣV_new}/q(x) is close to constant over the draws and the insert acceptance does
+not fall with the volume L^d of the box, as it does for the uniform q.
 
 **Remove** (G, N + 1 → Z, N), with probability 1/2 when `OpenClose` acts in G (Close takes
 the other half), if the open worldline is a particle of its own, `next[p_h] = p_h`; otherwise
@@ -1267,11 +1293,12 @@ back Y, so the pair is unique in both directions.
 **Acceptance.** The new worldline brings M - g links and M - g + 1 beads, and the walk density
 cancels its kinetic weight:
 
-    A_insert = min(1, e^{βμ} C(N + 1) M m̄ L^d · e^{-τΣV_new + Σu_new})
-             = min(1, w e^{βμ} L^d (4πλm̄τ)^{-d/2} / (N + 1) · e^{-τΣV_new + Σu_new})
+    A_insert = min(1, e^{βμ} C(N + 1) M m̄ / q(x) · e^{-τΣV_new + Σu_new})
+             = min(1, w e^{βμ} (4πλm̄τ)^{-d/2} / ((N + 1) q(x)) · e^{-τΣV_new + Σu_new})
 
 and A_remove is the inverse ratio at N + 1 stored worldlines, with the removed beads and
-links and the m̄ the worm recorded. The 1/(N + 1) is that of C; with labelled weights it
+links, q at the removed tail and the m̄ the worm recorded. For the uniform q the factor
+1/q(x) is L^d. The 1/(N + 1) is that of C; with labelled weights it
 would arise from the 1/N! together with a uniform choice of the new label, which the
 lumping makes unnecessary. An insert into a full system (N = capacity) is the identity: the
 target is restricted to N ≤ capacity, and no transition crosses the restriction.
@@ -1317,12 +1344,17 @@ and relative coordinate (Z_2 = (Z_id + Z_ex)/2). ⟨N⟩, κ_T and ⟨E⟩ = Σ_
 
 **Validated by** `test/moves/detailed_balance_grand_canonical.jl`, with `OpenClose` carrying
 most of the selection weight: ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional
-unit trap (capacity 8), the same in one dimension under `TakahashiImada` at τ = 2, where the
+unit trap (capacity 8), the same in a box of side 40, where the cloud is small against the box,
+the same in one dimension under `TakahashiImada` at τ = 2, where the
 inserted beads carry W, of bosons with a harmonic pair interaction κ = 3 in the
 one-dimensional trap (capacity 2, so the pair action of an inserted or removed worldline
 enters every transition between one and two particles), and of free bosons on a ring
-(capacity 8), each against the exact values. Every factor of A_insert and A_remove, removed
-or altered one at a time, makes one of these comparisons fail. The correction W - V =
+(capacity 8), both without a potential, where q is uniform, and in the flat trap k = 0, where
+q is the Gaussian of width L, each against the exact values. For the large box and the ring
+P(N) of N below 4 and 8 is compared over 40 replicas by Hotelling's test. Every factor of
+A_insert and A_remove, removed or altered one at a time, makes one of these comparisons
+fail; for q, the uniform L^d in the acceptance of a Gaussian draw, a width 10 % off in the
+exponent of q, and q without its image sum (the flat trap, ⟨N⟩ 7.4 against 4.1). The correction W - V =
 (τ²/24)x² of the inserted beads grows as τ³ per worldline, so the `TakahashiImada` case runs
 at τ = 2 (β = 8, M = 4) in one dimension, where the insert ratio, which carries L^d, is
 small enough for the min(1, ·) not to hide it, in the box L = 10, where the minimum-image

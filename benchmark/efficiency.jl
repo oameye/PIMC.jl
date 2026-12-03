@@ -2,39 +2,43 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 
 const EFFICIENCY_SEEDS = (1234, 1235, 1236)
 
-# The relative energy error, in percent, each workload is brought to: 1 % unless listed. The
-# energy of grand_canonical_lattice_N2_M8 fluctuates with N, which runs from 0 to 8, so 1 %
-# is beyond the step limit; 3 % costs about what 1 % costs the other workloads.
-const ENERGY_TARGETS = (; grand_canonical_lattice_N2_M8 = 3)
-energy_target(name::Symbol) = get(ENERGY_TARGETS, name, 1)
+# The relative error, in percent, each workload's energy and each grand-canonical system's ⟨N⟩
+# is brought to: 1 % unless listed. The energy of grand_canonical_lattice_N2_M8 fluctuates
+# with N, which runs from 0 to 8, so 1 % is beyond the step limit; 3 % costs about what 1 %
+# costs the other workloads.
+const EFFICIENCY_TARGETS = (; grand_canonical_lattice_N2_M8 = 3)
+efficiency_target(name::Symbol) = get(EFFICIENCY_TARGETS, name, 1)
 
-# The energy to a relative error of `percent`, resting on at least 200 effective samples,
-# above which the error is calibrated.
+# The energy or the particle number to a relative error of `percent`, resting on at least 200
+# effective samples, above which the error is calibrated.
 function converged(observables, percent)
     e = estimate(only(observables))
     return e.error < percent / 100 * abs(e.mean) && e.effective_samples >= 200
 end
 
-# Every chain measured in chunks until its energy is known to `percent`, one chain per seed:
-# the step count to a fixed error fluctuates from chain to chain, and the sum over seeds
-# averages that out. The chains are seeded, so the number of steps is the same on every run
-# and the time measures statistical throughput, not time per step. A chain that does not
-# reach the target is an error, so that a truncated run is never recorded as a time.
-function converge_all!(chains, percent)
+# Every chain measured in chunks of `chunk` steps until its observable is known to `percent`,
+# one chain per seed: the step count to a fixed error fluctuates from chain to chain, and the
+# sum over seeds averages that out. The chains are seeded, so the number of steps is the same
+# on every run and the time measures statistical throughput, not time per step. A chain that
+# does not reach the target within `steps` is an error, so that a truncated run is never
+# recorded as a time.
+function converge_all!(chains; percent, chunk::Int, steps::Int)
     done(observables) = converged(observables, percent)
-    for (s, moves, E) in chains
-        measure!(s, moves, (E,), Until(done; chunk = 5_000, min_steps = 5_000); steps = 10_000_000)
-        done((E,)) || error("energy not converged to $percent % after 10,000,000 steps")
+    for (s, moves, observable) in chains
+        measure!(s, moves, (observable,), Until(done; chunk, min_steps = chunk); steps)
+        done((observable,)) || error("not converged to $percent % after $steps steps")
     end
     return chains
 end
 
-function efficiency_setup(build, default_moves)
+# One chain per seed: the system `system(seed)`, thermalised for `thermalise` steps under
+# `moves(s)`, with the observable `observable(s)` to converge.
+function efficiency_setup(system, moves, observable; thermalise::Int)
     return map(EFFICIENCY_SEEDS) do seed
-        s, _, _ = build(; seed)
-        moves = default_moves(s)
-        thermalise!(s, moves; steps = 20_000)
-        (s, moves, ThermodynamicEnergy(s))
+        s = system(seed)
+        m = moves(s)
+        thermalise!(s, m; steps = thermalise)
+        (s, m, observable(s))
     end
 end
 
@@ -43,15 +47,35 @@ samples_worm(moves) = any(m -> m isa OpenClose, moves)
 # Efficiency / Energy to <target> % / <workload>: time for the default move set to bring the
 # energy of the workload's system to its target from a thermalised start, summed over the
 # seeds. A workload built with worm moves runs `worm_moves` under its own scenario, the others
-# `canonical_moves`.
+# `canonical_moves`. Efficiency / Particle number to <target> % / <system>: the same for ⟨N⟩
+# of a grand-canonical system.
 function benchmark_efficiency!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
-        percent = energy_target(name)
+        percent = efficiency_target(name)
         worm = samples_worm(build()[2])
         scenario = worm ? "Energy to $percent %, worm moves" : "Energy to $percent %"
         default_moves = worm ? worm_moves : canonical_moves
-        SUITE["Efficiency"][scenario][string(name)] =
-            @benchmarkable converge_all!(x, $percent) setup = (x = efficiency_setup($build, $default_moves)) evals = 1 samples = 3 seconds = 30
+        system = seed -> first(build(; seed))
+        SUITE["Efficiency"][scenario][string(name)] = @benchmarkable converge_all!(x; percent = $percent, chunk = 5_000, steps = 10_000_000) setup =
+            (x = efficiency_setup($system, $default_moves, ThermodynamicEnergy; thermalise = 20_000)) evals = 1 samples = 3 seconds = 30
+    end
+    for (name, (label, system, thermalise, chunk)) in pairs(PARTICLE_NUMBER_SYSTEMS)
+        percent = efficiency_target(name)
+        SUITE["Efficiency"]["Particle number to $percent %"][label] = @benchmarkable converge_all!(x; percent = $percent, chunk = $chunk, steps = 100_000_000) setup =
+            (x = efficiency_setup($system, insert_moves, ParticleNumber; thermalise = $thermalise)) evals = 1 samples = 3 seconds = 30
     end
     return SUITE
 end
+
+# Ideal bosons in the unit trap, a cloud of radius about 1.5, in a box of side 40 at μ = 0
+# (⟨N⟩ ≈ 1.2): the particle number changes only through Insert and Remove, and the time to
+# know ⟨N⟩ shows how many inserts land where they are accepted.
+small_trapped_cloud(seed) =
+    System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 40.0, dim = 2, seed, ensemble = GrandCanonical(0.0; capacity = 16))
+insert_moves(::System) = (OpenClose(5; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
+
+# The grand-canonical systems whose ⟨N⟩ is converged: name => (parameter label, system of a
+# seed, thermalisation steps, steps per convergence check).
+const PARTICLE_NUMBER_SYSTEMS = (;
+    small_trapped_cloud = ("trap, small cloud, d = 2, L = 40", small_trapped_cloud, 50_000, 50_000),
+)
