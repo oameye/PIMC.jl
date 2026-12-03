@@ -23,27 +23,10 @@
 # and periodic where it has weight, so the sums converge faster than any power of the spacing
 # once it is well below the widths of the link and of the bead distribution.
 using LinearAlgebra: Diagonal, dot, kron
-
-"""Cell-centred grid of `n` points on [-L/2, L/2)."""
-grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
+include(joinpath(@__DIR__, "torus_links.jl"))
 
 """Minimum-image representative of a coordinate difference on a ring of length `L`."""
 ring_separation(r, L) = r - L * round(r / L)
-
-# One coordinate of the link: ρ_T times the grid spacing, and its τ derivative. Images
-# beyond `reach` have a weight below the smallest Float64.
-function link_matrices(L, λ, τ, n)
-    x = grid_axis(L, n)
-    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)
-    K, dK = zeros(n, n), zeros(n, n)
-    for j in 1:n, i in 1:n, image in (-reach):reach
-        Δ = x[i] - x[j] + image * L
-        ρ = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
-        K[i, j] += ρ
-        dK[i, j] += ρ * (-1 / 2τ + Δ^2 / (4λ * τ^2))
-    end
-    return K, dK
-end
 
 """
     particle_on_ring(V, L, λ, τ, M; n) -> energy
@@ -88,7 +71,7 @@ function pair_on_grid(V, U, L, λ, τ, M, n, bosons)
     D = Diagonal(exp.(-τ / 2 .* v))
     T = D * K * D
     dT = D * dK * D - (Diagonal(v) * T + T * Diagonal(v)) / 2
-    P = T^(M - 1)
+    P = transfer_power(T, k, D.diag, M - 1)
     swap = vec(permutedims(reshape(1:(n^2), n, n)))          # index of (x₂, x₁)
     S = bosons ? P[swap, :] : zero(P)                         # S T^{M-1}
     Z1, ZS = dot(P, T), dot(S, T)

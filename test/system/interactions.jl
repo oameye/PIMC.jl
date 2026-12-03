@@ -38,6 +38,20 @@ end
     @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 20, β = 1.0, L = 4.0, λ = 0.5)
 end
 
+# Over the links of every pair of radii in [a, rmax] at 25 angles: the number with a positive
+# pair action, and whether the τ-derivative is finite wherever the action is.
+function scan_links(U, τ, λ; rmax = 3.0)
+    a = hard_core_radius(U)
+    positive, derivative_finite = 0, true
+    for r in range(a, rmax; length = 40), r′ in range(a, rmax; length = 40), θ in range(0, π; length = 25)
+        dd = r^2 + r′^2 - 2r * r′ * cos(θ)
+        u = pair_action(U, r^2, r′^2, dd, τ, λ)
+        positive += u > 0
+        isfinite(u) && (derivative_finite &= isfinite(pair_action_derivative(U, r^2, r′^2, dd, τ, λ)))
+    end
+    return positive, derivative_finite
+end
+
 @testset "A repulsive contact pair action is never positive, for links of any length" begin
     # the stretched link of issue #15, which the worm can propose: radii 2.632 and 2.594
     U = prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 32), 2, 0.1, 0.5)
@@ -47,14 +61,7 @@ end
     for g0 in (0.5, 1.0, 2.0), τ in (0.05, 0.1, 0.2)
         λ = 0.5
         U = prepare_interaction(ContactInteraction(g0; rmax = 3.0, ngrid = 48), 2, τ, λ)
-        a = hard_core_radius(U)
-        positive, derivative_finite = 0, true
-        for r in range(a, 3.0; length = 40), r′ in range(a, 3.0; length = 40), θ in range(0, π; length = 25)
-            dd = r^2 + r′^2 - 2r * r′ * cos(θ)
-            u = pair_action(U, r^2, r′^2, dd, τ, λ)
-            positive += u > 0
-            isfinite(u) && (derivative_finite &= isfinite(pair_action_derivative(U, r^2, r′^2, dd, τ, λ)))
-        end
+        positive, derivative_finite = scan_links(U, τ, λ)
         @test positive == 0
         @test derivative_finite
     end

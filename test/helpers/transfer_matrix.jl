@@ -21,31 +21,15 @@
 # sum is exact for a coarse link as well: the free particle then has the energy of the
 # momentum sum for every M, which a nearest-image link would miss.
 #
-# The density of the beads is n(x) = T^M(x, x)/Z_M. T and ∂_τT are symmetric, so the two
-# traces are the element-wise sums Σ (T^{M-1})ᵢⱼ Tᵢⱼ and Σ (T^{M-1})ᵢⱼ (∂_τT)ᵢⱼ.
+# The density of the beads is n(x) = T^M(x, x)/Z_M. T, ∂_τT and T^{M-1} are symmetric, so the
+# two traces are the Frobenius products Σ (T^{M-1})ᵢⱼ Tᵢⱼ and Σ (T^{M-1})ᵢⱼ (∂_τT)ᵢⱼ, and
+# T^M(xᵢ, xᵢ) is the product of column i of T^{M-1} with column i of T.
 #
 # The coordinates need not be those of one particle in d dimensions: two distinguishable
 # particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential is
 # V(x₁) + V(x₂) + U(x₁ - x₂), since the primitive pair action is -τ U per slice.
 using LinearAlgebra: Diagonal, dot, kron
-
-"""Cell-centred grid of `n` points on [-L/2, L/2)."""
-grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
-
-# One coordinate of the link: ρ_T times the grid spacing, and its τ derivative. Images
-# beyond `reach` have a weight below the smallest Float64.
-function link_matrices(L, λ, τ, n)
-    x = grid_axis(L, n)
-    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)
-    K, dK = zeros(n, n), zeros(n, n)
-    for j in 1:n, i in 1:n, image in (-reach):reach
-        Δ = x[i] - x[j] + image * L
-        ρ = exp(-Δ^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
-        K[i, j] += ρ
-        dK[i, j] += ρ * (-1 / 2τ + Δ^2 / (4λ * τ^2))
-    end
-    return K, dK
-end
+include(joinpath(@__DIR__, "torus_links.jl"))
 
 # T, ∂_τT and T^{M-1} on the grid, with the grid axis.
 function transfer_operators(V, L, λ, τ, M; n, dim)
@@ -64,7 +48,7 @@ function transfer_operators(V, L, λ, τ, M; n, dim)
     D = Diagonal(exp.(-τ / 2 .* v))
     T = D * K * D
     dT = D * dK * D - (Diagonal(v) * T + T * Diagonal(v)) / 2
-    return x, T, dT, T^(M - 1)
+    return x, T, dT, transfer_power(T, k, D.diag, M - 1)
 end
 
 """
@@ -78,7 +62,7 @@ action with time step `τ`. `density` is normalised to integrate to one and is i
 function transfer_matrix(V, L, λ, τ, M; n, dim)
     x, T, dT, P = transfer_operators(V, L, λ, τ, M; n, dim)
     Z = dot(P, T)
-    density = vec(sum(P .* T; dims = 2)) ./ (Z * step(x)^dim)
+    density = [dot(view(P, :, i), view(T, :, i)) for i in axes(T, 2)] ./ (Z * step(x)^dim)
     return (; energy = -dot(P, dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
 end
 

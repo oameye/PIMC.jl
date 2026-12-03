@@ -82,9 +82,11 @@ end
 lattice() = OpticalLattice(-20.0, lattice_angles(1); scale = 0.5)
 
 @testset "Optical lattice, the exact energy converges as τ² and τ⁴" begin
-    # the grid of 48 points per coordinate resolves a link down to M = 32 to 10⁻⁸ in the energy
+    # Each grid resolves the link of its M: against 56 points per coordinate the energies
+    # differ by 10⁻¹³ (M = 8 on 32 points), 2·10⁻¹² (M = 16 on 40) and 9·10⁻⁹ (M = 32 on 48),
+    # against an energy difference E₁₆ - E₃₂ of 7·10⁻⁶ for the fourth-order action.
     β, L, λ = 0.8, 2.0, 0.05
-    energies(action) = [action_transfer_matrix(lattice(), action, L, λ, β / M, M; n = 48, dim = 2).energy for M in (8, 16, 32)]
+    energies(action) = [action_transfer_matrix(lattice(), action, L, λ, β / M, M; n, dim = 2).energy for (M, n) in ((8, 32), (16, 40), (32, 48))]
     order(E) = log2((E[1] - E[2]) / (E[2] - E[3]))
     @test order(energies(Primitive())) ≈ 2 atol = 0.1
     @test order(energies(TakahashiImada())) ≈ 4 atol = 0.25
@@ -92,10 +94,11 @@ end
 
 @testset "Optical lattice, one particle, $(nameof(typeof(action))), M = $M" for (action, M, seed) in
     ((Primitive(), 4, 56), (TakahashiImada(), 4, 57), (TakahashiImada(), 8, 58))
+    # on 32 points per coordinate both energies lie within 4·10⁻¹³ of those on 40 for M = 4, 8
     β, L, λ = 0.8, 2.0, 0.05
     other = action isa Primitive ? TakahashiImada() : Primitive()
-    exact = action_transfer_matrix(lattice(), action, L, λ, β / M, M; n = 40, dim = 2).energy
-    wrong = action_transfer_matrix(lattice(), other, L, λ, β / M, M; n = 40, dim = 2).energy
+    exact = action_transfer_matrix(lattice(), action, L, λ, β / M, M; n = 32, dim = 2).energy
+    wrong = action_transfer_matrix(lattice(), other, L, λ, β / M, M; n = 32, dim = 2).energy
     s = System(lattice(); N = 1, M, β, L, λ, action, seed)
     (E,) = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
     @info "Optical lattice, one particle" action M exact other = wrong energy = estimate(E)
@@ -157,7 +160,7 @@ end
     include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
     β, M, g0 = 1.0, 3, 2.0
     exact = exact_contact_energy(β, g0; bosons = false)
-    U = ContactInteraction(g0; rmax = 2.5, ngrid = 160)
+    U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 160), 2, β / M, 0.5)
     E = map(((Primitive(), 61), (TakahashiImada(), 62))) do (action, seed)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, seed, initial_extent = 2.0, action)
         (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 10_000_000)

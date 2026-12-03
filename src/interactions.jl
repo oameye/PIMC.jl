@@ -299,13 +299,18 @@ end
 # t(k) of the 2D T-matrix, 1/((2/π)(γ + ln(k a/2))), written with ln a = -2π/g0.
 contact_t(k, g0) = 1 / ((2 / π) * (Base.MathConstants.eulergamma + log(k / 2)) - 4 / g0)
 
+# T(r1, r2; σ) and ∂T/∂σ by one quadrature. With ∂σ e^{-σk²} = -k² e^{-σk²}, the integrand
+# of σ ∂T/∂σ is -σk² times that of T, so the two are the real and imaginary parts of one
+# complex integral and share the Bessel functions of every node. The tolerance bounds the
+# modulus of the error, so T is resolved to atol and ∂T/∂σ to atol/σ.
 function scattering_correction(g0, σ, r1, r2, rtol)
     function integrand(k)
         t = contact_t(k, g0)
         j1, j2 = besselj0(k * r1), besselj0(k * r2)
         y1, y2 = bessely0(k * r1), bessely0(k * r2)
         w = t^2 / (1 + t^2)
-        return k * exp(-σ * k^2) * (-w * j1 * j2 - t / (1 + t^2) * (j1 * y2 + j2 * y1) + w * y1 * y2) / (2π)
+        f = k * exp(-σ * k^2) * (-w * j1 * j2 - t / (1 + t^2) * (j1 * y2 + j2 * y1) + w * y1 * y2) / (2π)
+        return complex(f, -σ * k^2 * f)
     end
     # The T-matrix changes fastest around its pole k* = 2 exp(2π/g0 - γ); split there.
     kstar = 2 * exp(2π / g0 - Base.MathConstants.eulergamma)
@@ -313,9 +318,8 @@ function scattering_correction(g0, σ, r1, r2, rtol)
     # T is compared with ρ₀ ~ 1/(4πσ); an absolute tolerance on that scale keeps the
     # far-separated entries, where T is ~1e-17, from exhausting the evaluation budget.
     atol = rtol * 1.0e-4 / (4π * σ)
-    T = integrate(integrand, split, kstar, rtol, atol)
-    dT = integrate(k -> -k^2 * integrand(k), split, kstar, rtol, atol / σ)
-    return T, dT
+    I = integrate(integrand, split, kstar, rtol, atol)
+    return real(I), imag(I) / σ
 end
 
 function integrate(f, split::Bool, kstar::Float64, rtol, atol)
