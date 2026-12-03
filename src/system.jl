@@ -13,9 +13,9 @@ struct Workspace
     cycle::Vector{Int}            # N: particles of the moved cycle
     pot_a::Vector{Float64}        # M: external potential along proposed chain A
     pot_b::Vector{Float64}        # M: external potential along proposed chain B
+    moved_cycle::Array{Float64, 3} # dim × M × N: beads of the shifted cycle, wrapped into the box
     pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
     near::Vector{Bool}            # N: particles that may interact with the moved window
-    point_b::Vector{Float64}      # dim: the successor of the shifted bead
     partner::Vector{Bool}         # N: particles a displaced worldline is evaluated against
     pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
     pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
@@ -26,8 +26,8 @@ end
 
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
     zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
-    zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(M, N), fill(true, N),
-    zeros(dim), fill(false, N), cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
+    zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(dim, M, N), zeros(M, N), fill(true, N),
+    fill(false, N), cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
 )
 
@@ -447,16 +447,17 @@ function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.wo
     return nothing
 end
 
-"""Displace every bead of worldline p by δ (wrapped into the box), with new potentials `pot`."""
-function shift_worldline!(s::System, p::Int, δ::Vector{Float64}, pot::AbstractVector{Float64})
-    checkbounds(s.r, :, :, p)
-    checkbounds(δ, s.dim)
-    checkbounds(pot, s.M)
-    @inbounds for j in 1:s.M # bounds: the three checks above and the System shape invariant
-        for d in 1:s.dim
-            s.r[d, j, p] = wrap(s.r[d, j, p] + δ[d], s.L)
-        end
-        s.pot[j, p] = pot[j]
+"""Replace the beads of worldline p by `beads` (dim × M, inside the box) and their potentials by `pot`."""
+function move_worldline!(s::System, p::Int, beads::AbstractMatrix{Float64}, pot::AbstractVector{Float64})
+    # copied by linear index, the order of both column-major blocks; copyto! of the views
+    # would allocate when it cannot rule out aliasing
+    r, V = view(s.r, :, :, p), view(s.pot, :, p)
+    axes(beads) == axes(r) && axes(pot) == axes(V) || throw(DimensionMismatch("beads must be dim × M and pot of length M"))
+    @inbounds for k in eachindex(r, beads) # bounds: eachindex checks that r and beads share their indices
+        r[k] = beads[k]
+    end
+    @inbounds for j in eachindex(V, pot) # bounds: as above
+        V[j] = pot[j]
     end
     refresh_bounds!(s, p)
     return nothing

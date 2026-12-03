@@ -31,7 +31,14 @@ Time per step under the default mixture (window moves at weight M/4), Julia 1.13
 
 Per attempt on the contact workload: `Reshape` 5.7 → 3.5 µs, `Permute` 3.3 → 2.2 µs, opening a worm 380 → 106 ns.
 
-`Displace` does not gain. With long permutation cycles it saves the old action against the few particles outside the cycle but pays for the recomputation inside it (13.7 → 14.6 µs on the contact workload). With a cheap pair action the bookkeeping costs more than the evaluation it saves (243 → 330 ns for two particles with a harmonic pair interaction), so at equal move weights the two smallest harmonic-pair workloads are 7 to 9 % slower per step. The default mixture attempts `Displace` once per M/4 window moves, which is why the end-to-end numbers above still gain.
+`Displace` did not gain at first. With long permutation cycles it saves the old action against the few particles outside the cycle but pays for the recomputation inside it (13.7 → 14.6 µs on the contact workload). With a cheap pair action the bookkeeping cost more than the evaluation it saves (243 → 330 ns for two particles with a harmonic pair interaction). The default mixture attempts `Displace` once per M/4 window moves, which is why the end-to-end numbers above still gain.
+
+`Displace` now wraps every shifted bead once, into `Workspace.moved_cycle`, from which it evaluates the potential and the pair links and which `move_worldline!` copies on acceptance; before, each bead was wrapped up to four times. Per attempt, base and candidate alternating: contact N = 8, M = 20, 13.7 → 12.7 µs; harmonic pair N = 2, 358 → 282 ns; `worm_N4_M16` 1.62 → 1.33 µs; non-interacting workloads unchanged or faster.
+
+Measured and not adopted for `Displace`:
+
+- Skipping the refresh of a cycle pair link whose geometry (|r|², |r′|², |r - r′|²) is bit-identical before and after the shift. A common shift leaves 55 % of them identical on the contact workload, but each link then needs a second geometry; the estimated saving is about 3 % of an attempt.
+- A tolerance in `check_invariants`, lazy refresh and a relative storage of cycles: see Not adopted.
 
 ## Consequences
 
@@ -42,5 +49,8 @@ Per attempt on the contact workload: `Reshape` 5.7 → 3.5 µs, `Permute` 3.3 �
 
 ## Not adopted
 
-- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. Near a hard core the action is ill-conditioned, and the exact check is the guard that found the rounding issue in the first place.
+- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. Near a hard core the action is ill-conditioned, and the exact check is the guard that found the rounding issue in the first place. The refresh is 6.4 µs for a cycle of 5 on the contact workload, about 14 % of a `Displace` attempt there after acceptance and cycle choice, and nothing for cycles of one.
+- Refreshing the entries inside a displaced cycle lazily, when a later move first reads them: every read of the cache would test a stale mark, a cost on every move for a saving on one.
+- Storing a cycle relative to one bead, so that a common shift keeps its separations exact: it changes the representation that every move and observable reads.
+- Skipping the trial buffer and commit for a cheap pair action: the cache must stay exact for the window moves, so the entries would be recomputed on acceptance at the cost of the evaluation they replace.
 - Caching the pair derivative for the energy estimator: it would double the cost of every proposal for an observable taken once in many steps.
