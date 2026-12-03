@@ -180,8 +180,9 @@ rng_seed(s::System) = s.seed
 """
     sector(s::System) -> Sector.T
 
-`Sector.Z` when every worldline is closed, `Sector.G` while a worm is open. Measurements are
-taken in the Z sector only; in the G sector the beads of the worm's gap hold stale positions.
+`Sector.Z` when every worldline is closed, `Sector.G` while a worm is open. Observables of
+closed configurations are measured in the Z sector only, the G-sector estimators in both (see
+[`measure!`](@ref)); in the G sector the beads of the worm's gap hold stale positions.
 """
 sector(s::System) = s.worm.gap == 0 ? Sector.Z : Sector.G
 
@@ -310,8 +311,8 @@ cycles of the permutation are the exchange cycles of the configuration. It is a 
 In [`Sector.G`](@ref Sector) it keeps the order of the beads along the open worldline: the
 worm's absent links are counted along it, and the link from bead M of `p` is absent when it
 lies in the worm's gap. The gap is shorter than M, so that link can only be the one of the
-particle that holds the worm's head. Measurements are taken in `Sector.Z`, where every link
-is present.
+particle that holds the worm's head. Observables of closed configurations are measured in
+`Sector.Z`, where every link is present.
 """
 permutation(s::System) = Permutation(s.next)
 
