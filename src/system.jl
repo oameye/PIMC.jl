@@ -60,13 +60,19 @@ in the periodic box [-L/2, L/2)^dim of side `L`, which must be a whole multiple 
 [`periods`](@ref PIMC.periods) of the potential. `λ = ħ²/2m` sets the kinetic scale. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
-1 of particle `next[p]`, so the permutation is stored in `next`. The initial configuration
+1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
 [-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. By default that is three
 thermal cloud sizes of the potential ([`cloud_size`](@ref PIMC.cloud_size)) and the whole
 box for a potential that does not confine. A compact start matters for a trap in a large
-box: particles placed on opposite sides are close through the periodic boundary, which a
-long-range pair potential can turn into a metastable state. All random numbers come from the system's own `Xoshiro` seeded with
+box: particles placed on opposite sides are close through the periodic boundary, and a pair
+potential that grows with distance can hold them there. For two particles in
+`HarmonicTrap(k)` with `HarmonicPair(κ)` this is a local minimum of the potential energy
+when κ > k/2, κkL²/(2(k + 2κ)) above the minimum at the centre for every box axis the pair
+spans through the boundary. Started from `initial_extent = L/2` (two bosons, k = 1, κ = 2,
+λ = 1/2, β = 1, M = 12, [`canonical_moves`](@ref)), 13 of 48 chains at L = 200 and 10 at
+L = 50 were still in such a state after 250 000 steps, one at L = 32 spent part of its run
+in it, and none at L = 16 did; at κ = k/2 and L = 200 none did. All random numbers come from the system's own `Xoshiro` seeded with
 `seed`, any integer representable as an `Int128` (a fresh random seed by default,
 returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
@@ -255,6 +261,36 @@ is `positions(s)[:, j, p]`, and the array follows the system as it is updated. C
 a snapshot.
 """
 positions(s::System) = Positions(s.r)
+
+"""
+Read-only view of the permutation of a [`System`](@ref), the counterpart of
+[`positions`](@ref) for the links that close the worldlines. Writing is not defined: the
+system caches the pair action of every link, and only its moves keep it consistent with the
+permutation.
+"""
+struct Permutation <: AbstractVector{Int}
+    next::Vector{Int}
+end
+
+Base.size(P::Permutation) = size(P.next)
+Base.IndexStyle(::Type{Permutation}) = IndexLinear()
+Base.@propagate_inbounds Base.getindex(P::Permutation, i::Int) = P.next[i]
+
+"""
+    permutation(s::System) -> AbstractVector{Int}
+
+The permutation that closes the worldlines, as a read-only vector of length N without
+copying: bead M of particle `p` links to bead 1 of particle `permutation(s)[p]`, so the
+cycles of the permutation are the exchange cycles of the configuration. It is a bijection of
+1:N at all times and follows the system as it is updated; copy it to keep a snapshot.
+
+In [`Sector.G`](@ref Sector) it keeps the order of the beads along the open worldline: the
+worm's absent links are counted along it, and the link from bead M of `p` is absent when it
+lies in the worm's gap. The gap is shorter than M, so that link can only be the one of the
+particle that holds the worm's head. Measurements are taken in `Sector.Z`, where every link
+is present.
+"""
+permutation(s::System) = Permutation(s.next)
 
 Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j + 1) : (s.next[p], 1)
 

@@ -1,4 +1,4 @@
-# 0013: `positions(s)` is a read-only view
+# 0013: `positions(s)` and `permutation(s)` are read-only views
 
 Status: accepted
 
@@ -33,3 +33,21 @@ Reads cost the same as on the array (measured on 3200 elements). The wrapper doe
 the array's `dataids`: `Base.dataids` and `Base.unaliascopy` are not public, and the only
 broadcast they would protect writes through `parent`, which already bypasses the caches. The
 `parent` docstring warns against mixing the two in one broadcast.
+
+## The permutation
+
+The permutation that closes the worldlines (bead M of particle p links to bead 1 of particle
+`next[p]`) had no public accessor, so code on the public API could not follow a worldline
+across the closing link: a link estimator under exchange, a cycle-resolved quantity. Two
+shapes were considered:
+
+1. A function of one particle, `successor(s, p)`. Reads one entry at a time; walking a cycle
+   needs one call per step, finding a predecessor needs N calls, and the name would share a
+   verb with the internal bead-level `successor(s, p, j)`, which returns a bead.
+2. A read-only `AbstractVector{Int}` wrapper returned by `permutation(s)`, built as
+   `Positions` is. Zero copy, follows the system, supports every read (`copy`, `sort`,
+   `==`, cycle walks); writing raises `CanonicalIndexError`.
+
+Option 2 is adopted for the same reasons as option 3 above, and for uniformity: the two parts
+of a configuration are read the same way. Unlike `Positions`, the wrapper has no `parent`:
+no test needs to corrupt the permutation, and `check_invariants` already checks it.

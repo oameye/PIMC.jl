@@ -72,6 +72,22 @@ end
     @test positions(s) != snapshot
 end
 
+@testset "permutation is a read-only view that follows the system" begin
+    s = System(HarmonicTrap(1.0), HarmonicPair(0.5); N = 4, M = 8, β = 4.0, L = 16.0, seed = 3, initial_extent = 1.0)
+    @test permutation(s) == 1:4
+    @test_throws CanonicalIndexError permutation(s)[1] = 2
+    snapshot = copy(permutation(s))
+    @test snapshot isa Vector{Int}
+    moves = (Displace(0.5), Reshape(4), Permute(4))
+    exchanged, bijective = false, true
+    for _ in 1:2_000
+        measure!(s, moves, (); steps = 10)
+        bijective &= sort(permutation(s)) == 1:4
+        exchanged |= permutation(s) != snapshot
+    end
+    @test bijective && exchanged
+end
+
 @testset "The seed reproduces the run" begin
     s = System(HarmonicTrap(1.0); N = 3, M = 8, β = 1.0, L = 12.0)
     @test rng_seed(s) isa Int128
