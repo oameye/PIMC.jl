@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796295235269,
+  "lastUpdate": 1796321216282,
   "repoUrl": "https://github.com/oameye/PIMC.jl",
   "entries": {
     "PIMC.jl benchmarks": [
@@ -1913,7 +1913,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "da17ff80e347ce8888b3be78b06a8cb8c71ece86",
-          "message": "Sum inversion-symmetric optical lattices over half the beams (#41)\n\n* Sum inversion-symmetric optical lattices over half the beams\n\nA lattice with a beam at -k for every k has \u03a3 exp(i k\u00b7x) = 2 \u03a3 cos(k\u00b7x) over one\nbeam of each pair. The constructor detects the pairing and stores the half set;\nother beam sets keep the full sum. The golden chains are unchanged.\n\n* Optical lattice: pair beams to within rounding, copy wave vectors, cover both branches\n\nBeams count as opposite when their wave vectors sum to within eight units in the\nlast place, not 1e-12, so a merely approximate pair is summed in full. The\nconstructor copies its vectors. PIMC.inversion_symmetric reports which branch a\nlattice takes, and the tests assert it. The full-sum branch is back in the\nallocation gate, the interface test and the kernel benchmarks.",
+          "message": "Sum inversion-symmetric optical lattices over half the beams (#41)\n\n* Sum inversion-symmetric optical lattices over half the beams\n\nA lattice with a beam at -k for every k has Σ exp(i k·x) = 2 Σ cos(k·x) over one\nbeam of each pair. The constructor detects the pairing and stores the half set;\nother beam sets keep the full sum. The golden chains are unchanged.\n\n* Optical lattice: pair beams to within rounding, copy wave vectors, cover both branches\n\nBeams count as opposite when their wave vectors sum to within eight units in the\nlast place, not 1e-12, so a merely approximate pair is summed in full. The\nconstructor copies its vectors. PIMC.inversion_symmetric reports which branch a\nlattice takes, and the tests assert it. The full-sum branch is back in the\nallocation gate, the interface test and the kernel benchmarks.",
           "timestamp": "2026-12-02T16:25:10+01:00",
           "tree_id": "5510105f050b90f5143ffa75e05ee7e0485e8dc8",
           "url": "https://github.com/oameye/PIMC.jl/commit/da17ff80e347ce8888b3be78b06a8cb8c71ece86"
@@ -2435,7 +2435,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "b1b8c4023cbce225f19035071ad2e822d3aeca40",
-          "message": "Fix: bridges over periodic images; exact ideal-boson tests (#50)\n\n* Sample bridges over the periodic images of their end point; exact ideal-boson tests\n\nPhysics fix. A bridge between two fixed beads was built to the nearest image of\nits end point only, and the multi-link propagators of Permute, the worm Swap and\nopen/close used the nearest image too. A segment that winds around the box could\nbe replaced but never proposed, which biased the chain against winding and long\npermutation cycles in a box comparable to the thermal wavelength: four free\nbosons at L = 4, \u03b2 = 1 gave an exchange fraction of 0.418(2) against the exact\n0.426. levy_bridge! now draws the image with its exact weight and the propagators\nsum over images (derivations \u00a71, \u00a73). Boxes much larger than the paths run the\nsame arithmetic as before.\n\nNew exact finite-M tests: three and four ideal bosons in the trap (energy,\nexchange fraction, cycle-length fractions) with the default canonical and worm\nmove sets, free bosons on the torus, one particle on a ring shorter than its\nthermal wavelength, and one particle in one and three dimensions.\n\nThe golden runs of lattice_N16_M100 and free_N4_M16 are re-recorded: there other\nimages carry weight, so the fix changes the random draws. The other five chains\nare unchanged.\n\n* Test the default move sets on the torus against the exact free-boson values",
+          "message": "Fix: bridges over periodic images; exact ideal-boson tests (#50)\n\n* Sample bridges over the periodic images of their end point; exact ideal-boson tests\n\nPhysics fix. A bridge between two fixed beads was built to the nearest image of\nits end point only, and the multi-link propagators of Permute, the worm Swap and\nopen/close used the nearest image too. A segment that winds around the box could\nbe replaced but never proposed, which biased the chain against winding and long\npermutation cycles in a box comparable to the thermal wavelength: four free\nbosons at L = 4, β = 1 gave an exchange fraction of 0.418(2) against the exact\n0.426. levy_bridge! now draws the image with its exact weight and the propagators\nsum over images (derivations §1, §3). Boxes much larger than the paths run the\nsame arithmetic as before.\n\nNew exact finite-M tests: three and four ideal bosons in the trap (energy,\nexchange fraction, cycle-length fractions) with the default canonical and worm\nmove sets, free bosons on the torus, one particle on a ring shorter than its\nthermal wavelength, and one particle in one and three dimensions.\n\nThe golden runs of lattice_N16_M100 and free_N4_M16 are re-recorded: there other\nimages carry weight, so the fix changes the random draws. The other five chains\nare unchanged.\n\n* Test the default move sets on the torus against the exact free-boson values",
           "timestamp": "2026-12-02T16:25:29+01:00",
           "tree_id": "f05349745de5e8060bb17e6714cde5710eba0ba0",
           "url": "https://github.com/oameye/PIMC.jl/commit/b1b8c4023cbce225f19035071ad2e822d3aeca40"
@@ -2957,7 +2957,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "0ce89eda96175d78dadb953a250454a1c1f16531",
-          "message": "Default move weights max(1, M/4) and a time-to-precision benchmark (#42)\n\n* Cost-balanced default move weights and a time-to-precision benchmark\n\ncanonical_moves and worm_moves give every window move M/4 attempts per\ndisplacement, which is where the measured variance of the energy per unit of CPU\ntime levels off (derivations \u00a72). The Efficiency benchmarks time the default\nmove set bringing the energy to 1 %.\n\nThe golden run of the defaults workload is re-recorded: the new weights change\nthe order of random draws.\n\n* Benchmarks: three levels for the Sweeps and Efficiency groups\n\nEvery benchmark is category / scenario / parameter.\n\n* AGENTS.md: benchmarks have three levels\n\n* Default move weights: evidence from a scan over M, seed-averaged efficiency benchmark, decision record\n\nThe weight rule max(1, M/4) is unchanged. Its justification is rewritten from a scan over\nbead counts and seeds (benchmark/move_weights.jl): the gain has a plateau, not an optimum\nthat grows with M, and the rule is the largest tested form that loses in no system.\nThe Efficiency benchmark sums over three seeds, fails when a chain does not converge and\nleaves out worm workloads. Tests cover M not divisible by four, M = 3 and the worm set.",
+          "message": "Default move weights max(1, M/4) and a time-to-precision benchmark (#42)\n\n* Cost-balanced default move weights and a time-to-precision benchmark\n\ncanonical_moves and worm_moves give every window move M/4 attempts per\ndisplacement, which is where the measured variance of the energy per unit of CPU\ntime levels off (derivations §2). The Efficiency benchmarks time the default\nmove set bringing the energy to 1 %.\n\nThe golden run of the defaults workload is re-recorded: the new weights change\nthe order of random draws.\n\n* Benchmarks: three levels for the Sweeps and Efficiency groups\n\nEvery benchmark is category / scenario / parameter.\n\n* AGENTS.md: benchmarks have three levels\n\n* Default move weights: evidence from a scan over M, seed-averaged efficiency benchmark, decision record\n\nThe weight rule max(1, M/4) is unchanged. Its justification is rewritten from a scan over\nbead counts and seeds (benchmark/move_weights.jl): the gain has a plateau, not an optimum\nthat grows with M, and the rule is the largest tested form that loses in no system.\nThe Efficiency benchmark sums over three seeds, fails when a chain does not converge and\nleaves out worm workloads. Tests cover M not divisible by four, M = 3 and the worm set.",
           "timestamp": "2026-12-02T16:42:43+01:00",
           "tree_id": "6ef7ca3e440e7a85669d46a306ec532bbe361edf",
           "url": "https://github.com/oameye/PIMC.jl/commit/0ce89eda96175d78dadb953a250454a1c1f16531"
@@ -6545,7 +6545,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "b590ca71e18db75eff557536f07f09f85f615cc1",
-          "message": "Superfluid fraction: the winding estimator for periodic boxes and the area estimator for traps (#63)\n\n* Superfluid fraction from the winding-number estimator\n\nSuperfluidFraction(s) accumulates L\u00b2E[W\u00b2|X]/(2d\u03bb\u03b2N) for a system in a periodic\nbox, with the images of every link summed over, and rejects a confining\npotential. Tested against the exact fraction of ideal bosons on the torus,\nincluding links that carry image weight. No recorded chain changes.\n\n* SuperfluidFraction: the systems it applies to, and what it measures in a lattice\n\nThe docstring and derivations \u00a714 state that the winding estimator applies to systems\nuniform or periodic in the box, and that in an optical lattice it is the superfluid\nstiffness in units of the free mass (m/m* for ideal bosons at zero temperature), averaged\nover the box axes, for a lattice that fits the box a whole number of times.\nimages_N3_M4 carries the estimator, so its image branch runs under the workload checks.\n\n* Rotational superfluid fraction: the area estimator, exact at finite M\n\nRotationalSuperfluidFraction(s; nbins, rmax) gives \u03c1_s/\u03c1 = 1 - I/I_cl for a confined\nsystem, the non-classical rotational inertia about the axis normal to the plane of the\nfirst two coordinates:\n\u03c1_s/\u03c1 = \u27e8\u03a3|\u0394r\u22a5|\u00b2/(4\u03bbM) + A\u00b2/(\u03bb\u00b2\u03b2)\u27e9 / \u27e8\u03a3 r\u22a5\u00b2/(2\u03bbM)\u27e9. The link term makes it the\ncurvature of ln Z_M(\u03c9) at the bead count of the run; without it the area formula reads\n0.106 for one trapped particle at \u03b2 = 1, M = 10, where the exact value is 0.148.\ndistribution gives the local fraction from the same pieces binned by r\u22a5.\n\nThe ratio of the two averages is accumulated by RatioAccumulator, whose error is the\ndelta-method error of the linearised series under the blocking of BinningAccumulator.\nThe exact reference for ideal bosons in the rotating trap is the closed-form cycle\nrecursion of Z_M(\u03c9) (derivations \u00a715), checked against a finite difference over the\ntwisted modes and the continuum limit. pair_N2_M10 carries the estimator. Observables draw\nno random numbers, so the recorded chains are unchanged.\n\n* Docs: the complex coordinate written so the spell check reads it\n\n* ADR 0025: the rotational fraction; the ratio error through block_variance\n\nThe decision record states the link term that makes the area estimator the exact\ncurvature of ln Z_M at finite M, the separate type, the ratio accumulator, the local\nfraction as its distribution, and what was not adopted. RatioAccumulator now reads its\nmeans through estimate and its variances through block_variance alone, so that a change of\nthe fields of BinningAccumulator leaves it untouched.\n\n* Rotational fraction: exact only in a box far larger than the cloud\n\nDerivations \u00a715 and the docstring state the condition: no bead near the box edge and no\nlink with image weight, under which the torus samples the trap in free space and the image\nmoments of the energies equal the minimum-image values. The rotation is not a symmetry of\nthe torus, so an image average would not repair the estimator where it fails. A test\nchecks that boxes of L = 12 and 400 give the same estimate, the exact one, and that L = 6\nreads a fraction far above it.\n\n* RotationalSuperfluidFraction refuses a box below six cloud sizes, through check_cloud_in_box",
+          "message": "Superfluid fraction: the winding estimator for periodic boxes and the area estimator for traps (#63)\n\n* Superfluid fraction from the winding-number estimator\n\nSuperfluidFraction(s) accumulates L²E[W²|X]/(2dλβN) for a system in a periodic\nbox, with the images of every link summed over, and rejects a confining\npotential. Tested against the exact fraction of ideal bosons on the torus,\nincluding links that carry image weight. No recorded chain changes.\n\n* SuperfluidFraction: the systems it applies to, and what it measures in a lattice\n\nThe docstring and derivations §14 state that the winding estimator applies to systems\nuniform or periodic in the box, and that in an optical lattice it is the superfluid\nstiffness in units of the free mass (m/m* for ideal bosons at zero temperature), averaged\nover the box axes, for a lattice that fits the box a whole number of times.\nimages_N3_M4 carries the estimator, so its image branch runs under the workload checks.\n\n* Rotational superfluid fraction: the area estimator, exact at finite M\n\nRotationalSuperfluidFraction(s; nbins, rmax) gives ρ_s/ρ = 1 - I/I_cl for a confined\nsystem, the non-classical rotational inertia about the axis normal to the plane of the\nfirst two coordinates:\nρ_s/ρ = ⟨Σ|Δr⊥|²/(4λM) + A²/(λ²β)⟩ / ⟨Σ r⊥²/(2λM)⟩. The link term makes it the\ncurvature of ln Z_M(ω) at the bead count of the run; without it the area formula reads\n0.106 for one trapped particle at β = 1, M = 10, where the exact value is 0.148.\ndistribution gives the local fraction from the same pieces binned by r⊥.\n\nThe ratio of the two averages is accumulated by RatioAccumulator, whose error is the\ndelta-method error of the linearised series under the blocking of BinningAccumulator.\nThe exact reference for ideal bosons in the rotating trap is the closed-form cycle\nrecursion of Z_M(ω) (derivations §15), checked against a finite difference over the\ntwisted modes and the continuum limit. pair_N2_M10 carries the estimator. Observables draw\nno random numbers, so the recorded chains are unchanged.\n\n* Docs: the complex coordinate written so the spell check reads it\n\n* ADR 0025: the rotational fraction; the ratio error through block_variance\n\nThe decision record states the link term that makes the area estimator the exact\ncurvature of ln Z_M at finite M, the separate type, the ratio accumulator, the local\nfraction as its distribution, and what was not adopted. RatioAccumulator now reads its\nmeans through estimate and its variances through block_variance alone, so that a change of\nthe fields of BinningAccumulator leaves it untouched.\n\n* Rotational fraction: exact only in a box far larger than the cloud\n\nDerivations §15 and the docstring state the condition: no bead near the box edge and no\nlink with image weight, under which the torus samples the trap in free space and the image\nmoments of the energies equal the minimum-image values. The rotation is not a symmetry of\nthe torus, so an image average would not repair the estimator where it fails. A test\nchecks that boxes of L = 12 and 400 give the same estimate, the exact one, and that L = 6\nreads a fraction far above it.\n\n* RotationalSuperfluidFraction refuses a box below six cloud sizes, through check_cloud_in_box",
           "timestamp": "2026-12-03T08:50:19+01:00",
           "tree_id": "7e4b008053929081427daf18db8458f16be17750",
           "url": "https://github.com/oameye/PIMC.jl/commit/b590ca71e18db75eff557536f07f09f85f615cc1"
@@ -8009,7 +8009,7 @@ window.BENCHMARK_DATA = {
           },
           "distinct": true,
           "id": "e39f279e75fcb1c49565ec41ba75e09df6dadd3e",
-          "message": "estimate reports the effective sample size; calibration tests of the error bars (#74)\n\n* Worm: a largest gap, moves at both ends, Reshape in G, a median sector weight\n\nThe G sector now ends at the largest gap of OpenClose, which the open worm\nrecords; AdvanceRecede acts at the head and at the tail and does not recede\nbeyond that gap; Reshape acts in both sectors on windows away from the gap;\nthermalise! leaves the median of the sector weights it went through, with a\ntarget of half of the OpenClose attempts in G. worm_moves takes a largest\ngap of M/2.\n\nMeasured causes of the long stays in G and of the collapsed sector weights\nare in docs/derivations.md \u00a712.4, the decision and the alternatives in\nADR 0021.\n\nGolden files: the two worm workloads are re-recorded. This is intended: the\nG sector is a different extended ensemble (gap limit), AdvanceRecede draws\nan end before the direction, and Reshape draws in G. The six chains without\nworm moves are bit-identical.\n\nThe Efficiency benchmark runs the worm workloads under the scenario\n\"Energy to 1 %, worm moves\".\n\n* Derivations and ADR 0021: stays in G and the spread of the tuned weight at the defaults\n\n* thermalise! refuses a sector weight that did not settle; tests for #70\n\nWhen the middle half of the tuning windows of OpenClose spans more than a\nfactor of about 100, their median is not a tuned weight: thermalise! throws\nafter its steps and leaves the level for a further call, so a measurement\ncannot start from a weight that was only passing through.\n\nThe reproduction of #70 (two bosons with a harmonic pair interaction, seeds\n1001 to 1400, 20,000 thermalisation steps) is a test: every seed leaves a\nweight within a factor of three of the others, and seed 1198, which measured\nan exchange fraction of zero, agrees with the exact value.\n\n* Derivations: the worm weight scan after the change, and the settle check\n\n* ADR for the worm G sector takes number 0020\n\n* thermalise!: the unsettled sector weight error says what to do, and a test that following it works\n\n* worm_moves: the largest gap is M/2 in a confining potential and M - 1 otherwise\n\n* Displace acts in the G sector, over the present beads and links\n\nThe open worldline moves with its cycle; the potential of the absent beads and the pair\naction of absent links carry no weight. Stationarity with Displace dominating beside the\nworm moves against the exact P(G), energy and pair distance (docs/derivations.md \u00a74).\n\n* Golden: re-record the two worm workloads\n\nIntended change of the random-draw order: Displace now draws in the G sector. The six\nchains without worm moves are bit-identical.\n\n* Derivations and ADR 0020: the gap and target scans at the final state, Displace in G, the tail Swap not adopted\n\n* OpenClose: thermalise! resumes the tuning where it stopped, measure! refuses an unsettled sector weight\n\nEach thermalise! call used to reset the tuning walk to the median of all\nwindows, which anchored the weight at its first value when the calls were\nshort: 200 calls of 1000 steps from a weight of 1e4 left 2.1e3, reported as\nsettled. The median is now only the weight left for the measurement, the\nnext call resumes from the tuning level, and pieces equal one call bit for\nbit. thermalise! no longer throws; measure! throws an ArgumentError when the\nweight has not settled.\n\nThe seed bounds in test/moves/worm.jl compare every weight with the median\nover seeds instead of the extremes, and the exchange check runs on the seed\nfarthest from the median.\n\n* OpenClose: closing takes the largest gap from the open worm\n\nThe worm records its limit when it opens; close now reads it for C and no\nlonger compares the gap with the closing move's own limit, so the limit has\none owner while a worm is open.\n\n* Stationarity: AdvanceRecede on a shifted trap, where its acceptances fall below one at both ends\n\nIn the unshifted trap no recede is refused, so the bead ranges charged at\neither end went untested. Two cases on a user potential V = k x^2/2 - c\nagainst the exact P(G), which gains the factor exp(tau c (1-g)).\n\n* Derivations and ADR 0020: tuning resumes across calls, measure! checks the weight, close reads the worm's limit, the shifted-trap tests\n\n* Tests: calibration of the error bars over independent seeds\n\nThe pulls (estimate - exact)/error of many independent runs must have zero mean\nand unit variance. The blocking accumulator is tested on AR(1) series with a\nknown variance of the mean, and the energy and exchange-fraction observables on\nfour systems with exact finite-M references, 120 seeds each, with the canonical\nand the worm moves.\n\nRuns too short for their autocorrelation time report too small an error; two\nsuch cases are recorded as broken (issue 71).\n\n* Tests: 100 seeds per system keep the calibration file under a minute on CI\n\n* estimate reports the effective sample size\n\nestimate returns (; mean, error, effective_samples), with n_eff = \u03c3\u00b2/error\u00b2\nthe number of independent samples the error stands for. The docstring\nstates the measured regimes: unreliable below about 40, calibrated above\nabout 200. A series without fluctuations reports error 0 and n_eff = 0:\nthe accumulator sums deviations from the first sample, so its variances\nare exactly zero instead of a rounding remainder. Means are unchanged bit\nfor bit; the golden files stay as recorded.\n\nThe Efficiency benchmark stops a chain only at 200 effective samples.\nDecision in ADR 0024, derivation in docs/derivations.md \u00a713.\n\nCloses #71\n\n* Tests: calibration tests the effective sample size, runs faster, and adds canonical moves on the torus\n\nThe short AR(1) run and the rarely proposed Permute are no longer broken\ncases: they assert that every such run reports fewer effective samples\nthan a calibrated error needs, and AR(1) runs sorted by their effective\nsample size are calibrated above 200 and far too wide below 40. Every\nphysical chain must report more than 64.\n\nMeasured steps are set per system for a few hundred effective samples\n(12,000 to 48,000), thermalisation 2,000 canonical and 5,000 worm, and the\nAR(1) cases drop the duplicated long series. Under coverage the file takes\n25 s locally against 46 s before. Seeds per system stay at 100.\n\n* Tests: calibration of two worm bosons with a harmonic pair, and one thermalisation for all\n\nThe system of issue 70 joins the calibration cases now that its sector\nweight settles: two bosons with HarmonicPair(2.0) under worm_moves, energy\nand exchange fraction, 100 seeds including 1198 and 1331, whose weight once\ncollapsed. Under the tuner that settles the weight, 2,000 thermalisation\nsteps suffice for every worm case: over 13,700 chains with 1,000 to 5,000\nsteps none threw and none reported fewer than 64 effective samples, so the\nper-case thermalisation is gone. A thermalisation that throws fails the test.\n\n* AGENTS.md: breaking changes to the public API are free while the package has no release\n\n* SuperfluidFraction becomes WindingSuperfluidFraction\n\nThe winding and the rotational estimator measure different responses and are\ndifferent numbers where both are defined, so each is named for its response and\nneither holds the plain name. ADR 0025 records the naming.",
+          "message": "estimate reports the effective sample size; calibration tests of the error bars (#74)\n\n* Worm: a largest gap, moves at both ends, Reshape in G, a median sector weight\n\nThe G sector now ends at the largest gap of OpenClose, which the open worm\nrecords; AdvanceRecede acts at the head and at the tail and does not recede\nbeyond that gap; Reshape acts in both sectors on windows away from the gap;\nthermalise! leaves the median of the sector weights it went through, with a\ntarget of half of the OpenClose attempts in G. worm_moves takes a largest\ngap of M/2.\n\nMeasured causes of the long stays in G and of the collapsed sector weights\nare in docs/derivations.md §12.4, the decision and the alternatives in\nADR 0021.\n\nGolden files: the two worm workloads are re-recorded. This is intended: the\nG sector is a different extended ensemble (gap limit), AdvanceRecede draws\nan end before the direction, and Reshape draws in G. The six chains without\nworm moves are bit-identical.\n\nThe Efficiency benchmark runs the worm workloads under the scenario\n\"Energy to 1 %, worm moves\".\n\n* Derivations and ADR 0021: stays in G and the spread of the tuned weight at the defaults\n\n* thermalise! refuses a sector weight that did not settle; tests for #70\n\nWhen the middle half of the tuning windows of OpenClose spans more than a\nfactor of about 100, their median is not a tuned weight: thermalise! throws\nafter its steps and leaves the level for a further call, so a measurement\ncannot start from a weight that was only passing through.\n\nThe reproduction of #70 (two bosons with a harmonic pair interaction, seeds\n1001 to 1400, 20,000 thermalisation steps) is a test: every seed leaves a\nweight within a factor of three of the others, and seed 1198, which measured\nan exchange fraction of zero, agrees with the exact value.\n\n* Derivations: the worm weight scan after the change, and the settle check\n\n* ADR for the worm G sector takes number 0020\n\n* thermalise!: the unsettled sector weight error says what to do, and a test that following it works\n\n* worm_moves: the largest gap is M/2 in a confining potential and M - 1 otherwise\n\n* Displace acts in the G sector, over the present beads and links\n\nThe open worldline moves with its cycle; the potential of the absent beads and the pair\naction of absent links carry no weight. Stationarity with Displace dominating beside the\nworm moves against the exact P(G), energy and pair distance (docs/derivations.md §4).\n\n* Golden: re-record the two worm workloads\n\nIntended change of the random-draw order: Displace now draws in the G sector. The six\nchains without worm moves are bit-identical.\n\n* Derivations and ADR 0020: the gap and target scans at the final state, Displace in G, the tail Swap not adopted\n\n* OpenClose: thermalise! resumes the tuning where it stopped, measure! refuses an unsettled sector weight\n\nEach thermalise! call used to reset the tuning walk to the median of all\nwindows, which anchored the weight at its first value when the calls were\nshort: 200 calls of 1000 steps from a weight of 1e4 left 2.1e3, reported as\nsettled. The median is now only the weight left for the measurement, the\nnext call resumes from the tuning level, and pieces equal one call bit for\nbit. thermalise! no longer throws; measure! throws an ArgumentError when the\nweight has not settled.\n\nThe seed bounds in test/moves/worm.jl compare every weight with the median\nover seeds instead of the extremes, and the exchange check runs on the seed\nfarthest from the median.\n\n* OpenClose: closing takes the largest gap from the open worm\n\nThe worm records its limit when it opens; close now reads it for C and no\nlonger compares the gap with the closing move's own limit, so the limit has\none owner while a worm is open.\n\n* Stationarity: AdvanceRecede on a shifted trap, where its acceptances fall below one at both ends\n\nIn the unshifted trap no recede is refused, so the bead ranges charged at\neither end went untested. Two cases on a user potential V = k x^2/2 - c\nagainst the exact P(G), which gains the factor exp(tau c (1-g)).\n\n* Derivations and ADR 0020: tuning resumes across calls, measure! checks the weight, close reads the worm's limit, the shifted-trap tests\n\n* Tests: calibration of the error bars over independent seeds\n\nThe pulls (estimate - exact)/error of many independent runs must have zero mean\nand unit variance. The blocking accumulator is tested on AR(1) series with a\nknown variance of the mean, and the energy and exchange-fraction observables on\nfour systems with exact finite-M references, 120 seeds each, with the canonical\nand the worm moves.\n\nRuns too short for their autocorrelation time report too small an error; two\nsuch cases are recorded as broken (issue 71).\n\n* Tests: 100 seeds per system keep the calibration file under a minute on CI\n\n* estimate reports the effective sample size\n\nestimate returns (; mean, error, effective_samples), with n_eff = σ²/error²\nthe number of independent samples the error stands for. The docstring\nstates the measured regimes: unreliable below about 40, calibrated above\nabout 200. A series without fluctuations reports error 0 and n_eff = 0:\nthe accumulator sums deviations from the first sample, so its variances\nare exactly zero instead of a rounding remainder. Means are unchanged bit\nfor bit; the golden files stay as recorded.\n\nThe Efficiency benchmark stops a chain only at 200 effective samples.\nDecision in ADR 0024, derivation in docs/derivations.md §13.\n\nCloses #71\n\n* Tests: calibration tests the effective sample size, runs faster, and adds canonical moves on the torus\n\nThe short AR(1) run and the rarely proposed Permute are no longer broken\ncases: they assert that every such run reports fewer effective samples\nthan a calibrated error needs, and AR(1) runs sorted by their effective\nsample size are calibrated above 200 and far too wide below 40. Every\nphysical chain must report more than 64.\n\nMeasured steps are set per system for a few hundred effective samples\n(12,000 to 48,000), thermalisation 2,000 canonical and 5,000 worm, and the\nAR(1) cases drop the duplicated long series. Under coverage the file takes\n25 s locally against 46 s before. Seeds per system stay at 100.\n\n* Tests: calibration of two worm bosons with a harmonic pair, and one thermalisation for all\n\nThe system of issue 70 joins the calibration cases now that its sector\nweight settles: two bosons with HarmonicPair(2.0) under worm_moves, energy\nand exchange fraction, 100 seeds including 1198 and 1331, whose weight once\ncollapsed. Under the tuner that settles the weight, 2,000 thermalisation\nsteps suffice for every worm case: over 13,700 chains with 1,000 to 5,000\nsteps none threw and none reported fewer than 64 effective samples, so the\nper-case thermalisation is gone. A thermalisation that throws fails the test.\n\n* AGENTS.md: breaking changes to the public API are free while the package has no release\n\n* SuperfluidFraction becomes WindingSuperfluidFraction\n\nThe winding and the rotational estimator measure different responses and are\ndifferent numbers where both are defined, so each is named for its response and\nneither holds the plain name. ADR 0025 records the naming.",
           "timestamp": "2026-12-03T09:30:34+01:00",
           "tree_id": "a6b814994536d2954752215fd727d556510ddc9b",
           "url": "https://github.com/oameye/PIMC.jl/commit/e39f279e75fcb1c49565ec41ba75e09df6dadd3e"
@@ -14900,7 +14900,7 @@ window.BENCHMARK_DATA = {
             "email": "noreply@github.com"
           },
           "id": "a81dc250ca9e5a10419bc4561d0f497ca9067b1c",
-          "message": "Tests: exact references and contact tables without wasted work (#97)\n\nThe contact table integrates T and its \u03c3-derivative as the real and imaginary\nparts of one complex quadrature, so every node evaluates the four Bessel\nfunctions once instead of twice: table construction is 1.8 times faster.\nThe tolerance bounds the modulus of the error, so T stays resolved to atol and\n\u2202T/\u2202\u03c3 to atol/\u03c3, as documented. Table entries move by up to 5e-9 in R and\n6e-8 in \u03c3 \u2202R/\u2202\u03c3, inside the documented error 1e-4 rtol exp(s/4\u03c3) of R.\n\nGolden re-recorded: the energies of the three contact workloads\n(contact_N8_M20, worm_contact_N4_M12, takahashi_worm_contact_N4_M8) change by\n1e-12 to 4e-12 relative, through \u2202R/\u2202\u03c3 in the estimator. Every chain file,\ncontact chains included, is unchanged.\n\nTest side, no change to any step count, replica, seed or tolerance:\n- the two-coordinate transfer matrices raise T = D (k \u2297 k) D to a power by\n  products with one coordinate's link at a time, O(n\u2075) instead of O(n\u2076), in\n  one shared helper (test/helpers/torus_links.jl) that also replaces three\n  copies of the grid and link code;\n- traces and densities are Frobenius and column products, not element-wise\n  temporaries;\n- coordinate_chains multiplies with BLAS and precomputes its weight matrices;\n- references evaluated in several test sets are computed once, and the\n  contact table of the Takahashi-Imada pair is prepared once for both actions;\n- the lattice grids of the Takahashi-Imada references are those each M needs,\n  with the measured convergence stated;\n- the link scan of the contact table runs in a function, and the s-wave\n  levels fill only the triangle that Symmetric reads.",
+          "message": "Tests: exact references and contact tables without wasted work (#97)\n\nThe contact table integrates T and its σ-derivative as the real and imaginary\nparts of one complex quadrature, so every node evaluates the four Bessel\nfunctions once instead of twice: table construction is 1.8 times faster.\nThe tolerance bounds the modulus of the error, so T stays resolved to atol and\n∂T/∂σ to atol/σ, as documented. Table entries move by up to 5e-9 in R and\n6e-8 in σ ∂R/∂σ, inside the documented error 1e-4 rtol exp(s/4σ) of R.\n\nGolden re-recorded: the energies of the three contact workloads\n(contact_N8_M20, worm_contact_N4_M12, takahashi_worm_contact_N4_M8) change by\n1e-12 to 4e-12 relative, through ∂R/∂σ in the estimator. Every chain file,\ncontact chains included, is unchanged.\n\nTest side, no change to any step count, replica, seed or tolerance:\n- the two-coordinate transfer matrices raise T = D (k ⊗ k) D to a power by\n  products with one coordinate's link at a time, O(n⁵) instead of O(n⁶), in\n  one shared helper (test/helpers/torus_links.jl) that also replaces three\n  copies of the grid and link code;\n- traces and densities are Frobenius and column products, not element-wise\n  temporaries;\n- coordinate_chains multiplies with BLAS and precomputes its weight matrices;\n- references evaluated in several test sets are computed once, and the\n  contact table of the Takahashi-Imada pair is prepared once for both actions;\n- the lattice grids of the Takahashi-Imada references are those each M needs,\n  with the measured convergence stated;\n- the link scan of the contact table runs in a function, and the s-wave\n  levels fill only the triangle that Symmetric reads.",
           "timestamp": "2026-12-03T10:28:21Z",
           "url": "https://github.com/oameye/PIMC.jl/commit/a81dc250ca9e5a10419bc4561d0f497ca9067b1c"
         },
@@ -17702,6 +17702,946 @@ window.BENCHMARK_DATA = {
           {
             "name": "Sweeps/Moves and observables/worm_contact_N4_M12",
             "value": 1277675,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Orjan Ameye",
+            "username": "oameye",
+            "email": "orjan.ameye@hotmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "925618df74d5895c46db2a363be072a5d1bc1b72",
+          "message": "measure_until!: a stopping rule that measures until a condition holds (#101)\n\n* measure_until!: measure in chunks until a condition over the observables holds\n\nThe stopping rule calls measure! in chunks of a given length and returns\nwhether the user condition held at a check between chunks. A minimum\nnumber of steps comes before the first check and a cap bounds the run;\nchunks are multiples of the sample spacing, so the chain and the samples\nare those of one measure! call of the same length.\n\nThe Efficiency benchmark uses it in place of its private converge!, with\nthe same chunks and checks, so its chain and its recorded history are\nunchanged. test/observables/stopping_rule.jl measures the error at the\nstop over 4000 seeds of a trapped particle against the exact finite-M\nenergy. ADR 0028 records the design.\n\n* ADR of the stopping rule renumbered to 0029\n\n* Stopping rule: the stop is tested against a fixed-length control\n\n* measure! takes a stopping rule Until(done; chunk, min_steps); drivers return nothing\n\nmeasure_until! is removed. A stopping rule is an object passed to measure!,\nsteps stays the budget of the call in both forms, and thermalise!, measure!\nand to_sector! return nothing. ADR 0029 records the design.\n\n* Test: measure! returns nothing in the winding test",
+          "timestamp": "2026-12-03T17:59:53Z",
+          "url": "https://github.com/oameye/PIMC.jl/commit/925618df74d5895c46db2a363be072a5d1bc1b72"
+        },
+        "date": 1796321215506,
+        "tool": "julia",
+        "benches": [
+          {
+            "name": "Efficiency/Energy to 1 %/contact_N8_M20",
+            "value": 4489736793,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/defaults_N3_M12",
+            "value": 319157007,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/free_N4_M16",
+            "value": 6448619949,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/images_N3_M4",
+            "value": 4828334558,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/lattice_N16_M100",
+            "value": 11083260023,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/pair_N2_M10",
+            "value": 230707588,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/takahashi_lattice_N16_M25",
+            "value": 3262735025,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/takahashi_trap_N2_M8",
+            "value": 103043712,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %/trap_N1_M10",
+            "value": 125664584,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %, worm moves/takahashi_worm_contact_N4_M8",
+            "value": 885525840,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %, worm moves/worm_N4_M16",
+            "value": 338195362,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Efficiency/Energy to 1 %, worm moves/worm_contact_N4_M12",
+            "value": 1448637895,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":3,\"seconds\":30,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=128",
+            "value": 1246.2,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=32",
+            "value": 312.15416666666664,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":240,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=8",
+            "value": 71.2889344262295,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":976,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/pair_action/ContactPropagator",
+            "value": 20.553660982948845,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/pair_action/HarmonicInteraction",
+            "value": 2.062,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential/HarmonicTrap",
+            "value": 3.601,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice",
+            "value": 11.4994994994995,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":999,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, ring lattice n=25",
+            "value": 26.817085427135677,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":995,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, three beams (full sum)",
+            "value": 33.60725075528701,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":993,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/HarmonicTrap",
+            "value": 4.12,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1000,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice",
+            "value": 17.334669338677354,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, ring lattice n=25",
+            "value": 40.62563067608476,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":991,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, three beams (full sum)",
+            "value": 39.93743693239152,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":991,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/AdvanceRecede/takahashi_worm_contact_N4_M8",
+            "value": 108907,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_N4_M16",
+            "value": 71747,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_contact_N4_M12",
+            "value": 114357,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/contact_N8_M20",
+            "value": 12709704,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/defaults_N3_M12",
+            "value": 1083460,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/free_N4_M16",
+            "value": 152450,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/images_N3_M4",
+            "value": 75590,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/lattice_N16_M100",
+            "value": 36260292,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/pair_N2_M10",
+            "value": 353177,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/takahashi_lattice_N16_M25",
+            "value": 5558176,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/takahashi_trap_N2_M8",
+            "value": 306531,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/takahashi_worm_contact_N4_M8",
+            "value": 1488719,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/trap_N1_M10",
+            "value": 167414,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/worm_N4_M16",
+            "value": 1563795,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Displace/worm_contact_N4_M12",
+            "value": 1173671,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/OpenClose/takahashi_worm_contact_N4_M8",
+            "value": 472202,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/OpenClose/worm_N4_M16",
+            "value": 222791,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/OpenClose/worm_contact_N4_M12",
+            "value": 221210,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/contact_N8_M20",
+            "value": 2392105,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/defaults_N3_M12",
+            "value": 365331,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/free_N4_M16",
+            "value": 782820,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/images_N3_M4",
+            "value": 1011362,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/lattice_N16_M100",
+            "value": 2122269,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/pair_N2_M10",
+            "value": 314199,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/takahashi_lattice_N16_M25",
+            "value": 3743165,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Permute/takahashi_trap_N2_M8",
+            "value": 188592,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/contact_N8_M20",
+            "value": 3615569,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/defaults_N3_M12",
+            "value": 357423,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/free_N4_M16",
+            "value": 246062,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/images_N3_M4",
+            "value": 146134,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/lattice_N16_M100",
+            "value": 1290972,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/pair_N2_M10",
+            "value": 273352,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_lattice_N16_M25",
+            "value": 580065,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_trap_N2_M8",
+            "value": 169451,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_worm_contact_N4_M8",
+            "value": 822633,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/trap_N1_M10",
+            "value": 155310,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/worm_N4_M16",
+            "value": 402403,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Reshape/worm_contact_N4_M12",
+            "value": 821838,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Swap/takahashi_worm_contact_N4_M8",
+            "value": 549421,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Swap/worm_N4_M16",
+            "value": 539015,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Moves/Swap/worm_contact_N4_M12",
+            "value": 583322,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/Density/free_N4_M16",
+            "value": 270.36129032258066,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":310,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/Density/lattice_N16_M100",
+            "value": 7306.25,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":4,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/Density/takahashi_lattice_N16_M25",
+            "value": 13872,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/Density/takahashi_trap_N2_M8",
+            "value": 240.64303178484107,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":409,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/Density/trap_N1_M10",
+            "value": 48.56737588652482,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":987,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/contact_N8_M20",
+            "value": 3354.875,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":8,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/pair_N2_M10",
+            "value": 93.1859243697479,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":952,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/takahashi_trap_N2_M8",
+            "value": 286.0289855072464,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":276,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/takahashi_worm_contact_N4_M8",
+            "value": 612.3333333333334,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":174,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/worm_N4_M16",
+            "value": 646.6363636363636,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":165,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PairDistance/worm_contact_N4_M12",
+            "value": 885.3170731707318,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":41,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/contact_N8_M20",
+            "value": 23.77309236947791,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":996,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/defaults_N3_M12",
+            "value": 16.37575150300601,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/free_N4_M16",
+            "value": 19.28986960882648,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/images_N3_M4",
+            "value": 17.291583166332664,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
+            "value": 32.447686116700204,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":994,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/pair_N2_M10",
+            "value": 16.661322645290582,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/takahashi_lattice_N16_M25",
+            "value": 33.828801611278955,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":993,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/takahashi_trap_N2_M8",
+            "value": 15.306613226452907,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/takahashi_worm_contact_N4_M8",
+            "value": 17.772545090180362,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/worm_N4_M16",
+            "value": 17.960921843687373,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":998,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/PermutationCycles/worm_contact_N4_M12",
+            "value": 19.738214643931794,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":997,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/RotationalSuperfluidFraction/pair_N2_M10",
+            "value": 191.24960998439937,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":641,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
+            "value": 22035,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/defaults_N3_M12",
+            "value": 276.12080536912754,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":298,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/free_N4_M16",
+            "value": 200.21864406779662,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":590,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/images_N3_M4",
+            "value": 620.1802325581396,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":172,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/lattice_N16_M100",
+            "value": 4592.571428571428,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/pair_N2_M10",
+            "value": 118.63395810363836,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":907,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_lattice_N16_M25",
+            "value": 11782,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_trap_N2_M8",
+            "value": 251.18090452261308,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":398,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_worm_contact_N4_M8",
+            "value": 1527.4,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/trap_N1_M10",
+            "value": 41.23915237134208,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":991,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/worm_N4_M16",
+            "value": 591.1508379888268,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":179,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/worm_contact_N4_M12",
+            "value": 1024.9,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/VirialEnergy/defaults_N3_M12",
+            "value": 360.42583732057415,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":209,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/VirialEnergy/pair_N2_M10",
+            "value": 179.91510791366906,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":695,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_trap_N2_M8",
+            "value": 415.34170854271355,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":199,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/VirialEnergy/trap_N1_M10",
+            "value": 66.57361963190183,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":978,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/WindingNumber/free_N4_M16",
+            "value": 224.63213530655392,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":473,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/WindingNumber/images_N3_M4",
+            "value": 2227.4444444444443,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/free_N4_M16",
+            "value": 223.9100418410042,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":478,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/images_N3_M4",
+            "value": 647.9878048780488,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":164,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/lattice_N16_M100",
+            "value": 4951.714285714285,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":7,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=16",
+            "value": 592.1173184357542,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":179,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=256",
+            "value": 8551.666666666666,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":3,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, ThermodynamicEnergy/M=64",
+            "value": 2233.1111111111113,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=16",
+            "value": 797367,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=256",
+            "value": 6151611,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=64",
+            "value": 1928526,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, ContactInteraction/N=16",
+            "value": 15221085,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, ContactInteraction/N=32",
+            "value": 44877962,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, ContactInteraction/N=4",
+            "value": 1951601,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, ContactInteraction/N=8",
+            "value": 5212786,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=16",
+            "value": 4216367,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
+            "value": 11640123,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=4",
+            "value": 928168,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
+            "value": 1898545,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, WindingNumber/N=16",
+            "value": 169389,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, WindingNumber/N=256",
+            "value": 11573511,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Scaling/Particles, WindingNumber/N=64",
+            "value": 1583150,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/Contact propagator table/ngrid=128",
+            "value": 215248378,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=6798880\nallocs=14034\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/Contact propagator table/ngrid=32",
+            "value": 60175806,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=2108128\nallocs=4519\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/contact_N8_M20",
+            "value": 60240499,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=2145160\nallocs=4622\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/defaults_N3_M12",
+            "value": 2276.8888888888887,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=12096\nallocs=98\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/free_N4_M16",
+            "value": 2339,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=18136\nallocs=119\nparams={\"evals\":9,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/images_N3_M4",
+            "value": 1645.2,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=11552\nallocs=115\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/lattice_N16_M100",
+            "value": 47610,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=80304\nallocs=133\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/pair_N2_M10",
+            "value": 1994.9,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=18816\nallocs=140\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/takahashi_lattice_N16_M25",
+            "value": 18083,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=32048\nallocs=122\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/takahashi_trap_N2_M8",
+            "value": 1959.6,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=20104\nallocs=111\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/takahashi_worm_contact_N4_M8",
+            "value": 74886389,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=2794952\nallocs=6050\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/trap_N1_M10",
+            "value": 1378.9,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=15592\nallocs=86\nparams={\"evals\":10,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/worm_N4_M16",
+            "value": 4919.833333333333,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=33624\nallocs=108\nparams={\"evals\":6,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Setup/System/worm_contact_N4_M12",
+            "value": 74763974,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=2777288\nallocs=5983\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/contact_N8_M20",
+            "value": 9272168,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/defaults_N3_M12",
+            "value": 534745,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/free_N4_M16",
+            "value": 587219,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/images_N3_M4",
+            "value": 769299,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/lattice_N16_M100",
+            "value": 10614253,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
+            "value": 423703,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_lattice_N16_M25",
+            "value": 8496893,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_trap_N2_M8",
+            "value": 354819,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_worm_contact_N4_M8",
+            "value": 841327,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/trap_N1_M10",
+            "value": 186130,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/worm_N4_M16",
+            "value": 645579,
+            "unit": "ns",
+            "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
+          },
+          {
+            "name": "Sweeps/Moves and observables/worm_contact_N4_M12",
+            "value": 1022657,
             "unit": "ns",
             "extra": "gctime=0\nmemory=0\nallocs=0\nparams={\"evals\":1,\"evals_set\":false,\"gcsample\":false,\"gctrial\":true,\"memory_tolerance\":0.01,\"overhead\":0,\"samples\":10000,\"seconds\":1,\"time_tolerance\":0.05}"
           }
