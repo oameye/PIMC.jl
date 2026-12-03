@@ -684,8 +684,11 @@ links are exact at any M (§1), so the reference does not depend on M
 
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
 a box of the size of the thermal wavelength with the explicit, the canonical and the worm
-move sets, of one particle on a short ring, and of one, two and three bosons at M = 4,
-where every link carries image weight, with canonical and worm moves.
+move sets, of one particle on a short ring, of one, two and three bosons at M = 4,
+where every link carries image weight, with canonical and worm moves, and of one and two
+bosons at M = 3 in a box of one coarse time step (L²/4λτ = 1.5), where the images ±2 of a
+link carry weight; summing the links over the images ±1 only fails the last by eight times
+its tolerance.
 `test/observables/winding.jl` checks that a sample is an integer in a large box and an
 image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
 that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a

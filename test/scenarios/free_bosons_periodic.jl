@@ -84,3 +84,25 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     N == 1 && @test !agrees(estimate(E), 0.3322)
     N > 1 && @test agrees(estimate(C), 1 - fractions[1])
 end
+
+# A box of one coarse time step: L²/(4λτ) = 1.5 at M = 3, so a link has weight in the images
+# ±2 and beyond (relative weight up to e⁻³ at |Δ| = L/2), and the winding given the beads
+# spreads over several windings. The exact P(W) is taken on a wide window and conditioned on
+# |W| ≤ 3 as `distribution` reports it. Each sample is an exact conditional distribution, so
+# the sampled P(W) scatters by about 1e-4 around it; summing every link over the images ±1
+# only would shift P(W) by 0.008 to 0.01.
+@testset "Links that reach several images, $name" for (name, N, build, seed) in (
+        ("one particle", 1, s -> (Displace(0.5), Reshape(2)), 47),
+        ("two bosons, Permute", 2, s -> (Displace(0.5), Reshape(2), Permute(2)), 48),
+        ("two bosons, Swap", 2, s -> (OpenClose(1; sector_weight = 0.3), AdvanceRecede(1), Swap(1), Reshape(2), Displace(0.5)), 49),
+    )
+    M, β, L, λ = 3, 1.0, 1.0, 0.5
+    s = System(NoPotential(); N, M, β, L, λ, dim = 1, seed)
+    (W,) = sample!(s, build(s), (WindingNumber(s; wmax = 3),); steps = 300_000)
+    W², P = free_boson_winding(β, L, λ, 1, N; wmax = 12)
+    inner = normalize_weights(P[10:16])          # windings -3..3
+    _, windings = distribution(W)
+    @info "several images, $name" W² winding = estimate(W) inner windings
+    @test agrees(estimate(W), W²)
+    @test windings ≈ inner atol = 1.0e-3
+end
