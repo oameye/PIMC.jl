@@ -6,9 +6,9 @@
 #
 # Sensitivity: a test fails with even odds when the pull variance leaves its interval, that
 # is when the reported error is off by the factor 1/√(bound). For the 100 seeds of a chain
-# the interval is (0.44, 2.08): an error 31 % too small or 50 % too large. For the 500 pooled
-# energies it is (0.62, 1.62): 21 % and 27 %. For 1000 AR(1) replicas it is (0.67, 1.52):
-# 19 % and 22 %. The mean pull detects a common bias of 0.37, 0.17 and 0.12 errors.
+# the interval is (0.44, 2.08): an error 31 % too small or 50 % too large. For the 600 pooled
+# energies it is (0.64, 1.59): 21 % and 25 %. For 1000 AR(1) replicas it is (0.67, 1.52):
+# 19 % and 22 %. The mean pull detects a common bias of 0.37, 0.15 and 0.12 errors.
 using PIMC, Test
 using Random: Xoshiro, randn
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -83,10 +83,15 @@ energies(s) = (ThermodynamicEnergy(s), VirialEnergy(s))
 energies_and_cycles(s) = (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s))
 energy_and_cycles(s) = (ThermodynamicEnergy(s), PermutationCycles(s))
 
-# name, system, moves, observables, labels and exact values of the observables, and the
-# thermalisation and measured steps: the worm's sector weight needs a few thousand steps to
-# tune, and the measured steps give an effective sample size of a few hundred in every
-# observable.
+# Two bosons with a harmonic pair under worm moves include seeds 1198 and 1331, whose sector
+# weight once collapsed during thermalisation and froze the permutations (issue 70).
+const PAIR_WORM_SEEDS = [1101:1199; 1331]
+
+# name, system, moves, observables, labels and exact values of the observables, seeds, and
+# measured steps, which give an effective sample size of a few hundred in every observable.
+# Every chain thermalises for 2,000 steps; a thermalisation that leaves an unsettled sector
+# weight throws and fails the test. None did over 13,700 worm chains of these systems with
+# thermalisations of 1,000 to 5,000 steps.
 function cases()
     E1 = exact_energy_1(1.0, 10, 2)
     E2, x2 = exact_energy_2(1.0, 10, 2; κ = 2.0, bosons = true), exchange_probability(1.0, 10, 2, 2.0)
@@ -95,23 +100,27 @@ function cases()
     return (
         (
             "one particle in the trap, canonical moves", trap(1; β = 1.0, M = 10), canonical_moves, energies,
-            ("thermodynamic energy", "virial energy"), (E1, E1), 2_000, 12_000,
+            ("thermodynamic energy", "virial energy"), (E1, E1), SEEDS, 12_000,
         ),
         (
             "two bosons with a harmonic pair, canonical moves", pair(2.0; β = 1.0, M = 10), canonical_moves, energies_and_cycles,
-            ("thermodynamic energy", "virial energy", "exchange fraction"), (E2, E2, x2), 2_000, 16_000,
+            ("thermodynamic energy", "virial energy", "exchange fraction"), (E2, E2, x2), SEEDS, 16_000,
         ),
         (
             "three bosons in the trap, worm moves", trap(3; β = 1.5, M = 12), worm_moves, energies_and_cycles,
-            ("thermodynamic energy", "virial energy", "exchange fraction"), (E3, E3, 1 - f3[1]), 5_000, 48_000,
+            ("thermodynamic energy", "virial energy", "exchange fraction"), (E3, E3, 1 - f3[1]), SEEDS, 48_000,
         ),
         (
             "four free bosons on the torus, worm moves", torus(4; β = 1.0, M = 16, L = 4.0), worm_moves, energy_and_cycles,
-            ("thermodynamic energy", "exchange fraction"), (E4, 1 - f4[1]), 5_000, 36_000,
+            ("thermodynamic energy", "exchange fraction"), (E4, 1 - f4[1]), SEEDS, 36_000,
+        ),
+        (
+            "two bosons with a harmonic pair, worm moves", pair(2.0; β = 1.0, M = 10), worm_moves, energy_and_cycles,
+            ("thermodynamic energy", "exchange fraction"), (E2, x2), PAIR_WORM_SEEDS, 32_000,
         ),
         (
             "four free bosons on the torus, canonical moves", torus(4; β = 1.0, M = 16, L = 4.0), canonical_moves, energy_and_cycles,
-            ("thermodynamic energy", "exchange fraction"), (E4, 1 - f4[1]), 2_000, 20_000,
+            ("thermodynamic energy", "exchange fraction"), (E4, 1 - f4[1]), SEEDS, 20_000,
         ),
     )
 end
@@ -119,8 +128,8 @@ end
 # The thermodynamic energy of every system; the systems are independent, so these pool.
 pooled = Float64[]
 
-@testset "Error bars are calibrated over $(length(SEEDS)) seeds: $name" for (name, build, moves, observables, labels, exact, thermalisation, steps) in cases()
-    runs = estimates(build, moves, observables; seeds = SEEDS, thermalisation, steps)
+@testset "Error bars are calibrated over $(length(seeds)) seeds: $name" for (name, build, moves, observables, labels, exact, seeds, steps) in cases()
+    runs = estimates(build, moves, observables; seeds, thermalisation = 2_000, steps)
     for (label, e, x) in zip(labels, runs, exact)
         p, n = pulls(e, x), [r.effective_samples for r in e]
         @info "$name, $label" variance = pull_variance(p) mean = pull_mean(p) largest = maximum(abs, p) effective_samples = extrema(n)
