@@ -13,11 +13,23 @@ that size buffers from their system implement it; [`measure!`](@ref) calls it on
 """
 check_observable(o, s::System) = nothing
 
-"""Throw an `ArgumentError` naming `what` unless the particle number of `s` is fixed."""
-function check_fixed_number(s::System, what::String)
-    fixed_particle_number(s) || throw(ArgumentError("$what needs a fixed particle number, not the grand-canonical ensemble"))
-    return nothing
-end
+# Estimators per particle or per pair (docs/derivations.md §12.9). Each sample is a pair
+# (a, b), with b a function of N, and the estimate is ⟨a⟩/⟨b⟩. In the canonical ensemble b is
+# fixed, so the ratio of the means is the mean of the per-sample ratios a/b, which a
+# `BinningAccumulator` takes. In the grand-canonical ensemble a `RatioAccumulator` takes the
+# two series and divides their means. The ensemble type selects the accumulator.
+
+"""Accumulator of an estimator ⟨a⟩/⟨b⟩ whose denominator b depends on the particle number."""
+per_particle_accumulator(::Canonical) = BinningAccumulator()
+per_particle_accumulator(::GrandCanonical) = RatioAccumulator()
+
+"""Add the sample (a, b) to an accumulator of `per_particle_accumulator`."""
+push_ratio!(acc::BinningAccumulator, a::Float64, b::Float64) = push!(acc, a / b)
+push_ratio!(acc::RatioAccumulator, a::Float64, b::Float64) = push!(acc, a, b)
+
+"""Whether `acc` is the accumulator that `per_particle_accumulator` gives for the ensemble of `s`."""
+fits_ensemble(::BinningAccumulator, s::System) = s.ensemble isa Canonical
+fits_ensemble(::RatioAccumulator, s::System) = s.ensemble isa GrandCanonical
 
 """
     ThermodynamicEnergy(s)
@@ -320,28 +332,30 @@ end
     PairDistance(s; nbins = 100, rmax = L / 2)
 
 Histogram of minimum-image pair distances over all slices and pairs, and the mean square
-pair distance ⟨|rₚ - r_q|²⟩ per configuration. Under the [`TakahashiImada`](@ref) action
-every bead is read at x + (τ²λ/6)∇V(x). `estimate(g)` returns the mean square
-distance with its error; `distribution(g)` returns bin centres and the normalised
-distance distribution with its error.
+pair distance ⟨|rₚ - r_q|²⟩ per pair. Under the [`TakahashiImada`](@ref) action every bead is
+read at x + (τ²λ/6)∇V(x). `estimate(g)` returns the mean square distance with its error;
+`distribution(g)` returns bin centres and the normalised distance distribution with its
+error. In the [`GrandCanonical`](@ref) ensemble both are averages per pair over the ensemble,
+⟨Σ_pairs |rₚ - r_q|²⟩/⟨N(N - 1)/2⟩ for the estimate, so a configuration counts with its
+number of pairs. The system must be able to hold two particles.
 """
-struct PairDistance
+struct PairDistance{A}
     rmax::Float64
     profile::HistogramAccumulator   # nbins points over one shared denominator, the pairs counted
-    acc::BinningAccumulator
+    acc::A
 end
 
 function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
-    g = PairDistance(Float64(rmax), HistogramAccumulator(Int(nbins)), BinningAccumulator())
+    g = PairDistance(Float64(rmax), HistogramAccumulator(Int(nbins)), per_particle_accumulator(s.ensemble))
     check_observable(g, s)
     return g
 end
 
-function check_observable(::PairDistance, s::System)
-    check_fixed_number(s, "PairDistance, an average per pair of each configuration,")
-    nparticles(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+function check_observable(g::PairDistance, s::System)
+    capacity(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+    fits_ensemble(g.acc, s) || throw(ArgumentError("PairDistance was built for a different ensemble"))
     return nothing
 end
 
@@ -365,7 +379,7 @@ function observe!(g::PairDistance, s::System)
     end
     add_denominator!(g.profile, 1, Float64(counted))
     end_sample!(g.profile)
-    push!(g.acc, total / (s.M * nparticles(s) * (nparticles(s) - 1) ÷ 2))
+    push_ratio!(g.acc, total, Float64(s.M * nparticles(s) * (nparticles(s) - 1) ÷ 2))
     return nothing
 end
 
@@ -376,8 +390,10 @@ estimate(g::PairDistance) = estimate(g.acc)
 
 Bin centres r and the probability density P(r) of the pair distance (per pair and slice),
 conditioned on a distance below `rmax`, with its error: pairs farther apart are not counted.
-On the torus distances reach L√dim/2, so the default `rmax = L/2` cuts off the corners of
-the box. Throws an `ArgumentError` when no pair was ever closer than `rmax`.
+It is the histogram summed over the samples divided by its sum, ⟨histogram⟩/⟨pairs below
+rmax⟩, so in the [`GrandCanonical`](@ref) ensemble each configuration counts with its number
+of pairs. On the torus distances reach L√dim/2, so the default `rmax = L/2` cuts off the
+corners of the box. Throws an `ArgumentError` when no pair was ever closer than `rmax`.
 """
 function distribution(g::PairDistance)
     mean, error = estimate(g.profile)
@@ -391,23 +407,26 @@ end
 
 Distribution of permutation cycle lengths. `estimate(c)` returns the fraction of particles
 in exchange cycles (length ≥ 2) with its error; `distribution(c)` returns the lengths
-1..N and the fraction of particles in cycles of each length, with its error.
+1..N and the fraction of particles in cycles of each length, with its error. In the
+[`GrandCanonical`](@ref) ensemble the lengths run to the capacity and both are fractions of
+the mean particle number, ⟨particles in cycles of length k⟩/⟨N⟩, so a configuration counts
+with its number of particles.
 """
-struct PermutationCycles
-    profile::HistogramAccumulator   # N points over one shared denominator, N per sample
-    acc::BinningAccumulator
+struct PermutationCycles{A}
+    profile::HistogramAccumulator   # N (capacity) points over one shared denominator, N per sample
+    acc::A
     visited::Vector{Bool}
 end
 
 function PermutationCycles(s::System)
-    c = PermutationCycles(HistogramAccumulator(nparticles(s)), BinningAccumulator(), fill(false, nparticles(s)))
+    c = PermutationCycles(HistogramAccumulator(capacity(s)), per_particle_accumulator(s.ensemble), fill(false, capacity(s)))
     check_observable(c, s)
     return c
 end
 
 function check_observable(c::PermutationCycles, s::System)
-    check_fixed_number(s, "PermutationCycles, a fraction of the particles of each configuration,")
-    length(c.visited) == nparticles(s) || throw(ArgumentError("PermutationCycles was built for a different particle number"))
+    length(c.visited) == npoints(c.profile) == capacity(s) && fits_ensemble(c.acc, s) ||
+        throw(ArgumentError("PermutationCycles was built for a different particle number or ensemble"))
     return nothing
 end
 
@@ -428,7 +447,7 @@ function observe!(c::PermutationCycles, s::System)
     end
     add_denominator!(c.profile, 1, Float64(nparticles(s)))
     end_sample!(c.profile)
-    push!(c.acc, exchanged / nparticles(s))
+    push_ratio!(c.acc, Float64(exchanged), Float64(nparticles(s)))
     return nothing
 end
 
@@ -437,8 +456,10 @@ estimate(c::PermutationCycles) = estimate(c.acc)
 """
     distribution(c::PermutationCycles) -> (; axis, mean, error)
 
-The cycle lengths 1..N and the fraction of particles in permutation cycles of each length,
-with its error.
+The cycle lengths 1..N (1..capacity in the [`GrandCanonical`](@ref) ensemble) and the
+fraction of particles in permutation cycles of each length, the counts summed over the
+samples divided by their sum, with its error. Throws an `ArgumentError` when no sample held
+a particle.
 """
 function distribution(c::PermutationCycles)
     mean, error = estimate(c.profile)
@@ -671,7 +692,8 @@ axes it is their average. The lattice must have a whole number of periods in the
 the potential has a seam at the box edge that the paths must cross to wind.
 
 `estimate(f)` returns the fraction with its error. In a finite box it is positive at every
-temperature, also for ideal bosons.
+temperature, also for ideal bosons. In the [`GrandCanonical`](@ref) ensemble it is the ratio
+of ensemble averages L²⟨W²⟩/(2dλβ⟨N⟩), the superfluid density over the mean density.
 
 `WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
 no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
@@ -696,10 +718,10 @@ negative, and only that weighted average is the response to moving walls. Under 
 reads; there only the sum rule is tested, and the order in τ of the profile is not
 established.
 """
-struct WindingSuperfluidFraction{P}
+struct WindingSuperfluidFraction{P, A}
     total::Vector{Float64}        # dim: link displacement sums of the current sample
     profile::P                    # `GlobalWinding`, or the `LocalWinding` histograms
-    acc::BinningAccumulator
+    acc::A                        # of the samples (L²E[W² | X], 2dλβN), see `push_ratio!`
 end
 
 """
@@ -719,13 +741,13 @@ struct LocalWinding
     L::Float64
     profile::HistogramAccumulator # nbins^dim points: local superfluid weight over beads per slice, per bin
     mean::Vector{Float64}         # dim: E[W | X] of the current sample
-    first::Matrix{Float64}        # dim × N M: ⟨X_l⟩ of each link of the current sample
-    spread::Vector{Float64}       # N M: Σ_a Var(X_la) of each link of the current sample
-    bin::Vector{Int}              # N M: the bin of the first bead of each link
+    first::Matrix{Float64}        # dim × capacity M: ⟨X_l⟩ of each link of the current sample
+    spread::Vector{Float64}       # capacity M: Σ_a Var(X_la) of each link of the current sample
+    bin::Vector{Int}              # capacity M: the bin of the first bead of each link
 end
 
 function LocalWinding(s::System, nbins::Integer)
-    bins, links = grid_points(nbins, s.dim), nparticles(s) * s.M
+    bins, links = grid_points(nbins, s.dim), capacity(s) * s.M
     return LocalWinding(
         Int(nbins), s.L, HistogramAccumulator(bins; denominators = bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
     )
@@ -734,7 +756,7 @@ end
 # The keywords select the type of what is accumulated, which the compiler resolves: none
 # gives the global fraction, `nbins` the local fraction as well.
 function WindingSuperfluidFraction(s::System; kwargs...)
-    f = WindingSuperfluidFraction(zeros(s.dim), winding_profile(s, values(kwargs)), BinningAccumulator())
+    f = WindingSuperfluidFraction(zeros(s.dim), winding_profile(s, values(kwargs)), per_particle_accumulator(s.ensemble))
     check_observable(f, s)
     return f
 end
@@ -744,18 +766,18 @@ winding_profile(::System, k::NamedTuple) =
     throw(ArgumentError("WindingSuperfluidFraction takes the keyword nbins::Integer only, got $(keys(k))"))
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
-    check_fixed_number(s, "WindingSuperfluidFraction, which divides each sample by N,")
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
-    length(f.total) == s.dim && fits(f.profile, s) ||
-        throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count or box"))
+    length(f.total) == s.dim && fits(f.profile, s) && fits_ensemble(f.acc, s) ||
+        throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count, box or ensemble"))
     return nothing
 end
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
-    h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, nparticles(s) * s.M)
+    h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)
 
 function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
-    push!(f.acc, s.L^2 * mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * nparticles(s)))
+    square = mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s))
+    push_ratio!(f.acc, s.L^2 * square, 2 * s.dim * s.λ * s.β * nparticles(s))
     return nothing
 end
 
@@ -774,7 +796,7 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     reach = winding_sum!(f.total, s)
     bin_links!(h, s)
     fill!(h.spread, 0.0)
-    push!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach) / (2 * s.dim * s.λ * s.β * N))
+    push_ratio!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach), 2 * s.dim * s.λ * s.β * N)
     if images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
         any(!iszero, h.mean) || (end_sample!(h.profile); return nothing)  # every local weight is zero
         # bounds: d ∈ 1:dim and link_index(s, p, j) ∈ 1:N M, checked above; p ∈ 1:N and
@@ -787,9 +809,10 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
         end
     end
     scale = 1 / (2 * s.dim * s.λ * s.β)
-    # The histogram stays bounds-checked: it is only sized for the system by the keyword
-    # constructor. bounds: l ∈ eachindex of both vectors, d ∈ 1:dim checked above
-    for l in eachindex(h.spread, h.bin)
+    # The links of the present particles only: the buffers hold the capacity, and the entries
+    # beyond N M are stale. The histogram stays bounds-checked: it is only sized for the
+    # system by the keyword constructor. bounds: l ∈ 1:N M and d ∈ 1:dim, checked above
+    for l in 1:links
         weight = @inbounds h.spread[l]
         for d in 1:s.dim
             weight += s.L * (@inbounds h.mean[d] * h.first[d, l])
@@ -841,7 +864,7 @@ every dimension) and the local superfluid fraction ρ_s(r)/ρ(r) on the `nbins^d
 vector in column-major order, as for [`Density`](@ref), with the error of each bin, that of
 the ratio of its superfluid weight to its density; zero in a bin no bead has reached.
 Multiplied by the density of `Density(s; nbins)` on the same grid and integrated over the
-box it gives N times `estimate(f)`. `WindingSuperfluidFraction(s)` accumulates no profile,
+box it gives N times `estimate(f)`, ⟨N⟩ times it in the [`GrandCanonical`](@ref) ensemble. `WindingSuperfluidFraction(s)` accumulates no profile,
 and this function has no method for it.
 """
 function distribution(f::WindingSuperfluidFraction{LocalWinding})
