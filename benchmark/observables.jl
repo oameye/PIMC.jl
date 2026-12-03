@@ -2,7 +2,7 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 using PIMC: observe!
 
 # Observables / <observable> / <workload>: one sample of a thermalised closed configuration
-# (observables are sampled in the Z sector only). The winding superfluid fraction with its
+# (the G-sector estimators also sample open worms; this times their closed sample). The winding superfluid fraction with its
 # local profile is a scenario of its own, next to the global one.
 scenario(o) = string(nameof(typeof(o)))
 scenario(o::WindingSuperfluidFraction) =

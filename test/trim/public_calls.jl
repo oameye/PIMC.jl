@@ -44,14 +44,17 @@ for build in WORKLOADS
     exercise(build(; seed = 1)...)
 end
 
-# Every observable the system accepts, built with and without its keywords.
-function accepted_observables(s)
+# Every observable the system accepts with the moves, built with and without its keywords.
+function accepted_observables(s, moves)
     builders = (
         ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
         Density, PairDistance, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
         s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s; nbins = 8),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
+        s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
+        s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
+        s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0),
     )
     accepted = Any[]
     for builder in builders
@@ -76,7 +79,8 @@ for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()
         e isa ArgumentError || rethrow()
         continue
     end
-    exercise(s, default(s), accepted_observables(s); steps = 1_000)
+    moves = default(s)
+    exercise(s, moves, accepted_observables(s, moves); steps = 1_000)
 end
 
 # The remaining shapes of the constructors: the time step in place of the bead count, the

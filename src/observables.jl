@@ -893,3 +893,242 @@ function distribution(f::RotationalSuperfluidFraction)
     r = range(width / 2; step = width, length = length(f.numerator))
     return r, [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
 end
+
+# G-sector estimators (docs/derivations.md §12.7). They take a sample at every scheduled step
+# in either sector: a closed configuration adds one to their count of Z samples, an open one
+# adds its worm with the weight 1/(C M), C the constant of the extended weight (§12). The
+# ratio of the two is normalised against the Z sector, whatever the sector weight.
+
+"""
+Whether observable `o` takes the samples that [`measure!`](@ref) schedules in `sector`. An
+observable of closed configurations takes those of `Sector.Z` only; the G-sector estimators
+([`GreensFunction`](@ref), [`OneBodyDensityMatrix`](@ref), [`CondensateFraction`](@ref))
+take both.
+"""
+observes(o, sector::Sector.T) = sector == Sector.Z
+
+"""
+Throw an `ArgumentError` unless observable `o` fits `s` and the moves it is measured with.
+Only the G-sector estimators depend on the moves.
+"""
+check_observable(o, s::System, ::Tuple) = check_observable(o, s)
+
+"""The [`OpenClose`](@ref) of a move tuple, which defines the G sector; throws when it holds none."""
+worm_move(::Tuple{}) = throw(ArgumentError("a G-sector estimator needs the moves to hold an OpenClose, which defines the G sector"))
+worm_move(moves::Tuple{OpenClose, Vararg}) = first(moves)
+worm_move(moves::Tuple) = worm_move(Base.tail(moves))
+
+"""
+Throw an `ArgumentError` unless `worm`, the [`OpenClose`](@ref) a G-sector estimator was
+built with, is the one among `moves`, and a worm open in `s` has its largest gap. Otherwise
+the estimator would divide by the constant C of another extended ensemble than the one sampled.
+"""
+function check_worm(worm::OpenClose, s::System, moves::Tuple)
+    worm_move(moves) === worm ||
+        throw(ArgumentError("the G-sector estimator was built with another OpenClose than the one among the moves"))
+    worm_open(s) && s.worm.limit != largest_gap(worm, s) &&
+        throw(ArgumentError("the open worm has the largest gap $(s.worm.limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
+    return nothing
+end
+
+"""Weight 1/(C M) of one G sample of `s`, with C the constant of the G sector of `worm`."""
+worm_sample_weight(worm::OpenClose, s::System) = 1 / (sector_constant(worm, s) * s.M)
+
+"""
+    GreensFunction(s, moves)
+
+Matsubara Green's function of the uniform mode of the box, G(t) = ⟨a₀†(t) a₀(0)⟩ with
+a₀ = L^(-d/2) ∫ψ(x) dx, at the imaginary times t = gτ for every gap g = 1..m̄ of the worm,
+m̄ the largest gap of the [`OpenClose`](@ref) among `moves`. A particle is removed at time 0
+and restored at t, and the other N - 1 particles propagate in between; it is -G(-t) in the
+convention G(t) = -⟨T a(t) a†(0)⟩. It is estimated from the gap of the worm
+(docs/derivations.md §12.7): G(gτ) = ⟨[gap = g]/(C M L^d)⟩/⟨[closed]⟩ over the samples
+of [`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
+weight at the sector weight of the measurement. On a torus G(t → 0) is the occupation of
+the zero-momentum mode, and for ideal bosons there G(t) does not depend on t.
+
+It is the G(t) of the discretised path integral: the head and the tail carry the full bead
+weight e^{-τV} (with the effective potential of [`TakahashiImada`](@ref)), not the symmetric
+half weights of the operator e^{-τV/2} e^{-τK} e^{-τV/2}. The two agree for a uniform system
+and differ by the factor e^{-τ[V(x) + V(y)]/2} under the integral otherwise.
+
+`moves` must be the tuple the estimator is measured with, and `measure!` throws an
+`ArgumentError` otherwise. `distribution(G)` returns the times gτ and the values G(gτ).
+"""
+mutable struct GreensFunction
+    const worm::OpenClose
+    const τ::Float64
+    const volume::Float64       # L^d
+    const sums::Vector{Float64} # m̄: Σ over the G samples with gap g of 1/(C M L^d)
+    closed::Int                 # Z samples
+end
+
+function GreensFunction(s::System, moves::Tuple)
+    worm = worm_move(moves)
+    return GreensFunction(worm, s.τ, s.L^s.dim, zeros(largest_gap(worm, s)), 0)
+end
+
+observes(::GreensFunction, ::Sector.T) = true
+
+function check_observable(o::GreensFunction, s::System)
+    o.τ == s.τ && o.volume == s.L^s.dim && length(o.sums) == largest_gap(o.worm, s) ||
+        throw(ArgumentError("GreensFunction was built for a different time step, box or largest gap"))
+    return nothing
+end
+
+function check_observable(o::GreensFunction, s::System, moves::Tuple)
+    check_observable(o, s)
+    return check_worm(o.worm, s, moves)
+end
+
+# The gap indexes the sums bounds-checked: `observe!` is public and may be called with a
+# worm that another OpenClose opened.
+function observe!(o::GreensFunction, s::System)
+    if worm_open(s)
+        o.sums[worm_gap(s)] += worm_sample_weight(o.worm, s) / o.volume
+    else
+        o.closed += 1
+    end
+    return nothing
+end
+
+"""
+    distribution(G::GreensFunction) -> (t, G)
+
+The imaginary times t = gτ for g = 1..m̄ and the Green's function G(t) of the uniform mode
+of the box. Throws an `ArgumentError` before the first sample of a closed configuration,
+which the normalisation needs.
+"""
+function distribution(o::GreensFunction)
+    o.closed > 0 || throw(ArgumentError("no samples of closed configurations taken"))
+    return range(o.τ; step = o.τ, length = length(o.sums)), o.sums ./ o.closed
+end
+
+"""Volume of the unit ball in `d` dimensions."""
+unit_ball_volume(d::Int) = d == 0 ? 1.0 : d == 1 ? 2.0 : 2π / d * unit_ball_volume(d - 2)
+
+"""
+    OneBodyDensityMatrix(s, moves; nbins = 50, rmax = L / 2)
+
+One-body density matrix in units of the density, n(r) = (1/N) ∫ G(x + r, x; τ) dx, averaged
+over the directions of r, at the centres of `nbins` bins of the distance r up to `rmax`.
+G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ is the Green's function of [`GreensFunction`](@ref) at the
+shortest time of the worm, one time step: n(r) is read from the minimum-image distance of
+the head and the tail of worms with a gap of one link, normalised against the Z sector
+through the constant C of the [`OpenClose`](@ref) among `moves` (docs/derivations.md §12.7).
+Head and tail are read as stored, also under [`TakahashiImada`](@ref), and carry the full
+bead weight e^{-τV}, as in `GreensFunction`.
+
+As τ → 0, n(0) → 1, and on a torus the integral of n(r) over the box tends to L^d times the
+condensate fraction ([`CondensateFraction`](@ref)); in a large system n(r) approaches that
+fraction at long range. Throws an `ArgumentError` unless 0 < `rmax` ≤ L/2, the radius of the
+largest ball that the minimum-image cell holds. `moves` must be the tuple the estimator is
+measured with. `distribution(n)` returns the bin centres and n(r).
+"""
+mutable struct OneBodyDensityMatrix
+    const worm::OpenClose
+    const dim::Int
+    const L::Float64
+    const rmax::Float64
+    const sums::Vector{Float64} # nbins: Σ over the G samples with gap 1 of 1/(C M N shell)
+    closed::Int                 # Z samples
+end
+
+function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax::Real = s.L / 2)
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    0 < rmax <= s.L / 2 || throw(ArgumentError("rmax must lie in (0, L/2], the radius the minimum-image cell holds, got $rmax"))
+    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), zeros(Int(nbins)), 0)
+end
+
+observes(::OneBodyDensityMatrix, ::Sector.T) = true
+
+function check_observable(o::OneBodyDensityMatrix, s::System)
+    o.dim == s.dim && o.L == s.L || throw(ArgumentError("OneBodyDensityMatrix was built for a different box or dimension"))
+    return nothing
+end
+
+function check_observable(o::OneBodyDensityMatrix, s::System, moves::Tuple)
+    check_observable(o, s)
+    return check_worm(o.worm, s, moves)
+end
+
+function observe!(o::OneBodyDensityMatrix, s::System)
+    if !worm_open(s)
+        o.closed += 1
+        return nothing
+    end
+    worm_gap(s) == 1 || return nothing
+    h, t = worm_head(s), worm_tail(s)
+    r = sqrt(squared_distance(view(s.r, :, h.slice, h.particle), view(s.r, :, t.slice, t.particle), s.L))
+    Δ = o.rmax / length(o.sums)
+    i = floor(Int, r / Δ) + 1
+    i <= length(o.sums) || return nothing
+    shell = unit_ball_volume(s.dim) * Δ^s.dim * (i^s.dim - (i - 1)^s.dim)
+    o.sums[i] += worm_sample_weight(o.worm, s) / (s.N * shell)
+    return nothing
+end
+
+"""
+    distribution(n::OneBodyDensityMatrix) -> (r, n)
+
+Bin centres of the head-tail distance and the one-body density matrix n(r) in units of the
+density, averaged over each bin. Throws an `ArgumentError` before the first sample of a
+closed configuration, which the normalisation needs.
+"""
+function distribution(o::OneBodyDensityMatrix)
+    o.closed > 0 || throw(ArgumentError("no samples of closed configurations taken"))
+    Δ = o.rmax / length(o.sums)
+    return range(Δ / 2; step = Δ, length = length(o.sums)), o.sums ./ o.closed
+end
+
+"""
+    CondensateFraction(s, moves)
+
+Condensate fraction of a system in a periodic box, the occupation of the zero-momentum mode
+per particle, n₀/N = G(τ)/N with G the [`GreensFunction`](@ref) of the uniform mode at the
+shortest time of the worm, one time step (docs/derivations.md §12.7). On a finite torus the
+occupation of the zero-momentum mode is the integral of the one-body density matrix over the
+box, and in the thermodynamic limit it is the long-range limit of n(r)
+([`OneBodyDensityMatrix`](@ref)). For ideal bosons G does not depend on the time and the
+estimate is n₀/N at every τ; with interactions it differs from the equal-time occupation by
+a term of order τ, the propagation of the N - 1 other particles over one time step.
+
+A confined system has no zero-momentum mode, and the constructor throws an `ArgumentError`
+for a confining potential ([`is_confining`](@ref PIMC.is_confining)). `moves` must be the
+tuple the estimator is measured with. `estimate(f)` returns the fraction, a ratio of two
+averages over the samples of both sectors, with its autocorrelation-corrected error.
+"""
+struct CondensateFraction
+    worm::OpenClose
+    acc::RatioAccumulator
+end
+
+function CondensateFraction(s::System, moves::Tuple)
+    f = CondensateFraction(worm_move(moves), RatioAccumulator())
+    check_observable(f, s)
+    return f
+end
+
+observes(::CondensateFraction, ::Sector.T) = true
+
+function check_observable(::CondensateFraction, s::System)
+    is_confining(s.potential) && throw(ArgumentError("a condensate fraction needs the zero-momentum mode of a periodic box (confining is true)"))
+    return nothing
+end
+
+function check_observable(f::CondensateFraction, s::System, moves::Tuple)
+    check_observable(f, s)
+    return check_worm(f.worm, s, moves)
+end
+
+function observe!(f::CondensateFraction, s::System)
+    if worm_open(s)
+        a = worm_gap(s) == 1 ? worm_sample_weight(f.worm, s) / (s.L^s.dim * s.N) : 0.0
+        push!(f.acc, a, 0.0)
+    else
+        push!(f.acc, 0.0, 1.0)
+    end
+    return nothing
+end
+
+estimate(f::CondensateFraction) = estimate(f.acc)

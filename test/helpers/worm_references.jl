@@ -20,6 +20,7 @@
 # transform of the finite-M density matrix of the open chain, ρ(h, t; (kM - g)τ) with the
 # potential on its beads, averaged over k. test/moves/worm_head_tail.jl samples them.
 using LinearAlgebra: dot, tr
+using SpecialFunctions: erf
 
 """
 Canonical partition functions `Z[n + 1] = Z_n` of n = 0..N ideal particles from the
@@ -166,6 +167,43 @@ function open_chain_end_variance(ℓ, τ, ω)
         y[i] -= c[i] * y[i + 1]
     end
     return y[1] - y[n]
+end
+
+# G-sector estimators (§12.7). The Green's function of the uniform mode of the box at the time
+# gτ is G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d), the weights of `g_configuration_weights`
+# summed over the head cycle and divided by the volume, and the condensate fraction is G(τ)/N.
+
+"""Green's function `G[g]` of the uniform mode at the times gτ, g = 1..`mbar`, of `N` ideal bosons."""
+greens_function_reference(z, open, N; mbar, M, volume) = vec(sum(g_configuration_weights(z, open, N; mbar, M); dims = 2)) ./ volume
+
+function ring_trap_greens_function(β, M, L, d, N; mbar, n = 240)
+    closed, open, _ = ring_trap_chains(β / M, L, N * M; n)
+    return greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d)
+end
+
+function free_greens_function(β, M, L, λ, d, N; mbar)
+    return greens_function_reference(k -> free_closed_cycle(k, β, L, λ)^d, ℓ -> L^d, N; mbar, M, volume = L^d)
+end
+
+"""
+One-body density matrix n(r) = (1/N) ∫ G(x + r, x; τ) dx of `N` free bosons on the ring of
+side `L` (one dimension), averaged over the `nbins` bins of |r| up to `rmax`. On a head cycle
+of k particles the head-tail displacement of a gap of one link is distributed as ρ_T(r; (kM - 1)τ),
+so n(r) = (L/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, and the integral of ρ_T over the two halves
+of a bin is a sum of error functions over the images.
+"""
+function free_ring_density_matrix(β, M, L, λ, N; nbins, rmax, images = 6)
+    τ = β / M
+    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), N)
+    Δ = rmax / nbins
+    return map(1:nbins) do i
+        a, b = (i - 1) * Δ, i * Δ
+        sum(1:N) do k
+            σ = sqrt(4λ * (k * M - 1) * τ)
+            shell = sum(erf((b + m * L) / σ) - erf((a + m * L) / σ) for m in (-images):images) # both halves
+            L / N * Z[N - k + 1] / Z[N + 1] * shell / (2Δ)
+        end
+    end
 end
 
 """
