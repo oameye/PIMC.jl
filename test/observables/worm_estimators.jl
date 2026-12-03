@@ -29,12 +29,12 @@ function estimator_replicas(build, moves, seeds; condensate = false, nbins = 0, 
         n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1))
         nbins > 0 && (observables = (observables..., n))
         measure!(s, mv, observables; steps, every = 5)
-        row = copy(last(distribution(G)))
+        row = copy(distribution(G).mean)
         if condensate
             f = estimate(observables[2])
             append!(row, (f.mean, f.error))
         end
-        nbins > 0 && append!(row, last(distribution(n)))
+        nbins > 0 && append!(row, distribution(n).mean)
         row
     end
 end
@@ -162,6 +162,6 @@ end
     measure!(s, moves, (G, n, f); steps = 1_000, every = 1)
     t, values = distribution(G)
     @test t ≈ timestep(s) .* (1:4) && length(values) == 4
-    @test length(first(distribution(n))) == 50
+    @test length(distribution(n).axis) == 50
     @test estimate(f).mean > 0
 end

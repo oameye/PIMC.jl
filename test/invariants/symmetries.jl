@@ -107,7 +107,7 @@ end
         run!(s, moves(s), (ZeroModes(plane_waves(L), 16), Density(s; nbins)))
     end
     waves = replicas(i -> results[i][1].sums, eachindex(results))
-    bins = replicas(i -> distribution(results[i][2])[2], eachindex(results))
+    bins = replicas(i -> distribution(results[i][2]).mean, eachindex(results))
     @info "flat density on the torus, $name moves" waves = largest_deviation(waves) bins = largest_deviation(bins, N / L^2)
     @test vanishes(waves)
     @test vanishes(bins, N / L^2)
