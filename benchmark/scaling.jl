@@ -6,12 +6,24 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # N = 4, for the sweep and the energy estimator, whose cost is linear in M. Particles,
 # WindingNumber: one sample of free bosons at M = 4 in a box of two thermal steps, where every
 # link has image weight and the winding is a convolution over the N M links.
+# Particles at fixed density: one sweep (every particle displaced once and regrown about
+# twice under the default mixture) of a contact gas in a homogeneous box and of one at filling
+# one on an optical lattice, at N up to a few hundred; the box side grows as √N. A move then
+# meets a fixed number of particles within the interaction range, so a cost per sweep that
+# grows faster than N is the cost of scanning the others.
 function scaling_system(U, N, M)
     s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 32.0, seed = 1234, initial_extent = 4.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     thermalise!(s, moves; steps = 2_000)
     return s, moves
 end
+
+contact_range() = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
+fixed_density_box(N) = System(NoPotential(), contact_range(); N, M = 20, β = 2.0, L = 2.0 * sqrt(N), seed = 1234)
+fixed_density_lattice(N) = System(
+    OpticalLattice(4.0, lattice_angles(1); scale = 0.5), contact_range(); N, M = 40, β = 4.0, L = 2.0 * sqrt(N), seed = 1234,
+)
+sweep_steps(s) = round(Int, nparticles(s) * (1 + 2 * max(1.0, nslices(s) / 4)))
 
 function benchmark_scaling!(SUITE::BenchmarkGroup)
     interactions = (
@@ -21,6 +33,14 @@ function benchmark_scaling!(SUITE::BenchmarkGroup)
     for (label, U) in interactions, N in (4, 8, 16, 32)
         s, moves = scaling_system(U, N, 20)
         SUITE["Scaling"]["Particles, $label"]["N=$N"] = @benchmarkable measure!($s, $moves, (); steps = 1_000) seconds = 1
+    end
+    for N in (16, 64, 256)
+        for (label, s) in (("contact box", fixed_density_box(N)), ("contact lattice", fixed_density_lattice(N)))
+            moves = canonical_moves(s)
+            k = sweep_steps(s)
+            thermalise!(s, moves; steps = 20k)
+            SUITE["Scaling"]["Particles at fixed density, $label"]["N=$N"] = @benchmarkable measure!($s, $moves, (); steps = $k) seconds = 1
+        end
     end
     for M in (16, 64, 256)
         s, moves = scaling_system(HarmonicInteraction(1.0), 4, M)

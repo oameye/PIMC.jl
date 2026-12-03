@@ -326,7 +326,7 @@ where the pairs within C are counted once.
 
 The absent beads of the gap move with their worldline. They carry no weight, but their stored
 positions and potentials stay consistent, so the bookkeeping of the cache is the same in both
-sectors; the cached pair action of a pair with an absent link is stored but never read.
+sectors; the cached pair action of a pair with an absent link is held at zero and never read.
 
 **Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
 weight on two particles with a harmonic pair interaction, against the exact finite-M energy
