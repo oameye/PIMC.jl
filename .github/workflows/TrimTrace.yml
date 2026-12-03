@@ -45,7 +45,7 @@ jobs:
       - name: Record the public calls and check them with --trim=safe
         run: make trim
       # the recorded signatures, the generated entry points and the compiler log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: trimtrace
