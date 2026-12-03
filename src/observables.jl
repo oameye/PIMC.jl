@@ -388,7 +388,7 @@ Winding number W of the paths around the periodic box: the number of times the w
 followed through the permutation, go round it in each coordinate. `estimate(w)` returns the
 mean square winding ⟨W²⟩ = ⟨Σ_a W_a²⟩ summed over the coordinates, with its error;
 `distribution(w)` returns the windings -wmax..wmax and the probability of each along one
-coordinate.
+coordinate, averaged over the coordinates, which is meaningful for an isotropic system.
 
 The configuration stores wrapped positions, and a link may have gone to any periodic image
 of its end point. Each sample is therefore the average over those images given the beads.
@@ -477,7 +477,9 @@ estimate(w::WindingNumber) = estimate(w.acc)
     distribution(w::WindingNumber) -> (windings, P)
 
 The windings -wmax..wmax and the probability of each along one coordinate, averaged over the
-coordinates and conditioned on |W| ≤ wmax: larger windings are not counted.
+coordinates and conditioned on |W| ≤ wmax: larger windings are not counted. The average over
+the coordinates is the distribution along each of them only when the system is isotropic;
+otherwise it mixes coordinates whose windings differ.
 """
 function distribution(w::WindingNumber)
     length(w.acc) > 0 || throw(ArgumentError("no samples taken"))

@@ -112,7 +112,8 @@ a Gaussian exp(-c x²) in a box of side L. The image sums stop at the first n wh
 no longer change a total of at least one, and for |Δ| ≤ L/2 those terms,
 exp(-cn²L²) 2cosh(2cnLΔ), are largest at |Δ| = L/2, where they are
 exp(-cL²n(n-1)) + exp(-cL²n(n+1)). The reach is the last n before that sum falls to 2⁻⁵⁴,
-half an ulp of one. It is at least one: a difference of L/2 has equal weight in two images.
+half of the 2⁻⁵³ that a total of at least one can no longer register. It is at least one:
+a difference of L/2 has equal weight in two images.
 """
 function image_reach(L::Float64, c::Float64)
     a = c * L^2
