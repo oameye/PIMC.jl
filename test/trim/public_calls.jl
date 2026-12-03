@@ -17,7 +17,7 @@ function exercise(s, moves, observables; steps = 2_000)
     thermalise!(s, moves; steps)
     measure!(s, moves, observables; steps, every = 5)
     measure!(s, moves, (); steps = 10)
-    measure_until!(o -> estimate(first(o)).effective_samples > 0, s, moves, observables; chunk = 100, min_steps = 100, max_steps = 300, every = 5)
+    measure!(s, moves, observables, Until(o -> estimate(first(o)).effective_samples > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
     for o in observables
         observe!(o, s)
         hasmethod(estimate, Tuple{typeof(o)}) && estimate(o)

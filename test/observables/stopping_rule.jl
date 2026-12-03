@@ -1,4 +1,4 @@
-# The stopping rule `measure_until!`: what it runs and when it checks, and whether the error
+# The stopping rule `Until` of `measure!`: what it runs and when it checks, and whether the error
 # it stops on can be trusted. Stopping the first time the estimated error falls below a
 # target selects runs whose error happens to be small; the pulls (mean - exact)/error at the
 # stop, over many seeds of a system with an exact finite-M energy, measure what is left of
@@ -20,12 +20,12 @@ end
     s, moves = thermalised_trap(1)
     E = ThermodynamicEnergy(s)
     checks = Ref(0)
-    reached = measure_until!(s, moves, (; E); chunk = 100, min_steps = 300, max_steps = 1_050) do observables
+    rule = Until(chunk = 100, min_steps = 300) do observables
         checks[] += 1
         @test observables.E === E          # the observables as passed, named
         false
     end
-    @test !reached
+    @test measure!(s, moves, (; E), rule; steps = 1_050) === nothing
     @test checks[] == 9             # after 300, 400, ..., 1000 steps and at the cap
 
     reference, reference_moves = thermalised_trap(1)
@@ -39,7 +39,7 @@ end
     s, moves = thermalised_trap(2)
     E = ThermodynamicEnergy(s)
     checks = Ref(0)
-    @test measure_until!(_ -> (checks[] += 1) == 3, s, moves, (E,); chunk = 200, min_steps = 0, max_steps = 10_000, every = 20)
+    measure!(s, moves, (E,), Until(_ -> (checks[] += 1) == 3; chunk = 200, min_steps = 0); steps = 10_000, every = 20)
 
     reference, reference_moves = thermalised_trap(2)
     E_reference = ThermodynamicEnergy(reference)
@@ -52,7 +52,9 @@ end
 @testset "A cap of zero steps measures nothing and checks nothing" begin
     s, moves = thermalised_trap(3)
     before = copy(positions(s))
-    @test !measure_until!(_ -> true, s, moves, (); chunk = 10, min_steps = 0, max_steps = 0)
+    checks = Ref(0)
+    measure!(s, moves, (), Until(_ -> (checks[] += 1; true); chunk = 10, min_steps = 0); steps = 0)
+    @test checks[] == 0
     @test positions(s) == before
 end
 
@@ -60,11 +62,12 @@ end
     s, moves = thermalised_trap(4)
     before = copy(positions(s))
     always(_) = true
-    @test_throws ArgumentError measure_until!(always, s, moves, (); chunk = 0, min_steps = 0, max_steps = 10)
-    @test_throws ArgumentError measure_until!(always, s, moves, (); chunk = 15, min_steps = 0, max_steps = 100)   # not a multiple of every
-    @test_throws ArgumentError measure_until!(always, s, moves, (); chunk = 10, min_steps = 0, max_steps = 100, every = 0)
-    @test_throws ArgumentError measure_until!(always, s, moves, (); chunk = 10, min_steps = -1, max_steps = 100)
-    @test_throws ArgumentError measure_until!(always, s, moves, (); chunk = 10, min_steps = 200, max_steps = 100)
+    @test_throws ArgumentError Until(always; chunk = 0, min_steps = 0)
+    @test_throws ArgumentError Until(always; chunk = 10, min_steps = -1)
+    rule = Until(always; chunk = 15, min_steps = 0)
+    @test_throws ArgumentError measure!(s, moves, (), rule; steps = 100)   # not a multiple of every
+    @test_throws ArgumentError measure!(s, moves, (), Until(always; chunk = 10, min_steps = 0); steps = 100, every = 0)
+    @test_throws ArgumentError measure!(s, moves, (), Until(always; chunk = 10, min_steps = 0); steps = -1)
     @test positions(s) == before
 end
 
@@ -78,11 +81,9 @@ function stopped(seeds; floor, chunk, min_steps)
     for seed in seeds
         s, moves = thermalised_trap(seed)
         E = ThermodynamicEnergy(s)
-        reached = measure_until!(s, moves, (E,); chunk, min_steps, max_steps = 1_000_000) do observables
-            e = estimate(only(observables))
-            e.effective_samples >= floor && e.error < 0.1 * abs(e.mean)
-        end
-        reached || error("seed $seed did not reach the target")
+        target(observables) = (e = estimate(only(observables)); e.effective_samples >= floor && e.error < 0.1 * abs(e.mean))
+        measure!(s, moves, (E,), Until(target; chunk, min_steps); steps = 1_000_000)
+        target((E,)) || error("seed $seed did not reach the target")
         e = estimate(E)
         push!(pull, (e.mean - exact) / e.error)
         push!(effective, e.effective_samples)

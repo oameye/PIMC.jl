@@ -72,7 +72,7 @@ function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observab
         select_and_step!(moves, cumulative, rand(s.rng), s, tune)
         step % every == 0 && !worm_open(s) && observe_all!(observables, s)
     end
-    return s
+    return nothing
 end
 
 """
@@ -82,7 +82,7 @@ Apply `steps` moves, each chosen with probability proportional to its weight (th
 keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
 every move at its tuned size. Observe nothing. A further call resumes the tuning where the
 previous one stopped, so several calls make the same chain as one call of the same total
-length.
+length. Returns `nothing`.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
@@ -91,11 +91,12 @@ function thermalise!(s::System, moves::Tuple; steps::Integer)
     resume_all!(moves)
     sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
     settle_all!(moves)
-    return s
+    return nothing
 end
 
 """
     measure!(s, moves::Tuple, observables; steps, every = 10)
+    measure!(s, moves::Tuple, observables, rule::Until; steps, every = 10)
 
 Apply `steps` moves with frozen move sizes, each chosen with probability proportional to its
 weight, and take one sample of every observable after each `every` moves. `observables` is a
@@ -110,7 +111,10 @@ sector) leave the configuration unchanged and are not counted as attempts.
 in the current sector, the run would change nothing, and this throws. It also throws an
 `ArgumentError` when the sector weight of a thermalised [`OpenClose`](@ref) has not settled,
 because a measurement with that weight could stay in one sector throughout; the message says
-how to continue.
+how to continue. Returns `nothing`; the results are in `observables`.
+
+With a stopping rule [`Until`](@ref) as fourth argument, `steps` is the most the call
+measures, and it stops earlier at the first check where the rule's condition holds.
 """
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
@@ -125,29 +129,29 @@ measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every
     measure!(s, moves, values(observables); steps, every)
 
 """
-    measure_until!(done, s, moves::Tuple, observables; chunk, min_steps, max_steps, every = 10) -> Bool
+    Until(done; chunk, min_steps)
 
-Measure as [`measure!`](@ref) does, in chunks of `chunk` steps, until the condition
-`done(observables)` holds, and return whether it was reached. `done` is called with
-`observables` as passed (a tuple or a named tuple) between chunks only, never inside one, so
-the Monte Carlo path within a chunk is that of `measure!`. It must return a `Bool`; the
-`do` block syntax passes it first:
+A stopping rule for [`measure!`](@ref): measure in chunks of `chunk` steps and stop at the
+first check where the condition `done(observables)` holds. The first check comes once
+`min_steps` steps have been measured in the call, then one after every chunk, and one after
+the last, shortened chunk when the call reaches its `steps`. `done` is called with the
+observables as passed to `measure!` (a tuple or a named tuple), between chunks only, so the
+Monte Carlo path within a chunk is that of a plain `measure!`. It must return a `Bool`,
+depend on the observables alone and change nothing: whether a run stopped on it is
+`done(observables)` afterwards. The `do` block syntax passes it first:
 
 ```julia
-reached = measure_until!(s, moves, (; E); chunk = 10_000, min_steps = 50_000, max_steps = 10^7) do obs
+rule = Until(chunk = 10_000, min_steps = 50_000) do obs
     e = estimate(obs.E)
     e.effective_samples >= 200 && e.error < 0.01 * abs(e.mean)
 end
+measure!(s, moves, (; E), rule; steps = 10^7)
 ```
 
-The condition is first checked once at least `min_steps` steps have been measured in this
-call, then after every chunk. The call measures at most `max_steps` steps; the last chunk is
-shortened to that cap, and the condition is checked after it. The result is `true` when the
-condition held at a check, `false` when the cap was reached without it. Samples continue to
-accumulate in `observables` across calls, as for `measure!`. `chunk` must be a multiple of
-`every`, so that the samples are spaced by `every` steps across chunk boundaries and the
-chain and its samples are those of one `measure!` call of the same length. Invalid keywords
-throw an `ArgumentError`, before any step.
+`chunk` must be positive and `min_steps` non-negative, or this throws an `ArgumentError`.
+In `measure!`, `chunk` must also be a multiple of `every`, so that the samples are spaced by
+`every` steps across chunk boundaries and the chain and its samples are those of one plain
+`measure!` call of the same length. The same rule can be passed to any number of calls.
 
 Stopping the first time an estimated error falls below a target selects runs whose error is
 underestimated. A condition on the error alone reaches it early on runs too short for their
@@ -160,27 +164,36 @@ fixed length at the median stopping point (1.08 and 66 %), and their mean is shi
 +0.05 errors from that of the fixed length. Without the floor, checked from the second
 sample on, 52 % lie within one error instead of 68 %.
 """
-function measure_until!(done::F, s::System, moves::Tuple, observables; chunk::Integer, min_steps::Integer, max_steps::Integer, every::Integer = 10) where {F}
-    chunk >= 1 || throw(ArgumentError("chunk must be positive"))
-    every >= 1 || throw(ArgumentError("every must be positive"))
-    chunk % every == 0 || throw(ArgumentError("chunk must be a multiple of every, so that samples stay evenly spaced"))
-    min_steps >= 0 || throw(ArgumentError("min_steps must be non-negative"))
-    max_steps >= min_steps || throw(ArgumentError("max_steps must be at least min_steps"))
-    measured = 0
-    while measured < max_steps
-        steps = min(Int(chunk), Int(max_steps) - measured)
-        measure!(s, moves, observables; steps, every)
-        measured += steps
-        measured >= min_steps && done(observables) && return true
+struct Until{F}
+    done::F
+    chunk::Int
+    min_steps::Int
+    function Until(done::F; chunk::Integer, min_steps::Integer) where {F}
+        chunk >= 1 || throw(ArgumentError("chunk must be positive"))
+        min_steps >= 0 || throw(ArgumentError("min_steps must be non-negative"))
+        return new{F}(done, Int(chunk), Int(min_steps))
     end
-    return false
+end
+
+function measure!(s::System, moves::Tuple, observables, rule::Until; steps::Integer, every::Integer = 10)
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    every >= 1 || throw(ArgumentError("every must be positive"))
+    rule.chunk % every == 0 || throw(ArgumentError("the chunk of the rule must be a multiple of every, so that samples stay evenly spaced"))
+    measured = 0
+    while measured < steps
+        n = min(rule.chunk, Int(steps) - measured)
+        measure!(s, moves, observables; steps = n, every)
+        measured += n
+        measured >= rule.min_steps && rule.done(observables) && return nothing
+    end
+    return nothing
 end
 
 """
     to_sector!(s, moves::Tuple, target::Sector.T; max_steps = 10_000_000)
 
 Apply moves with frozen sizes, as [`measure!`](@ref) does without observing, until `s` is in
-the sector `target`, and return `s`. Nothing is done when it already is. This is how a run
+the sector `target`, and return `nothing`. Nothing is done when it already is. This is how a run
 is brought to an open worm before the head and the tail are read
 ([`worm_head`](@ref), [`worm_tail`](@ref)), or to a closed configuration before a move that
 acts there alone is applied. Throws an `ArgumentError` when `s` is in the other sector and
@@ -189,13 +202,13 @@ acts there alone is applied. Throws an `ArgumentError` when `s` is in the other 
 """
 function to_sector!(s::System, moves::Tuple, target::Sector.T; max_steps::Integer = 10_000_000)
     max_steps >= 0 || throw(ArgumentError("max_steps must be non-negative"))
-    sector(s) == target && return s
+    sector(s) == target && return nothing
     cumulative = cumulative_weights(moves)
     any(m -> m isa OpenClose, moves) || throw(ArgumentError("only OpenClose changes the sector, and the moves hold none"))
     check_tuned_all(moves)
     for _ in 1:Int(max_steps)
         select_and_step!(moves, cumulative, rand(s.rng), s, false)
-        sector(s) == target && return s
+        sector(s) == target && return nothing
     end
     error("the sector $target was not reached within $max_steps moves")
 end

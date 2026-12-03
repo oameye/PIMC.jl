@@ -43,6 +43,6 @@ end
     # the stopping rule with a closure over its condition, read between chunks
     target = 1.0e-3
     done = observables -> estimate(first(observables)).error < target
-    @test (@test_noalloc measure_until!(done, s, moves, measurements; chunk = 100, min_steps = 100, max_steps = 300); true)
+    @test (@test_noalloc measure!(s, moves, measurements, Until(done; chunk = 100, min_steps = 100); steps = 300); true)
     @test (@test_noalloc thermalise!(s, moves; steps = 100); true)
 end

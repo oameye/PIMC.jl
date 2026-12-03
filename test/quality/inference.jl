@@ -15,8 +15,8 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     @test_call target_modules = (PIMC,) measure!(s, moves, measurements; steps = 10)
     target = 1.0e-3
     done = observables -> estimate(first(observables)).error < target
-    @test_opt target_modules = (PIMC,) measure_until!(done, s, moves, measurements; chunk = 10, min_steps = 10, max_steps = 30)
-    @test_call target_modules = (PIMC,) measure_until!(done, s, moves, measurements; chunk = 10, min_steps = 10, max_steps = 30)
+    @test_opt target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
+    @test_call target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     for m in measurements
         @test_opt target_modules = (PIMC,) observe!(m, s)
         @test_call target_modules = (PIMC,) observe!(m, s)

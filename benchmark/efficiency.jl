@@ -16,8 +16,8 @@ end
 # target is an error, so that a truncated run is never recorded as a time.
 function converge_all!(chains)
     for (s, moves, E) in chains
-        measure_until!(one_percent, s, moves, (E,); chunk = 5_000, min_steps = 5_000, max_steps = 10_000_000) ||
-            error("energy not converged to 1 % after 10,000,000 steps")
+        measure!(s, moves, (E,), Until(one_percent; chunk = 5_000, min_steps = 5_000); steps = 10_000_000)
+        one_percent((E,)) || error("energy not converged to 1 % after 10,000,000 steps")
     end
     return chains
 end
