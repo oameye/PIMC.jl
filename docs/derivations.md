@@ -285,24 +285,34 @@ T(X → X′) = T(X′ → X).
   `next`. Translating both ends by the same δ leaves every minimum-image displacement
   unchanged, since wrap(x + δ) - wrap(y + δ) ≡ x - y mod 2L. So the kinetic factor is
   unchanged.
-- *Pair part.* For the same reason, every pair link with both particles in C is unchanged.
-  Only pairs with one particle in C and one outside change, and so do the potentials of
-  the beads of C.
+- *Pair part.* Pairs with one particle in C and one outside change, and so do the
+  potentials of the beads of C. In exact arithmetic every pair link with both particles in
+  C is unchanged, for the same reason as the kinetic part. In floating point it is not: the
+  shifted and wrapped positions reproduce each separation within C only up to a few units
+  in the last place of L. For a smooth pair action that changes u by a rounding error. At a
+  step of u it does not: at the hard core u goes from a finite value to -∞, and at the edge
+  of a tabulated propagator it goes from its last table value to 0 (ADR 0017). The move
+  therefore evaluates these links too, on the wrapped trial positions it will store.
 
 So
 
-    A = min(1, exp(-τ Σ_{p∈C,j} ΔV(r_{p,j}) + Σ_{p∈C, q∉C, j} Δu_{pq,j}))
+    A = min(1, exp(-τ Σ_{p∈C,j} ΔV(r_{p,j}) + Σ_{p∈C, q∉C, j} Δu_{pq,j} + Σ_{p<q ∈ C, j} Δu_{pq,j}))
 
-as in the thesis (section "Center-of-mass update") and the docstring.
+with Δu the trial action minus the cached one. The last sum is the term the thesis (section
+"Center-of-mass update") sets to zero. It is a rounding error except where it crosses a
+step, and there a -∞ term makes the proposal impossible. On acceptance the cache takes
+exactly the trial values that entered A, so it stays equal, bit for bit, to the action of
+the stored positions.
 
 **In the G sector** (§12) `next` is still a bijection, so the cycle C of a particle is
 defined as in Z, and the open worldline is part of one cycle. The weight of a G configuration
-is the product of §1 over the present beads and links. A translation leaves every present
-link within C unchanged, as above, and does not change which beads and links are present,
-because the worm (head particle, head slice, gap) is unchanged. The proposal is the same
-symmetric one, so
+is the product of §1 over the present beads and links. A translation does not change which
+beads and links are present, because the worm (head particle, head slice, gap) is
+unchanged. The proposal is the same symmetric one, so
 
-    A = min(1, exp(-τ Σ_{present beads of C} ΔV + Σ_{p∈C, q∉C, j: both links present} Δu_{pq,j}))
+    A = min(1, exp(-τ Σ_{present beads of C} ΔV + Σ_{p∈C, q≠p, j: both links present} Δu_{pq,j}))
+
+where the pairs within C are counted once.
 
 The absent beads of the gap move with their worldline. They carry no weight, but their stored
 positions and potentials stay consistent, so the bookkeeping of the cache is the same in both
@@ -314,7 +324,11 @@ and ⟨r₁₂²⟩; and with `Displace` carrying most of the weight beside the 
 trapped particle against the exact energy and P(G), and on two particles with a harmonic pair
 interaction and no `Swap`, hence distinguishable, against the exact energy and ⟨r₁₂²⟩).
 Counting the potential of the absent beads moves P(G) by 30σ; counting the pair action of
-absent links moves ⟨r₁₂²⟩ by 6σ to 9σ.
+absent links moves ⟨r₁₂²⟩ by 6σ to 9σ. The pairs within C are tested by
+`test/moves/displace_cycle_steps.jl`. There an interaction makes a link impossible when the
+three lowest bits of |r|² are zero, which puts a step at every few units in the last place,
+and two exchanged particles are displaced. Without the last sum of A the move accepts
+configurations of zero weight within its 20 000 steps.
 
 ## 5. `Reshape`
 
