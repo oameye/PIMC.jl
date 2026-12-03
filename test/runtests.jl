@@ -3,7 +3,7 @@
 #
 # The workers record the pull of every comparison with an exact value in one directory, and
 # the pulls of all files are tested together once the files have passed
-# (docs/architecture/decisions/0030-combined-pull-test.md).
+# (docs/architecture/decisions/0036-combined-pull-test.md).
 using ParallelTestRunner
 using PIMC
 include(joinpath(@__DIR__, "helpers", "calibration.jl"))

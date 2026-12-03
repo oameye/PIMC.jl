@@ -6,7 +6,7 @@
 # Every comparison of an estimate with an exact value goes through `agrees`. When the suite
 # runs as a whole, `agrees` records its pull, and test/runtests.jl tests the pulls of all
 # files together with `test_recorded_pulls`
-# (docs/architecture/decisions/0030-combined-pull-test.md).
+# (docs/architecture/decisions/0036-combined-pull-test.md).
 using PIMC
 using SpecialFunctions: erfc, gamma_inc_inv
 using Test: Test

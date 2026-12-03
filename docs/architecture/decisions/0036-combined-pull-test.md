@@ -1,4 +1,4 @@
-# 0030: The pulls of all comparisons with exact values are tested together
+# 0036: The pulls of all comparisons with exact values are tested together
 
 Status: accepted
 
