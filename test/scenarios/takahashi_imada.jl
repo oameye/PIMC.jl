@@ -47,8 +47,8 @@ end
     @test agrees(estimate(C), 1 - fractions[1])
     @test sampled ≈ fractions atol = 0.02
     if N == 2
-        @info "Takahashi-Imada, pair distance at the shifted beads" exact = ti_pair_r2(β, M, 2) sampled = estimate(G)
-        @test agrees(estimate(G), ti_pair_r2(β, M, 2))
+        @info "Takahashi-Imada, pair distance at the shifted beads" exact = ti_pair_r2(β, M, 2; κ = 0.0, bosons = true) sampled = estimate(G)
+        @test agrees(estimate(G), ti_pair_r2(β, M, 2; κ = 0.0, bosons = true))
     end
 end
 

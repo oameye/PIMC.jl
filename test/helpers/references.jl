@@ -192,16 +192,6 @@ function ti_trapped_bosons(β, M, d, N)
     return ideal_bosons(z, ε, N)
 end
 
-"""Exact finite-M ⟨|x̃₁ - x̃₂|²⟩ at the shifted beads for two ideal bosons under Takahashi-Imada."""
-function ti_pair_r2(β, M, d)
-    τ = β / M
-    ω = sqrt(ti_scale(τ))
-    a = d * mode_lnz(periodic(M), τ, ω)
-    b = d * mode_lnz(antiperiodic(M), τ, ω)
-    p = 1 / (1 + exp(a - b))
-    return ti_scale(τ)^2 * d * ((1 - p) * mode_x2(periodic(M), τ, ω, M, 0.5) + p * mode_x2(antiperiodic(M), τ, ω, M, 0.5))
-end
-
 # Two particles in the trap with the pair potential κ r²/2 under Takahashi-Imada with the
 # total force (docs/derivations.md §17). Σ_p |F_p|² = 2X² + (1 + 2κ)² r²/2 in the centre of
 # mass X and the relative coordinate r, so both stay harmonic modes, the centre of mass at
