@@ -783,6 +783,14 @@ volume of its own, so there κ_T⟨N⟩²/V = β⟨δN²⟩ = ∂⟨N⟩/∂μ i
 `estimate(k)` returns κ_T with its error, from the blocked variance of the series
 ∂κ_T/∂⟨N²⟩ N² + ∂κ_T/∂⟨N⟩ N to first order in the errors of the two means (delta method), as for
 the ratio of [`RatioAccumulator`](@ref).
+
+The particle number moves only through insert and remove, and a worldline inside an exchange
+cycle cannot be removed, so N mixes slowly near condensation: its autocorrelation time grows
+with βμ, with the dimension and with the volume. The blocked error is reliable only when the
+run spans about 10³ of those times. A shorter run that stays near the capacity reports a κ_T
+that is too small together with an error that is too small; ideal bosons in a 2D trap at
+β = 12 with ⟨N⟩ = 6.6 of 8 gave errors seven times too small after 4·10⁵ steps. Independent
+replicas show it: compare their spread with the blocked error.
 """
 struct Compressibility
     βV::Float64               # β L^d, the factor of the variance in κ_T
