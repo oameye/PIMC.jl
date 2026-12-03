@@ -240,6 +240,21 @@ the other images cannot change the sum and could never be drawn, and the code ev
 neither them nor a random number. A box much larger than the paths therefore runs the
 nearest-image arithmetic unchanged.
 
+Below E = 40 the images follow from two exponentials. Image n + 1 of Δ ± nL has the weight
+of image n times exp(-cL(L ± 2Δ)) exp(-2ncL²), with c = 1/(4λmτ), so the first pair,
+exp(-cL(L ± 2Δ)), and the product of its two members, exp(-2cL²), give every further image
+by multiplication. For |Δ| ≤ L/2 every factor is at most one, so nothing overflows, and a
+factor that underflows belongs to an image that cannot change 1 + w. The ratio between
+successive images is itself a running product, so the roundings accumulate twice over and
+image n carries a relative error of order n²·2⁻⁵³ (measured: about 0.17 n² units in the last
+place), where the exponential of each term had one of order (exponent)·2⁻⁵³. The weight of
+image n falls as exp(-cL²n²) at least, so the error of the sum stays at a few units in the
+last place; the sum stops after at most 64 images. The segment weight `torus_log_propagator` multiplies the factors 1 + w of its
+coordinates and takes one logarithm, none when every factor is one. Against the image sum in
+BigFloat it agrees to 8 units in the last place from cL² = 0.01, the smallest spread the
+64 images cover, to cL² = 10⁴ and across the crossover at E = 40
+(`test/system/torus_propagator.jl`).
+
 The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
 lattice of norm 25 and L = 10 for norm 65) do evaluate the image sum, because `Reshape`
 tunes its window to between 49 and 171 links there. The probability that a bridge
@@ -402,7 +417,14 @@ every link of the pair beyond the interaction range R. Under the `interaction_ra
 contract such a term is exactly zero (ADR 0004). The sums are therefore unchanged bit for
 bit.
 
-**Validated by** `test/moves/pruning.jl` (identical chains with and without pruning).
+A pair sum also stops at its first term of `-Inf` (a hard-core overlap, or a link the pair
+propagator gives zero weight). The proposal then has π(X′) = 0 whatever the remaining terms
+are, so it is rejected exactly as with the full sum, and the Metropolis test still draws its
+random number, which keeps the random-draw order (ADR 0033).
+
+**Validated by** `test/moves/pruning.jl` (identical chains with and without pruning) and
+`test/moves/moves.jl` ("Hard core is never violated", a dense gas with the largest hard core
+the contact interaction accepts, canonical and worm moves).
 
 ## 8. Thermodynamic energy (`ThermodynamicEnergy`)
 
@@ -1395,11 +1417,93 @@ In a finite box the fraction is positive at every temperature. For one free part
 ring, ⟨W²⟩ follows from P(W) ∝ exp(-W²L²/(4λβ)): the fraction tends to one for
 4λβ ≫ L² and vanishes as exp(-L²/(4λβ)) for a large ring.
 
+**Local superfluid density.** Draeger and Ceperley (Phys. Rev. Lett. 90, 065301 (2003))
+split the area estimator of a droplet (§15) by where the paths carry it,
+ρ_s(r) ∝ ⟨A A(r)⟩ with A(r) = ½ Σ_k r_k × r_{k+1} δ(r - r_k), each term placed at its first
+bead. The winding estimator splits the same way, and we derive that split here; it is the
+winding analogue of their area form, not a formula of their paper. Write LW = Σ_l X_l as the
+sum of the link displacements X_l, each link placed at its first bead r_l. The phase of the
+moving frame is then a sum over links, and the part of ∂²F_v/∂v² that a link at r carries is
+the correlation of its displacement with the total winding:
+
+    ρ_s(r) = (m L/(ħ²β d)) ⟨W · Σ_l X_l δ(r - r_l)⟩ = (L/(2dλβ)) ⟨W · Σ_l X_l δ(r - r_l)⟩ ,
+
+with ∫ρ_s(r) dr = L²⟨W²⟩/(2dλβ) = N ρ_s/ρ, the global fraction of the box times N. As for
+W², the image of each link is summed over given the beads. The links are independent given
+the beads, so with μ_a = E[W_a | X] and the image moments ⟨X_la⟩, Var(X_la) of §13,
+
+    L E[W_a X_la | X] = Σ_m E[X_ma X_la | X] = L μ_a ⟨X_la⟩ + Var(X_la) ,
+
+because E[X_m X_l] = ⟨X_m⟩⟨X_l⟩ for m ≠ l, and Σ_m ⟨X_ma⟩ = L μ_a. Each sample adds
+Σ_a (L μ_a ⟨X_la⟩ + Var(X_la))/(2dλβ) for every link to the bin of its first bead, and 1/M
+for every bead to the density of the same bin. Summed over the links the first is
+Σ_a (L²μ_a² + Σ_l Var(X_la))/(2dλβ) = L² E[W² | X]/(2dλβ), N times the global sample, and
+the second is N; this holds in every configuration, to rounding, since Σ_l ⟨X_la⟩ is L μ_a
+up to the rounding of the minimum-image sum. `WindingSuperfluidFraction(s; nbins)`
+accumulates both, with the global sample taken from the same sums in the same order as
+`WindingSuperfluidFraction(s)`, and `distribution` returns their ratio,
+ρ_s(r)/ρ(r), on the grid of `Density`: the local fraction weighted by the density and
+averaged over the box is the global fraction. In a box where no link has image weight,
+⟨X_la⟩ = Δ_la, the variances vanish and μ is the integer winding W⁰, and the weight of a
+link is L W⁰·Δ_l/(2dλβ).
+
+Placing a link at its first bead is a convention, as for the area estimator of §15: placing
+it at its second bead, or at its midpoint, changes the profile on the scale of a link and
+leaves its integral. The local values can be negative. In a uniform system the profile is
+flat at the global fraction by translation invariance, which the reference of free bosons
+tests. Under the Takahashi-Imada action (§17) the beads are binned at the shifted positions
+that `Density` reads, so the sum rule with `Density` holds there as well; the global fraction
+needs no correction under that action, and the order in τ of the local profile is not
+established.
+
+**Exact local reference.** For one particle on a ring of length L in a potential V(x), the
+transfer matrix T(x, y) = e^{-τV(x)/2} ρ_T(x, y) e^{-τV(y)/2} of §11, with the link weighted
+by its displacement X = y - x + nL in each image, T₁, or by X², T₂, gives
+
+    L E[W X_l δ(x - x_l)] = [T₁ Σ_{a=0}^{M-2} T^a T₁ T^{M-2-a} + T₂ T^{M-1}](x, x)/Z ,
+
+the first term pairing link l with every other link and the second with itself. The M links
+are equivalent, so ρ_s(x) = M L E[W X_l δ(x - x_l)]/(2λβ), and the bead density is
+T^M(x, x)/Z.
+
+For N ideal bosons the permutation splits into cycles, and a cycle of k particles is one ring
+of kM links with the transfer matrix T. Given the permutation the cycles are independent, and
+the winding of a cycle has zero mean, since reversing that cycle alone keeps the weight and
+changes the sign of its winding. Hence a link correlates only with the winding of its own
+cycle: E[W · X_l δ(x - x_l)] = E[W_c · X_l δ(x - x_l)] for the cycle c of link l, where the
+cross terms E[W_{c′}] E[X_l δ(x - x_l)] vanish. For one cycle of k particles the correlation
+of its winding with a link at x is G_k(x)/L, with
+
+    G_k(x) = [T₁ Σ_{a=0}^{kM-2} T^a T₁ T^{kM-2-a} + T₂ T^{kM-1}](x, x) ,
+
+and the canonical cycle expansion, Z_n = (1/n) Σ_k Tr(T^{kM}) Z_{n-k}, weights the cycles of
+length k by Z_{N-k}/Z_N, as it weights the bead density of one slice,
+ρ(x) = Σ_k Z_{N-k} T^{kM}(x, x)/Z_N. Each cycle of k particles has k links on each of the M
+slices, so
+
+    ρ_s(x) = (M/(2λβ)) Σ_{k=1}^N Z_{N-k} G_k(x)/Z_N ,
+
+which for N = 1 is the formula above. Its integral is N times the global fraction, and with
+V = 0 it reproduces the momentum sum of §13 for N = 1, 2 and 3 and a flat profile, to 10⁻¹⁰.
+On a grid the sums converge faster than any power of the spacing, and the bin integrals are
+exact for the band-limited interpolant (`winding_profile` and `bin_average` in
+`test/helpers/transfer_matrix.jl`). With one particle the profile cannot tell the links of
+different particles apart; with several it can.
+
 **Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
 dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
 fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
-and worm moves, where the squared nearest-image winding would read 0.686 for one particle. `test/observables/winding.jl` checks the prefactor against
-`WindingNumber` with d = 3 and λ ≠ 1/2, and the rejection of a trap.
+and worm moves, where the squared nearest-image winding would read 0.686 for one particle;
+the local fraction of four bosons at M = 16 and of three bosons at M = 4, where every link
+has image weight, is flat at the exact global value in each of 16 bins.
+`test/scenarios/lattice_ring_superfluid.jl`: the local fraction of one particle on a ring
+with two wells against the exact profile at M = 4, where every link has image weight, and at
+M = 16, where it varies between 0.61 in the wells and 0.99 between them, and of three bosons
+with exchange at M = 16.
+`test/observables/winding.jl` checks the prefactor against `WindingNumber` with d = 3 and
+λ ≠ 1/2, the rejection of a trap, and the sum rule with `Density` configuration by
+configuration in one to three dimensions, with and without image weight, and under the
+Takahashi-Imada action.
 
 ## 15. Rotational superfluid fraction (`RotationalSuperfluidFraction`)
 

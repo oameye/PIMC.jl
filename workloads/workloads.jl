@@ -18,13 +18,24 @@ end
 function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
-    return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s))
+    return s, (Displace(0.5), Reshape(10), Permute(10)), (
+            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 32),
+        )
 end
 
 function contact_N8_M20(; seed::Integer = 1234)
     β, M, λ = 2.0, 20, 0.5
     U = ContactInteraction(1.0; rmax = 3.0, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 16.0, λ, seed, initial_extent = 3.0)
+    return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+# The largest hard core the contact interaction accepts at this time step (a ≈ √(2λτ)/3), in
+# a dense trapped gas: proposals overlap often enough that the moves stop evaluating a pair
+# sum at its first impossible link.
+function hardcore_N16_M20(; seed::Integer = 1234)
+    U = ContactInteraction(2.8; rmax = 2.0, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 16, M = 20, β = 2.0, L = 16.0, λ = 0.5, seed, initial_extent = 3.0)
     return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
@@ -77,11 +88,13 @@ function defaults_N3_M12(; seed::Integer = 1234)
 end
 
 # The lattice of lattice_N16_M100 at the same temperature with the Takahashi-Imada action,
-# which needs a quarter of the beads.
+# which needs a quarter of the beads; the density and the local superfluid fraction read the
+# shifted beads.
 function takahashi_lattice_N16_M25(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s))
+    moves = (Displace(0.5), Reshape(5), Permute(5))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s; nbins = 32))
 end
 
 # The Takahashi-Imada action in a trap with a pair propagator and the worm moves.
@@ -116,7 +129,7 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
 end
 
 const WORKLOADS = (;
-    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
+    trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
 )
 

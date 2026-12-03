@@ -6,6 +6,7 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 explicit_moves(s) = (Displace(1.0), Reshape(8), Permute(6))
 normalize_weights(w) = w ./ sum(w)
@@ -101,4 +102,21 @@ worm_exchange(s) = (OpenClose(2; sector_weight = 0.3), AdvanceRecede(2), Swap(2)
     @test agrees(estimate(E), exact)
     N == 1 && @test !agrees(estimate(E), 0.3322)
     N > 1 && @test agrees(estimate(C), 1 - fractions[1])
+end
+
+# The system is uniform, so the local winding superfluid fraction (docs/derivations.md §14) is flat at
+# the exact global value in every bin, also where every link has weight in its periodic
+# images (M = 4, L = 2). The bins are correlated through the common winding, so their errors
+# come from independent chains.
+@testset "The local superfluid fraction of free bosons is flat, N = $N, M = $M" for (N, M, L) in ((4, 16, 4.0), (3, 4, 2.0))
+    β, λ, dim, nbins = 1.0, 0.5, 2, 4
+    W², _ = free_boson_winding(β, L, λ, dim, N)
+    fraction = L^2 * W² / (2 * dim * λ * β * N)
+    rows = replicas(1:32) do seed
+        s = System(NoPotential(); N, M, β, L, λ, dim, seed)
+        (f,) = sample!(s, canonical_moves(s), (WindingSuperfluidFraction(s; nbins),); thermalisation = 10_000, steps = 200_000)
+        last(distribution(f))
+    end
+    @info "free bosons, N = $N, M = $M, local superfluid fraction" fraction sampled = first(replica_estimates(rows)) largest_deviation(rows, fraction)
+    @test vanishes(rows, fraction)
 end

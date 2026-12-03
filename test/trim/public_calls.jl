@@ -5,7 +5,7 @@
 # minutes. A new public feature enters through a workload (workloads/workloads.jl) or a
 # call below.
 using PIMC
-using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, prepare_interaction, is_applicable
+using PIMC: BinningAccumulator, RatioAccumulator, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
@@ -49,7 +49,7 @@ function accepted_observables(s, moves)
     builders = (
         ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
         Density, PairDistance, ParticleNumber, Compressibility, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
-        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
+        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s; nbins = 8),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
         s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
@@ -141,6 +141,7 @@ end
 
 bridge = zeros(2, 9)
 levy_bridge!(Xoshiro(1), bridge, 8.0, 0.1, 0.5)
+torus_log_propagator(view(bridge, :, 1), view(bridge, :, 9), 8.0, 0.5, 0.8)
 
 acc = BinningAccumulator()
 foreach(k -> push!(acc, sin(k)), 1:100)

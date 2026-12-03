@@ -8,7 +8,7 @@ Positions, the potential cache, worldline bounds and the permutation were writte
 
 ## Decision
 
-`initialise_paths!` (at construction), `write_chain!`, `shift_worldline!`, `exchange_tails!` and `refresh_bounds!` in `system.jl` are the only writers. The rule is held by review; `check_invariants` catches a foreign write when it leaves a cache stale. Each leaves every cache consistent with the positions. `PIMC.check_invariants` (public, not exported) verifies the invariants.
+`initialise_paths!` (at construction), `write_chain!`, `move_worldline!`, `exchange_tails!` and `refresh_bounds!` in `system.jl` are the only writers. The rule is held by review; `check_invariants` catches a foreign write when it leaves a cache stale. Each leaves every cache consistent with the positions. `PIMC.check_invariants` (public, not exported) verifies the invariants.
 
 ## Consequences
 
