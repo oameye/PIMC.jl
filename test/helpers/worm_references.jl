@@ -241,6 +241,54 @@ function free_ring_density_matrix(β, M, L, λ, N; nbins, rmax, images = 6)
 end
 
 """
+One-body density matrix n(r) of `N` ideal bosons on the ring of side `L` with the potential
+`V` of the cell, averaged over the `nbins` bins of |r| up to `rmax` = L/2, by the transfer
+matrix of `coordinate_chains` on `n` midpoints. On a head cycle of k particles the head and the
+tail of a gap of one link are the ends of an open chain of ℓ = kM - 1 links, whose weight with
+the ends a distance r apart is the sum of e^{-τV(x_i)} (T^ℓ)_{ij} dx over the grid pairs at
+that minimum-image distance, so
+
+    n(r) = (1/N) Σ_k Z_{N-k}/Z_N · (mass of the chain of ℓ links in the bin) / (2Δ) .
+
+The grid distances are multiples of dx = L/n; `n` is a multiple of 2·`nbins`, so the bin edges
+lie on the grid, and a distance on an edge counts half in each bin it bounds (the trapezoid
+rule, of second order like the midpoint grid). Distance 0 and the antipode L/2 count in full:
+each is reached by half as many ordered pairs of grid points as any other distance, since its
+two signs are one displacement on the ring.
+"""
+function chain_density_matrix(V, β, M, L, λ, N; nbins, n = 240, images = 6)
+    rem(n, 2nbins) == 0 || throw(ArgumentError("n must be a multiple of 2 nbins"))
+    τ = β / M
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    e = exp.(-τ .* V.(x))
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    T = [ρ(x[i] - x[j]) * e[j] * dx for i in 1:n, j in 1:n]
+    per_bin = n ÷ (2nbins)
+    # the grid distance in units of dx, at most n/2, and the bins it counts in with its weight
+    bins = map(CartesianIndices((n, n))) do c
+        m = abs(rem(c[1] - c[2], n, RoundNearest))
+        b, r = divrem(m, per_bin)
+        r != 0 ? ((b + 1, 1.0),) : m == 0 ? ((1, 1.0),) : b == nbins ? ((b, 1.0),) : ((b, 0.5), (b + 1, 0.5))
+    end
+    P = Matrix{Float64}(I_n(n))
+    mass = zeros(N * M, nbins)
+    closed = zeros(N * M)
+    for ℓ in 1:(N * M)
+        P = P * T
+        closed[ℓ] = tr(P)
+        for c in CartesianIndices(P), (b, w) in bins[c]
+            mass[ℓ, b] += w * dx * e[c[1]] * P[c]
+        end
+    end
+    Z = canonical_partition_functions(k -> closed[k * M], N)
+    Δ = L / 2 / nbins
+    return [sum(Z[N - k + 1] / Z[N + 1] * mass[k * M - 1, b] for k in 1:N) / (N * 2Δ) for b in 1:nbins]
+end
+
+I_n(n) = [i == j ? 1.0 : 0.0 for i in 1:n, j in 1:n]
+
+"""
 One-body density matrix n(r) of `N` free bosons on the square torus of side `L` (two
 dimensions), averaged over the `nbins` annuli of |r| up to `rmax` ≤ L/2, as
 `free_ring_density_matrix`: n(r) = (L²/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, with ρ_T the

@@ -17,10 +17,10 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 Replica matrix of the G-sector estimators of the chains `build(seed)` with the moves
 `moves(s)`: per row G(k, gτ) for the shells of |n| ≤ `nmax` and g = 1..m̄ (shells first),
 then the condensate fraction and its in-chain error when `condensate`, then n(r) over
-`nbins` bins when `nbins > 0`, and last the in-chain errors of G(k, gτ), in the order of
-its values.
+`nbins` bins with `regrowths` regrown ends when `nbins > 0`, and last the in-chain errors of
+G(k, gτ), in the order of its values.
 """
-function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, nbins = 0, thermalisation = 0, steps = 400_000)
+function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, nbins = 0, regrowths = 4, thermalisation = 0, steps = 400_000)
     return replicas(seeds) do seed
         s = build(seed)
         mv = moves(s)
@@ -28,7 +28,7 @@ function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, n
         measure!(s, mv, (); steps = 20_000)
         G = GreensFunction(s, mv; nmax)
         observables = condensate ? (G, CondensateFraction(s, mv)) : (G,)
-        n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1))
+        n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1), regrowths)
         nbins > 0 && (observables = (observables..., n))
         measure!(s, mv, observables; steps, every = 5)
         e = distribution(G)
@@ -147,6 +147,35 @@ end
     compare("free torus, d = 2, N = $N", x[:, M:(M + nbins - 1)], exact)
 end
 
+# The end regrowth weighs its candidates with the potential: n(r) in the periodic well against
+# the transfer matrix of the open chain, whose ends feel the well.
+@testset "One-body density matrix of $N bosons in a periodic well" for (N, base) in ((1, 36_000), (3, 37_000))
+    β, M, L, λ, depth, nbins = 1.0, 4, 2.5, 0.5, 2.0, 10
+    build(seed) = System(CosineRing(depth, L); N, M, β, L, λ, dim = 1, seed)
+    moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    x = estimator_replicas(build, moves, seeds(base); nbins)
+    exact = chain_density_matrix(y -> -depth * cospi(y / L)^2, β, M, L, λ, N; nbins)
+    compare("periodic well, n(r), N = $N", x[:, M:(M + nbins - 1)], exact)
+end
+
+# The end regrowth weighs its candidates with the pair action, for which no exact n(r) is at
+# hand: with a pair interaction its n(r) agrees with the histogram of the stored ends
+# (regrowths = 0), over independent replicas. Both are unbiased, so the difference of the two
+# runs of one seed has zero mean. The strong harmonic attraction makes the pair weights
+# matter: without them the regrown n(0) is low by a quarter, 13 errors. The contact
+# interaction gives candidates inside the hard core, of weight zero.
+@testset "End regrowth of n(r) agrees with the histogram of the stored ends, $name" for (name, U, base) in
+    (("harmonic attraction", HarmonicInteraction(10.0), 38_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 42_000))
+    β, M, L, λ, nbins = 1.0, 4, 2.5, 0.5, 10
+    build(seed) = System(NoPotential(), U; N = 3, M, β, L, λ, dim = 2, seed)
+    moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    regrown = estimator_replicas(build, moves, seeds(base); nbins)[:, M:(M + nbins - 1)]
+    stored = estimator_replicas(build, moves, seeds(base + 1_000); nbins, regrowths = 0)[:, M:(M + nbins - 1)]
+    compare("$name, regrown - stored", regrown .- stored, zeros(nbins))
+    # the regrowth lowers the error of every bin
+    @test all(last(replica_estimates(regrown)) .< last(replica_estimates(stored)))
+end
+
 # Under the Takahashi-Imada action every bead, the head and the tail included, carries the
 # effective potential W = V + (τ²λ/12)|∇V|², which for the unit trap with λ = 1/2 is the trap
 # a x²/2 with a = 1 + τ²/12 (test/helpers/references.jl). The reference is that of the
@@ -199,6 +228,7 @@ end
     @test_throws ArgumentError measure!(s, other, (f,); steps = 10)
     @test_throws ArgumentError OneBodyDensityMatrix(s, moves; rmax = 2.0)
     @test_throws ArgumentError OneBodyDensityMatrix(s, moves; nbins = 0)
+    @test_throws ArgumentError OneBodyDensityMatrix(s, moves; regrowths = -1)
     trapped = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1)
     @test_throws ArgumentError CondensateFraction(trapped, moves)
     @test_throws ArgumentError measure!(trapped, moves, (G,); steps = 10)
