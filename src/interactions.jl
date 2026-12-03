@@ -340,15 +340,23 @@ is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
 
-# Bilinear interpolation on the uniform table; callers guarantee a ≤ r1, r2 ≤ rmax.
-function interpolate_table(U::ContactPropagator, table::Matrix{Float64}, r1::Float64, r2::Float64)
-    ngrid = size(table, 1)
+# The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
+# position (fx, fy) in it; callers guarantee a ≤ r1, r2 ≤ rmax. The energy estimator reads
+# both tables at one point, so the cell is located once.
+@inline function table_cell(U::ContactPropagator, r1::Float64, r2::Float64)
+    ngrid = size(U.R, 1)
     x = (r1 - U.a) / U.Δr + 1
     y = (r2 - U.a) / U.Δr + 1
     i = clamp(floor(Int, x), 1, ngrid - 1)
     j = clamp(floor(Int, y), 1, ngrid - 1)
-    fx, fy = x - i, y - j
-    # bounds: i, j ∈ 1:ngrid-1 by the clamp, and the constructor makes both tables ngrid × ngrid
+    return i, j, x - i, y - j
+end
+
+# Bilinear interpolation of `table` in a cell from `table_cell`.
+@inline function interpolate_table(table::Matrix{Float64}, (i, j, fx, fy)::Tuple{Int, Int, Float64, Float64})
+    checkbounds(table, i, j)
+    checkbounds(table, i + 1, j + 1)
+    # bounds: the two corners checked above span the cell
     @inbounds return (1 - fx) * (1 - fy) * table[i, j] + fx * (1 - fy) * table[i + 1, j] +
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end
@@ -361,7 +369,7 @@ function pair_action(U::ContactPropagator, rr, rr′, dd, τ, λ)
     r, r′ = sqrt(rr), sqrt(rr′)
     σ = 2λ * τ
     # T/ρ₀ = R exp(-((r + r′)² - dd)/(4σ)); the exponent is ≤ 0 because dd ≤ (r + r′)²
-    ratio = interpolate_table(U, U.R, r, r′) * exp(-((r + r′)^2 - dd) / (4σ))
+    ratio = interpolate_table(U.R, table_cell(U, r, r′)) * exp(-((r + r′)^2 - dd) / (4σ))
     return ratio > -1 ? log1p(ratio) : -Inf
 end
 
@@ -372,8 +380,9 @@ function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
     gap = (r + r′)^2 - dd
     E = exp(-gap / (4σ))
-    R = interpolate_table(U, U.R, r, r′)
-    dR = interpolate_table(U, U.dRdσ, r, r′)
+    cell = table_cell(U, r, r′)
+    R = interpolate_table(U.R, cell)
+    dR = interpolate_table(U.dRdσ, cell)
     dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
     return 2λ * dratio / (1 + R * E)        # ∂σ/∂τ = 2λ
 end

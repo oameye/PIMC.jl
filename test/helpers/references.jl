@@ -1,9 +1,11 @@
-# Exact finite-M references for the primitive action, and agreement within error bars.
+# Exact finite-M references for the primitive action. The comparison with them, `agrees`,
+# is in calibration.jl, which every file that includes this one receives.
 #
 # Units ħ = m = 1 (λ = 1/2), harmonic trap V = r²/2. A Gaussian ring polymer mode with mass
 # m and frequency ω has action Σⱼ [m (xⱼ₊₁ - xⱼ)²/2τ + τ m ω² xⱼ²/2]; its partition function,
 # energy and ⟨x²⟩ depend on the boundary condition only through the mode angles θ:
 # periodic θₖ = 2πk/M (closed ring), antiperiodic θₖ = (2k+1)π/M (ring closed onto -x).
+include(joinpath(@__DIR__, "calibration.jl"))
 
 periodic(M) = (2π * k / M for k in 0:(M - 1))
 antiperiodic(M) = ((2k + 1) * π / M for k in 0:(M - 1))
@@ -167,9 +169,6 @@ function trapped_bosons_rotation(β, M, d, N)
     I_cl = sum(z(k) * Z[N - k + 1] / Z[N + 1] * 2 * mode_x2(periodic(k * M), τ, 1.0, k * M, 1.0) for k in 1:N)
     return 1 - I / I_cl, I, I_cl
 end
-
-"""`true` when an estimate `(value, error)` lies within `nσ` standard errors of `exact`."""
-agrees(est, exact; nσ = 4) = abs(est[1] - exact) < nσ * est[2]
 
 # Takahashi-Imada action (docs/derivations.md §17). In the trap V = r²/2 with λ = 1/2 the
 # effective potential W = V + (τ²λ/12)|∇V|² = a r²/2 with a = 1 + τ²/12 is again harmonic, so

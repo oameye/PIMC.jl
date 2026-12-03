@@ -6,8 +6,9 @@ box, an external [`AbstractPotential`](@ref), a pair [`AbstractInteraction`](@re
 action ([`Primitive`](@ref) or [`TakahashiImada`](@ref)).
 Moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), and the worm moves
 [`OpenClose`](@ref), [`AdvanceRecede`](@ref), [`Swap`](@ref)) are applied by
-[`thermalise!`](@ref) and [`measure!`](@ref); observables accumulate samples, and
-[`estimate`](@ref) and [`distribution`](@ref) read them with autocorrelation-corrected errors.
+[`thermalise!`](@ref) and [`measure!`](@ref), for a number of steps or until a stopping
+rule [`Until`](@ref) holds; observables accumulate samples, and [`estimate`](@ref) and
+[`distribution`](@ref) read them with autocorrelation-corrected errors.
 """
 module PIMC
 
@@ -24,7 +25,7 @@ export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
-export thermalise!, measure!, to_sector!
+export thermalise!, measure!, Until, to_sector!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility
 export GreensFunction, OneBodyDensityMatrix, CondensateFraction

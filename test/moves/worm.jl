@@ -71,9 +71,11 @@ end
 @testset "to_sector! runs the chain into a sector; is_applicable says where a move acts" begin
     s = trap_system(2; seed = 9)
     moves = (OpenClose(4; sector_weight = 0.3), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0), Permute(4))
-    @test to_sector!(s, moves, Sector.Z) === s && sector(s) == Sector.Z
+    @test to_sector!(s, moves, Sector.Z) === nothing
+    @test sector(s) == Sector.Z
     for target in (Sector.G, Sector.Z, Sector.G)
-        @test sector(to_sector!(s, moves, target)) == target
+        to_sector!(s, moves, target)
+        @test sector(s) == target
         @test PIMC.check_invariants(s)
     end
     # nothing is drawn when the system is already there
