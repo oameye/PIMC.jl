@@ -133,6 +133,23 @@ end
     @test check_invariants(s)
 end
 
+@testset "The force of a pair is taken at the minimum image" begin
+    # a box narrower than the cloud: some pairs are closer through the boundary, and the
+    # force between them points that way
+    κ, N, M, L = 0.7, 3, 8, 3.0
+    build(action) = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, M, β = 2.0, L, seed = 9, initial_extent = 1.5, action)
+    s, p = build(TakahashiImada()), build(Primitive())
+    τ = 2.0 / M
+    x = copy(positions(s))
+    image(d) = d .- L .* round.(d ./ L)
+    @test any(any(abs.(x[:, j, a] - x[:, j, b]) .> L / 2) for j in 1:M, a in 1:N, b in 1:N)
+    F = [x[:, j, a] + κ * sum(image(x[:, j, a] - x[:, j, b]) for b in 1:N) for j in 1:M, a in 1:N]
+    energy(system) = (E = ThermodynamicEnergy(system); observe!(E, system); observe!(E, system); estimate(E).mean)
+    @test energy(s) - energy(p) ≈ τ^2 / 8 * sum(f -> sum(abs2, f), F) / M
+    direct = [x[:, j, a] + κ * sum(x[:, j, a] - x[:, j, b] for b in 1:N) for j in 1:M, a in 1:N]
+    @test !(energy(s) - energy(p) ≈ τ^2 / 8 * sum(f -> sum(abs2, f), direct) / M)
+end
+
 @testset "Position observables read the shifted beads" begin
     # in the trap with λ = 1/2 the shifted bead is x (1 + τ²/12)
     τ = 0.25
