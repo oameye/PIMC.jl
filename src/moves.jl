@@ -610,6 +610,7 @@ mutable struct OpenClose <: AbstractMove
     level::Int                    # sector_weight = first_weight · SECTOR_STEP^level
     const visits::Vector{Int}     # tuning windows spent at each level, at index level + SECTOR_LEVELS + 1
     window_open::Int              # attempts in the current tuning window that found a worm open
+    tuned::Bool                   # whether the weight had settled when thermalisation last ended
     const weight::Float64
     const stats::MoveStats
 end
@@ -627,7 +628,7 @@ function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.
     slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
     0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
     w = Float64(sector_weight)
-    return OpenClose(Int(slices), w, w, 0, zeros(Int, 2 * SECTOR_LEVELS + 1), 0, selection_weight(weight), MoveStats())
+    return OpenClose(Int(slices), w, w, 0, zeros(Int, 2 * SECTOR_LEVELS + 1), 0, true, selection_weight(weight), MoveStats())
 end
 
 move_size(m::OpenClose) = m.slices
@@ -693,7 +694,10 @@ that way. The level of the tuning itself is kept for `resume!`, and a
 weight that has not `settled` is left as the current level for `measure!` to refuse.
 """
 function settle!(move::OpenClose)
-    settled(move) || return nothing
+    # recorded here, where the windows last changed: `measure!` reads it on every call, and
+    # the quantiles walk all levels
+    move.tuned = settled(move)
+    move.tuned || return nothing
     move.sector_weight = move.first_weight * SECTOR_STEP^level_quantile(move, 0.5)
     return nothing
 end
@@ -702,7 +706,7 @@ end
 resume!(move::OpenClose) = set_level!(move, move.level)
 
 function check_tuned(move::OpenClose)
-    settled(move) && return nothing
+    move.tuned && return nothing
     factor = round(SECTOR_STEP^(level_quantile(move, 0.75) - level_quantile(move, 0.25)); sigdigits = 2)
     median = round(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5); sigdigits = 2)
     throw(
