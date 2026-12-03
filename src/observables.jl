@@ -424,19 +424,25 @@ function winding_sum!(total::Vector{Float64}, s::System)
 end
 
 """
-Conditional mean and mean square (E[W | X], E[W² | X]) of the winding number along
-coordinate `d` given the configuration, from the link displacement sums `total` that
-`winding_sum!` writes; `exact` states that no link has weight in another image, and then
-they are the nearest-image winding W⁰ and its square. Otherwise the displacement
-X_l = Δ_l + n_lL of each link is independent of the others given the beads, with the
-moments of `image_moments`, so W = Σ_l X_l / L has the conditional mean
-W⁰ + Σ_l (⟨X_l⟩ - Δ_l)/L and the conditional variance Σ_l Var(X_l)/L², and E[W² | X] is
-the mean squared plus the variance.
+Conditional mean and mean square (E[W | X], E[W² | X]) of the winding number along one
+coordinate given the configuration, from its nearest-image winding W⁰ = `nearest` and the
+sums over the links of the image shift ⟨X_l⟩ - Δ_l and of the image variance Var(X_l). The
+displacement X_l = Δ_l + n_lL of each link is independent of the others given the beads, so
+W = Σ_l X_l / L has the mean W⁰ + Σ_l (⟨X_l⟩ - Δ_l)/L and the variance Σ_l Var(X_l)/L², and
+E[W² | X] is the mean squared plus the variance.
 """
-function coordinate_winding_moments(total::Vector{Float64}, s::System, d::Int, exact::Bool)
+@inline function winding_moments(nearest::Int, shift::Float64, variance::Float64, L::Float64)
+    mean = nearest + shift / L
+    return mean, mean^2 + variance / L^2
+end
+
+"""
+Mean square of the winding number along coordinate `d` given the configuration, whose
+nearest-image winding is `nearest`, with the image moments of every link
+(`image_moments`, `winding_moments`).
+"""
+function coordinate_mean_square_winding(s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
-    nearest = round(Int, total[d] / s.L)
-    exact && return Float64(nearest), Float64(nearest^2)
     c = 1 / (4 * s.λ * s.τ)
     shift, variance = 0.0, 0.0
     @inbounds for p in 1:s.N, j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
@@ -446,8 +452,7 @@ function coordinate_winding_moments(total::Vector{Float64}, s::System, d::Int, e
         shift += first - Δ
         variance += second - first^2
     end
-    mean = nearest + shift / s.L
-    return mean, mean^2 + variance / s.L^2
+    return last(winding_moments(nearest, shift, variance, s.L))
 end
 
 """
@@ -456,10 +461,12 @@ link displacement sums `total` and the longest link coordinate `reach` that `win
 returns. It is the squared nearest-image winding when no link has weight in another image.
 """
 function mean_square_winding(total::Vector{Float64}, s::System, reach::Float64)
+    checkbounds(total, 1:s.dim)
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     squared = 0.0
     for d in 1:s.dim
-        squared += last(coordinate_winding_moments(total, s, d, exact))
+        nearest = round(Int, total[d] / s.L)
+        squared += exact ? Float64(nearest^2) : coordinate_mean_square_winding(s, d, nearest)
     end
     return squared
 end
@@ -571,7 +578,8 @@ function distribution(w::WindingNumber)
 end
 
 """
-    WindingSuperfluidFraction(s; nbins = 20)
+    WindingSuperfluidFraction(s)
+    WindingSuperfluidFraction(s; nbins)
 
 Superfluid fraction of a system in a periodic box from the winding-number estimator of
 Pollock and Ceperley, ρ_s/ρ = L²⟨W²⟩/(2dλβN) with W the winding number of the paths
@@ -593,77 +601,163 @@ the potential has a seam at the box edge that the paths must cross to wind.
 `estimate(f)` returns the fraction with its error. In a finite box it is positive at every
 temperature, also for ideal bosons.
 
-`distribution(f)` returns the local superfluid fraction ρ_s(r)/ρ(r) of Draeger and
-Ceperley on the regular grid of `nbins` per coordinate over the box that [`Density`](@ref)
-uses: the local superfluid density is the correlation of the total winding with the
+`WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
+no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
+the local superfluid fraction ρ_s(r)/ρ(r) of Draeger and Ceperley on the regular grid of
+`nbins` per coordinate over the box that [`Density`](@ref) uses, which `distribution(f)`
+returns. The local superfluid density is the correlation of the total winding with the
 displacements of the links that leave the beads at r,
 
     ρ_s(r) = (L/(2dλβ)) ⟨W · Σ_links X_l δ(r - r_l)⟩,
 
 with X_l the displacement of link l and r_l its first bead, each sample taking W·X_l
 averaged over the periodic images of the links given the beads, and ρ(r) is the density of
-the same beads. Each sample splits its
-L²⟨W²⟩/(2dλβ) over the links exactly, so the profile weighted by the density averages to
-the global fraction, configuration by configuration. A link is binned at its first bead, as
-[`Density`](@ref) reads it; locally the fraction can be negative, and only that weighted
-average is the response to moving walls.
+the same beads. Each sample splits its L²⟨W²⟩/(2dλβ) over the links exactly, so the profile
+weighted by the density averages to the global fraction, configuration by configuration. A
+link is binned at its first bead, as [`Density`](@ref) reads it; locally the fraction can be
+negative, and only that weighted average is the response to moving walls.
 """
-struct WindingSuperfluidFraction
-    nbins::Int
-    L::Float64
+struct WindingSuperfluidFraction{P}
     total::Vector{Float64}        # dim: link displacement sums of the current sample
-    mean::Vector{Float64}         # dim: conditional mean winding of the current sample
-    numerator::Vector{Float64}    # nbins^dim: local superfluid weight, summed over samples
-    denominator::Vector{Float64}  # nbins^dim: beads per slice, summed over samples
+    profile::P                    # `GlobalWinding`, or the `LocalWinding` histograms
     acc::BinningAccumulator
 end
 
-function WindingSuperfluidFraction(s::System; nbins::Integer = 20)
+"""What `WindingSuperfluidFraction(s)` accumulates besides the global estimate: nothing."""
+struct GlobalWinding end
+
+"""
+What `WindingSuperfluidFraction(s; nbins)` accumulates besides the global estimate: the
+histograms of the local superfluid weight and of the bead density on the grid of `Density`,
+and the moments and bins of every link of the current sample, so that the image sums of a
+link are evaluated once for the global and the local estimate.
+"""
+struct LocalWinding
+    nbins::Int
+    L::Float64
+    numerator::Vector{Float64}    # nbins^dim: local superfluid weight, summed over samples
+    denominator::Vector{Float64}  # nbins^dim: beads per slice, summed over samples
+    mean::Vector{Float64}         # dim: E[W | X] of the current sample
+    first::Matrix{Float64}        # dim × N M: ⟨X_l⟩ of each link of the current sample
+    spread::Vector{Float64}       # N M: Σ_a Var(X_la) of each link of the current sample
+    bin::Vector{Int}              # N M: the bin of the first bead of each link
+end
+
+function LocalWinding(s::System, nbins::Integer)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    bins = Int(nbins)^s.dim
-    f = WindingSuperfluidFraction(Int(nbins), s.L, zeros(s.dim), zeros(s.dim), zeros(bins), zeros(bins), BinningAccumulator())
+    bins, links = Int(nbins)^s.dim, s.N * s.M
+    return LocalWinding(
+        Int(nbins), s.L, zeros(bins), zeros(bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
+    )
+end
+
+# The keywords select the type of what is accumulated, which the compiler resolves: none
+# gives the global fraction, `nbins` the local fraction as well.
+function WindingSuperfluidFraction(s::System; kwargs...)
+    f = WindingSuperfluidFraction(zeros(s.dim), winding_profile(s, values(kwargs)), BinningAccumulator())
     check_observable(f, s)
     return f
 end
+winding_profile(::System, ::@NamedTuple{}) = GlobalWinding()
+winding_profile(s::System, k::@NamedTuple{nbins::T}) where {T <: Integer} = LocalWinding(s, k.nbins)
+winding_profile(::System, k::NamedTuple) =
+    throw(ArgumentError("WindingSuperfluidFraction takes the keyword nbins::Integer only, got $(keys(k))"))
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
-    length(f.total) == s.dim && f.L == s.L && length(f.numerator) == f.nbins^s.dim ||
-        throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension or box"))
+    length(f.total) == s.dim && fits(f.profile, s) ||
+        throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count or box"))
+    return nothing
+end
+fits(::GlobalWinding, ::System) = true
+fits(h::LocalWinding, s::System) =
+    h.L == s.L && length(h.numerator) == h.nbins^s.dim && size(h.first) == (s.dim, s.N * s.M)
+
+function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
+    push!(f.acc, s.L^2 * mean_square_winding(f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * s.N))
     return nothing
 end
 
-function observe!(f::WindingSuperfluidFraction, s::System)
+# The global sample is the one of `WindingSuperfluidFraction(s)`, bit for bit: the same sums
+# in the same order. The local weight of link l is Σ_a (L μ_a ⟨X_la⟩ + Var(X_la)) =
+# L E[W·X_l | X], with μ = E[W | X], whose sum over the links is L² E[W² | X]. When no link
+# has weight in another image it is L W⁰·Δ_l, zero for every link unless the path winds. When
+# links do have image weight their moments are computed once, for μ and for the weights.
+function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
+    h, links = f.profile, s.N * s.M
+    checkbounds(h.mean, 1:s.dim)
+    checkbounds(h.first, 1:s.dim, 1:links)
+    checkbounds(h.spread, 1:links)
+    checkbounds(h.bin, 1:links)
     reach = winding_sum!(f.total, s)
-    exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
-    squared = 0.0
-    for d in eachindex(f.total, f.mean)
-        f.mean[d], square = coordinate_winding_moments(f.total, s, d, exact)
-        squared += square
+    bin_links!(h, s)
+    c = 1 / (4 * s.λ * s.τ)
+    squared, winds = 0.0, false
+    if images_vanish(reach, s.L, c)
+        for d in 1:s.dim
+            nearest = round(Int, f.total[d] / s.L)
+            h.mean[d] = nearest
+            squared += Float64(nearest^2)
+            winds |= nearest != 0
+        end
+        fill!(h.spread, 0.0)
+        # bounds: d ∈ 1:dim and l = (p - 1)M + j ∈ 1:N M, checked above; p ∈ 1:N and
+        # j ∈ 1:M under the System shape invariant
+        winds && @inbounds for p in 1:s.N, j in 1:s.M
+            p′, j′ = successor(s, p, j)
+            for d in 1:s.dim
+                h.first[d, (p - 1) * s.M + j] = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+            end
+        end
+    else
+        fill!(h.spread, 0.0)
+        for d in 1:s.dim
+            shift, variance = 0.0, 0.0
+            # bounds: as above
+            @inbounds for p in 1:s.N, j in 1:s.M
+                p′, j′ = successor(s, p, j)
+                Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
+                first, second = image_moments(Δ, s.L, c)
+                shift += first - Δ
+                variance += second - first^2
+                l = (p - 1) * s.M + j
+                h.first[d, l] = first
+                h.spread[l] += second - first^2
+            end
+            h.mean[d], square = winding_moments(round(Int, f.total[d] / s.L), shift, variance, s.L)
+            squared += square
+        end
+        winds = true
     end
     push!(f.acc, s.L^2 * squared / (2 * s.dim * s.λ * s.β * s.N))
-    # The local weight of link l is Σ_a (L E[W_a | X] ⟨X_la⟩ + Var(X_la)) = L E[W·X_l | X],
-    # the links being independent given the beads; summed over the links it is L² E[W² | X].
-    # The histograms stay bounds-checked: `observe!` is public and they are only sized for
-    # the system by the keyword constructor.
-    checkbounds(s.r, eachindex(f.mean), :, :)
-    c, scale = 1 / (4 * s.λ * s.τ), 1 / (2 * s.dim * s.λ * s.β)
+    winds || return nothing                     # every local weight is zero
+    scale = 1 / (2 * s.dim * s.λ * s.β)
+    # The histogram stays bounds-checked: it is only sized for the system by the keyword
+    # constructor. bounds: l ∈ eachindex of both vectors, d ∈ 1:dim checked above
+    for l in eachindex(h.spread, h.bin)
+        weight = @inbounds h.spread[l]
+        for d in 1:s.dim
+            weight += s.L * (@inbounds h.mean[d] * h.first[d, l])
+        end
+        h.numerator[@inbounds h.bin[l]] += weight * scale
+    end
+    return nothing
+end
+
+"""
+Write the bin of the first bead of every link, link (p - 1)M + j for bead j of particle p,
+and add each bead to the density histogram. Under the [`TakahashiImada`](@ref) action the
+beads are binned where [`Density`](@ref) reads them.
+"""
+function bin_links!(h::LocalWinding, s::System)
+    checkbounds(h.bin, 1:(s.N * s.M))
+    weight = 1 / s.M
     for j in 1:s.M
         x = observed_slice(s, j)
         for p in 1:s.N
-            p′, j′ = successor(s, p, j)
-            weight = 0.0
-            # bounds: d ∈ eachindex(f.mean), checked against s.r above; p ∈ 1:N and j ∈ 1:M
-            # under the System shape invariant
-            @inbounds for d in eachindex(f.mean)
-                Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
-                # the moments of the nearest image when no link has weight in another
-                first, second = exact ? (Δ, Δ^2) : image_moments(Δ, s.L, c)
-                weight += s.L * f.mean[d] * first + (second - first^2)
-            end
-            i = box_bin(x, p, f.L, f.nbins)
-            f.numerator[i] += weight * scale
-            f.denominator[i] += 1 / s.M
+            i = box_bin(x, p, h.L, h.nbins)
+            @inbounds h.bin[(p - 1) * s.M + j] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
+            h.denominator[i] += weight               # bounds-checked: sized by the constructor
         end
     end
     return nothing
@@ -674,15 +768,17 @@ estimate(f::WindingSuperfluidFraction) = estimate(f.acc)
 """
     distribution(f::WindingSuperfluidFraction) -> (axis, fraction)
 
-Bin centres along each coordinate (the same for every dimension) and the local superfluid
-fraction ρ_s(r)/ρ(r) on the `nbins^dim` grid as a vector in column-major order, as for
-[`Density`](@ref); zero in a bin no bead has reached. Multiplied by the density of
-`Density(s; nbins)` on the same grid and integrated over the box it gives N times
-`estimate(f)`.
+For `WindingSuperfluidFraction(s; nbins)`: bin centres along each coordinate (the same for
+every dimension) and the local superfluid fraction ρ_s(r)/ρ(r) on the `nbins^dim` grid as a
+vector in column-major order, as for [`Density`](@ref); zero in a bin no bead has reached.
+Multiplied by the density of `Density(s; nbins)` on the same grid and integrated over the
+box it gives N times `estimate(f)`. `WindingSuperfluidFraction(s)` accumulates no profile,
+and this function has no method for it.
 """
-function distribution(f::WindingSuperfluidFraction)
+function distribution(f::WindingSuperfluidFraction{LocalWinding})
     length(f.acc) > 0 || throw(ArgumentError("no samples taken"))
-    return box_bin_centres(f.L, f.nbins), [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
+    h = f.profile
+    return box_bin_centres(h.L, h.nbins), [d > 0 ? n / d : 0.0 for (n, d) in zip(h.numerator, h.denominator)]
 end
 
 """

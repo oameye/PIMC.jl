@@ -156,6 +156,23 @@ end
     @test first(distribution(grid)) == first(distribution(density))
     @test length(last(distribution(grid))) == 25
     @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 0)
+    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4, wmax = 2)
+    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4.0)
     @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 3.0, dim = 2, seed = 8), (Reshape(3),), (grid,); steps = 10)
     @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 8), (Reshape(3),), (grid,); steps = 10)
+end
+
+# The global form accumulates no profile and has no `distribution`; the two forms take the
+# same global samples, bit for bit, from the same configurations.
+@testset "WindingSuperfluidFraction without nbins is the global fraction alone" begin
+    for M in (64, 4)                            # nearest image only, and links with images
+        s = System(NoPotential(); N = 3, M, β = 1.0, L = 2.0, dim = 2, seed = 9)
+        plain, profiled = WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 4)
+        @test !hasmethod(distribution, Tuple{typeof(plain)})
+        @test_throws MethodError distribution(plain)
+        window = max(2, M ÷ 2)
+        measure!(s, (Displace(0.5), Reshape(window), Permute(window)), (plain, profiled); steps = 20_000)
+        @test estimate(plain).mean > 0
+        @test estimate(plain) == estimate(profiled)
+    end
 end

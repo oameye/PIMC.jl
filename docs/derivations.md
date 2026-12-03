@@ -1205,7 +1205,9 @@ because E[X_m X_l] = ⟨X_m⟩⟨X_l⟩ for m ≠ l, and Σ_m ⟨X_ma⟩ = L μ_
 for every bead to the density of the same bin. Summed over the links the first is
 Σ_a (L²μ_a² + Σ_l Var(X_la))/(2dλβ) = L² E[W² | X]/(2dλβ), N times the global sample, and
 the second is N; this holds in every configuration, to rounding, since Σ_l ⟨X_la⟩ is L μ_a
-up to the rounding of the minimum-image sum. `distribution` returns their ratio,
+up to the rounding of the minimum-image sum. `WindingSuperfluidFraction(s; nbins)`
+accumulates both, with the global sample taken from the same sums in the same order as
+`WindingSuperfluidFraction(s)`, and `distribution` returns their ratio,
 ρ_s(r)/ρ(r), on the grid of `Density`: the local fraction weighted by the density and
 averaged over the box is the global fraction. In a box where no link has image weight,
 ⟨X_la⟩ = Δ_la, the variances vanish and μ is the integer winding W⁰, and the weight of a

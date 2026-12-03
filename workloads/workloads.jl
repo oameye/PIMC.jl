@@ -18,7 +18,9 @@ end
 function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
-    return s, (Displace(0.5), Reshape(10), Permute(10)), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s; nbins = 32))
+    return s, (Displace(0.5), Reshape(10), Permute(10)), (
+            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 32),
+        )
 end
 
 function contact_N8_M20(; seed::Integer = 1234)
