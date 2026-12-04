@@ -130,12 +130,16 @@ end
 
 # Bosons in an optical lattice of two periods per side in the grand-canonical ensemble: the
 # winding superfluid fraction (about 0.7, limited by tunnelling between the wells) and its
-# local profile, which the trapped workload above cannot take. The chemical potential keeps N
-# near the capacity, so the energy fluctuates little with N and the efficiency benchmark
-# resolves it to 1 %; N still leaves the capacity in about a tenth of the samples.
+# local profile, which the trapped workload above cannot take. The bosons do not interact,
+# so ⟨N⟩ is finite only for a chemical potential below the single-particle ground energy
+# (about 0.8): above it P(N + 1)/P(N) stays above one and N sits at any capacity. At
+# μ = 0.75, ⟨N⟩ ≈ 3.2 and N runs over 0 to 8; with capacity 8 the chain is at the cap in
+# about 5 % of the samples (9 % with capacity 6), so the cap barely shapes P(N). N = 0 holds
+# 14 % of the samples, and the energy fluctuates with N: the efficiency benchmark resolves it
+# to a looser error than 1 %.
 function grand_canonical_lattice_N2_M8(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
-    s = System(V; N = 2, M = 8, β = 2.0, L = 4.0, seed, ensemble = GrandCanonical(2.0; capacity = 4))
+    s = System(V; N = 2, M = 8, β = 2.0, L = 4.0, seed, ensemble = GrandCanonical(0.75; capacity = 8))
     moves = (Displace(0.5), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), ParticleNumber(s), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s),
