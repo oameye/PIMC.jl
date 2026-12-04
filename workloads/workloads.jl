@@ -128,11 +128,15 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
         )
 end
 
-# Free bosons on a ring in the grand-canonical ensemble: the winding superfluid fraction and
-# its local profile, which the trapped workload above cannot take, with N reaching zero.
-function grand_canonical_ring_N2_M8(; seed::Integer = 1234)
-    s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, dim = 1, seed, ensemble = GrandCanonical(0.0; capacity = 6))
-    moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+# Bosons in an optical lattice of two periods per side in the grand-canonical ensemble: the
+# winding superfluid fraction (about 0.7, limited by tunnelling between the wells) and its
+# local profile, which the trapped workload above cannot take. The chemical potential keeps N
+# near the capacity, so the energy fluctuates little with N and the efficiency benchmark
+# resolves it to 1 %; N still leaves the capacity in about a tenth of the samples.
+function grand_canonical_lattice_N2_M8(; seed::Integer = 1234)
+    V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
+    s = System(V; N = 2, M = 8, β = 2.0, L = 4.0, seed, ensemble = GrandCanonical(2.0; capacity = 4))
+    moves = (Displace(0.5), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), ParticleNumber(s), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s),
             WindingSuperfluidFraction(s; nbins = 16),
@@ -142,7 +146,7 @@ end
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
-    grand_canonical_ring_N2_M8,
+    grand_canonical_lattice_N2_M8,
 )
 
 """A workload after `steps` thermalisation steps."""
