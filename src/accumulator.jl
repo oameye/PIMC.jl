@@ -343,8 +343,8 @@ out). With θ = f(R) of all k blocks and θ₍ₗ₎ = f(R₍ₗ₎) of the k - 
 √((k - 1)/k Σₗ (θ₍ₗ₎ - θ̄)²), θ̄ the mean of the θ₍ₗ₎. For a ratio f = Rᵢ it is the error of
 `estimate` to first order; for a nonlinear f, such as the largest eigenvalue of a matrix of
 points, it also removes the bias of order 1/n of f(R). A point whose denominator is zero
-enters R as zero. Throws an `ArgumentError` before two complete blocks, and when a shared
-denominator sums to zero.
+enters R as zero. Throws an `ArgumentError` before two complete blocks, when a shared
+denominator sums to zero, and when it sums to zero once one block is left out.
 """
 function jackknife(f::F, acc::HistogramAccumulator) where {F}
     k = acc.complete
@@ -356,7 +356,10 @@ function jackknife(f::F, acc::HistogramAccumulator) where {F}
     θ = f(block_ratios!(R, a, b))
     leftout = zeros(k)
     for l in 1:k
-        leftout[l] = f(block_ratios!(R, a .- view(A, :, l), b .- view(B, :, l)))
+        rest = b .- view(B, :, l)
+        size(B, 1) == 1 && rest[1] == 0 &&
+            throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
+        leftout[l] = f(block_ratios!(R, a .- view(A, :, l), rest))
     end
     θ̄ = sum(leftout) / k
     return (; mean = k * θ - (k - 1) * θ̄, error = sqrt((k - 1) / k * sum(abs2, leftout .- θ̄)))

@@ -1261,15 +1261,26 @@ estimator built with another `OpenClose` than the one it runs with.
   shared denominator of `OneBodyDensityMatrix`, and the off-diagonal element of two regions
   measures their phase coherence, |ρ_kl| ≤ √(ρ_kk ρ_ll) by Cauchy-Schwarz.
 
-  Its largest eigenvalue λ₀ is the Penrose-Onsager condensate fraction within the span of the
-  regions. By the Rayleigh-Ritz principle λ₀ is at most the largest eigenvalue of the full
-  ρ/⟨N⟩ and converges to it from below as the cells shrink. On a torus without a potential G_M
-  depends on x - y only, so the matrix of a grid of cells commutes with the translations of the
-  grid, the uniform vector is an eigenvector with eigenvalue G(τ)/N, the condensate fraction of
-  `CondensateFraction`, and no other exceeds it, since the zero-momentum mode is the most
-  occupied. At finite M the trace of ρ/⟨N⟩ over a complete grid is (1/N) ∫ G_M(x, x; τ) dx,
-  which exceeds one at order τ, by the same mechanism as n(0) above, so λ₀ can exceed one at a
-  coarse time step: the tests compare with the exact finite-M matrix and its eigenvalue.
+  Its largest eigenvalue λ₀ is that of the one-step matrix G_M/⟨N⟩ within the span of the
+  regions. By the Rayleigh-Ritz principle it is at most the largest eigenvalue of the full
+  G_M/⟨N⟩ and converges to it from below as the cells shrink; as τ → 0 it becomes the
+  Penrose-Onsager condensate fraction within the span. At finite τ it is not a bound of that
+  fraction: the end weights and the propagation over one step bias G_M at order τ. On a torus
+  without a potential G_M depends on x - y only, so the matrix of a grid of cells commutes with
+  the translations of the grid, the uniform vector is an eigenvector with eigenvalue G(τ)/N,
+  the condensate fraction of `CondensateFraction`, and no other exceeds it, since the
+  zero-momentum mode is the most occupied; for ideal bosons it is ⟨n₀⟩/⟨N⟩ at every τ. In a
+  trap the bias is positive: for one particle in the harmonic trap of the tests on a ring of
+  side 3 at β = 3, six cells, λ₀ = 1.0267, 1.0083, 1.0014, 0.9985 at τ = 0.5, 0.25, 0.125,
+  0.0625, above one at the coarsest step, while the ground-state population, 0.9976, bounds
+  the τ → 0 limit within the span from above.
+  The trace of the matrix over a complete grid tends to (1/N) ∫ G_M(x, x; τ) dx as the cells
+  shrink, which also exceeds one at order τ, by the same mechanism as n(0) above. Dividing λ₀
+  by it bounds the quotient by one and, in that trap, cuts the bias about sevenfold (0.9937 to
+  0.9975), but on the free torus, where λ₀ has no bias, the trace still exceeds one (1.0275 at
+  τ = 0.25 for three bosons and five cells) and the quotient falls 0.026 below the exact
+  occupation. `natural_orbital` therefore reports λ₀ per particle; the tests compare it with
+  the exact finite-M matrix and its eigenvalue.
 
   λ₀ is a nonlinear function of the elements, so its error is not that of one ratio. The
   largest eigenvalue of a noisy symmetric matrix exceeds that of its mean by

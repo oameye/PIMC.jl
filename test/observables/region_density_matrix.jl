@@ -7,6 +7,7 @@
 # (§12.5), so the spread of independent replicas is an error bar. Each replica also states the
 # jackknife error of its fraction, whose calibration is tested against the exact value.
 using PIMC, Test
+using PIMC: observe!
 using LinearAlgebra: Symmetric, dot, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
@@ -112,8 +113,13 @@ PIMC.check_dimension(::DoubleWellRing, dim::Int) = dim == 1 ? nothing : throw(Ar
 @testset "Shells: coherence between the wells of a periodic potential, N = $N" for (N, base) in ((1, 56_000), (3, 57_000))
     β, M, L, λ, depth = 1.0, 4, 2.5, 0.5, 2.0
     @test close_ratio_bound(; L, λ, τ = β / M, d = 1, sector_weight = 0.3, mbar = M - 1, vmax = depth) < 100
-    shells = [Shell([0.0]; rmax = 0.4), Shell([L / 2]; rmax = 0.4), Shell([0.0]; rmin = 0.5, rmax = 0.6)]
-    member(xi, a) = shells[a].rmin <= abs(xi - L * round((xi - shells[a].centre[1]) / L) - shells[a].centre[1]) < shells[a].rmax
+    # (centre, rmin, rmax) of each shell
+    bounds = ((0.0, 0.0, 0.4), (L / 2, 0.0, 0.4), (0.0, 0.5, 0.6))
+    shells = [Shell([c]; rmin, rmax) for (c, rmin, rmax) in bounds]
+    function member(xi, a)
+        c, rmin, rmax = bounds[a]
+        return rmin <= abs(xi - L * round((xi - c) / L) - c) < rmax
+    end
     build(seed) = System(DoubleWellRing(depth, L); N, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, shells),), seeds(base))
@@ -140,6 +146,30 @@ end
     compare_matrix("free ring, grand-canonical, μ = $μ", x, exact)
 end
 
+# The fraction is the largest eigenvalue of the one-step matrix G_M/N, not a bound of the
+# Penrose-Onsager fraction at finite τ: in the trap it lies above the τ → 0 value and above
+# one at τ = 0.5, and it grows as the cells shrink, towards the eigenvalue of G_M/N itself.
+# Dividing it by the trace of the matrix bounds it by one and is closer in the trap, but on a
+# free torus, where the eigenvalue is the occupation of the zero-momentum mode at every τ,
+# the trace is above one at order τ and the quotient is biased instead (ADR 0044).
+@testset "The fraction at finite τ, exact" begin
+    β, L, λ = 3.0, 3.0, 0.5
+    trap(M, nbins) = region_matrix_reference(y -> y^2 / 2, β, M, L, λ, 1, 1, cells(L, nbins))
+    λ₀ = [largest_eigenvalue(trap(M, 6)) for M in (6, 12, 24, 48)]
+    @test λ₀ ≈ [1.0267, 1.0083, 1.0014, 0.9985] atol = 1.0e-4
+    @test issorted(λ₀; rev = true) && λ₀[1] > 1
+    @test largest_eigenvalue(trap(6, 6)) < largest_eigenvalue(trap(6, 12)) < largest_eigenvalue(trap(6, 24))
+    traced = [largest_eigenvalue(A) / sum(A[k, k] for k in axes(A, 1)) for A in trap.((6, 12, 24, 48), 6)]
+    @test traced ≈ [0.9937, 0.9963, 0.9972, 0.9975] atol = 1.0e-4
+    free(M) = region_matrix_reference(y -> 0.0, 1.0, M, 2.5, λ, 3, 1, cells(2.5, 5))
+    for M in (4, 8, 16)
+        A = free(M)
+        n₀ = free_greens_function(1.0, M, 2.5, λ, 1, 3; mbar = 1)[1] / 3
+        @test largest_eigenvalue(A) ≈ n₀ rtol = 1.0e-10
+        @test largest_eigenvalue(A) / sum(A[k, k] for k in axes(A, 1)) < n₀ - 1.0e-3
+    end
+end
+
 @testset "Contract of RegionDensityMatrix" begin
     s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, seed = 1)
     moves = (OpenClose(4; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
@@ -148,6 +178,12 @@ end
     @test_throws ArgumentError Shell(Float64[]; rmax = 1.0)
     @test_throws ArgumentError Shell([0.0, 0.0]; rmin = 1.0, rmax = 1.0)
     @test_throws ArgumentError Shell([0.0, 0.0]; rmin = -0.1, rmax = 1.0)
+    @test_throws ArgumentError Shell([NaN, 0.0]; rmax = 1.0)
+    @test_throws ArgumentError Shell([Inf, 0.0]; rmax = 1.0)
+    # a matrix holds at most 10⁶ points, and the grid is counted before its size overflows
+    @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(38))
+    @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(1371))
+    @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(typemax(Int) ÷ 2))
     # shells of the wrong dimension, beyond the minimum-image cell, or overlapping
     @test_throws ArgumentError RegionDensityMatrix(s, moves, [Shell([0.0]; rmax = 1.0)])
     @test_throws ArgumentError RegionDensityMatrix(s, moves, [Shell([0.0, 0.0]; rmax = 1.6)])
@@ -168,6 +204,9 @@ end
     @test d.axis ≈ range(-1.5 + 1.5 / 11; step = 3 / 11, length = 11)
     r = distribution(regions)
     @test r.axis == apart && size(r.mean) == (3, 3)
+    # the axis is a copy: changing it changes neither the estimator nor a later reading
+    empty!(r.axis)
+    @test distribution(regions).axis == apart
     o = natural_orbital(regions)
     @test length(o.orbital) == 3 && sum(abs2, o.orbital) ≈ 1 && sum(o.orbital) > 0
     @test o.fraction > 0 && o.error > 0
@@ -175,4 +214,17 @@ end
     one = RegionDensityMatrix(line, moves)
     measure!(line, moves, (one,); steps = 2_000, every = 1)
     @test size(distribution(one).mean) == (140, 140)
+end
+
+# When every closed sample with particles lies in one block, leaving that block out leaves no
+# normalisation: the jackknife of the fraction throws instead of returning a number.
+@testset "natural_orbital with the normalisation in one block" begin
+    s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, dim = 1, seed = 1, ensemble = GrandCanonical(0.0; capacity = 4))
+    vacuum = System(NoPotential(); N = 0, M = 8, β = 1.0, L = 3.0, dim = 1, seed = 1, ensemble = GrandCanonical(0.0; capacity = 4))
+    moves = (OpenClose(4; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    ρ = RegionDensityMatrix(s, moves, Cells(3))
+    observe!(ρ, s)
+    foreach(_ -> observe!(ρ, vacuum), 1:9)
+    @test size(distribution(ρ).mean) == (3, 3)
+    @test_throws ArgumentError natural_orbital(ρ)
 end

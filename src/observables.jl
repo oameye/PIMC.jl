@@ -1541,7 +1541,8 @@ end
 The regular grid of `nbins` cells per axis over the box, the `nbins^dim` regions of a
 [`RegionDensityMatrix`](@ref) that resolve the one-body density matrix ρ(x, x′) in position.
 Cell k is bin k of a [`Density`](@ref) with the same `nbins`, in column-major order. Throws an
-`ArgumentError` unless `nbins` ≥ 1.
+`ArgumentError` unless `nbins` ≥ 1; the `RegionDensityMatrix` checks that the grid fits its
+memory bound.
 """
 struct Cells
     nbins::Int
@@ -1557,8 +1558,9 @@ end
 The spherical shell rmin ≤ |x - centre| < rmax of minimum-image distances around `centre`, a
 region of a [`RegionDensityMatrix`](@ref): a ball for `rmin = 0`, an annulus such as a ring of
 a lattice in two dimensions, a pair of intervals in one. Its dimension is that of `centre`.
-Throws an `ArgumentError` unless 0 ≤ `rmin` < `rmax` and `centre` is not empty; the
-`RegionDensityMatrix` checks that the shell fits the box.
+Throws an `ArgumentError` unless 0 ≤ `rmin` < `rmax` and `centre` is not empty and finite;
+the `RegionDensityMatrix` checks that the shell fits the box. Two shells are equal when their
+centres and radii are.
 """
 struct Shell
     centre::Vector{Float64}
@@ -1566,13 +1568,19 @@ struct Shell
     rmax::Float64
     function Shell(centre::AbstractVector{<:Real}; rmax::Real, rmin::Real = 0.0)
         isempty(centre) && throw(ArgumentError("the centre of a shell needs at least one coordinate"))
+        all(isfinite, centre) || throw(ArgumentError("the centre of a shell must be finite, got $centre"))
         0 <= rmin < rmax || throw(ArgumentError("a shell needs 0 ≤ rmin < rmax, got rmin = $rmin, rmax = $rmax"))
         return new(collect(Float64, centre), Float64(rmin), Float64(rmax))
     end
 end
 
+# Shells are values: two with the same centre and radii are the same region.
+Base.:(==)(a::Shell, b::Shell) = a.centre == b.centre && a.rmin == b.rmin && a.rmax == b.rmax
+Base.hash(a::Shell, h::UInt) = hash(a.rmax, hash(a.rmin, hash(a.centre, hash(Shell, h))))
+
 """
-    RegionDensityMatrix(s, moves, regions = Cells(nbins))
+    RegionDensityMatrix(s, moves)
+    RegionDensityMatrix(s, moves, regions)
 
 One-body density matrix between disjoint regions A_k of the box, in the orthonormal basis of
 their indicator functions φ_k = 1_{A_k}/√|A_k|, per particle:
@@ -1585,9 +1593,13 @@ time step. `regions` is either a grid of [`Cells`](@ref) over the box, which res
 of disjoint [`Shell`](@ref)s, such as the sites and the rings of a lattice. The element of two
 regions measures their phase coherence: ρ_kl/√(ρ_kk ρ_ll) lies in [-1, 1] and vanishes for
 regions without a common phase. The largest eigenvalue of the matrix is the Penrose-Onsager
-condensate fraction within the span of the regions, a lower bound of the fraction that
-converges to it as the cells shrink; [`natural_orbital`](@ref) reads it with its error and
-its orbital. It applies in a trap or a lattice, where the uniform mode of
+condensate fraction within the span of the regions, which [`natural_orbital`](@ref) reads
+with its error and its orbital. It is a lower bound of the largest eigenvalue of the
+one-step matrix G_M/⟨N⟩ itself, approached as the cells shrink, but not of the
+Penrose-Onsager fraction: at finite τ the one-step matrix carries the bias of order τ stated
+below, which in a trap is positive and lifts the eigenvalue above one at τ = 0.5
+(docs/architecture/decisions/0044-region-density-matrix.md), and only as τ → 0 does it
+become the fraction within the span. It applies in a trap or a lattice, where the uniform mode of
 [`CondensateFraction`](@ref) is not the condensate; on a torus without a potential both are
 the occupation of the zero-momentum mode per particle.
 
@@ -1604,7 +1616,8 @@ G is symmetric in x and y.
 The matrix holds K(K + 1)/2 points for K regions, 512 bytes each for the error analysis of
 `HistogramAccumulator`. The default grid keeps it at no more than 10⁴ points, about 5 MB:
 140 cells in one dimension, 11 per axis in two, 5 in three. An explicit grid or set of
-shells is used as given. Throws an `ArgumentError` unless every shell has the dimension of
+shells is used as given up to 10⁶ points, 512 MB, about 1413 regions: `Cells(37)` in two
+dimensions; more throw an `ArgumentError`. Throws an `ArgumentError` unless every shell has the dimension of
 `s`, has rmax ≤ L/2, so that it does not overlap its own image, and is disjoint from the
 others. `moves` must be the tuple the estimator is measured with. `distribution(ρ)` returns
 the matrix with its errors.
@@ -1634,11 +1647,13 @@ RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}) = r
 function region_density_matrix(s::System, moves::Tuple, regions)
     check_regions(regions, s)
     K = region_count(regions, s.dim)
+    K * (K + 1) ÷ 2 <= MAX_POINTS ||
+        throw(ArgumentError("$K regions make a matrix of $(K * (K + 1) ÷ 2) points, beyond the $MAX_POINTS a histogram holds"))
     scale = [1 / sqrt(region_volume(regions, k, s.dim, s.L)) for k in 1:K]
     return RegionDensityMatrix(worm_move(moves), s.dim, s.L, regions, scale, HistogramAccumulator(K * (K + 1) ÷ 2))
 end
 
-region_count(c::Cells, dim::Int) = c.nbins^dim
+region_count(c::Cells, dim::Int) = grid_points(c.nbins, dim)
 region_count(shells::Vector{Shell}, ::Int) = length(shells)
 
 region_volume(c::Cells, ::Int, dim::Int, L::Float64) = (L / c.nbins)^dim
@@ -1726,7 +1741,7 @@ function unpacked(v::AbstractVector{Float64}, K::Int)
 end
 
 region_axis(c::Cells, L::Float64) = box_bin_centres(L, c.nbins)
-region_axis(shells::Vector{Shell}, ::Float64) = shells
+region_axis(shells::Vector{Shell}, ::Float64) = [Shell(a.centre; a.rmin, a.rmax) for a in shells]
 
 """
     distribution(ρ::RegionDensityMatrix) -> (; axis, mean, error)
@@ -1735,7 +1750,7 @@ The one-body density matrix per particle ρ_kl/⟨N⟩ between the regions, in t
 basis of their indicator functions, as a symmetric K × K matrix, with the error of each
 element, a ratio of the G-sector sum to the particle number summed over the closed samples.
 `axis` holds the cell centres along each coordinate for [`Cells`](@ref), cell k being bin k
-of [`Density`](@ref), and the vector of [`Shell`](@ref)s otherwise. Throws an
+of [`Density`](@ref), and a copy of the vector of [`Shell`](@ref)s otherwise. Throws an
 `ArgumentError` before the first sample of a closed configuration with particles.
 """
 function distribution(o::RegionDensityMatrix)
@@ -1747,10 +1762,14 @@ end
 """
     natural_orbital(ρ::RegionDensityMatrix) -> (; fraction, error, orbital)
 
-The Penrose-Onsager condensate fraction within the span of the regions, the largest
-eigenvalue of the matrix ρ_kl/⟨N⟩ of `distribution(ρ)`, with its standard error, and the
-natural orbital that it occupies, the unit eigenvector in the basis of the normalised
-indicator functions, signed to a positive sum. The fraction and its error come from the
+The largest eigenvalue of the matrix ρ_kl/⟨N⟩ of `distribution(ρ)`, with its standard error,
+and the natural orbital that it occupies, the unit eigenvector in the basis of the normalised
+indicator functions, signed to a positive sum. The eigenvalue is per particle, not divided by
+the trace of the matrix. It is the Penrose-Onsager condensate fraction within the span of the
+regions only as τ → 0: at finite τ it is that of the one-step matrix G_M/⟨N⟩, with the bias
+of order τ that [`RegionDensityMatrix`](@ref) states, neither a lower nor an upper bound of
+the fraction, and in a trap it can exceed one. For ideal bosons on a torus without a
+potential it is the occupation of the zero-momentum mode at every τ. The fraction and its error come from the
 delete-one-block jackknife over the 32 to 63 blocks that the error analysis of the run keeps
 (docs/derivations.md §16), which also removes the bias of order 1/n by which the largest
 eigenvalue of a noisy matrix exceeds that of its mean. The error is calibrated once a block
@@ -1759,8 +1778,10 @@ next by more than its error. Without a condensate, when several eigenvalues are 
 their errors (an insulator with one orbital per site), the largest is the maximum of nearly
 equal values, which is not a smooth function of the matrix, and neither the bias correction
 nor the error holds; the fraction then only says that no orbital is macroscopically
-occupied. The orbital is that of the matrix of all samples. Throws an `ArgumentError` before two complete blocks and before the first sample of
-a closed configuration with particles.
+occupied. The orbital is that of the matrix of all samples. Throws an `ArgumentError` before
+two complete blocks, before the first sample of a closed configuration with particles, and
+when every closed sample with particles lies in one block, so that leaving it out leaves no
+normalisation.
 """
 function natural_orbital(o::RegionDensityMatrix)
     K = length(o.scale)
