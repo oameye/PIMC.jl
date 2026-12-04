@@ -29,7 +29,7 @@ function compare_distribution(build, exact, K; steps)
     x = reduce(
         hcat, map(1:40) do r
             n = first(grand_canonical_run(build(500 + r); steps))
-            last(distribution(n))[1:K]
+            distribution(n).mean[1:K]
         end
     )
     p, F = hotelling(x, exact.P[1:K])
