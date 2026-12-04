@@ -1435,11 +1435,14 @@ against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate
 bosons in 8 bins, over 30 replicas by Hotelling's T² (p = 0.73), which refuses the per-sample
 weights P(2) and P(3) at p ~ 10⁻¹³; the mixtures reproduce the canonical ⟨r²⟩ of N = 2 and 3.
 `test/scenarios/lattice_ring_superfluid.jl`: the local winding fraction of up to three ideal
-bosons on the ring with two wells of §14 (M = 16, μ = -4.5, P(N) between 0.23 and 0.26 for
-N = 0..3), which varies between 0.68 in the wells and 1.09 between them, in 8 bins and
-globally (0.827) over 24 replicas; the reference reduces to the canonical one at capacity
-one, to the flat free profile without the wells, and its global fraction to the
-N-weighted mean of the canonical ones.
+bosons on the ring with two wells of §14 (M = 16, β = 1/2, μ = -5.2, P(N) between 0.14 and
+0.36 for N = 0..3), which varies between 0.34 in the wells and 0.61 between them, in 8 bins
+and globally (0.438) over 24 replicas. The canonical fractions of N = 1, 2, 3 are 0.24, 0.44
+and 0.57, so the per-sample average, the P(N)-weighted mean of the canonical profiles and
+fractions, lies 0.05 to 0.09 lower, and the replicas refuse it at 11 errors. As self-checks
+of the reference without sampling, it reduces to the canonical one at capacity one and to
+the flat free profile without the wells, and its global fraction equals the N-weighted mean
+of the canonical ones.
 
 ## 13. Winding number (`WindingNumber`)
 
