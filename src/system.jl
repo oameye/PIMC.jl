@@ -121,7 +121,9 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 `action` the factorisation of one time step: [`Primitive`](@ref), with an error of order τ²,
 or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
-the capacity. `L` must be a whole multiple of the
+the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
+√(4πλβ), so that the periodic images of a free path over β are summed completely. `L` must
+be a whole multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
@@ -218,10 +220,12 @@ function System(
     0 < initial_extent <= L / 2 || throw(ArgumentError("initial_extent must lie in (0, L/2]"))
     typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
     step = convert(Float64, β) / beads
-    # the image sums of a link stop at MAX_IMAGES box lengths, where the Gaussian of width
-    # √(2λτ) must have vanished: its relative weight there is exp(-IMAGES_VANISH) at the bound
-    (MAX_IMAGES * L)^2 >= 4 * IMAGES_VANISH * λ * step ||
-        throw(ArgumentError("the box side L = $L is too small for the time step: L must be at least $(sqrt(4 * IMAGES_VANISH * λ * step) / MAX_IMAGES), a link reaching no further than $MAX_IMAGES box lengths"))
+    # The image sums stop at MAX_IMAGES box lengths, where the Gaussian exp(-x²/4λt) of a
+    # segment must have vanished: its relative weight there is exp(-IMAGES_VANISH) at the
+    # bound. The longest segment any image sum spans is the closed loop of M links, t = β,
+    # that starts every worldline; the windows and gaps of the moves span at most M - 1.
+    (MAX_IMAGES * L)^2 >= 4 * IMAGES_VANISH * λ * β ||
+        throw(ArgumentError("the box side L = $L is too small for β = $β: L must be at least $(sqrt(4 * IMAGES_VANISH * λ * β) / MAX_IMAGES), so that a free path over β reaches no further than $MAX_IMAGES box lengths"))
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
@@ -654,34 +658,19 @@ function commit_mutual_pairs!(s::System, n1::Int, n2::Int, j0::Int, m::Int)
     return nothing
 end
 
-"""Store the pair action of every link of worldline p against the particles outside its cycle from layer `slot`."""
+"""
+Store the pair action of every link of worldline p against every other particle from layer
+`slot`, where `Displace` left it for its shifted cycle, the links to the other members of the
+cycle included.
+"""
 function commit_worldline_pairs!(s::System, p::Int, slot::Int)
     interacting(s.interaction) || return nothing
     checkbounds(s.pairs, :, p, :)
     checkbounds(s.work.pair_trial, :, :, slot)
     @inbounds for q in 1:nparticles(s) # bounds: the checks above
-        s.work.incycle[q] && continue
+        q == p && continue
         for j in 1:s.M
             u = s.work.pair_trial[q, j, slot]
-            s.pairs[q, p, j] = u
-            s.pairs[p, q, j] = u
-        end
-    end
-    return nothing
-end
-
-"""
-Recompute the pair action between the first `ncycle` particles of `work.cycle` after they
-were displaced together. The displacement leaves their separations unchanged only up to
-rounding, and the cache holds the value of the stored positions bit for bit.
-"""
-function refresh_cycle_pairs!(s::System, ncycle::Int)
-    interacting(s.interaction) || return nothing
-    checkbounds(s.work.cycle, 1:ncycle)
-    for c in 1:(ncycle - 1), e in (c + 1):ncycle
-        p, q = s.work.cycle[c], s.work.cycle[e]
-        for j in 1:s.M
-            u = link_action(s, p, q, j)
             s.pairs[q, p, j] = u
             s.pairs[p, q, j] = u
         end

@@ -13,7 +13,7 @@ Every move evaluated the pair action of the path it replaces as well as of the p
 - A move evaluates its proposed links into `Workspace.pair_trial` and reads the action of the links it replaces from the cache.
 - `commit_pairs!`, `commit_mutual_pairs!` and `commit_worldline_pairs!` store an accepted proposal.
 - `exchange_tails!` moves the rows of exchanged tails with their beads.
-- `refresh_cycle_pairs!` recomputes the entries between particles displaced together, because a common displacement keeps their separations only up to rounding.
+- `Displace` evaluates the links between two members of the shifted cycle with its proposal, because a common displacement keeps their separations only up to rounding, and `commit_worldline_pairs!` stores them with the links to the other particles.
 
 Entries of a link that is absent in the G sector are stale and never read; they are recomputed when the link is created. Pairs beyond the interaction range hold an exact zero. `check_invariants` compares every entry of two present links with the recomputed value bit for bit.
 
@@ -45,19 +45,64 @@ The figures before the cache were measured at the parent of the commit that intr
 
 Measured and not adopted for `Displace`:
 
-- Skipping the refresh of a cycle pair link whose geometry (|r|², |r′|², |r - r′|²) is bit-identical before and after the shift. A common shift leaves 55 % of them identical on the contact workload, but each link then needs a second geometry; the estimated saving is about 3 % of an attempt.
-- A tolerance in `check_invariants`, lazy refresh and a relative storage of cycles: see Not adopted.
+- Skipping the recomputation of a cycle pair link whose geometry (|r|², |r′|², |r - r′|²) is bit-identical before and after the shift. A common shift leaves 55 % of them identical on the contact workload, but each link then needs a second geometry; the estimated saving is about 3 % of an attempt.
+- A tolerance in `check_invariants`, lazy recomputation and a relative storage of cycles: see Not adopted.
+
+### A tolerance in `check_invariants`
+
+Not recomputing the links within a shifted cycle needs `check_invariants` to accept a cache entry that differs from the recomputed action by the rounding of a common shift. Over 2000 random shifts of every particle of thermalised configurations (L = 16, eps(L) = 3.6 × 10⁻¹⁵), a separation changed by at most 4.3 × 10⁻¹⁵. The pair action changed on 27 % of the links of `contact_N8_M20` (largest change 1.6 × 10⁻¹⁵), 12 % of `hardcore_N16_M20` (6.7 × 10⁻¹⁵) and 73 % of `pair_N2_M10` (3.1 × 10⁻¹⁶). A tolerance is sound only if it bounds |u(g′) - u(g)| for every geometry g and every change g′ of that size, for every interaction:
+
+- `NoInteraction`: zero.
+- `HarmonicInteraction`: u = -τκ(|r|² + |r′|²)/4 is smooth, and |Δu| ≤ τκ(|r| + |r′|)δ/2 ≤ τκ√d L δ/2 for a change δ of each separation.
+- `ContactPropagator`: no bound. Its action has two steps and one singularity, and one unit in the last place can cross each of them:
+  - the hard core: u(a², ·) is finite (-10.96 for a link of zero length at contact on `contact_N8_M20`, -2.91 on `hardcore_N16_M20`), and u(prevfloat(a²), ·) = -Inf;
+  - the edge of the table: the action is 0 beyond rmax. On `hardcore_N16_M20` (rmax = 2, σ = 0.1) |u(rmax², ·)| reaches 10.2. The height of this step depends on the rmax the user chooses;
+  - the edge of the region where the upper-branch propagator ρ₀ + T is negative: there u = log1p(T/ρ₀) → -∞, and |∂u/∂r| grows like 1/e^u. A random search found 2.9 × 10⁶ at e^u = 1.9 × 10⁻⁶ on `contact_N8_M20` and 6.6 × 10⁶ at e^u = 2.3 × 10⁻⁷ on `hardcore_N16_M20`. A tolerance on the weight e^u instead of u removes this one, not the steps.
+- A user interaction: the interface admits any function of (|r|², |r′|², |r - r′|²). A rule would be a new contract, a bound on the gradient of the weight with no steps, and the shipped contact propagator does not meet it.
+
+A tolerance of, say, 10⁻¹² in u would pass every case measured, but only because no measured configuration had a separation within a few ulp of a step. That is a probability, not a bound. Within it, the check would also accept a stale entry of the same size from a real bookkeeping error.
+
+What the recomputation cost when it ran after acceptance only (`refresh_cycle_pairs!`, replaced by the fix below), against not recomputing at all, in alternating processes (three rounds, minimum, Julia 1.13.4, one thread, on a machine loaded by other jobs, where rounds varied by up to 40 %):
+
+| workload | `Moves / Displace`, µs/attempt | `Sweeps`, ms per 1000 steps |
+|---|---|---|
+| contact_N8_M20 | 11.6 → 10.2 (×0.88) | 7.93 → 7.33 (×0.92) |
+| hardcore_N16_M20 | 14.8 → 14.6 (×0.98) | 13.8 → 12.9 (×0.94) |
+| pair_N2_M10 | 0.243 → 0.237 (×0.98) | 0.406 → 0.386 (×0.95) |
+| worm_contact_N4_M12 | 0.984 → 0.952 (×0.97) | 0.836 → 0.770 (×0.92) |
+| worm_N4_M16 | 1.07 → 0.89 (×0.83) | 0.548 → 0.491 (×0.90) |
+
+### The pair action within the cycle enters the acceptance
+
+The same steps matter for the acceptance of `Displace`. The move used to take the change of the pair action within the cycle to be zero and recompute those entries after acceptance. At a step that change is not zero. When a separation within the cycle lay within a few ulp of a or of rmax, the move could accept a configuration whose recomputed entry was `-Inf`, or had jumped by up to the height of the table edge. The cache stayed exact, but the acceptance did not.
+
+`Displace` now evaluates every link between two members of the cycle on the wrapped trial positions, before the Metropolis test, and adds u(trial) - u(cached) to its log ratio (`docs/derivations.md` §4). A `-Inf` term makes the proposal impossible and stops the evaluation, like the other pair terms. Each value goes to the trial layers of both members, and `commit_worldline_pairs!` stores it on acceptance. The cache therefore holds exactly what the acceptance used, and it equals the action recomputed from the stored positions bit for bit. Accepted attempts cost what they cost before; rejected ones now pay for the links within the cycle too.
+
+`test/moves/displace_cycle_steps.jl` gives two exchanged particles an interaction that makes a link impossible when the three lowest bits of |r|² are zero, a step every few ulp, with a NaN energy derivative there. In 20 000 `Displace` steps the energy is measured after every step. Before the fix the estimate is NaN, because the move accepts configurations of zero weight. After it the estimate is finite, and `check_invariants` holds at the end.
+
+Cost of the fix, base against fix in alternating processes (four rounds, minimum, Julia 1.13.4, one thread):
+
+| workload | `Moves / Displace`, µs/attempt | `Sweeps`, ms per 1000 steps |
+|---|---|---|
+| contact_N8_M20 | 11.4 → 13.1 (×1.15) | 7.76 → 8.36 (×1.08) |
+| hardcore_N16_M20 | 14.6 → 14.8 (×1.02) | 13.6 → 14.3 (×1.05) |
+| pair_N2_M10 | 0.237 → 0.232 (×0.98) | 0.395 → 0.392 (×0.99) |
+| worm_contact_N4_M12 | 0.948 → 0.939 (×0.99) | 0.806 → 0.872 (×1.08) |
+| worm_N4_M16 | 1.05 → 1.11 (×1.05) | 0.538 → 0.554 (×1.03) |
+| grand_canonical_N2_M10 | 0.159 → 0.155 (×0.98) | 0.119 → 0.117 (×0.99) |
+
+The load average was 3 to 7 on 12 cores during the runs. The contact gas pays most because its exchange cycles are long, and the links within a cycle are now evaluated for every rejected proposal as well. That is the price of an exact acceptance.
 
 ## Consequences
 
 - Memory is 2 N² M floats for an interacting system (cache and trial buffer) and none otherwise. A neighbour structure is needed before N reaches the thousands.
 - A new move must commit its accepted links; `check_invariants` after every step of every workload catches a missing or wrong write, including on the hard-core worm workload.
-- A wrong read (an entry of an absent link, a wrong label) leaves the cache itself correct, so `check_invariants` cannot see it. `test/moves/worm_agreement.jl` compares the worm set with the canonical set on three interacting bosons and fails when the worm `Swap` reads the entries of absent links.
+- A wrong read (an entry of an absent link, a wrong label) leaves the cache itself correct, so `check_invariants` cannot see it. `test/moves/worm_agreement.jl` compares the worm set and the canonical set with the exact finite-M energy, pair distance and cycle-length fractions of three interacting bosons and fails when the worm `Swap` reads the entries of absent links.
 - `Displace` evaluates its proposal from the wrapped beads it will store. The golden chains of all workloads are unchanged.
 
 ## Not adopted
 
-- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. Near a hard core the action is ill-conditioned, and the exact check is the guard that found the rounding issue in the first place. The refresh is 6.4 µs for a cycle of 5 on the contact workload, about 14 % of a `Displace` attempt there after acceptance and cycle choice, and nothing for cycles of one.
+- A tolerance instead of bit-for-bit equality, which would avoid the recomputation inside a displaced cycle. No sound bound exists for `ContactPropagator`. Its action steps to `-Inf` at the hard core and to 0 at the edge of its table, and its gradient is unbounded where the propagator approaches zero. A rounding of the positions can therefore change a cache entry by any amount, and no rule could cover a user interaction without a new smoothness contract (Measured, above). The exact check is also the guard that found the rounding issue in the first place. Recomputing the links within the cycle after acceptance cost 2 % to 17 % of a `Displace` attempt and 5 % to 10 % of a sweep on the interacting workloads measured. Since the fix above the acceptance itself needs those links, so a tolerance in the check would no longer save their evaluation.
 - Refreshing the entries inside a displaced cycle lazily, when a later move first reads them: every read of the cache would test a stale mark, a cost on every move for a saving on one.
 - Storing a cycle relative to one bead, so that a common shift keeps its separations exact: it changes the representation that every move and observable reads.
 - Skipping the trial buffer and commit for a cheap pair action: the cache must stay exact for the window moves, so the entries would be recomputed on acceptance at the cost of the evaluation they replace.

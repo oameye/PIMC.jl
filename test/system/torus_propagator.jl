@@ -14,7 +14,7 @@ function exact_log_image_sum(Δ::Float64, L::Float64, c::Float64)
 end
 
 const L, λ = 2.0, 0.5
-# cL² from the smallest box `System` admits for one link, 40/64², to a box whose other images
+# cL² from the smallest box `System` admits over a segment of β, 40/64², to a box whose other images
 # vanish everywhere but within 2·10⁻³ L of the cell boundary
 const SPREADS = (0.01, 0.02, 0.05, 0.1, 0.3, 1.0, π, 5.0, 10.0, 20.0, 39.0, 40.0, 41.0, 80.0, 160.0, 400.0, 1.0e3, 1.0e4)
 
@@ -49,4 +49,37 @@ end
         worst = max(worst, relative_error(PIMC.torus_log_propagator(x, y, L, λ, t), exact))
     end
     @test worst <= 16eps()
+end
+
+# Every image sum of a system spans a segment of at most β: the windows and worm gaps of the
+# moves span at most M - 1 links, and the closed loop that starts each worldline spans M. A
+# box that `System` admits must therefore have the complete image sum over every segment
+# from one link to β. The boxes run from far below the smallest one admitted to well above,
+# in steps of 2 %.
+@testset "every box System admits sums all images over segments up to β" begin
+    β, M = 1.0, 4
+    τ = β / M
+    admitted = 0
+    worst = 0.0
+    for L in 0.05 * 1.02 .^ (0:90)
+        admits = try
+            System(NoPotential(); N = 1, M = M, β = β, L = L, dim = 1, λ = λ, seed = 1)
+            true
+        catch e
+            e isa ArgumentError || rethrow()
+            false
+        end
+        admits || continue
+        admitted += 1
+        for m in 1:M
+            t = m * τ
+            c = 1 / (4λ * t)
+            for Δ in range(-L / 2, L / 2; length = 41)
+                exact = exact_log_image_sum(Δ, L, c)
+                worst = max(worst, relative_error(PIMC.torus_log_propagator([Δ], [0.0], L, λ, t), exact))
+            end
+        end
+    end
+    @test 0 < admitted < 91
+    @test worst <= 8eps()
 end
