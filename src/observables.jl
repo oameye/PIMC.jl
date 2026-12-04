@@ -1568,7 +1568,7 @@ struct Shell
     rmax::Float64
     function Shell(centre::AbstractVector{<:Real}; rmax::Real, rmin::Real = 0.0)
         isempty(centre) && throw(ArgumentError("the centre of a shell needs at least one coordinate"))
-        all(isfinite, centre) || throw(ArgumentError("the centre of a shell must be finite, got $centre"))
+        all(isfinite, centre) || throw(ArgumentError("every coordinate of the centre of a shell must be finite"))
         0 <= rmin < rmax || throw(ArgumentError("a shell needs 0 ≤ rmin < rmax, got rmin = $rmin, rmax = $rmax"))
         return new(collect(Float64, centre), Float64(rmin), Float64(rmax))
     end
