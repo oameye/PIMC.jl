@@ -100,7 +100,8 @@ and N are limited by the remaining worm moves, as τ_int(E) ≈ τ_int(N) shows.
 ## Consequences
 
 - Grand-canonical chains differ from what they were; canonical chains are bit-identical. Of
-  the golden files only `grand_canonical_N2_M10` is re-recorded.
+  the golden files only the grand-canonical ones, `grand_canonical_N2_M10` and
+  `grand_canonical_lattice_N2_M8`, are re-recorded.
 - `bridge_a`, `old_a` and `pot_a` of the workspace hold M + 1 columns, the walk of a whole
   worldline with its starting bead, and `commit_pairs!` accepts chains of M links.
 - `test/moves/detailed_balance_grand_canonical.jl` tests the step dominating its chain against
