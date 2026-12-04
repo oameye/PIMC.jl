@@ -29,16 +29,17 @@ end
 end
 
 # The scattering length exp(-2π/g0) of g0 = 3 is 0.12, a core that free beads at this
-# density would enter with 28·5·πa²/L² = 0.7 bead pairs per configuration: the two closest
+# density would enter with 45·5·πa²/L² = 0.8 bead pairs per configuration (L = 3.6 is just
+# above the 8√σ that a pair propagator needs at σ = 0.2): the two closest
 # beads of different particles on one slice over the run are never inside it, for canonical
 # and worm moves alike, also when the pair sum stops at the first impossible link.
 @testset "Hard core is never violated, $name" for (name, build) in (
         ("canonical moves", s -> (Displace(0.5), Reshape(4), Permute(4))),
         ("worm moves", worm_moves),
     )
-    g0, L = 3.0, 3.0
+    g0, L = 3.0, 3.6
     a = exp(-2π / g0)
-    s = System(NoPotential(), ContactInteraction(g0; rmax = 1.4, ngrid = 16); N = 8, M = 5, β = 1.0, L, λ = 0.5, seed = 4)
+    s = System(NoPotential(), ContactInteraction(g0; rmax = 1.4, ngrid = 16); N = 10, M = 5, β = 1.0, L, λ = 0.5, seed = 4)
     moves = build(s)
     thermalise!(s, moves; steps = 2_000)
     closest = Inf

@@ -92,3 +92,25 @@ end
     # an interaction without a finite range, such as a harmonic pair in a trap, has no limit
     @test System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 10, β = 1.0, L = 1.0, seed = 1) isa System
 end
+
+# User interactions that forward the one-dimensional hard core: one declares only that it is
+# exact, the other contradicts itself by also declaring that it is not a pair propagator.
+struct ExactOnly <: PIMC.AbstractInteraction end
+struct ExactNotPair <: PIMC.AbstractInteraction end
+const UserHardCore = Union{ExactOnly, ExactNotPair}
+const hard_core = LiebLinigerInteraction(Inf)
+PIMC.pair_action(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
+PIMC.pair_action_derivative(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
+PIMC.is_exact_propagator(::UserHardCore) = true
+PIMC.is_pair_propagator(::ExactNotPair) = false
+
+@testset "An exact propagator is read as a pair propagator" begin
+    @test PIMC.is_pair_propagator(ExactOnly())
+    # two particles moving apart past the antipode never meet: the same reading as the
+    # package's own hard core, whose per-slice reading would cross contact
+    L, o = 1.0, [0.0]
+    a, a′, b, b′ = [0.1], [0.4], o, [-0.3]
+    @test PIMC.link_geometry(ExactOnly(), a, a′, b, b′, zeros(1), L) == PIMC.link_geometry(hard_core, a, a′, b, b′, zeros(1), L)
+    @test System(NoPotential(), ExactOnly(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1) isa System
+    @test_throws ArgumentError System(NoPotential(), ExactNotPair(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1)
+end

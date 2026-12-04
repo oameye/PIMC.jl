@@ -7,7 +7,9 @@ a subtype implements
 
 - `pair_action(U, rr, rr′, dd, τ, λ) -> Float64`: ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)], the logarithm
   of the relative pair propagator over its free counterpart, with `rr = |r|²`, `rr′ = |r′|²`
-  and `dd = |r - r′|²`; `-Inf` where the propagator vanishes;
+  and `dd = |r - r′|²`; `-Inf` where the propagator vanishes, which it does somewhere only
+  if it vanishes on the link that rests at contact, `rr = rr′ = dd = 0` (a hard core
+  contains contact);
 - `pair_action_derivative(U, rr, rr′, dd, τ, λ) -> Float64`: its derivative with respect to τ,
   used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator;
 - optionally `interaction_range(U) -> Float64`: a separation R such that the pair action and
@@ -16,11 +18,13 @@ a subtype implements
   moves skip particle pairs whose worldlines are provably farther apart;
 - optionally `pair_virial(U, rr)` together with `has_virial(U) = true`, which enables
   [`VirialEnergy`](@ref);
-- optionally `is_pair_propagator(U) = true` when `pair_action` is the ratio of a relative
-  pair propagator, a function of one path of the relative coordinate, so that
-  [`link_geometry`](@ref PIMC.link_geometry) reads the link as that path;
 - optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
-  two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action;
+  two-body propagator over one time step, which enables the [`TakahashiImada`](@ref) action
+  and makes `U` a pair propagator;
+- optionally `is_pair_propagator(U) = true` when `pair_action` is the ratio of an
+  approximate relative pair propagator, a function of one path of the relative coordinate,
+  so that [`link_geometry`](@ref PIMC.link_geometry) reads the link as that path (default
+  `is_exact_propagator(U)`);
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
   returns the interaction the sampler evaluates; an interaction that depends on the time
   step (such as a tabulated propagator) is built here from the system's own τ and λ.
@@ -116,10 +120,14 @@ on slice j to r′ on slice j+1, which [`link_geometry`](@ref PIMC.link_geometry
 from the links of the two particles. Such a pair action must be symmetric under exchanging
 `rr` and `rr′` (a propagator is symmetric under reversing its path). A pair potential in the
 primitive approximation, -τ/2 (U(r) + U(r′)), is a function of the separations on each
-slice and is not one. Every interacting `U` with [`is_exact_propagator`](@ref
-PIMC.is_exact_propagator) declares it. Default `false`.
+slice and is not one. An exact two-body propagator is a pair propagator, so the default is
+[`is_exact_propagator`](@ref PIMC.is_exact_propagator)`(U)`: an interaction declares this
+trait only for an approximate pair-product action, and [`System`](@ref) throws an
+`ArgumentError` for an interacting `U` that is exact and not a pair propagator. A
+`System` with a pair propagator needs a box of side L ≥ 8√σ, σ = 2λτ, where the images the
+reading of [`link_geometry`](@ref PIMC.link_geometry) leaves out weigh below e⁻⁸ per link.
 """
-is_pair_propagator(::AbstractInteraction) = false
+is_pair_propagator(U::AbstractInteraction) = is_exact_propagator(U)
 
 """
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
@@ -147,8 +155,8 @@ contact image left out, and not at all for a propagator of range below L/2.
 
 The terms the reading leaves out, the other images of the two links and of contact, carry a
 weight below exp(-L²/(8σ)) per link, with σ = 2λτ, relative to the free weight of a link of
-zero length (`docs/derivations.md` §1): below 2·10⁻⁸ for L ≥ 12√σ, the condition for
-using a pair propagator in a periodic box.
+zero length (`docs/derivations.md` §1): below e⁻⁸ = 3.4·10⁻⁴ for L ≥ 8√σ, which
+[`System`](@ref) requires of a pair propagator, and below 2·10⁻⁸ for L ≥ 12√σ.
 
 For a primitive pair potential r and r′ are the minimum images, the separations at which the
 periodic potential is evaluated, and dd = |Δ|² with Δ the minimum image of r′ - r.
@@ -450,8 +458,6 @@ end
 
 is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
-is_pair_propagator(::ContactInteraction) = true
-is_pair_propagator(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
@@ -522,10 +528,10 @@ In a periodic box the relative link is the difference of the two particles' own 
 against the image of contact nearest to it ([`link_geometry`](@ref PIMC.link_geometry)), so
 one end may lie beyond L/2. The other images of the two links and of contact are left out,
 terms of weight below exp(-L²/(8σ)) per link relative to a link of zero length
-(`docs/derivations.md` §1, §18). The interaction is meant for boxes with L ≥ 12√σ, where
-these are below 2·10⁻⁸. In smaller boxes the error grows fast: the energy of two hard-core
-bosons on a ring at four beads is low by 1.1·10⁻⁴ of itself at L = 8√σ and by 20 % at
-L = 4√σ.
+(`docs/derivations.md` §1, §18). [`System`](@ref) requires L ≥ 8√σ, where these are
+below e⁻⁸ = 3.4·10⁻⁴, and throws an `ArgumentError` in a smaller box, where the error grows
+fast: the energy of two hard-core bosons on a ring at four beads is low by 1.1·10⁻⁴ of
+itself at L = 8√σ and by 20 % at L = 4√σ. At L ≥ 12√σ the terms are below 2·10⁻⁸.
 
 The interaction has no finite range (a crossing link carries a correction at any length),
 so pairs are not pruned, and no pair virial, so [`VirialEnergy`](@ref) is not available.
@@ -544,7 +550,6 @@ function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::F
 end
 
 is_exact_propagator(::LiebLinigerInteraction) = true
-is_pair_propagator(::LiebLinigerInteraction) = true
 
 # Chebyshev coefficients of √π erfcx(z) on [0, 8] in t = (z - 4)/4, the first one halved,
 # computed in 256-bit arithmetic from SpecialFunctions; truncated where the remaining terms

@@ -122,8 +122,10 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
-√(4πλβ), so that the periodic images of a free path over β are summed completely. `L` must
-be a whole multiple of the
+√(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
+pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) at least 8√(2λτ), so
+that the images its pair links leave out weigh below e⁻⁸ per link. `L` must be a whole
+multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
@@ -205,6 +207,24 @@ function check_box(V::AbstractPotential, L::Float64, dim::Int)
     return nothing
 end
 
+# Smallest box side, in units of √σ with σ = 2λτ, for a pair propagator: the images its
+# reading of a link leaves out (`link_geometry`) weigh below exp(-L²/(8σ)) = e⁻⁸ per link
+# there. The energy of two hard-core bosons on a ring is 1.4·10⁻⁴ low at 8√σ, 0.019 at 6√σ
+# and 0.49 at 4√σ (docs/derivations.md §18).
+const PAIR_PROPAGATOR_BOX = 8
+
+# An interaction declared exact is a pair propagator, and a pair propagator needs a box of
+# side at least PAIR_PROPAGATOR_BOX √σ.
+function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
+    interacting(U) || return nothing
+    is_exact_propagator(U) && !is_pair_propagator(U) &&
+        throw(ArgumentError("an interaction with is_exact_propagator is a pair propagator, but is_pair_propagator is false: its links would be read per slice"))
+    is_pair_propagator(U) || return nothing
+    Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
+    L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
+    return nothing
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
@@ -229,6 +249,7 @@ function System(
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
+    check_pair_box(U, Float64(L), step, Float64(λ))
     # A finite range describes a pair through its minimum image, which is unique only below L/2.
     reach = interaction_range(U)
     isfinite(reach) && 2reach >= L &&
@@ -456,6 +477,7 @@ end
 # free closed path from a uniform random point in the extent is redrawn until it fits.
 function place_paths!(s::System, extent::Float64)
     ordered = forbids_crossing(s)
+    core = has_core(s)
     loop = zeros(s.dim, s.M + 1)
     for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
@@ -468,13 +490,17 @@ function place_paths!(s::System, extent::Float64)
                 end
                 levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
-            has_forbidden_link(s, loop, p) || break
+            core && has_forbidden_link(s, loop, p) || break
             (ordered || attempt == PLACEMENT_ATTEMPTS) && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
     return nothing
 end
+
+# Whether some pair link has zero weight: a pair action that vanishes anywhere vanishes on the
+# link resting at contact (`AbstractInteraction`), so without a core no link is checked.
+has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ) == -Inf
 
 # Whether the interaction gives a link through contact zero weight in one dimension, a hard
 # core of point particles: the link from x = √σ to -√σ has pair action -Inf.
@@ -488,7 +514,6 @@ end
 # against a worldline placed before it, such as a bead inside a hard core. The worldlines
 # placed so far close onto themselves.
 function has_forbidden_link(s::System, loop::Matrix{Float64}, p::Int)
-    interacting(s.interaction) || return false
     for q in 1:(p - 1), j in 1:s.M
         j′ = j == s.M ? 1 : j + 1
         rr, rr′, dd = link_geometry(

@@ -111,8 +111,8 @@ depends on the kind of pair action.
   exp(-((μ - c)² - D²/4)/σ) ≤ exp(-(L² - D²)/(4σ)), and the relative link has free weight
   at most exp(-(Δ_p² + Δ_q²)/(4λτ)) ≤ exp(-D²/(4σ)): the product is at most exp(-L²/(4σ)).
   Per coordinate and link, the left-out weight is therefore below exp(-L²/(8σ)) relative to
-  a link of zero length, which is 2·10⁻⁸ at L = 12√σ, the condition for using a pair
-  propagator in a periodic box. For a finite range R < L/2 (`interaction_range`) the terms
+  a link of zero length: e⁻⁸ = 3.4·10⁻⁴ at L = 8√σ, the box `System` requires of a pair
+  propagator (§18), and 2·10⁻⁸ at L = 12√σ. For a finite range R < L/2 (`interaction_range`) the terms
   (ii) vanish and those of (i) need a link longer than L/2 - R.
 
   Keeping every term of (i) instead would replace the factor by Σ_k P_k R(x → x + D + kL),
@@ -2043,10 +2043,12 @@ separation on the two slices instead, two particles that move apart past the ant
 be read through contact, which a hard core forbids: on a ring of L = 1, A going 0.1 → 0.4
 and B going 0 → -0.3 have separations 0.1 and -0.3, but their relative link runs from 0.1
 to 0.7 and never touches contact. The left-out terms weigh below exp(-L²/(8σ)) per link
-(§1), so `LiebLinigerInteraction` is meant for L ≥ 12√σ. For two hard-core bosons at
-β = 1, M = 4, σ = 0.25, the transfer matrix of π on the torus of (x₁, x₂) lies below the
-exact energy by 0.49 at L = 4√σ, 0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ and 2·10⁻⁶ at 9√σ. Read
-from the separations on each slice, the sampled energy at 8√σ is 0.029 low.
+(§1). For two hard-core bosons at β = 1, M = 4, σ = 0.25, the transfer matrix of π on the
+torus of (x₁, x₂) lies below the exact energy by 0.49 at L = 4√σ, 0.019 at 6√σ, 1.4·10⁻⁴ at
+8√σ and 2·10⁻⁶ at 9√σ. Hence `System` requires L ≥ 8√σ of every pair propagator: there the
+bias is below the statistical error of a long run, and below it the bias grows by two orders
+of magnitude per 2√σ. Read from the separations on each slice, the sampled energy at 8√σ is
+0.029 low.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero

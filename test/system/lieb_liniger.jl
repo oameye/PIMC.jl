@@ -23,6 +23,12 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     @test prepare_interaction(U, 1, τ, λ) === U
     @test interaction_range(U) == Inf
     @test is_exact_propagator(U) && is_pair_propagator(U)
+    # a box below 8√σ is refused: at σ = 2λτ = 0.25, L = 4 is the smallest accepted
+    for g in (2.0, Inf)
+        @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 2.0, λ, dim = 1)
+        @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 3.99, λ, dim = 1)
+        @test System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 4.0, λ, dim = 1, seed = 1) isa System
+    end
 end
 
 # Links at |x|, |x′| ≤ 1.5√σ, where the free propagator is not small, on both sides of contact.

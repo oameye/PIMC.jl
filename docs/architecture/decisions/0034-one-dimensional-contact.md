@@ -35,14 +35,18 @@ erfcx lives in SpecialFunctions.
   the end nearer to contact at its minimum image (derivations §1). In one dimension this is
   the image of contact nearest the link, the reading is continuous, and it is unchanged by
   exchanging the particles or reversing the link. Where D equals r′ - r of the per-slice
-  minimum images nothing changes and no rounding is added; every recorded chain is
-  bit-identical. The left-out images weigh below exp(-L²/(8σ)) per link, so the interaction
-  is meant for L ≥ 12√σ, stated in the docstrings.
+  minimum images nothing changes and no rounding is added, so the reading changes no
+  recorded chain. The left-out images weigh below exp(-L²/(8σ)) per link. `System` requires
+  L ≥ 8√σ, σ = 2λτ, of every pair propagator and throws an `ArgumentError` below it: there
+  the left-out weight is below e⁻⁸ = 3.4·10⁻⁴ per link and the energy of two hard-core
+  bosons on a ring 1.4·10⁻⁴ low, against 0.019 at 6√σ and 0.49 at 4√σ (derivations §18).
 - A new trait `is_pair_propagator(U)` says that the pair action is a function of one path
-  of the relative coordinate, and selects that reading. It is separate from
-  `is_exact_propagator`, which says that the action is exact and admits `TakahashiImada`: an
-  approximate pair-product action is a path function too. `ContactInteraction`,
-  `ContactPropagator` and `LiebLinigerInteraction` declare it. A primitive pair potential
+  of the relative coordinate, and selects that reading. An exact two-body propagator is one,
+  so the trait defaults to `is_exact_propagator(U)`, the single declaration of
+  `ContactInteraction`, `ContactPropagator` and `LiebLinigerInteraction`; an approximate
+  pair-product action, a path function too, declares it alone. `System` throws an
+  `ArgumentError` for an interacting `U` declared exact and not a pair propagator, which
+  would be read per slice and mis-weight pairs past the antipode. A primitive pair potential
   keeps the minimum image of each slice, where its periodic potential is evaluated.
 - `hard_core_radius` is deleted. It duplicated the `-Inf` region of `pair_action`, no package
   code read it once the placement evaluates the pair action, and its value 0 for the 1D hard
@@ -85,10 +89,16 @@ Considered and not adopted:
   farther image when |D| is close to L, and the overlap would go unseen.
 - The probability-weighted sum over the relative images, exact for two particles up to the
   images of contact (derivations §1). It needs a pair action for every image with weight and
-  a derivative of the logarithm of a sum on the links the images reach; where L ≥ 12√σ, as
-  required anyway, it changes the weight by less than 2·10⁻⁸ per link.
-- Selecting the reading by `is_exact_propagator`. That trait admits `TakahashiImada`; a user
-  pair-product action that is not exact would get the per-slice reading.
+  a derivative of the logarithm of a sum on the links the images reach; at L ≥ 8√σ, as
+  required anyway, it changes the weight by less than 3.4·10⁻⁴ per link, and by less than
+  2·10⁻⁸ at L ≥ 12√σ.
+- Selecting the reading by `is_exact_propagator` alone. That trait admits `TakahashiImada`;
+  a user pair-product action that is not exact would get the per-slice reading.
+- A separate `is_pair_propagator` with default `false`. A user interaction declaring only
+  `is_exact_propagator` would silently get the per-slice reading, 0.029 low in the energy
+  of two hard-core bosons at L = 8√σ.
+- A bound of 12√σ, the value first stated in the docstrings. It refuses the measured case
+  L = 8√σ, whose bias is below the statistical error of a long run.
 - Always moving the far end r′. The result then depends on the direction of the link, and
   for a link that ends near contact it is read against the δ image farther from it.
 - The link frame for a primitive pair potential as well. Its action would no longer be the
@@ -115,7 +125,8 @@ Considered and not adopted:
 - Two bosons are exact at any M against the Bethe ansatz on a ring and against the
   transfer matrix in a trap; two hard-core bosons equal two free fermions at any τ, and on
   a ring of L = 8√σ, where the pair passes the antipode in one link in five, they match the
-  exact energy to 1.4·10⁻⁴. In smaller boxes the left-out images matter (20 % at L = 4√σ).
+  exact energy to 1.4·10⁻⁴. Smaller boxes, where the left-out images matter (20 % at
+  L = 4√σ), are refused.
   For N > 2 the hard-core pair product is not exact at finite τ (derivations §18);
   the four-body test compares with the Bose-Fermi mapping and states its measured error.
 - In one dimension a hard core allows only the exchanges that move every particle to its
@@ -125,3 +136,6 @@ Considered and not adopted:
   before N reaches the hundreds.
 - Two workloads, `lieb_liniger_N4_M16` and `tonks_N4_M16`, put the 1D interaction under the
   golden, inference, allocation, trim and benchmark checks.
+- The start that redraws whole free paths changes the draw order of the one workload that
+  rejects draws at the start, so `hardcore_N16_M20` is re-recorded; every other recorded
+  chain is bit-identical.
