@@ -1884,7 +1884,8 @@ What is implemented corrects the external potential only:
   (the two "pair primitive" lines of the table). Expanded, Σ_p |F_p|² holds three-body
   terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither the cache of one value per bead nor
   the cache of one value per pair of links, and every move would need a per-slice force
-  cache. That is the second stage (#36).
+  cache. Implemented without a cache, it costs 3 to 6 times the primitive action per step
+  and does not pay for that at the targets an energy study aims for (ADR 0050).
 
 The estimators, by observable:
 
