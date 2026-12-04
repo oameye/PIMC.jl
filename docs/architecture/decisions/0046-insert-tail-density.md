@@ -50,11 +50,13 @@ fixed error. Four seeds each, ranges over the seeds:
 | | measured rms | 0.088 to 0.110 | 0.98 to 0.99 | 3200 to 4110 | 1370 to 1890 |
 | | 1.25 × rms | 0.089 to 0.091 | 1.00 | 2550 to 3130 | 1280 to 1570 |
 | | 1.5 × rms | 0.089 to 0.090 | 1.00 | 2810 to 3700 | 1410 to 1870 |
+| | 2 × rms | 0.088 to 0.089 | 0.98 | 2700 to 3850 | 1290 to 2140 |
 | | uniform | 0.060 to 0.061 | 0.67 to 0.68 | 3210 to 5280 | 1720 to 2350 |
 | μ = 6, ⟨N⟩ = 42.9, rms 1.48 to 1.52 | one particle, 1.04 | 0.030 to 0.037 | 0.82 to 0.85 | 7270 to 11000 | 4470 to 6980 |
 | | measured rms | 0.035 to 0.044 | 1.00 | 7250 to 11500 | 4390 to 7350 |
 | | 1.25 × rms | 0.035 to 0.044 | 1.00 | 8640 to 9790 | 5420 to 6360 |
 | | 1.5 × rms | 0.035 to 0.044 | 1.00 | 7970 to 9820 | 4240 to 5360 |
+| | 2 × rms | 0.035 to 0.044 | 0.98 to 0.99 | 8130 to 10700 | 5360 to 6280 |
 | | uniform | 0.030 to 0.036 | 0.82 to 0.86 | 8230 to 10100 | 5120 to 6380 |
 
 No width does better than the one-particle Gaussian beyond the spread of the seeds, in ⟨N⟩ or
@@ -110,7 +112,7 @@ capacity. At κ = -0.02, capacity 40, ⟨N⟩ was 0.7 at μ = -0.5 and 39.8 to 4
   the most worldlines lie. Where the cloud is Gaussian the type says so with a method.
 - **A tail width set from the cloud measured during thermalisation**, frozen for the
   measurement, or a Thomas-Fermi profile of the measured radius. Both are exact while frozen,
-  but the measurement above shows nothing to gain: widths from 1 to 1.5 times the measured
+  but the measurement above shows nothing to gain: widths from 1 to 2 times the measured
   rms of a contact-interacting cloud of 20 or 43 particles give the same τ_int(N) and τ_int(E)
   as the one-particle Gaussian within the spread of four seeds. A tuned width would add state
   to `OpenClose` and a second tuning rule for no measured gain.
