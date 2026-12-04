@@ -1,0 +1,42 @@
+# 0044: The one-body density matrix between regions, and the Penrose-Onsager fraction
+
+Status: proposed. Extends 0031 (G-sector estimators) within 0040 (new G-sector quantities are built-ins); uses the batch means of 0042.
+
+## Context
+
+`OneBodyDensityMatrix` gives n(|r|), the density matrix at gap one averaged over the position of the pair and over the direction of r, and `CondensateFraction` the occupation of the uniform mode. Both are meaningful for a translation-invariant system only. Two questions need the head and the tail positions themselves:
+
+1. In a trap or a lattice the condensate is the most occupied eigenvector of ρ(x, x′), not the uniform mode (Penrose-Onsager). The fraction is the largest eigenvalue of ρ/N in some basis.
+2. Whether two parts of the system share a phase, for instance neighbouring rings of the ring lattice of the thesis, is the matrix element of ρ between the two regions.
+
+Both are projections of G_M(x, y; τ) on a set of functions φ_k: ρ_kl = ∫∫ φ_k(x) G_M(x, y; τ) φ_l(y) dx dy, estimated by f = φ_k(h) φ_l(t)/(C M) on worms of one link, with the denominator N of the closed samples that `OneBodyDensityMatrix` and `CondensateFraction` already use (docs/derivations.md §12.7). The memory of the error analysis is 512 bytes per point (0042).
+
+## Decision
+
+- **One estimator, `RegionDensityMatrix(s, moves, regions)`**, the matrix ρ_kl/⟨N⟩ in the orthonormal basis of the normalised indicator functions φ_k = 1_{A_k}/√|A_k| of K disjoint regions. A grid of cells is the special case in which the regions tile the box, so the grid and the coherence between regions are one estimator, not two.
+- **Regions are types**: `Cells(nbins)`, the grid of `Density` (cell k is bin k), and a vector of `Shell(centre; rmax, rmin = 0)`, the minimum-image spherical shell: a ball, a ring of a lattice in 2D, a pair of intervals in 1D. The estimator is parametric in the region type (`Cells` or `Vector{Shell}`), so the loop is statically dispatched and trimmable; no `Function` field, no `Symbol`. The constructor checks that the shells have the dimension of the system, lie within the minimum-image cell (rmax ≤ L/2) and are disjoint (apart, or one in the hole of another), so that the indicators are orthonormal and each end lies in at most one region.
+- **Symmetrised and packed.** G_M is symmetric in x and y (time reversal swaps head and tail), so a sample adds [φ_k(h)φ_l(t) + φ_l(h)φ_k(t)]/2 to the upper triangle, K(K + 1)/2 points of one `HistogramAccumulator` with the shared denominator N of the closed samples. The matrix that `distribution` returns is symmetric by construction, which the eigendecomposition needs.
+- **Cost.** Locating the region of an end is one `box_bin` for cells and a scan of the shells for shells, and a sample adds to one point: the cost per sample does not grow with K for cells. Measured on a worm with a gap of one link, allocation-free: 95 ns for 36 and 64 cells and the default 121, 56 ns for three shells, against 96 ns for `OneBodyDensityMatrix` on the same worms (`worm_free_N4_M8`, `worm_N4_M16`, `grand_canonical_N2_M10`). `natural_orbital` costs one eigendecomposition per block: 3 ms for 36 cells, 13 ms for 64, 48 ms for 121.
+- **Normalisation by reuse**: `worm_move`, `check_worm`, `worm_sample_weight` (1/(C M)) and b = N of the closed samples, the internal functions of the other three estimators, so in the grand-canonical ensemble the ratio is Σₙ P(n) ρₙ / Σₙ P(n) n as for n(r) (docs/derivations.md §12.8).
+- **Default grid bounded to 10⁴ points**, as 0042 bounds `Density`: the most cells with K(K + 1)/2 ≤ 10⁴, 140 in 1D, 11² in 2D, 5³ in 3D. An explicit grid or set of shells is used as given.
+- **Readers.** `distribution(ρ) -> (; axis, mean, error)` with K × K matrices; the axis is the cell centres along a coordinate for `Cells`, as for `Density`, and the vector of shells otherwise. `natural_orbital(ρ) -> (; fraction, error, orbital)`: the largest eigenvalue with its error and its unit eigenvector, signed to a positive sum. `LinearAlgebra` becomes a direct dependency for the symmetric eigendecomposition; it is a standard library that QuadGK loads already, and it is called by the reader only, never in the loop.
+- **Jackknife for the eigenvalue.** The largest eigenvalue is a nonlinear function of all points. `jackknife(f, acc)` (internal, next to `estimate` of `HistogramAccumulator`) takes the delete-one-block jackknife over the k complete blocks: its error, and the bias-corrected k θ - (k - 1) θ̄, which removes the 1/n bias by which the largest eigenvalue of a noisy matrix exceeds that of its mean. 0042 named the jackknife as the method for a nonlinear function of several points; this is the first.
+
+## Considered and not adopted
+
+- **ρ(x, x′) on a grid only** (a `Density`-like matrix of nbins^(2d) points). It is the special case of cells. Without regions the coherence of two rings would be summed afterwards from cell elements whose errors are correlated, and a ring is not a union of square cells.
+- **A projection on a user basis of smooth functions** (harmonic-oscillator orbitals for a trap). Dense: a sample adds to all K² points instead of one, and evaluating K functions at each end. On a torus the functions are not orthonormal on the box, so the eigenvalue needs the overlap matrix and a generalised eigenproblem. A trap is served by cells of a fraction of the oscillator length (the tests use 6 cells on a ring of side 3 and 16 on the square torus). Revisit when a trap in 3D needs the fraction to a precision that 125 cells cannot give.
+- **Overlapping regions.** Their indicators are not orthogonal, the matrix would need the overlap |A ∩ B| for the eigenvalue, and an end would add to several points. Disjointness is checked at construction instead.
+- **A `Function` field or a closure for membership.** Forbidden by the coding rules, and a function type parameter per user closure would compile a method per region set.
+- **Error of the eigenvalue by the delta method** (dλ₀ = v₀ᵀ dρ v₀, the batch-means error of the linearised series). It costs one pass and no eigendecompositions, but keeps the 1/n bias, which is of the order of the error squared times K over the gap λ₀ - λ₁ and grows with K.
+- **`estimate(ρ)` for the fraction.** `estimate` of an observable states `effective_samples`, which batch means do not give; a reader with its own field names is clearer than a missing field.
+- **Deleting `CondensateFraction`**, now that a one-cell `RegionDensityMatrix` on a torus gives the same number. It keeps the level-wise blocking of a scalar and its effective sample size, which the comparison tests of 0036 use, and it is the constant-memory reading on a torus. The tests check that both agree chain by chain on the free torus.
+- **Reusing the end regrowth of #119.** The estimator is f(h)g(t), so averaging over regrown ends factorises, Σᵢⱼ aᵢbⱼ φ_k(hᵢ)φ_l(tⱼ) = (Σᵢ aᵢφ_k(hᵢ))(Σⱼ bⱼφ_l(tⱼ)), at a cost linear in the candidates. It applies and is deferred: #119 is not yet merged, and once it is, the regrowth is one function that both estimators call, not a copy. Until then the stored ends are binned.
+
+## Consequences
+
+- The jackknife bias correction assumes that the largest eigenvalue is a smooth function of the matrix, so separated from the next by more than its error. Without a condensate (the ring lattice of norm 65 at V₀ = 6, g = 2 and the thesis density, with no winding in 10⁷ steps and one orbital per site) the eigenvalues are equal within their errors, and the fraction only says that no orbital is macroscopically occupied: two chains of that system gave 0.057 ± 0.005 and 0.036 ± 0.003, the maxima of eight site occupations of about 0.05. The docstring states it.
+
+- Exports `RegionDensityMatrix`, `Cells`, `Shell`, `natural_orbital`. A new kind of region is a new type with `region_count`, `region_volume`, `region_of`, `check_regions` and `region_axis`; these stay internal (0040).
+- `test/observables/region_density_matrix.jl` compares the matrix and the fraction with the exact finite-M matrix of ideal bosons in a trap on a torus, on a free torus (where the fraction equals `CondensateFraction`), between the wells of a periodic potential, and in the grand-canonical ensemble, and checks the calibration of the jackknife error.
+- The workloads `worm_N4_M16` (shells), `worm_free_N4_M8` and `grand_canonical_N2_M10` (cells) measure it, so the inference, allocation, trim and benchmark checks cover it.

@@ -36,6 +36,7 @@ function exercise(s, moves, observables; steps = 2_000)
         observe!(o, s)
         hasmethod(estimate, Tuple{typeof(o)}) && read_out(estimate, o)
         hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
+        hasmethod(natural_orbital, Tuple{typeof(o)}) && read_out(natural_orbital, o)
     end
     for m in moves
         move_size(m), acceptance_rate(m), attempts(m)
@@ -69,6 +70,8 @@ function accepted_observables(s, moves)
         s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
+        s -> RegionDensityMatrix(s, moves),
+        s -> RegionDensityMatrix(s, moves, Cells(4)), s -> RegionDensityMatrix(s, moves, [Shell(zeros(s.dim); rmax = 1.0), Shell(fill(2.0, s.dim); rmax = 1.0)]),
     )
     accepted = Any[]
     for builder in builders
