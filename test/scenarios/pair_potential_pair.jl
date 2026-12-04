@@ -16,12 +16,13 @@ const soft = PairPotentialInteraction(GaussianPairPotential(4.0, 0.5); rmax = 3.
 const rods = PairPotentialInteraction(HardCorePotential(0.4); rmax = 2.0, ngrid = 60)
 
 exact(U; n = 201) = trapped_pair_transfer(τ -> PIMC.prepare_interaction(U, 1, τ, λ), β, M; n, X = 10.0, bosons = true)
+const soft_ref, rods_ref = exact(soft), exact(rods)
 
 # The reference needs to be exact only to well below the statistical errors of about 10⁻²:
 # grids of 151 and 201 points agree to 10⁻⁵.
 @testset "Reference converges in the grid" begin
-    for U in (soft, rods)
-        coarse, fine = exact(U; n = 151), exact(U)
+    for (U, fine) in ((soft, soft_ref), (rods, rods_ref))
+        coarse = exact(U; n = 151)
         @test coarse.energy ≈ fine.energy atol = 1.0e-4
         @test coarse.exchange ≈ fine.exchange atol = 1.0e-4
     end
@@ -39,7 +40,7 @@ end
         ("Reshape-dominated", s -> (Displace(1.0), Reshape(5; weight = 20), Permute(5)), 65),
         ("Permute-dominated", s -> (Displace(1.0), Reshape(5), Permute(5; weight = 20)), 66),
     )
-    ref = exact(soft)
+    ref = soft_ref
     E, C = trapped_run(soft, build, seed)
     @info "Soft Gaussian pair in a trap, $name moves" ref E C
     @test agrees(E, ref.energy)
@@ -49,7 +50,7 @@ end
 end
 
 @testset "Hard rods in a trap, bosons: no exchange" begin
-    ref = exact(rods)
+    ref = rods_ref
     @test ref.exchange < 1.0e-12
     E, C = trapped_run(rods, canonical_moves, 63)
     @info "Hard rods in a trap" ref E C

@@ -14,14 +14,16 @@ include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
 const β, M, λ, a = 1.0, 8, 0.5, 0.5
 const spheres = PairPotentialInteraction(HardCorePotential(a); rmax = 2.6, ngrid = 60, nangle = 24)
 
-exact(; n = 80, ny = 60, lmax = 14) =
-    trapped_pair_transfer_3d(τ -> PIMC.prepare_interaction(spheres, 3, τ, λ), β, M; a, R = 8.0, n, ny, lmax)
+# Tables are built once per τ and shared by every reference.
+const tables = Dict{Float64, PIMC.PairPotentialPropagator}()
+prepared(τ) = get!(() -> PIMC.prepare_interaction(spheres, 3, τ, λ), tables, τ)
+exact(; n = 80, ny = 60, lmax = 14) = trapped_pair_transfer_3d(prepared, β, M; a, R = 8.0, n, ny, lmax)
+const ref = exact()
 
 # The reference needs to be exact only to well below the statistical errors of about 10⁻²:
-# doubling the radii, the angle nodes or raising the partial waves to l = 20 changes it by
+# 1.5 times the radii, twice the angle nodes or partial waves up to l = 20 change it by
 # less than 10⁻⁴.
 @testset "Reference converges" begin
-    ref = exact()
     for finer in (exact(; n = 120), exact(; ny = 120), exact(; lmax = 20))
         @test finer.distinguishable ≈ ref.distinguishable atol = 3.0e-4
         @test finer.bosons ≈ ref.bosons atol = 3.0e-4
@@ -39,7 +41,6 @@ end
         ("Displace-dominated", s -> (Displace(1.0; weight = 20), Reshape(4)), 71),
         ("Reshape-dominated", s -> (Displace(1.0), Reshape(4; weight = 20)), 72),
     )
-    ref = exact()
     E, C = trapped_run(build, seed)
     @info "Hard spheres in a trap, distinguishable, $name moves" ref E
     @test agrees(E, ref.distinguishable)
@@ -50,7 +51,6 @@ end
         ("canonical", canonical_moves, 73),
         ("Permute-dominated", s -> (Displace(1.0), Reshape(4), Permute(4; weight = 20)), 74),
     )
-    ref = exact()
     E, C = trapped_run(build, seed)
     @info "Hard spheres in a trap, bosons, $name moves" ref E C
     @test agrees(E, ref.bosons)
