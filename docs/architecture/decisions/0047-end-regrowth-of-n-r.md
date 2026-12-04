@@ -1,4 +1,4 @@
-# 0041: OneBodyDensityMatrix averages over regrown worm ends
+# 0047: OneBodyDensityMatrix averages over regrown worm ends
 
 Status: accepted. Revises the end-regrowth item that 0031 did not adopt.
 
