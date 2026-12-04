@@ -16,7 +16,8 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     @test_throws ArgumentError LiebLinigerInteraction(0.0)
     @test_throws ArgumentError LiebLinigerInteraction(-1.0)
     @test_throws ArgumentError LiebLinigerInteraction(NaN)
-    @test LiebLinigerInteraction(Inf) isa LiebLinigerInteraction
+    # the hard core is HardRodInteraction(0) (test/system/hard_rods.jl)
+    @test_throws ArgumentError LiebLinigerInteraction(Inf)
     @test_throws ArgumentError prepare_interaction(LiebLinigerInteraction(1.0), 2, τ, λ)
     @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(1.0); N = 2, M = 10, β = 1.0, L = 4.0)
     U = LiebLinigerInteraction(2.0)
@@ -24,15 +25,13 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     @test interaction_range(U) == Inf
     @test is_exact_propagator(U) && is_pair_propagator(U)
     # a box below 8√σ is refused: at σ = 2λτ = 0.25, L = 4 is the smallest accepted
-    for g in (2.0, Inf)
-        @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 2.0, λ, dim = 1)
-        @test_throws ArgumentError System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 3.99, λ, dim = 1)
-        @test System(NoPotential(), LiebLinigerInteraction(g); N = 2, M = 4, β = 1.0, L = 4.0, λ, dim = 1, seed = 1) isa System
-    end
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 2.0, λ, dim = 1)
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 3.99, λ, dim = 1)
+    @test System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 4.0, λ, dim = 1, seed = 1) isa System
 end
 
 # Links at |x|, |x′| ≤ 1.5√σ, where the free propagator is not small, on both sides of contact.
-@testset "pair action against the eigenstate sum, g = $g" for g in (0.3, 2.0, 20.0, 1.0e3, Inf)
+@testset "pair action against the eigenstate sum, g = $g" for g in (0.3, 2.0, 20.0, 1.0e3)
     U = LiebLinigerInteraction(g)
     xs = collect(range(-1.5, 1.5; length = 13)) .* sqrt(σ)
     ρ = line_propagator(g, λ, σ, xs, xs; Λ = 20 * sqrt(σ))
@@ -44,28 +43,15 @@ end
 end
 
 @testset "repulsive: the pair action is never positive" begin
-    for g in (0.1, 2.0, 1.0e6, Inf), x in range(-2, 2; length = 21), y in range(-2, 2; length = 21)
+    for g in (0.1, 2.0, 1.0e6), x in range(-2, 2; length = 21), y in range(-2, 2; length = 21)
         @test pair_action(LiebLinigerInteraction(g), link(x, y)..., τ, λ) <= 0
     end
 end
 
-@testset "hard core: a crossing link has zero weight, a link on one side 1 - exp(-|x||x′|/σ)" begin
-    U = LiebLinigerInteraction(Inf)
-    @test pair_action(U, link(0.2, -0.1)..., τ, λ) == -Inf
-    @test pair_action(U, link(-0.3, 0.0)..., τ, λ) == -Inf
-    @test pair_action(U, link(0.2, 0.3)..., τ, λ) ≈ log1p(-exp(-0.06 / σ))
-    @test pair_action(U, link(-0.2, -0.3)..., τ, λ) ≈ log1p(-exp(-0.06 / σ))
-    # the finite coupling approaches it
-    for (x, y) in ((0.2, 0.3), (0.05, 0.4), (0.2, -0.1))
-        @test exp(pair_action(LiebLinigerInteraction(1.0e9), link(x, y)..., τ, λ)) ≈ exp(pair_action(U, link(x, y)..., τ, λ)) atol = 1.0e-8
-    end
-end
-
-@testset "the τ-derivative is a central difference of the action, g = $g" for g in (0.3, 2.0, 50.0, 1.0e5, Inf)
+@testset "the τ-derivative is a central difference of the action, g = $g" for g in (0.3, 2.0, 50.0, 1.0e5)
     U = LiebLinigerInteraction(g)
     ϵ = 1.0e-6
     for (x, y) in ((0.1, 0.2), (0.1, -0.2), (0.5, 0.05), (-0.3, 0.4), (0.0, 0.3), (1.0, -1.0), (0.02, -0.01))
-        isinf(g) && x * y <= 0 && continue
         args = link(x, y)
         fd = (pair_action(U, args..., τ + ϵ, λ) - pair_action(U, args..., τ - ϵ, λ)) / 2ϵ
         @test pair_action_derivative(U, args..., τ, λ) ≈ fd rtol = 1.0e-6 atol = 1.0e-8
@@ -99,16 +85,6 @@ end
     end
 end
 
-@testset "a hard-core gas starts without crossing worldlines" begin
-    for seed in 1:20
-        s = System(NoPotential(), LiebLinigerInteraction(Inf); N = 6, M = 8, β = 0.5, L = 6.0, dim = 1, seed)
-        r = positions(s)
-        # the order of the particles around the ring is the same on every slice
-        order(j) = circshift(sortperm(r[1, j, :]), 1 - argmin(sortperm(r[1, j, :])))
-        @test all(j -> order(j) == order(1), 1:8)
-    end
-end
-
 # Links whose relative coordinate passes the antipode of a ring of L = 4 between two slices
 # (σ = 0.05), with particle B at rest: read as one link on one side of contact, they carry no
 # correction (the touching probability exp(-|x||x′|/σ) is below e⁻⁴⁰), the same taken
@@ -118,7 +94,7 @@ end
     o = [0.0]
     for (x, x′) in ((0.8, -1.4), (1.0, -1.1), (1.2, -1.3))
         far = x′ + L    # the end farther from contact, moved by one box length
-        for U in (LiebLinigerInteraction(Inf), LiebLinigerInteraction(5.0))
+        for U in (HardRodInteraction(0), LiebLinigerInteraction(5.0))
             forward = link_geometry(U, [x], [x′], o, o, zeros(1), L)
             backward = link_geometry(U, [x′], [x], o, o, zeros(1), L)
             @test all(forward .≈ (x^2, far^2, (far - x)^2))
@@ -130,8 +106,9 @@ end
         @test all(link_geometry(HarmonicInteraction(1.0), [x], [x′], o, o, zeros(1), L) .≈ (x^2, x′^2, (L - abs(x - x′))^2))
     end
     # a link within half the box is read as it is, without further rounding
-    @test link_geometry(LiebLinigerInteraction(Inf), [0.3], [-0.5], o, o, zeros(1), L) === (0.3^2, 0.5^2, (-0.5 - 0.3)^2)
-    @test pair_action(LiebLinigerInteraction(Inf), link_geometry(LiebLinigerInteraction(Inf), [0.3], [-0.5], o, o, zeros(1), L)..., τa, λ) == -Inf
+    hard_core = HardRodInteraction(0)
+    @test link_geometry(hard_core, [0.3], [-0.5], o, o, zeros(1), L) === (0.3^2, 0.5^2, (-0.5 - 0.3)^2)
+    @test pair_action(hard_core, link_geometry(hard_core, [0.3], [-0.5], o, o, zeros(1), L)..., τa, λ) == -Inf
 end
 
 # The relative link is the difference of the two particles' own links, D = Δa - Δb. On a ring
@@ -143,7 +120,7 @@ end
 @testset "the relative link is the difference of the two links" begin
     L, τa = 1.0, 0.01
     σa = 2λ * τa
-    U = LiebLinigerInteraction(Inf)
+    U = HardRodInteraction(0)
     one_link = (0.1^2, 0.7^2, 0.6^2)
     @test all(link_geometry(U, [0.1], [0.4], [0.0], [-0.3], zeros(1), L) .≈ one_link)
     @test all(link_geometry(U, [0.0], [-0.3], [0.1], [0.4], zeros(1), L) .≈ one_link)
@@ -190,44 +167,4 @@ end
     v, dv = closed_form(g, x, x′, τ, λ)
     @test pair_action(U, link(x, x′)..., τ, λ) ≈ v rtol = 1.0e-12
     @test pair_action_derivative(U, link(x, x′)..., τ, λ) ≈ dv rtol = 1.0e-10
-end
-
-# The pair action summed over every pair link of the configuration, through the public API.
-function total_pair_action(s, U, L, λ)
-    r, next, N, M = positions(s), permutation(s), nparticles(s), nslices(s)
-    successor(p, j) = j < M ? (p, j + 1) : (next[p], 1)
-    total = 0.0
-    for j in 1:M, p in 1:(N - 1), q in (p + 1):N
-        (p′, j′), (q′, _) = successor(p, j), successor(q, j)
-        geometry = link_geometry(U, r[:, j, p], r[:, j′, p′], r[:, j, q], r[:, j′, q′], zeros(1), L)
-        total += pair_action(U, geometry..., timestep(s), λ)
-    end
-    return total
-end
-
-# A degenerate hard-core gas, where free closed paths of neighbours cross with certainty,
-# starts from ordered straight worldlines and is a valid configuration of positive weight.
-@testset "a dense hard-core gas constructs, N = $N, L = $L, β = $β, M = $M" for (N, L, β, M) in
-    ((16, 6.0, 1.0, 16), (24, 6.0, 1.0, 16), (16, 8.0, 4.0, 40), (32, 16.0, 1.0, 20))
-    U = LiebLinigerInteraction(Inf)
-    s = System(NoPotential(), U; N, M, β, L, λ, dim = 1, seed = 1)
-    @test PIMC.check_invariants(s)
-    @test isfinite(total_pair_action(s, U, L, λ))
-    moves = canonical_moves(s)
-    thermalise!(s, moves; steps = 200)
-    @test PIMC.check_invariants(s)
-    @test isfinite(total_pair_action(s, U, L, λ))
-end
-
-# A user interaction with a finite core that also forbids crossing in one dimension: ten rods
-# of length 0.5 do not fit on a ring of 4, so no start has positive weight, the ordered one
-# included, and the constructor says so.
-struct HardRod <: PIMC.AbstractInteraction
-    a::Float64
-end
-PIMC.pair_action(U::HardRod, rr, rr′, dd, τ, λ) = rr < U.a^2 || rr′ < U.a^2 ? -Inf : 0.0
-PIMC.pair_action_derivative(::HardRod, rr, rr′, dd, τ, λ) = 0.0
-
-@testset "a start of zero weight throws" begin
-    @test_throws ArgumentError System(NoPotential(), HardRod(0.5); N = 10, M = 8, β = 1.0, L = 4.0, λ, dim = 1, seed = 1)
 end

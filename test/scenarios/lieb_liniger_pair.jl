@@ -23,8 +23,10 @@ exact(g; bosons, n = 201) = trapped_pair(g, β, M; λ, n, X, bosons)
     end
 end
 
+# g = Inf is the hard core, HardRodInteraction(0)
 function trapped_run(g, build, seed; steps = 1_000_000)
-    s = System(HarmonicTrap(1.0), LiebLinigerInteraction(g); N = 2, M, β, L = 16.0, λ, dim = 1, seed, initial_extent = 2.0)
+    U = isinf(g) ? HardRodInteraction(0) : LiebLinigerInteraction(g)
+    s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, λ, dim = 1, seed, initial_extent = 2.0)
     E, C = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s)); steps)
     return estimate(E), estimate(C)
 end

@@ -1,6 +1,6 @@
 # 0034: The one-dimensional contact interaction is `LiebLinigerInteraction(g)`, with g = Inf the hard core
 
-Status: accepted; amends the pair-action geometry of ADR 0022
+Status: accepted; amends the pair-action geometry of ADR 0022; the hard core moved to `HardRodInteraction(0)` by ADR 0058
 
 ## Context
 

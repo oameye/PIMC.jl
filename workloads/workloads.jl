@@ -151,23 +151,31 @@ function grand_canonical_lattice_N2_M8(; seed::Integer = 1234)
 end
 
 # The one-dimensional contact gas on a ring at finite coupling, with the canonical moves, and
-# its hard-core limit with the worm moves: links through contact, links past the antipode,
-# and in the hard core links of zero weight that every move must reject.
+# its hard-core limit, hard rods of length 0, with the worm moves: links through contact,
+# links past the antipode, and in the hard core links of zero weight that every move must
+# reject.
 function lieb_liniger_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(), LiebLinigerInteraction(4.0); N = 4, M = 16, β = 1.0, L = 6.0, dim = 1, seed)
     return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s), WindingNumber(s))
 end
 
 function tonks_N4_M16(; seed::Integer = 1234)
-    s = System(NoPotential(), LiebLinigerInteraction(Inf); N = 4, M = 16, β = 1.0, L = 6.0, dim = 1, seed)
+    s = System(NoPotential(), HardRodInteraction(0); N = 4, M = 16, β = 1.0, L = 6.0, dim = 1, seed)
     moves = (Displace(0.5), Reshape(5), OpenClose(6; sector_weight = 0.1), AdvanceRecede(3), Swap(4))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
+end
+
+# Hard rods of length 0.8 on a ring, with the canonical moves: beads proposed inside a core
+# of finite length and rods that would pass, both of zero weight.
+function hard_rods_N4_M16(; seed::Integer = 1234)
+    s = System(NoPotential(), HardRodInteraction(0.8); N = 4, M = 16, β = 1.0, L = 6.0, dim = 1, seed)
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s), WindingNumber(s))
 end
 
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
-    grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16,
+    grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16,
 )
 
 """A workload after `steps` thermalisation steps."""

@@ -129,6 +129,12 @@ reading of [`link_geometry`](@ref PIMC.link_geometry) leaves out weigh below e�
 """
 is_pair_propagator(U::AbstractInteraction) = is_exact_propagator(U)
 
+# The length of the ring on which the relative coordinate of a pair moves freely along one
+# box side: L for point particles, L - 2a between the two faces of a one-dimensional core of
+# length a. The image of the far face is one the reading of a pair link leaves out, so
+# `System` applies the bound of a pair propagator to this length (`check_pair_box`).
+pair_free_length(::AbstractInteraction, L::Float64) = L
+
 """
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
 
@@ -520,16 +526,15 @@ end
 One-dimensional contact interaction g δ(x₁ - x₂), the Lieb-Liniger gas, with the exact
 two-body propagator as pair action (`docs/derivations.md`, §18). `g` is an energy times a
 length, in the units of the kinetic term λ ∂²; the Lieb-Liniger coupling of
-H = -Σ∂² + 2c Σδ is c = g/(2λ). `g` must be positive, and `g = Inf` is the hard-core
-(Tonks-Girardeau) limit, in which worldlines cannot cross and two bosons are free fermions
-(Bose-Fermi mapping). A [`System`](@ref) with this interaction needs `dim = 1`.
+H = -Σ∂² + 2c Σδ is c = g/(2λ). `g` must be positive and finite. Its limit g → ∞, the
+hard-core (Tonks-Girardeau) gas, is [`HardRodInteraction`](@ref)`(0)`. A [`System`](@ref)
+with this interaction needs `dim = 1`.
 
 With σ = 2λτ, κ = g/(4λ) and a link of the relative coordinate from x to x′, the pair
 action is ln(1 - Q E): the factor E = exp(-(|x||x′| + x x′)/(2σ)) is the probability that the
 free relative link touches contact (1 when it crosses), and Q = √π κ√σ erfcx(κ√σ + (|x| + |x′|)/(2√σ))
-is the fraction of those paths that the δ reflects (1 for the hard core). The action is
-never positive, finite for every link at finite `g`, and `-Inf` for a crossing link at
-`g = Inf`.
+is the fraction of those paths that the δ reflects. The action is never positive and finite
+for every link.
 
 In a periodic box the relative link is the difference of the two particles' own links, read
 against the image of contact nearest to it ([`link_geometry`](@ref PIMC.link_geometry)), so
@@ -546,7 +551,7 @@ so pairs are not pruned, and no pair virial, so [`VirialEnergy`](@ref) is not av
 struct LiebLinigerInteraction <: AbstractInteraction
     g::Float64
     function LiebLinigerInteraction(g::Real)
-        0 < g <= Inf || throw(ArgumentError("g must be positive (Inf for the hard core), got $g"))
+        0 < g < Inf || throw(ArgumentError("g must be positive and finite, got $g; the hard core g = Inf is HardRodInteraction(0)"))
         return new(Float64(g))
     end
 end
@@ -621,7 +626,6 @@ end
 function pair_action(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
     a = contact_exponent(rr, rr′, dd, σ)
-    isinf(U.g) && return log(-expm1(-a))   # 1 - E; -Inf for a crossing link
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, _ = reflection_terms(w + u)
@@ -634,10 +638,6 @@ end
 function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
     a = contact_exponent(rr, rr′, dd, σ)
-    if isinf(U.g)
-        a > 0 || return 0.0   # a crossing link has zero weight and is never sampled
-        return -2λ * (a / σ) / expm1(a)
-    end
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, h′ = reflection_terms(w + u)
@@ -647,4 +647,80 @@ function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ
     dP = w / (2σ) * (h′ - 4u * h)        # ∂P/∂σ
     dF = E * (dP - a / σ * Q)            # ∂F/∂σ, with ∂E/∂σ = E a/σ
     return 2λ * dF / F                   # ∂σ/∂τ = 2λ
+end
+
+"""
+    HardRodInteraction(a)
+
+One-dimensional hard rods of length `a ≥ 0`: two particles cannot come closer than `a`, and
+`a = 0` is the hard-core point gas, the g → ∞ limit of [`LiebLinigerInteraction`](@ref)
+(Tonks-Girardeau). The pair action is that of the exact two-body propagator
+(`docs/derivations.md` §18). Outside the core the relative coordinate is free, and the wall
+at |x| = a is a node: by the method of images about the wall, for a link from x to x′ on one
+side of contact,
+
+    ρ(x, x′) = ρ₀(x - x′) - ρ₀(|x| + |x′| - 2a),   ln(ρ/ρ₀) = ln(1 - exp(-(|x| - a)(|x′| - a)/σ)),
+
+with σ = 2λτ, and ρ = 0 for a link with an end inside the core, |x| ≤ a, or one that crosses
+contact. The moves accept a proposal with the pair weights Π (ρ/ρ₀) of its links, so a
+proposal that puts a bead inside a core or lets two rods pass is rejected. A
+[`System`](@ref) with this interaction needs `dim = 1`.
+
+The rods map onto hard points in the reduced length L - N a, the gaps between neighbours
+(Tonks): on a ring the spectrum is that of N free fermions on a ring of length L - N a
+whose momenta are twisted by the total momentum K, kⱼ (L - N a) = 2π Iⱼ - K a (Iⱼ integer
+for odd N, half-integer for even N), so for a > 0 the energy differs from that of hard
+points on L - N a. For two rods the pair-product weight is the exact propagator; for
+N > 2 it carries the error of the hard-core pair product when three rods meet within √σ
+(`docs/derivations.md` §18).
+
+In a periodic box the relative link is read as for every pair propagator
+([`link_geometry`](@ref PIMC.link_geometry)). The relative coordinate of a pair moves on a
+ring of length L - 2a between the two faces of the core, and the image of the far face,
+left out, weighs exp(-(L - 2a)²/(4σ)) per link at the antipode, so [`System`](@ref) requires
+L - 2a ≥ 8√σ, the bound of every pair propagator on the free length. The rods must fit:
+the worldlines start straight and ordered at spacing 2 `initial_extent`/N, and N a at least
+the box side (or that spacing at most `a`) throws an `ArgumentError`. The interaction has no
+finite range and no pair virial.
+"""
+struct HardRodInteraction <: AbstractInteraction
+    a::Float64
+    function HardRodInteraction(a::Real)
+        0 <= a < Inf || throw(ArgumentError("the rod length a must be non-negative and finite, got $a"))
+        return new(Float64(a))
+    end
+end
+
+function prepare_interaction(U::HardRodInteraction, dim::Int, ::Float64, ::Float64)
+    dim == 1 || throw(ArgumentError("HardRodInteraction needs dim = 1, got $dim"))
+    return U
+end
+
+is_exact_propagator(::HardRodInteraction) = true
+pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
+
+# b = (|x| - a)(|x′| - a)/σ for a link on one side of contact with both ends outside the
+# core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. The side is read from the squared lengths, as in
+# `contact_exponent`. At a = 0 it is |x||x′|/σ.
+@inline function rod_exponent(a::Float64, rr, rr′, dd, σ)
+    rr + rr′ > dd || return 0.0
+    gap, gap′ = sqrt(rr) - a, sqrt(rr′) - a
+    gap > 0 && gap′ > 0 || return 0.0
+    return a == 0 ? sqrt(rr * rr′) / σ : gap * gap′ / σ
+end
+
+# ln(1 - e⁻ᵇ), -Inf for a link of zero weight (b = 0). Enters the acceptance of every move
+# through the change of the summed pair action, exp(ΔS_pair).
+function pair_action(U::HardRodInteraction, rr, rr′, dd, τ, λ)
+    b = rod_exponent(U.a, rr, rr′, dd, 2λ * τ)
+    return log(-expm1(-b))
+end
+
+# ∂τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b), with ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ. A link of zero
+# weight is never sampled; its derivative is returned as 0.
+function pair_action_derivative(U::HardRodInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    b = rod_exponent(U.a, rr, rr′, dd, σ)
+    b > 0 || return 0.0
+    return -2λ * (b / σ) / expm1(b)
 end

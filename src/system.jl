@@ -141,8 +141,8 @@ Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` 
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
 [-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
-inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing (the
-hard core of [`LiebLinigerInteraction`](@ref)`(Inf)`), the worldlines instead start
+inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing
+([`HardRodInteraction`](@ref)), the worldlines instead start
 straight, each at one point, in order at spacing 2 initial_extent/N. A start that keeps a
 pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
 `ArgumentError`. By
@@ -225,7 +225,8 @@ end
 const PAIR_PROPAGATOR_BOX = 8
 
 # An interaction declared exact is a pair propagator, and a pair propagator needs a box of
-# side at least PAIR_PROPAGATOR_BOX √σ.
+# side at least PAIR_PROPAGATOR_BOX √σ, and as much free length beside a core
+# (`pair_free_length`).
 function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
     interacting(U) || return nothing
     is_exact_propagator(U) && !is_pair_propagator(U) &&
@@ -233,6 +234,8 @@ function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Flo
     is_pair_propagator(U) || return nothing
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
     L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
+    Lfree = pair_free_length(U, L)
+    Lfree >= Lmin || throw(ArgumentError("the box side L = $L leaves a pair a free length of $Lfree beside its core, too small at τ = $τ: it must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the image of the far face of the core weighs below e⁻¹⁶ per link"))
     return nothing
 end
 
@@ -515,7 +518,7 @@ end
 has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ) == -Inf
 
 # Whether the interaction gives a link through contact zero weight in one dimension, a hard
-# core of point particles: the link from x = √σ to -√σ has pair action -Inf.
+# core of points or rods: the link from x = √σ to -√σ has pair action -Inf.
 function forbids_crossing(s::System)
     s.dim == 1 && interacting(s.interaction) || return false
     σ = 2s.λ * s.τ

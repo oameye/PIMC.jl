@@ -105,7 +105,7 @@ end
 struct ExactOnly <: PIMC.AbstractInteraction end
 struct ExactNotPair <: PIMC.AbstractInteraction end
 const UserHardCore = Union{ExactOnly, ExactNotPair}
-const hard_core = LiebLinigerInteraction(Inf)
+const hard_core = HardRodInteraction(0)
 PIMC.pair_action(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
 PIMC.pair_action_derivative(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
 PIMC.is_exact_propagator(::UserHardCore) = true
