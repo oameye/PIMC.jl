@@ -48,7 +48,7 @@ end
     n = ParticleNumber(canonical)
     measure!(canonical, canonical_moves(canonical), (n,); steps = 100)
     @test estimate(n).mean == 2 && estimate(n).error == 0
-    @test distribution(n) == (0:2, [0.0, 0.0, 1.0])
+    @test distribution(n) == (; axis = 0:2, mean = [0.0, 0.0, 1.0], error = [0.0, 0.0, 0.0])
     @test_throws ArgumentError distribution(ParticleNumber(s))
     @test_throws ArgumentError estimate(Compressibility(s))
 end

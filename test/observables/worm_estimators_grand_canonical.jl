@@ -23,7 +23,7 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
         thermalise!(s, moves; steps = 20_000)
         G, f, n = GreensFunction(s, moves), CondensateFraction(s, moves), OneBodyDensityMatrix(s, moves; nbins)
         measure!(s, moves, (G, f, n); steps = 400_000, every = 5)
-        vcat(last(distribution(G)), estimate(f).mean, last(distribution(n)))
+        vcat(distribution(G).mean, estimate(f).mean, distribution(n).mean)
     end
 
     Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), capacity)

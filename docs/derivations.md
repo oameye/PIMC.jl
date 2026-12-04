@@ -1664,6 +1664,46 @@ series, a ratio with a constant denominator and one of independent series) and `
 the mean and over chains with exact finite-M references, the pulls are calibrated where
 n_eff is a few hundred, and far too wide where n_eff is below 40.
 
+**Errors of a histogram (`distribution`).** Every point of a histogram or profile is a ratio
+of two averages, Rᵢ = ⟨aᵢ⟩/⟨bᵢ⟩: the samples of a bin over a normalisation that is the sample
+count (`Density`, `ParticleNumber`), the total of the histogram per sample
+(`PairDistance`, `PermutationCycles`, `WindingNumber`), the count or the particle number of
+the closed samples (`GreensFunction`, `OneBodyDensityMatrix`, §12.7), or a density of the same
+bin (the local superfluid fractions, §14 and §15). The error of Rᵢ is that of the linearised
+series (aᵢ - Rᵢ bᵢ)/⟨bᵢ⟩, as above. Blocking every point at every level would cost a push per
+point and sample, whether or not the sample reached the point, and 160 numbers per point. The
+histogram is instead summed into 64 consecutive blocks of equal length: when all are complete,
+neighbours are merged in pairs and the length doubles (batch means with a doubling block
+length). The run then ends with k complete blocks, 32 ≤ k ≤ 63, each of m = n/k samples, and
+a block being filled, of length f m with 0 ≤ f < 1. With Aᵢₗ and Bᵢₗ the sums of block l, Rᵢ
+the ratio of the sums over every sample and zₗ = Aᵢₗ - Rᵢ Bᵢₗ, the zₗ sum to zero over all
+blocks. Once m is much longer than τ_int, zₗ is independent across blocks with variance
+proportional to the block length, σ_b² for a complete block and f σ_b² for the one being
+filled, and
+
+    σ_b² ≈ [Σ_{l ≤ k} zₗ² + z_{k+1}²/f] / (k' - 1),    error(Rᵢ)² = (k + f) σ_b² / (Σₗ Bᵢₗ)²,
+
+with k' = k + 1 blocks when f > 0 and k' = k otherwise: the weighted variance of k' block
+sums of known relative lengths, about their mean, which is zero. The mean and the error rest
+on the same samples: dropping the block being filled from the error alone would report a
+point reached only there with error zero. A block being filled that is shorter than τ_int
+has a variance below f σ_b², so its weight 1/f overstates its spread, never understates it.
+This is the coarsest level of the blocking above, the one with 32 to 63 blocks, which the
+blocked error of a scalar also includes in its maximum: once n/k is much longer than τ_int the
+block means are independent and the pulls follow Student's t with k - 1 degrees of freedom,
+of variance (k - 1)/(k - 3), 1.03 to 1.07, or about k degrees of freedom with a block
+being filled. A sample costs its additions to the current block
+and nothing else, so the hot path is that of a histogram of means; merging costs 64 histograms
+once per doubling. The run cannot tell from the block means alone whether n/k exceeds τ_int,
+so no effective sample size is reported per point; the scalar `estimate` of the same chain
+states it. A point whose denominator sums to zero, a bin no sample reached, reports zero
+with error zero.
+
+Validated by `test/observables/distribution_errors.jl`: over AR(1) series with exact bin
+probabilities and conditional means, and over chains with exact finite-M densities, cycle
+fractions, Green's functions and one-body density matrices, one pull per replica, the pulls
+are calibrated, while the error of independent samples is far too small.
+
 ## 17. Fourth-order action (`TakahashiImada`)
 
 The primitive action of §1 comes from exp(-τH) ≈ exp(-τV/2) exp(-τT) exp(-τV/2) with

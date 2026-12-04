@@ -45,7 +45,7 @@ measure!(s, moves, obs; steps = 300_000)    # move sizes frozen
 
 estimate(obs.E)         # (; mean, error, effective_samples)
 estimate(obs.cycles)    # fraction of particles in exchange cycles
-distribution(obs.n)     # (bin centres, number density)
+distribution(obs.n)     # (; axis, mean, error): bin centres, number density and its error
 ```
 
 See the [`examples`](examples) folder for complete scripts, and [`docs/derivations.md`](docs/derivations.md) for the theory behind every move and estimator.

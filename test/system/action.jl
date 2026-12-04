@@ -103,6 +103,7 @@ end
     nbins = 6
     d = Density(s; nbins)
     observe!(d, s)
+    observe!(d, s)          # two identical samples, as `distribution` needs two
     _, n = distribution(d)
     counts = zeros(nbins, nbins)
     for p in 1:2, j in 1:8

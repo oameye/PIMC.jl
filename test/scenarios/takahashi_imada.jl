@@ -136,7 +136,7 @@ end
     batches = map(1:20) do _
         d = Density(s; nbins)
         measure!(s, moves, (d,); steps = 100_000)
-        last(distribution(d))
+        distribution(d).mean
     end
     mean = sum(batches) / length(batches)
     error = sqrt.(sum(b -> (b .- mean) .^ 2, batches) / (length(batches) * (length(batches) - 1)))

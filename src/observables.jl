@@ -213,24 +213,33 @@ function virial_energy(s::System)
 end
 
 """
-    Density(s; nbins = 100)
+    Density(s; nbins)
 
 Histogram of bead positions on a regular grid of `nbins` per dimension over the box. Under
 the [`TakahashiImada`](@ref) action every bead is binned at x + (τ²λ/6)∇V(x).
-`distribution(d)` returns the bin-centre axes and the number density, which integrates to N.
+`distribution(d)` returns the bin-centre axes and the number density, which integrates to N,
+with its error.
+
+The histogram holds `nbins^dim` points, and its error analysis keeps 64 block histograms of
+that size (`HistogramAccumulator`), 512 bytes per point. The default `nbins` keeps the grid at
+no more than 10⁴ points: 100 per axis in one and two dimensions, 21 in three (9261 points),
+⌊10^(4/dim)⌋ in general, about 5 MB. An `nbins` given explicitly is used as given up to 10⁶
+points, 512 MB: `nbins = 64` in three dimensions takes 134 MB, and a larger grid throws an
+`ArgumentError`.
 """
-mutable struct Density
-    const nbins::Int
-    const dim::Int
-    const L::Float64
-    const M::Int
-    const counts::Vector{Float64}
-    samples::Int
+struct Density
+    nbins::Int
+    dim::Int
+    L::Float64
+    M::Int
+    acc::HistogramAccumulator   # nbins^dim points over one shared denominator, the samples
 end
 
-function Density(s::System; nbins::Integer = 100)
-    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    return Density(Int(nbins), s.dim, s.L, s.M, zeros(Int(nbins)^s.dim), 0)
+"""Default bins per axis of `Density`: at most 100, and at most 10⁴ points in `dim` dimensions."""
+default_density_bins(dim::Int) = min(100, floor(Int, 1.0e4^(1 / dim)))
+
+function Density(s::System; nbins::Integer = default_density_bins(s.dim))
+    return Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(grid_points(nbins, s.dim)))
 end
 
 function check_observable(h::Density, s::System)
@@ -245,13 +254,15 @@ function observe!(h::Density, s::System)
     # read once: N lives in a Ref, which the compiler reloads after every store to the
     # histogram unless it is a local
     N = nparticles(s)
+    weight = 1 / (h.M * (h.L / h.nbins)^h.dim)
     for j in 1:s.M
         x = observed_slice(s, j)
         for p in 1:N
-            h.counts[box_bin(x, p, h.L, h.nbins)] += 1
+            add_numerator!(h.acc, box_bin(x, p, h.L, h.nbins), weight)
         end
     end
-    h.samples += 1
+    add_denominator!(h.acc, 1, 1.0)
+    end_sample!(h.acc)
     return nothing
 end
 
@@ -278,26 +289,31 @@ function box_bin_centres(L::Float64, nbins::Int)
 end
 
 """
-    distribution(o) -> (axis, values)
+    distribution(o) -> (; axis, mean, error)
 
-The histogram an observable has accumulated, as bin centres and normalised values. Throws an
-`ArgumentError` before the first sample. The scalar summary of an observable, with its
+The histogram or profile an observable has accumulated: the axis of its points (bin
+centres, times, lengths), the normalised value at each point, and the standard error of each
+value, corrected for autocorrelation by batch means over 32 to 63 blocks of the run
+(`HistogramAccumulator`). A value that is a ratio of two averages, a histogram normalised by
+its total or a profile by a density, has the error of the ratio, covariance included. The
+errors of different points are correlated through the shared configurations and the
+normalisation. Destructuring into two names reads the axis and the values. Throws an
+`ArgumentError` with fewer than two samples. The scalar summary of an observable, with its
 error, is [`estimate`](@ref).
 """
 function distribution end
 
 """
-    distribution(d::Density) -> (axis, n)
+    distribution(d::Density) -> (; axis, mean, error)
 
 Bin centres along each coordinate (the same for every dimension) and the number density on
-the `nbins^dim` grid as a vector in column-major order, so that
-`reshape(n, ntuple(_ -> length(axis), dim))` is `n[i₁, …, i_dim]`. It is normalised so that
-its integral over the box is the particle number.
+the `nbins^dim` grid as a vector in column-major order, with its error, so that
+`reshape(mean, ntuple(_ -> length(axis), dim))` is `n[i₁, …, i_dim]`. It is normalised so
+that its integral over the box is the particle number.
 """
 function distribution(h::Density)
-    h.samples > 0 || throw(ArgumentError("no samples taken"))
-    Δ = h.L / h.nbins
-    return box_bin_centres(h.L, h.nbins), h.counts ./ (h.samples * h.M * Δ^h.dim)
+    mean, error = estimate(h.acc)
+    return (; axis = box_bin_centres(h.L, h.nbins), mean, error)
 end
 
 """
@@ -307,19 +323,18 @@ Histogram of minimum-image pair distances over all slices and pairs, and the mea
 pair distance ⟨|rₚ - r_q|²⟩ per configuration. Under the [`TakahashiImada`](@ref) action
 every bead is read at x + (τ²λ/6)∇V(x). `estimate(g)` returns the mean square
 distance with its error; `distribution(g)` returns bin centres and the normalised
-distance distribution.
+distance distribution with its error.
 """
 struct PairDistance
-    nbins::Int
     rmax::Float64
-    counts::Vector{Float64}
+    profile::HistogramAccumulator   # nbins points over one shared denominator, the pairs counted
     acc::BinningAccumulator
 end
 
 function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
-    g = PairDistance(Int(nbins), Float64(rmax), zeros(Int(nbins)), BinningAccumulator())
+    g = PairDistance(Float64(rmax), HistogramAccumulator(Int(nbins)), BinningAccumulator())
     check_observable(g, s)
     return g
 end
@@ -331,18 +346,25 @@ function check_observable(::PairDistance, s::System)
 end
 
 function observe!(g::PairDistance, s::System)
-    Δ = g.rmax / g.nbins
-    total = 0.0
-    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; i ≥ 1 as rr ≥ 0
+    nbins = npoints(g.profile)
+    Δ = g.rmax / nbins
+    total, counted = 0.0, 0
+    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; the bin i ≥ 1 as
+    # rr ≥ 0, and i ≤ nbins is checked before it is added
     @inbounds for j in 1:s.M
         x = observed_slice(s, j)
         for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
             rr = squared_distance(view(x, :, p), view(x, :, q), s.L)
             total += rr
             i = floor(Int, sqrt(rr) / Δ) + 1
-            i <= length(g.counts) && (g.counts[i] += 1)
+            if i <= nbins
+                add_numerator!(g.profile, i, 1 / Δ)
+                counted += 1
+            end
         end
     end
+    add_denominator!(g.profile, 1, Float64(counted))
+    end_sample!(g.profile)
     push!(g.acc, total / (s.M * nparticles(s) * (nparticles(s) - 1) ÷ 2))
     return nothing
 end
@@ -350,18 +372,18 @@ end
 estimate(g::PairDistance) = estimate(g.acc)
 
 """
-    distribution(g::PairDistance) -> (r, P)
+    distribution(g::PairDistance) -> (; axis, mean, error)
 
-Bin centres and the probability density of the pair distance (per pair and slice),
-conditioned on a distance below `rmax`: pairs farther apart are not counted. On the torus
-distances reach L√dim/2, so the default `rmax = L/2` cuts off the corners of the box.
+Bin centres r and the probability density P(r) of the pair distance (per pair and slice),
+conditioned on a distance below `rmax`, with its error: pairs farther apart are not counted.
+On the torus distances reach L√dim/2, so the default `rmax = L/2` cuts off the corners of
+the box. Throws an `ArgumentError` when no pair was ever closer than `rmax`.
 """
 function distribution(g::PairDistance)
-    length(g.acc) > 0 || throw(ArgumentError("no samples taken"))
-    Δ = g.rmax / g.nbins
-    r = range(Δ / 2; step = Δ, length = g.nbins)
-    total = sum(g.counts)
-    return r, total > 0 ? g.counts ./ (total * Δ) : copy(g.counts)
+    mean, error = estimate(g.profile)
+    nbins = npoints(g.profile)
+    Δ = g.rmax / nbins
+    return (; axis = range(Δ / 2; step = Δ, length = nbins), mean, error)
 end
 
 """
@@ -369,16 +391,16 @@ end
 
 Distribution of permutation cycle lengths. `estimate(c)` returns the fraction of particles
 in exchange cycles (length ≥ 2) with its error; `distribution(c)` returns the lengths
-1..N and the fraction of particles in cycles of each length.
+1..N and the fraction of particles in cycles of each length, with its error.
 """
 struct PermutationCycles
-    counts::Vector{Float64}
+    profile::HistogramAccumulator   # N points over one shared denominator, N per sample
     acc::BinningAccumulator
     visited::Vector{Bool}
 end
 
 function PermutationCycles(s::System)
-    c = PermutationCycles(zeros(nparticles(s)), BinningAccumulator(), fill(false, nparticles(s)))
+    c = PermutationCycles(HistogramAccumulator(nparticles(s)), BinningAccumulator(), fill(false, nparticles(s)))
     check_observable(c, s)
     return c
 end
@@ -401,9 +423,11 @@ function observe!(c::PermutationCycles, s::System)
             len += 1
             q = s.next[q]
         end
-        c.counts[len] += len
+        add_numerator!(c.profile, len, Float64(len))
         len >= 2 && (exchanged += len)
     end
+    add_denominator!(c.profile, 1, Float64(nparticles(s)))
+    end_sample!(c.profile)
     push!(c.acc, exchanged / nparticles(s))
     return nothing
 end
@@ -411,13 +435,14 @@ end
 estimate(c::PermutationCycles) = estimate(c.acc)
 
 """
-    distribution(c::PermutationCycles) -> (lengths, fractions)
+    distribution(c::PermutationCycles) -> (; axis, mean, error)
 
-The cycle lengths 1..N and the fraction of particles in permutation cycles of each length.
+The cycle lengths 1..N and the fraction of particles in permutation cycles of each length,
+with its error.
 """
 function distribution(c::PermutationCycles)
-    length(c.acc) > 0 || throw(ArgumentError("no samples taken"))
-    return eachindex(c.counts), c.counts ./ sum(c.counts)
+    mean, error = estimate(c.profile)
+    return (; axis = 1:npoints(c.profile), mean, error)
 end
 
 """
@@ -527,7 +552,7 @@ and the distribution within -wmax..wmax is exact for every wmax.
 """
 struct WindingNumber
     wmax::Int
-    counts::Vector{Float64}   # 2 wmax + 1: windings -wmax..wmax, over all coordinates
+    profile::HistogramAccumulator  # 2 wmax + 1 points, windings -wmax..wmax over all coordinates; one shared denominator
     total::Vector{Float64}    # dim: link displacement sums of the current sample
     work::Vector{Float64}     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
     scratch::Vector{Float64}  # as work
@@ -544,7 +569,7 @@ winding_span(s::System) = 2 * capacity(s) * s.M * image_reach(s.L, 1 / (4 * s.λ
 function WindingNumber(s::System; wmax::Integer = 8)
     wmax >= 0 || throw(ArgumentError("wmax must be non-negative"))
     span = winding_span(s)
-    return WindingNumber(Int(wmax), zeros(2 * Int(wmax) + 1), zeros(s.dim), zeros(span), zeros(span), BinningAccumulator())
+    return WindingNumber(Int(wmax), HistogramAccumulator(2 * Int(wmax) + 1), zeros(s.dim), zeros(span), zeros(span), BinningAccumulator())
 end
 
 function check_observable(w::WindingNumber, s::System)
@@ -557,14 +582,18 @@ function observe!(w::WindingNumber, s::System)
     reach = winding_sum!(w.total, s)
     push!(w.acc, mean_square_winding(GlobalWinding(), w.total, s, reach))
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
+    counted = 0.0
     for d in eachindex(w.total)
         nearest = round(Int, w.total[d] / s.L)
-        if exact
-            abs(nearest) <= w.wmax && (w.counts[nearest + w.wmax + 1] += 1)
-        else
-            count_windings!(w, s, d, nearest)
+        if !exact
+            counted += count_windings!(w, s, d, nearest)
+        elseif abs(nearest) <= w.wmax
+            add_numerator!(w.profile, nearest + w.wmax + 1, 1.0)
+            counted += 1
         end
     end
+    add_denominator!(w.profile, 1, counted)
+    end_sample!(w.profile)
     return nothing
 end
 
@@ -575,7 +604,8 @@ distribution of every link. The convolution is held on W - W⁰, whose range gro
 most the image reach per link and so never leaves the buffers (`winding_span`): no weight
 is dropped on the way, and the windings outside -wmax..wmax are left out only at the end.
 The range carried is trimmed of exact zeros at each link (`spread_over_images!`), so its
-length follows the spread of the distribution, not the N M reach the buffers allow.
+length follows the spread of the distribution, not the N M reach the buffers allow. Returns
+the weight added, that of the windings within -wmax..wmax.
 """
 function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
     checkbounds(s.r, d, :, :)
@@ -592,27 +622,31 @@ function count_windings!(w::WindingNumber, s::System, d::Int, nearest::Int)
         lo, hi = spread_over_images!(to, from, lo, hi, Δ, s.L, c, reach)
         from, to = to, from
     end
-    for (i, W) in zip(eachindex(w.counts), (-w.wmax):w.wmax)
+    added = 0.0
+    for (i, W) in enumerate((-w.wmax):w.wmax)
         k = centre + W - nearest
-        lo <= k <= hi && (w.counts[i] += from[k])
+        if lo <= k <= hi
+            add_numerator!(w.profile, i, from[k])
+            added += from[k]
+        end
     end
-    return nothing
+    return added
 end
 
 estimate(w::WindingNumber) = estimate(w.acc)
 
 """
-    distribution(w::WindingNumber) -> (windings, P)
+    distribution(w::WindingNumber) -> (; axis, mean, error)
 
 The windings -wmax..wmax and the probability of each along one coordinate, averaged over the
-coordinates and conditioned on |W| ≤ wmax: larger windings are not counted. The average over
-the coordinates is the distribution along each of them only when the system is isotropic;
-otherwise it mixes coordinates whose windings differ.
+coordinates and conditioned on |W| ≤ wmax, with its error: larger windings are not counted.
+The average over the coordinates is the distribution along each of them only when the system
+is isotropic; otherwise it mixes coordinates whose windings differ. Throws an
+`ArgumentError` when no winding within -wmax..wmax was ever sampled.
 """
 function distribution(w::WindingNumber)
-    length(w.acc) > 0 || throw(ArgumentError("no samples taken"))
-    total = sum(w.counts)
-    return (-w.wmax):w.wmax, total > 0 ? w.counts ./ total : copy(w.counts)
+    mean, error = estimate(w.profile)
+    return (; axis = (-w.wmax):w.wmax, mean, error)
 end
 
 """
@@ -642,7 +676,10 @@ temperature, also for ideal bosons.
 `WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
 no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
 the local superfluid fraction ρ_s(r)/ρ(r) on the regular grid of `nbins` per coordinate
-over the box that [`Density`](@ref) uses, which `distribution(f)` returns. The local
+over the box that [`Density`](@ref) uses, which `distribution(f)` returns. Its error analysis
+keeps 64 block histograms of the local weight and 64 of the density, 1024 bytes per point of
+the `nbins^dim` grid: `nbins = 21` in three dimensions takes 9.5 MB, `nbins = 100` 1 GB, and a
+grid of more than 10⁶ points throws an `ArgumentError`. The local
 superfluid density is the winding analogue of the local area estimator of Draeger and
 Ceperley for droplets (docs/derivations.md §14), the correlation of the total winding with
 the displacements of the links that leave the beads at r,
@@ -680,8 +717,7 @@ link are evaluated once for the global and the local estimate.
 struct LocalWinding
     nbins::Int
     L::Float64
-    numerator::Vector{Float64}    # nbins^dim: local superfluid weight, summed over samples
-    denominator::Vector{Float64}  # nbins^dim: beads per slice, summed over samples
+    profile::HistogramAccumulator # nbins^dim points: local superfluid weight over beads per slice, per bin
     mean::Vector{Float64}         # dim: E[W | X] of the current sample
     first::Matrix{Float64}        # dim × N M: ⟨X_l⟩ of each link of the current sample
     spread::Vector{Float64}       # N M: Σ_a Var(X_la) of each link of the current sample
@@ -689,10 +725,9 @@ struct LocalWinding
 end
 
 function LocalWinding(s::System, nbins::Integer)
-    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    bins, links = Int(nbins)^s.dim, nparticles(s) * s.M
+    bins, links = grid_points(nbins, s.dim), nparticles(s) * s.M
     return LocalWinding(
-        Int(nbins), s.L, zeros(bins), zeros(bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
+        Int(nbins), s.L, HistogramAccumulator(bins; denominators = bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
     )
 end
 
@@ -717,7 +752,7 @@ function check_observable(f::WindingSuperfluidFraction, s::System)
 end
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
-    h.L == s.L && length(h.numerator) == h.nbins^s.dim && size(h.first) == (s.dim, nparticles(s) * s.M)
+    h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, nparticles(s) * s.M)
 
 function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
     push!(f.acc, s.L^2 * mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s)) / (2 * s.dim * s.λ * s.β * nparticles(s)))
@@ -741,7 +776,7 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
     fill!(h.spread, 0.0)
     push!(f.acc, s.L^2 * mean_square_winding(h, f.total, s, reach) / (2 * s.dim * s.λ * s.β * N))
     if images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
-        any(!iszero, h.mean) || return nothing      # every local weight is zero
+        any(!iszero, h.mean) || (end_sample!(h.profile); return nothing)  # every local weight is zero
         # bounds: d ∈ 1:dim and link_index(s, p, j) ∈ 1:N M, checked above; p ∈ 1:N and
         # j ∈ 1:M under the System shape invariant
         @inbounds for p in 1:N, j in 1:s.M
@@ -759,8 +794,9 @@ function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
         for d in 1:s.dim
             weight += s.L * (@inbounds h.mean[d] * h.first[d, l])
         end
-        h.numerator[@inbounds h.bin[l]] += weight * scale
+        add_numerator!(h.profile, (@inbounds h.bin[l]), weight * scale)
     end
+    end_sample!(h.profile)
     return nothing
 end
 
@@ -789,7 +825,7 @@ function bin_links!(h::LocalWinding, s::System)
         for p in 1:N
             i = box_bin(x, p, h.L, h.nbins)
             @inbounds h.bin[link_index(s, p, j)] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
-            h.denominator[i] += weight                 # bounds-checked: sized by the constructor
+            add_denominator!(h.profile, i, weight)     # bounds-checked: sized by the constructor
         end
     end
     return nothing
@@ -798,19 +834,20 @@ end
 estimate(f::WindingSuperfluidFraction) = estimate(f.acc)
 
 """
-    distribution(f::WindingSuperfluidFraction) -> (axis, fraction)
+    distribution(f::WindingSuperfluidFraction) -> (; axis, mean, error)
 
 For `WindingSuperfluidFraction(s; nbins)`: bin centres along each coordinate (the same for
 every dimension) and the local superfluid fraction ρ_s(r)/ρ(r) on the `nbins^dim` grid as a
-vector in column-major order, as for [`Density`](@ref); zero in a bin no bead has reached.
+vector in column-major order, as for [`Density`](@ref), with the error of each bin, that of
+the ratio of its superfluid weight to its density; zero in a bin no bead has reached.
 Multiplied by the density of `Density(s; nbins)` on the same grid and integrated over the
 box it gives N times `estimate(f)`. `WindingSuperfluidFraction(s)` accumulates no profile,
 and this function has no method for it.
 """
 function distribution(f::WindingSuperfluidFraction{LocalWinding})
-    length(f.acc) > 0 || throw(ArgumentError("no samples taken"))
     h = f.profile
-    return box_bin_centres(h.L, h.nbins), [d > 0 ? n / d : 0.0 for (n, d) in zip(h.numerator, h.denominator)]
+    mean, error = estimate(h.profile)
+    return (; axis = box_bin_centres(h.L, h.nbins), mean, error)
 end
 
 """
@@ -844,19 +881,19 @@ r⊥ up to `rmax`: each link adds |Δr⊥|²/(4λM) + A a/(λ²β), with a its o
 to the numerator of the bin of its first bead, and each bead its r⊥²/(2λM) to the
 denominator. The profile, weighted by the denominator, averages to the global fraction when
 no bead lies beyond `rmax`; locally it can be negative, and only that average is the
-response to a rotation.
+response to a rotation. Its error analysis keeps 64 block histograms of the numerators and
+64 of the denominators, 1024 bytes per bin; more than 10⁶ bins throw an `ArgumentError`.
 """
 struct RotationalSuperfluidFraction
     rmax::Float64
-    numerator::Vector{Float64}    # nbins: local numerator, summed over samples
-    denominator::Vector{Float64}  # nbins: local denominator, summed over samples
+    profile::HistogramAccumulator # nbins points: local numerator over local denominator, per bin
     acc::RatioAccumulator
 end
 
 function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     rmax > 0 || throw(ArgumentError("rmax must be positive"))
-    f = RotationalSuperfluidFraction(Float64(rmax), zeros(Int(nbins)), zeros(Int(nbins)), RatioAccumulator())
+    f = RotationalSuperfluidFraction(Float64(rmax), HistogramAccumulator(Int(nbins); denominators = Int(nbins)), RatioAccumulator())
     check_observable(f, s)
     return f
 end
@@ -888,33 +925,35 @@ function observe!(f::RotationalSuperfluidFraction, s::System)
     end
     area /= 2
     push!(f.acc, links / (4 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M))
-    # The profile stays bounds-checked: `observe!` is public and the two histograms are
-    # only sized alike by the keyword constructor.
-    width = f.rmax / length(f.numerator)
+    # The profile checks its own indices.
+    nbins = npoints(f.profile)
+    width = f.rmax / nbins
     for p in 1:nparticles(s), j in 1:s.M
         x, y, Δx, Δy = plane_link(s, p, j)
         r² = x^2 + y^2
         i = floor(Int, sqrt(r²) / width) + 1
-        i <= length(f.numerator) || continue
-        f.numerator[i] += (Δx^2 + Δy^2) / (4 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β)
-        f.denominator[i] += r² / (2 * s.λ * s.M)
+        i <= nbins || continue
+        add_numerator!(f.profile, i, (Δx^2 + Δy^2) / (4 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β))
+        add_denominator!(f.profile, i, r² / (2 * s.λ * s.M))
     end
+    end_sample!(f.profile)
     return nothing
 end
 
 estimate(f::RotationalSuperfluidFraction) = estimate(f.acc)
 
 """
-    distribution(f::RotationalSuperfluidFraction) -> (r, fraction)
+    distribution(f::RotationalSuperfluidFraction) -> (; axis, mean, error)
 
 Centres of the bins of the distance r⊥ from the rotation axis and the local superfluid
-fraction ρ_s(r)/ρ(r) in each; zero in a bin no bead has reached.
+fraction ρ_s(r)/ρ(r) in each, with the error of that ratio; zero in a bin no bead has
+reached.
 """
 function distribution(f::RotationalSuperfluidFraction)
-    length(f.acc) > 0 || throw(ArgumentError("no samples taken"))
-    width = f.rmax / length(f.numerator)
-    r = range(width / 2; step = width, length = length(f.numerator))
-    return r, [d > 0 ? n / d : 0.0 for (n, d) in zip(f.numerator, f.denominator)]
+    mean, error = estimate(f.profile)
+    nbins = npoints(f.profile)
+    width = f.rmax / nbins
+    return (; axis = range(width / 2; step = width, length = nbins), mean, error)
 end
 
 """
@@ -927,23 +966,25 @@ the sampled ensemble is cut off, can be seen. In the [`Canonical`](@ref) ensembl
 and the estimate has no error.
 """
 struct ParticleNumber
-    counts::Vector{Float64}   # capacity + 1: samples with N = 0..capacity
+    profile::HistogramAccumulator # capacity + 1 points, N = 0..capacity, over one shared denominator, the samples
     acc::BinningAccumulator
 end
 
 function ParticleNumber(s::System)
-    n = ParticleNumber(zeros(capacity(s) + 1), BinningAccumulator())
+    n = ParticleNumber(HistogramAccumulator(capacity(s) + 1), BinningAccumulator())
     check_observable(n, s)
     return n
 end
 
 function check_observable(n::ParticleNumber, s::System)
-    length(n.counts) == capacity(s) + 1 || throw(ArgumentError("ParticleNumber was built for a different capacity"))
+    npoints(n.profile) == capacity(s) + 1 || throw(ArgumentError("ParticleNumber was built for a different capacity"))
     return nothing
 end
 
 function observe!(n::ParticleNumber, s::System)
-    n.counts[nparticles(s) + 1] += 1
+    add_numerator!(n.profile, nparticles(s) + 1, 1.0)
+    add_denominator!(n.profile, 1, 1.0)
+    end_sample!(n.profile)
     push!(n.acc, Float64(nparticles(s)))
     return nothing
 end
@@ -951,13 +992,13 @@ end
 estimate(n::ParticleNumber) = estimate(n.acc)
 
 """
-    distribution(n::ParticleNumber) -> (N, P)
+    distribution(n::ParticleNumber) -> (; axis, mean, error)
 
-The particle numbers 0..capacity and the fraction of the samples with each.
+The particle numbers 0..capacity and the fraction of the samples with each, with its error.
 """
 function distribution(n::ParticleNumber)
-    length(n.acc) > 0 || throw(ArgumentError("no samples taken"))
-    return 0:(length(n.counts) - 1), n.counts ./ sum(n.counts)
+    mean, error = estimate(n.profile)
+    return (; axis = 0:(npoints(n.profile) - 1), mean, error)
 end
 
 """
@@ -1087,25 +1128,25 @@ a relative bias of order τ against the continuum G(t) at every order of the act
 exact finite-M values that contain this convention.
 
 `moves` must be the tuple the estimator is measured with, and `measure!` throws an
-`ArgumentError` otherwise. `distribution(G)` returns the times gτ and the values G(gτ).
+`ArgumentError` otherwise. `distribution(G)` returns the times gτ and the values G(gτ)
+with their errors.
 """
-mutable struct GreensFunction
-    const worm::OpenClose
-    const τ::Float64
-    const volume::Float64       # L^d
-    const sums::Vector{Float64} # m̄: Σ over the G samples with gap g of 1/(C M L^d)
-    closed::Int                 # Z samples
+struct GreensFunction
+    worm::OpenClose
+    τ::Float64
+    volume::Float64                 # L^d
+    profile::HistogramAccumulator   # m̄ points, 1/(C M L^d) of the G samples with gap g, over the Z samples
 end
 
 function GreensFunction(s::System, moves::Tuple)
     worm = worm_move(moves)
-    return GreensFunction(worm, s.τ, s.L^s.dim, zeros(largest_gap(worm, s)), 0)
+    return GreensFunction(worm, s.τ, s.L^s.dim, HistogramAccumulator(largest_gap(worm, s)))
 end
 
 observes(::GreensFunction, ::Sector.T) = true
 
 function check_observable(o::GreensFunction, s::System)
-    o.τ == s.τ && o.volume == s.L^s.dim && length(o.sums) == largest_gap(o.worm, s) ||
+    o.τ == s.τ && o.volume == s.L^s.dim && npoints(o.profile) == largest_gap(o.worm, s) ||
         throw(ArgumentError("GreensFunction was built for a different time step, box or largest gap"))
     return nothing
 end
@@ -1115,27 +1156,29 @@ function check_observable(o::GreensFunction, s::System, moves::Tuple)
     return check_worm(o.worm, s, moves)
 end
 
-# The gap indexes the sums bounds-checked: `observe!` is public and may be called with a
+# The gap indexes the profile bounds-checked: `observe!` is public and may be called with a
 # worm that another OpenClose opened.
 function observe!(o::GreensFunction, s::System)
     if worm_open(s)
-        o.sums[worm_gap(s)] += worm_sample_weight(o.worm, s) / o.volume
+        add_numerator!(o.profile, worm_gap(s), worm_sample_weight(o.worm, s) / o.volume)
     else
-        o.closed += 1
+        add_denominator!(o.profile, 1, 1.0)
     end
+    end_sample!(o.profile)
     return nothing
 end
 
 """
-    distribution(G::GreensFunction) -> (t, G)
+    distribution(G::GreensFunction) -> (; axis, mean, error)
 
 The imaginary times t = gτ for g = 1..m̄ and the Green's function G(t) of the uniform mode
-of the box. Throws an `ArgumentError` before the first sample of a closed configuration,
-which the normalisation needs.
+of the box, with the error of each value, a ratio of the G-sector sum to the count of closed
+samples. Throws an `ArgumentError` before the first sample of a closed configuration, which
+the normalisation needs.
 """
 function distribution(o::GreensFunction)
-    o.closed > 0 || throw(ArgumentError("no samples of closed configurations taken"))
-    return range(o.τ; step = o.τ, length = length(o.sums)), o.sums ./ o.closed
+    mean, error = estimate(o.profile)
+    return (; axis = range(o.τ; step = o.τ, length = npoints(o.profile)), mean, error)
 end
 
 """Volume of the unit ball in `d` dimensions."""
@@ -1167,22 +1210,20 @@ As τ → 0, n(0) → 1, and on a torus the integral of n(r) over the box tends 
 condensate fraction ([`CondensateFraction`](@ref)); in a large system n(r) approaches that
 fraction at long range. Throws an `ArgumentError` unless 0 < `rmax` ≤ L/2, the radius of the
 largest ball that the minimum-image cell holds. `moves` must be the tuple the estimator is
-measured with. `distribution(n)` returns the bin centres and n(r).
+measured with. `distribution(n)` returns the bin centres and n(r) with its error.
 """
-mutable struct OneBodyDensityMatrix
-    const worm::OpenClose
-    const dim::Int
-    const L::Float64
-    const rmax::Float64
-    const sums::Vector{Float64} # nbins: Σ over the G samples with gap 1 of 1/(C M shell)
-    closed::Int                 # Z samples
-    particles::Int              # Σ of N over the Z samples
+struct OneBodyDensityMatrix
+    worm::OpenClose
+    dim::Int
+    L::Float64
+    rmax::Float64
+    profile::HistogramAccumulator   # nbins points, 1/(C M shell) of the G samples with gap 1, over N of the Z samples
 end
 
 function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax::Real = s.L / 2)
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     0 < rmax <= s.L / 2 || throw(ArgumentError("rmax must lie in (0, L/2], the radius the minimum-image cell holds, got $rmax"))
-    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), zeros(Int(nbins)), 0, 0)
+    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), HistogramAccumulator(Int(nbins)))
 end
 
 observes(::OneBodyDensityMatrix, ::Sector.T) = true
@@ -1199,33 +1240,35 @@ end
 
 function observe!(o::OneBodyDensityMatrix, s::System)
     if !worm_open(s)
-        o.closed += 1
-        o.particles += nparticles(s)
-        return nothing
+        add_denominator!(o.profile, 1, Float64(nparticles(s)))
+    elseif worm_gap(s) == 1
+        h, t = worm_head(s), worm_tail(s)
+        r = sqrt(squared_distance(view(s.r, :, h.slice, h.particle), view(s.r, :, t.slice, t.particle), s.L))
+        nbins = npoints(o.profile)
+        Δ = o.rmax / nbins
+        i = floor(Int, r / Δ) + 1
+        if i <= nbins
+            shell = unit_ball_volume(s.dim) * Δ^s.dim * (i^s.dim - (i - 1)^s.dim)
+            add_numerator!(o.profile, i, worm_sample_weight(o.worm, s) / shell)
+        end
     end
-    worm_gap(s) == 1 || return nothing
-    h, t = worm_head(s), worm_tail(s)
-    r = sqrt(squared_distance(view(s.r, :, h.slice, h.particle), view(s.r, :, t.slice, t.particle), s.L))
-    Δ = o.rmax / length(o.sums)
-    i = floor(Int, r / Δ) + 1
-    i <= length(o.sums) || return nothing
-    shell = unit_ball_volume(s.dim) * Δ^s.dim * (i^s.dim - (i - 1)^s.dim)
-    o.sums[i] += worm_sample_weight(o.worm, s) / shell
+    end_sample!(o.profile)
     return nothing
 end
 
 """
-    distribution(n::OneBodyDensityMatrix) -> (r, n)
+    distribution(n::OneBodyDensityMatrix) -> (; axis, mean, error)
 
 Bin centres of the head-tail distance and the one-body density matrix n(r) in units of the
-density, averaged over each bin. Throws an `ArgumentError` before the first sample of a
-closed configuration, which the normalisation needs.
+density, averaged over each bin, with the error of each value, a ratio of the G-sector sum to
+the particle number summed over the closed samples. Throws an `ArgumentError` before the
+first sample of a closed configuration with particles, which the normalisation needs.
 """
 function distribution(o::OneBodyDensityMatrix)
-    o.closed > 0 || throw(ArgumentError("no samples of closed configurations taken"))
-    o.particles > 0 || throw(ArgumentError("every closed configuration sampled was empty"))
-    Δ = o.rmax / length(o.sums)
-    return range(Δ / 2; step = Δ, length = length(o.sums)), o.sums ./ o.particles
+    mean, error = estimate(o.profile)
+    nbins = npoints(o.profile)
+    Δ = o.rmax / nbins
+    return (; axis = range(Δ / 2; step = Δ, length = nbins), mean, error)
 end
 
 """
