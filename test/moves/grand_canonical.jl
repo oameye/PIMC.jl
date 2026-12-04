@@ -1,6 +1,7 @@
 # The grand-canonical ensemble through the public API: construction and its validation, the
-# particle number and the arrays that follow it, the observables that need a fixed N, and the
-# consistency of every cache while OpenClose inserts and removes worldlines.
+# particle number and the arrays that follow it, the observables of the particle number and
+# the ensemble they need, and the consistency of every cache while OpenClose inserts and
+# removes worldlines.
 using PIMC, Test
 
 gc_system(N, capacity; μ = 0.0, kwargs...) =

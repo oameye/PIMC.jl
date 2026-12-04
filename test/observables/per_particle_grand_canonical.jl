@@ -103,7 +103,8 @@ end
 # ensemble an observable fits only the ensemble it was built for.
 @testset "Ensemble of the per-particle estimators" begin
     gc = System(NoPotential(); N = 0, M = 4, β = 1.0, L = 2.5, dim = 1, seed = 1, ensemble = GrandCanonical(0.0; capacity = 4))
-    canonical = System(NoPotential(); N = 2, M = 4, β = 1.0, L = 2.5, dim = 1, seed = 1)
+    # N equals the capacity of gc, so the sizes fit and only the ensemble differs
+    canonical = System(NoPotential(); N = 4, M = 4, β = 1.0, L = 2.5, dim = 1, seed = 1)
     for build in (PairDistance, PermutationCycles, WindingSuperfluidFraction, s -> WindingSuperfluidFraction(s; nbins = 4))
         @test_throws ArgumentError measure!(gc, ring_moves(4), (build(canonical),); steps = 10)
         @test_throws ArgumentError measure!(canonical, canonical_moves(canonical), (build(gc),); steps = 10)

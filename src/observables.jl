@@ -19,17 +19,19 @@ check_observable(o, s::System) = nothing
 # `BinningAccumulator` takes. In the grand-canonical ensemble a `RatioAccumulator` takes the
 # two series and divides their means. The ensemble type selects the accumulator.
 
-"""Accumulator of an estimator ⟨a⟩/⟨b⟩ whose denominator b depends on the particle number."""
-per_particle_accumulator(::Canonical) = BinningAccumulator()
-per_particle_accumulator(::GrandCanonical) = RatioAccumulator()
+"""Type of the accumulator of an estimator ⟨a⟩/⟨b⟩ whose denominator b depends on the particle number."""
+per_particle_accumulator_type(::Canonical) = BinningAccumulator
+per_particle_accumulator_type(::GrandCanonical) = RatioAccumulator
+
+"""Accumulator of an estimator ⟨a⟩/⟨b⟩ in ensemble `e`."""
+per_particle_accumulator(e::AbstractEnsemble) = per_particle_accumulator_type(e)()
 
 """Add the sample (a, b) to an accumulator of `per_particle_accumulator`."""
 push_ratio!(acc::BinningAccumulator, a::Float64, b::Float64) = push!(acc, a / b)
 push_ratio!(acc::RatioAccumulator, a::Float64, b::Float64) = push!(acc, a, b)
 
 """Whether `acc` is the accumulator that `per_particle_accumulator` gives for the ensemble of `s`."""
-fits_ensemble(::BinningAccumulator, s::System) = s.ensemble isa Canonical
-fits_ensemble(::RatioAccumulator, s::System) = s.ensemble isa GrandCanonical
+fits_ensemble(acc, s::System) = acc isa per_particle_accumulator_type(s.ensemble)
 
 """
     ThermodynamicEnergy(s)

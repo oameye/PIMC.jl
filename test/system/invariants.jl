@@ -72,4 +72,16 @@ end
     measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!) if m.module === PIMC)
     @test length(measurement_types) >= 5
     @test all(covered, measurement_types)
+    # An estimator per particle or per pair takes a different accumulator in each ensemble, so
+    # a parametric observable used with one of them must be used with every one: each
+    # accumulator path then has its own inference, allocation, trim and golden coverage.
+    probe(ensemble) = System(HarmonicTrap(1.0); N = 2, M = 4, β = 1.0, L = 10.0, ensemble)
+    accumulators = Set(
+        last(typeof(PairDistance(probe(e); rmax = 1.0)).parameters) for e in (Canonical(), GrandCanonical(0.0; capacity = 2))
+    )
+    @test length(accumulators) == 2
+    variant(U, A) = U.name.wrapper{(p in accumulators ? A : p for p in U.parameters)...}
+    per_particle = filter(U -> U isa DataType && any(in(accumulators), U.parameters), used)
+    @test !isempty(per_particle)
+    @test all(U -> all(A -> variant(U, A) in used, accumulators), per_particle)
 end
