@@ -1,6 +1,6 @@
 # 0018: Default move weights
 
-Status: accepted
+Status: superseded by ADR 0048 (the rule max(1, M/4))
 
 ## Context
 

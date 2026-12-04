@@ -33,6 +33,12 @@ function converge_all!(chains; percent, chunk::Int, steps::Int)
     return chains
 end
 
+# Thermalisation steps of the setup under the default move sets, which is not timed: their
+# move sizes have settled by then on every workload (16 seeds; lattice_N16_M100, the slowest,
+# reaches its tuned Displace step of about 0.3 and Reshape window of about 94 of 99 slices
+# after 3·10⁵ steps).
+const EFFICIENCY_THERMALISATION = 300_000
+
 # One chain per seed: the system `system(seed)`, thermalised for `thermalise` steps under
 # `moves(s)`, with the observable `observable(s)` to converge.
 function efficiency_setup(system, moves, observable; thermalise::Int)
@@ -59,7 +65,7 @@ function benchmark_efficiency!(SUITE::BenchmarkGroup)
         default_moves = worm ? worm_moves : canonical_moves
         system = seed -> first(build(; seed))
         SUITE["Efficiency"][scenario][string(name)] = @benchmarkable converge_all!(x; percent = $percent, chunk = 5_000, steps = 10_000_000) setup =
-            (x = efficiency_setup($system, $default_moves, ThermodynamicEnergy; thermalise = 20_000)) evals = 1 samples = 3 seconds = 30
+            (x = efficiency_setup($system, $default_moves, ThermodynamicEnergy; thermalise = EFFICIENCY_THERMALISATION)) evals = 1 samples = 3 seconds = 30
     end
     for (name, (label, system, thermalise, chunk)) in pairs(PARTICLE_NUMBER_SYSTEMS)
         percent = efficiency_target(name)

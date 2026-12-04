@@ -1317,15 +1317,16 @@ default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 default_gap(s::System) = is_confining(s.potential) ? s.M ÷ 2 : s.M - 1
 
 # Selection weight of a move on a window of beads relative to Displace, which moves all M
-# beads of a cycle in one attempt. max(1, M/4) is the largest weight that lost efficiency in
-# no measured system (docs/derivations.md §2).
-local_weight(s::System) = max(1.0, s.M / 4)
+# beads of a cycle in one attempt. max(1, M/2) gains on every measured lattice, contact gas and
+# many-particle trap and loses at most 8 % on few-particle systems, where Displace carries the
+# decorrelation; heavier weights lose more there (docs/derivations.md §2, ADR 0048).
+local_weight(s::System) = max(1.0, s.M / 2)
 
 """
     canonical_moves(s::System) -> (Displace, Reshape, Permute)
 
 A fresh set of the canonical moves with sizes and weights taken from `s`: a displacement of
-one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
+one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/2)
 attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
 `Reshape` from there.
 
