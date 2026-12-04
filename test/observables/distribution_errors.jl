@@ -52,10 +52,28 @@ include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
     end
     e = estimate(acc)
     @test e.mean ≈ [50.5, 0.0] && e.error[2] == 0
+    # the mean and the error rest on the same samples: a point reached only in the block
+    # being filled, here the last 10 of 10001 samples, is not resolved by the run
+    acc = HistogramAccumulator(2)
+    n = 10_001
+    for t in 1:n
+        add_numerator!(acc, 1, 1.0)
+        t > n - 10 && add_numerator!(acc, 2, 1.0)
+        add_denominator!(acc, 1, 1.0)
+        end_sample!(acc)
+    end
+    e = estimate(acc)
+    @test e.mean ≈ [1.0, 10 / n] rtol = 1.0e-14
+    @test e.error[1] == 0
+    @test e.error[2] > e.mean[2]
+    # a histogram holds at most 10⁶ points, and a grid is refused before its size overflows
+    @test_throws ArgumentError HistogramAccumulator(10^6 + 1)
+    s = System(NoPotential(); N = 1, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 1)
+    @test_throws ArgumentError Density(s; nbins = 101)
+    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 101)
+    @test_throws ArgumentError Density(s; nbins = typemax(Int) ÷ 2)
 end
 
-# White noise: the block means are independent at every block length, so the error of the
-# mean of n samples is σ/√n up to the scatter of 32 to 63 block variances.
 # The default grid of Density holds at most 10⁴ points, whatever the dimension, so that its 64
 # block histograms stay small; an explicit nbins is used as given.
 @testset "Density bounds its default grid, $(dim)D" for (dim, nbins) in ((1, 100), (2, 100), (3, 21))
@@ -67,6 +85,8 @@ end
     @test length(distribution(explicit).mean) == 4^dim
 end
 
+# White noise: the block means are independent at every block length, so the error of the
+# mean of n samples is σ/√n up to the scatter of 32 to 63 block variances.
 @testset "HistogramAccumulator of white noise" begin
     rng = Xoshiro(5)
     acc = HistogramAccumulator(1)

@@ -1660,16 +1660,25 @@ series (aᵢ - Rᵢ bᵢ)/⟨bᵢ⟩, as above. Blocking every point at every le
 point and sample, whether or not the sample reached the point, and 160 numbers per point. The
 histogram is instead summed into 64 consecutive blocks of equal length: when all are complete,
 neighbours are merged in pairs and the length doubles (batch means with a doubling block
-length). The run then ends with k complete blocks, 32 ≤ k ≤ 63, each of n/k samples, and
+length). The run then ends with k complete blocks, 32 ≤ k ≤ 63, each of m = n/k samples, and
+a block being filled, of length f m with 0 ≤ f < 1. With Aᵢₗ and Bᵢₗ the sums of block l, Rᵢ
+the ratio of the sums over every sample and zₗ = Aᵢₗ - Rᵢ Bᵢₗ, the zₗ sum to zero over all
+blocks. Once m is much longer than τ_int, zₗ is independent across blocks with variance
+proportional to the block length, σ_b² for a complete block and f σ_b² for the one being
+filled, and
 
-    error(Rᵢ)² = Σ_l (zₗ - z̄)² / (k (k - 1)),    zₗ = (Aᵢₗ - Rᵢ Bᵢₗ)/B̄ᵢ,
+    σ_b² ≈ [Σ_{l ≤ k} zₗ² + z_{k+1}²/f] / (k' - 1),    error(Rᵢ)² = (k + f) σ_b² / (Σₗ Bᵢₗ)²,
 
-with Aᵢₗ and Bᵢₗ the sums of block l and B̄ᵢ their mean over the complete blocks; the sample
-count of a block cancels from zₗ. Rᵢ itself uses every sample, the incomplete block included.
+with k' = k + 1 blocks when f > 0 and k' = k otherwise: the weighted variance of k' block
+sums of known relative lengths, about their mean, which is zero. The mean and the error rest
+on the same samples: dropping the block being filled from the error alone would report a
+point reached only there with error zero. A block being filled that is shorter than τ_int
+has a variance below f σ_b², so its weight 1/f overstates its spread, never understates it.
 This is the coarsest level of the blocking above, the one with 32 to 63 blocks, which the
 blocked error of a scalar also includes in its maximum: once n/k is much longer than τ_int the
 block means are independent and the pulls follow Student's t with k - 1 degrees of freedom,
-of variance (k - 1)/(k - 3), 1.03 to 1.07. A sample costs its additions to the current block
+of variance (k - 1)/(k - 3), 1.03 to 1.07, or about k degrees of freedom with a block
+being filled. A sample costs its additions to the current block
 and nothing else, so the hot path is that of a histogram of means; merging costs 64 histograms
 once per doubling. The run cannot tell from the block means alone whether n/k exceeds τ_int,
 so no effective sample size is reported per point; the scalar `estimate` of the same chain

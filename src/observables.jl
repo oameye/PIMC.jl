@@ -223,8 +223,9 @@ with its error.
 The histogram holds `nbins^dim` points, and its error analysis keeps 64 block histograms of
 that size (`HistogramAccumulator`), 512 bytes per point. The default `nbins` keeps the grid at
 no more than 10⁴ points: 100 per axis in one and two dimensions, 21 in three (9261 points),
-⌊10^(4/dim)⌋ in general, about 5 MB. An `nbins` given explicitly is used as given: `nbins = 64`
-in three dimensions takes 134 MB.
+⌊10^(4/dim)⌋ in general, about 5 MB. An `nbins` given explicitly is used as given up to 10⁶
+points, 512 MB: `nbins = 64` in three dimensions takes 134 MB, and a larger grid throws an
+`ArgumentError`.
 """
 struct Density
     nbins::Int
@@ -238,8 +239,7 @@ end
 default_density_bins(dim::Int) = min(100, floor(Int, 1.0e4^(1 / dim)))
 
 function Density(s::System; nbins::Integer = default_density_bins(s.dim))
-    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    return Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(Int(nbins)^s.dim))
+    return Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(grid_points(nbins, s.dim)))
 end
 
 function check_observable(h::Density, s::System)
@@ -676,7 +676,10 @@ temperature, also for ideal bosons.
 `WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
 no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
 the local superfluid fraction ρ_s(r)/ρ(r) on the regular grid of `nbins` per coordinate
-over the box that [`Density`](@ref) uses, which `distribution(f)` returns. The local
+over the box that [`Density`](@ref) uses, which `distribution(f)` returns. Its error analysis
+keeps 64 block histograms of the local weight and 64 of the density, 1024 bytes per point of
+the `nbins^dim` grid: `nbins = 21` in three dimensions takes 9.5 MB, `nbins = 100` 1 GB, and a
+grid of more than 10⁶ points throws an `ArgumentError`. The local
 superfluid density is the winding analogue of the local area estimator of Draeger and
 Ceperley for droplets (docs/derivations.md §14), the correlation of the total winding with
 the displacements of the links that leave the beads at r,
@@ -722,8 +725,7 @@ struct LocalWinding
 end
 
 function LocalWinding(s::System, nbins::Integer)
-    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
-    bins, links = Int(nbins)^s.dim, nparticles(s) * s.M
+    bins, links = grid_points(nbins, s.dim), nparticles(s) * s.M
     return LocalWinding(
         Int(nbins), s.L, HistogramAccumulator(bins; denominators = bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
     )
@@ -879,7 +881,8 @@ r⊥ up to `rmax`: each link adds |Δr⊥|²/(4λM) + A a/(λ²β), with a its o
 to the numerator of the bin of its first bead, and each bead its r⊥²/(2λM) to the
 denominator. The profile, weighted by the denominator, averages to the global fraction when
 no bead lies beyond `rmax`; locally it can be negative, and only that average is the
-response to a rotation.
+response to a rotation. Its error analysis keeps 64 block histograms of the numerators and
+64 of the denominators, 1024 bytes per bin; more than 10⁶ bins throw an `ArgumentError`.
 """
 struct RotationalSuperfluidFraction
     rmax::Float64
