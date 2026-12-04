@@ -59,13 +59,29 @@ end
         push!(used, P, I, A)
         foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
     end
-    @test exported(PIMC.AbstractPotential) ⊆ used
+    # A type is covered when a workload uses a concrete type of it: the type itself, or for a
+    # parametric type (or a method signature that fixes some of its parameters) an instance.
+    covered(T) = any(U -> U <: T, used)
+    @test all(covered, exported(PIMC.AbstractPotential))
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
-    @test all(T -> T in used || prepared(T) in used, exported(PIMC.AbstractInteraction))
-    @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada)) ⊆ used
-    @test exported(PIMC.AbstractMove) ⊆ used
+    @test all(T -> covered(T) || covered(prepared(T)), exported(PIMC.AbstractInteraction))
+    @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada))
+    @test all(covered, exported(PIMC.AbstractAction))
+    @test all(covered, exported(PIMC.AbstractMove))
     # the package's own observables; a test file may add its own method to the public `observe!`
     measurement_types = Set(m.sig.parameters[2] for m in methods(PIMC.observe!) if m.module === PIMC)
     @test length(measurement_types) >= 5
-    @test measurement_types ⊆ used
+    @test all(covered, measurement_types)
+    # An estimator per particle or per pair takes a different accumulator in each ensemble, so
+    # a parametric observable used with one of them must be used with every one: each
+    # accumulator path then has its own inference, allocation, trim and golden coverage.
+    probe(ensemble) = System(HarmonicTrap(1.0); N = 2, M = 4, β = 1.0, L = 10.0, ensemble)
+    accumulators = Set(
+        last(typeof(PairDistance(probe(e); rmax = 1.0)).parameters) for e in (Canonical(), GrandCanonical(0.0; capacity = 2))
+    )
+    @test length(accumulators) == 2
+    variant(U, A) = U.name.wrapper{(p in accumulators ? A : p for p in U.parameters)...}
+    per_particle = filter(U -> U isa DataType && any(in(accumulators), U.parameters), used)
+    @test !isempty(per_particle)
+    @test all(U -> all(A -> variant(U, A) in used, accumulators), per_particle)
 end

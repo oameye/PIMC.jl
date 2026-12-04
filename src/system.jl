@@ -66,10 +66,12 @@ closing them, so a grand-canonical system is thermalised with it ([`thermalise!`
 throws otherwise). N stays in 0..`capacity`, the number of worldlines the system stores:
 the sampled ensemble is the grand-canonical one restricted to N ≤ capacity, exact for that
 restriction, and a capacity well above the largest N the run visits makes the restriction
-immaterial ([`ParticleNumber`](@ref) shows how far the run reached). Observables that
-average per particle of each configuration ([`PairDistance`](@ref),
-[`PermutationCycles`](@ref), [`WindingSuperfluidFraction`](@ref)) need a fixed N and throw
-an `ArgumentError` here.
+immaterial ([`ParticleNumber`](@ref) shows how far the run reached). The estimators per
+particle or per pair ([`PairDistance`](@ref), [`PermutationCycles`](@ref),
+[`WindingSuperfluidFraction`](@ref)) take here the ratio of the ensemble averages of their
+numerator and of their N-dependent denominator, rather than the mean of the per-sample
+ratios; one built for this ensemble fits only a grand-canonical system, and [`measure!`](@ref)
+throws an `ArgumentError` for one built for the canonical ensemble.
 """
 struct GrandCanonical <: AbstractEnsemble
     μ::Float64

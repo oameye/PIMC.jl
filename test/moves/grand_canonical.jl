@@ -1,6 +1,7 @@
 # The grand-canonical ensemble through the public API: construction and its validation, the
-# particle number and the arrays that follow it, the observables that need a fixed N, and the
-# consistency of every cache while OpenClose inserts and removes worldlines.
+# particle number and the arrays that follow it, the observables of the particle number and
+# the ensemble they need, and the consistency of every cache while OpenClose inserts and
+# removes worldlines.
 using PIMC, Test
 
 gc_system(N, capacity; μ = 0.0, kwargs...) =
@@ -36,11 +37,6 @@ end
 
 @testset "Observables and the particle number" begin
     s = gc_system(2, 4)
-    @test_throws ArgumentError PairDistance(s)
-    @test_throws ArgumentError PermutationCycles(s)
-    @test_throws ArgumentError WindingSuperfluidFraction(
-        System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, ensemble = GrandCanonical(0.0; capacity = 4))
-    )
     canonical = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 10.0, dim = 1, seed = 1)
     @test_throws ArgumentError Compressibility(canonical)
     @test_throws ArgumentError measure!(s, worm_moves(s), (ParticleNumber(canonical),); steps = 10)

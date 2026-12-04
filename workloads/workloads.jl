@@ -114,8 +114,8 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
 end
 
 # The grand-canonical ensemble: OpenClose also inserts and removes worldlines, with a pair
-# interaction between them, and N varies up to the capacity; the G-sector estimators average
-# over N.
+# interaction between them, and N varies up to the capacity; the G-sector estimators and the
+# estimators per particle and per pair average over N.
 function grand_canonical_N2_M10(; seed::Integer = 1234)
     s = System(
         HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 10, β = 1.0, L = 13.0, seed, initial_extent = 2.0,
@@ -124,13 +124,33 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
     moves = (Displace(1.0), Reshape(4), OpenClose(5; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0),
-            GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+            PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+        )
+end
+
+# Bosons in an optical lattice of two periods per side in the grand-canonical ensemble: the
+# winding superfluid fraction (about 0.7, limited by tunnelling between the wells) and its
+# local profile, which the trapped workload above cannot take. The bosons do not interact,
+# so ⟨N⟩ is finite only for a chemical potential below the single-particle ground energy
+# (about 0.8): above it P(N + 1)/P(N) stays above one and N sits at any capacity. At
+# μ = 0.75, ⟨N⟩ ≈ 3.2 and N runs over 0 to 8; with capacity 8 the chain is at the cap in
+# about 5 % of the samples (9 % with capacity 6), so the cap barely shapes P(N). N = 0 holds
+# 14 % of the samples, and the energy fluctuates with N: the efficiency benchmark resolves it
+# to a looser error than 1 %.
+function grand_canonical_lattice_N2_M8(; seed::Integer = 1234)
+    V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
+    s = System(V; N = 2, M = 8, β = 2.0, L = 4.0, seed, ensemble = GrandCanonical(0.75; capacity = 8))
+    moves = (Displace(0.5), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (
+            ThermodynamicEnergy(s), ParticleNumber(s), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s),
+            WindingSuperfluidFraction(s; nbins = 16),
         )
 end
 
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
+    grand_canonical_lattice_N2_M8,
 )
 
 """A workload after `steps` thermalisation steps."""
