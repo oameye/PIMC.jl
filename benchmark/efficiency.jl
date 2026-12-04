@@ -5,8 +5,10 @@ const EFFICIENCY_SEEDS = (1234, 1235, 1236)
 # The relative error, in percent, each workload's energy and each grand-canonical system's ⟨N⟩
 # is brought to: 1 % unless listed. The energy of grand_canonical_lattice_N2_M8 fluctuates
 # with N, which runs from 0 to 8, so 1 % is beyond the step limit; 3 % costs about what 1 %
-# costs the other workloads.
-const EFFICIENCY_TARGETS = (; grand_canonical_lattice_N2_M8 = 3)
+# costs the other workloads. The three seeds of the dense contact cloud take about 6 s to
+# bring ⟨N⟩ to 1 % and about 2 s to 2 %, where the 200 effective samples rather than the
+# error bound the run.
+const EFFICIENCY_TARGETS = (; grand_canonical_lattice_N2_M8 = 3, contact_cloud = 2)
 efficiency_target(name::Symbol) = get(EFFICIENCY_TARGETS, name, 1)
 
 # The energy or the particle number to a relative error of `percent`, resting on at least 200
@@ -74,18 +76,18 @@ small_trapped_cloud(seed) =
     System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 40.0, dim = 2, seed, ensemble = GrandCanonical(0.0; capacity = 16))
 insert_moves(::System) = (OpenClose(5; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
 
-# A dense repulsive cloud, ⟨N⟩ ≈ 20 at μ = 4 in the unit trap with the strongest contact
-# coupling inside its validity range: the worm mostly sits in a long exchange cycle, where N
+# A dense repulsive cloud, ⟨N⟩ ≈ 12 at μ = 3 in the unit trap with the strongest contact
+# coupling inside its validity range: the worm mostly sits in an exchange cycle, where N
 # changes through the whole-worldline steps of AdvanceRecede rather than through Insert and
 # Remove (docs/architecture/decisions/0055-advance-recede-by-a-whole-worldline.md).
 contact_cloud(seed) = System(
-    HarmonicTrap(1.0), ContactInteraction(2.0; rmax = 3.0); N = 10, M = 10, β = 1.0, L = 16.0, dim = 2, seed,
-    ensemble = GrandCanonical(4.0; capacity = 64),
+    HarmonicTrap(1.0), ContactInteraction(2.0; rmax = 3.0); N = 4, M = 10, β = 1.0, L = 16.0, dim = 2, seed,
+    ensemble = GrandCanonical(3.0; capacity = 64),
 )
 
 # The grand-canonical systems whose ⟨N⟩ is converged: name => (parameter label, system of a
 # seed, thermalisation steps, steps per convergence check).
 const PARTICLE_NUMBER_SYSTEMS = (;
     small_trapped_cloud = ("trap, small cloud, d = 2, L = 40", small_trapped_cloud, 50_000, 50_000),
-    contact_cloud = ("trap, contact cloud, d = 2, L = 16", contact_cloud, 150_000, 100_000),
+    contact_cloud = ("trap, contact cloud, d = 2, L = 16, ⟨N⟩ = 12", contact_cloud, 150_000, 20_000),
 )
