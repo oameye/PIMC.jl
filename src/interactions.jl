@@ -301,6 +301,13 @@ logarithmic variation of T near the core. With one radius in that cell the propa
 by up to 0.07 of the free peak at `ngrid = 200` and 0.2 at `ngrid = 32` (g0 = 1, σ = 0.1,
 rmax = 3); with both outside it, by up to 0.004 and 0.011, and by less than 10⁻⁴ once both
 radii exceed √σ/2.
+
+It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), so a
+[`System`](@ref) requires a box of side L ≥ 8√σ. The images of the two particles' links
+that the reading of a pair link leaves out ([`link_geometry`](@ref PIMC.link_geometry))
+put the energy of two bosons at g0 = 3, a/√σ = 0.25 and four beads above its value with
+every image by 10⁻⁵ of itself at L = 8√σ, 1.7·10⁻³ at 6√σ and 2.5 % at 5√σ
+(`docs/derivations.md` §18).
 """
 struct ContactInteraction <: AbstractInteraction
     g0::Float64

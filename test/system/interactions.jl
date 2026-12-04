@@ -93,6 +93,13 @@ end
     @test System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 10, β = 1.0, L = 1.0, seed = 1) isa System
 end
 
+@testset "A two-dimensional pair propagator needs a box of 8√σ" begin
+    # at σ = 2λτ = 0.25, L = 4 is the smallest accepted, as for the one-dimensional contact
+    U = ContactInteraction(3.0; rmax = 0.95, ngrid = 16)
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 3.99, λ = 0.5, seed = 1)
+    @test System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
+end
+
 # User interactions that forward the one-dimensional hard core: one declares only that it is
 # exact, the other contradicts itself by also declaring that it is not a pair propagator.
 struct ExactOnly <: PIMC.AbstractInteraction end

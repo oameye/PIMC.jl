@@ -2224,6 +2224,49 @@ bias is below the statistical error of a long run, and below it the bias grows b
 of magnitude per 2√σ. Read from the separations on each slice, the sampled energy at 8√σ is
 0.029 low.
 
+**Dimension.** The left-out weight per link and coordinate, exp(-L²/(8σ)), does not depend on
+the dimension; what it changes does. Two images of a relative link compete only when one
+particle moves about L/2 in one time step. In one dimension the two images then pass on
+opposite sides of contact, so for a hard core one of them has zero weight and the other
+does not. In d ≥ 2 the two images differ in their pair factor only where one of them passes
+within reach of contact, about √σ for the scattering correction of `ContactInteraction`
+and never beyond its range R < L/2. That costs a further factor of order (√σ/L)^(d-1) and
+the strength of the coupling, against a prefactor exp(-L²/(8σ)) that falls by two orders
+of magnitude per 2√σ near 8√σ. The bias in d ≥ 2 is therefore expected below the
+one-dimensional one at the same L/√σ, and the box that reaches the same accuracy smaller by
+about √σ.
+
+The measurement takes two bosons of `ContactInteraction(3)` (a/√σ = 0.25) at β = 1, M = 4,
+σ = 0.25, with rmax = 1.9√σ. The reference keeps every image of the two links,
+Σ_{n,m} ρ₀(Δ_p + nL) ρ₀(Δ_q + mL) R(r → r + D + (n - m)L), with the pair factor of a link
+taken against the one image of contact that holds both of its ends within the range, and 1
+where none does (for R < L/2 that is the propagator itself, not an approximation to it).
+The two energies come from 10⁷ independent samples of free closed paths of two bosons
+(windings and exchange drawn exactly), reweighted to the sampled weight and to the reference.
+The samples are independent, so the error of their difference needs no autocorrelation
+correction; it is a jackknife over 200 blocks. The sampled energy lies above the reference:
+
+| L/√σ | reference energy | sampled - reference | relative |
+|------|------------------|---------------------|----------|
+| 4    | 0.1526           | 0.0717 ± 0.0002     | 0.47     |
+| 5    | 0.5227           | 0.01314 ± 0.00008   | 0.025    |
+| 6    | 1.1120           | (1.94 ± 0.03)·10⁻³  | 1.7·10⁻³ |
+| 8    | 1.7750           | (7.5 ± 1.7)·10⁻⁶    | 4·10⁻⁶   |
+| 10   | 1.9060           | (1.3 ± 0.8)·10⁻⁹    | 7·10⁻¹⁰  |
+
+The range reaching up to the antipode (rmax = 0.48 L) gives 0.0139 ± 0.0001 at 5√σ,
+(1.74 ± 0.05)·10⁻³ at 6√σ, (2.2 ± 1.0)·10⁻⁵ at 8√σ and (-0.9 ± 0.9)·10⁻⁶ at 10√σ; the
+weaker g0 = 1 gives 0.0287 at 4√σ, 8.1·10⁻⁴ at 6√σ and 2.8·10⁻⁶ at 8√σ. The package's own
+chain at 4, 5 and 8√σ agrees with the reweighted sampled energy within its statistical
+error of 0.003. Against one dimension (0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ) the bias is 6 to 20
+times smaller from 6√σ on, and the two-dimensional data would place the bound near 7√σ
+for the accuracy of one dimension at 8√σ. One √σ does not justify a second bound, so
+`System` requires L ≥ 8√σ of every pair propagator in every dimension: in two dimensions
+the bias there is at most 10⁻⁵ of the energy. Below 6√σ the two-dimensional bias is no
+longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one dimension relative to the
+smaller energy). The package has no three-dimensional pair propagator; one would gain a
+further factor of order √σ/L.
+
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
 weight in one dimension, the worldlines start straight, each at one point, in order at
@@ -2239,7 +2282,9 @@ g = 10¹², and on both sides of the series onset z = 8; u ≤ 0; the geometry o
 the antipode, forwards and backwards, of two particles moving apart past it, and its
 symmetry under exchange and reversal in one to three dimensions; starting worldlines that
 do not cross, also for dense degenerate gases, whose pair action is finite, and a start of
-zero weight that throws. `test/scenarios/lieb_liniger_pair.jl`:
+zero weight that throws; a box just below 8√σ refused and one at 8√σ accepted, in one
+dimension here and in two for `ContactInteraction` in `test/system/interactions.jl`.
+`test/scenarios/lieb_liniger_pair.jl`:
 two bosons in a trap at g = 2 and g = Inf, energy and exchange against the exact finite-M
 transfer matrix of the relative coordinate with the eigenstate propagator and the energy
 from a difference of ln Z in τ. `test/scenarios/lieb_liniger_ring.jl`: two bosons on a ring
