@@ -50,11 +50,13 @@ end
 
 # Under the fourth-order action the inserted beads carry W = V + (τ²λ/12)|∇V|², which in the
 # unit trap is again harmonic (references.jl, `ti_trapped_bosons`), so Z_N and E_N are exact.
-# The case is built to see W: W - V = (τ²/24)x² grows as τ³ per inserted worldline, so τ = 2;
-# one dimension keeps the insert ratio, which carries L^d, small enough that the min(1, ·) of
-# the acceptance does not hide the correction; and the box stays at L = 10, where the
-# minimum-image links of τ = 2 do not bias the trap (at L = 6 they do, by a few per cent). Weighing the inserted beads with V instead of W
-# shifts ⟨N⟩ by about 0.5, and a chain this cheap can run long enough to resolve it.
+# The case is built to see W: W - V = (τ²/24)x² grows as τ³ per inserted worldline, so τ = 2.
+# The tail is drawn from the one-particle cloud (σ ≈ 0.71), so the insert ratio, which carries
+# 1/q(x) rather than L^d, stays near one and the min(1, ·) of the acceptance does not hide the
+# correction. The box stays at L = 10, where the minimum-image links of τ = 2 do not bias the
+# trap (at L = 6 they do, by a few per cent), and one dimension keeps the chain cheap enough to
+# run long. Weighing the beads of an inserted worldline with V instead of W moves ⟨N⟩ from
+# 0.89 to 1.49 ± 0.05, eleven standard errors.
 @testset "Ideal bosons in a trap, Takahashi-Imada" begin
     β, M, d, μ, capacity, L = 8.0, 4, 1, 0.4, 8, 10.0
     τ, ω = β / M, sqrt(ti_scale(β / M))

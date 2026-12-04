@@ -1317,10 +1317,11 @@ A_insert and A_remove, removed or altered one at a time, makes one of these comp
 fail; for q, the uniform L^d in the acceptance of a Gaussian draw, a width 10 % off in the
 exponent of q, and q without its image sum (the flat trap, ⟨N⟩ 7.4 against 4.1). The correction W - V =
 (τ²/24)x² of the inserted beads grows as τ³ per worldline, so the `TakahashiImada` case runs
-at τ = 2 (β = 8, M = 4) in one dimension, where the insert ratio, which carries L^d, is
-small enough for the min(1, ·) not to hide it, in the box L = 10, where the minimum-image
-links do not bias the trap. Weighing the inserted beads with V instead of W moves ⟨N⟩ from
-0.89 to 1.28 there, ten standard errors. No exact finite-M reference exists for the
+at τ = 2 (β = 8, M = 4) in one dimension and in the box L = 10, where the minimum-image
+links do not bias the trap. Its tail is drawn from the one-particle cloud (σ ≈ 0.71), so the
+insert ratio carries 1/q(x) rather than L^d, stays near one, and the min(1, ·) does not hide
+the correction. Weighing the beads of an inserted worldline with V instead of W moves ⟨N⟩
+from 0.89 to 1.49 ± 0.05 there, eleven standard errors. No exact finite-M reference exists for the
 contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
 grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
 checks every cache with `check_invariants` while N runs through 0..capacity, with each
