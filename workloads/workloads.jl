@@ -186,10 +186,20 @@ function inverse_square_N3_M8(; seed::Integer = 1234)
     return s, (Displace(0.5), Reshape(4), Permute(4)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# Helium in three dimensions, in kelvin and ångström, with the pair action of the Aziz
+# potential squared and tabulated when the system is built (a coarse table, so that the
+# setup stays short): partial-wave tables, the tricubic lookup and pruning at the range.
+function helium_N4_M20(; seed::Integer = 1234)
+    U = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 40, nangle = 16, nsquare = 8)
+    s = System(NoPotential(), U; N = 4, M = 20, β = 0.5, L = 7.2, dim = 3, λ = 6.0596, seed)
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
+end
+
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
+    helium_N4_M20,
 )
 
 """A workload after `steps` thermalisation steps."""

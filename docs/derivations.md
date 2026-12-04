@@ -2820,3 +2820,141 @@ in a trap at β = 1, M = 4 against the exact finite-M energy and exchange, in on
 moves, and the worm moves in two); three Calogero particles at α = 2, M = 32 against the
 continuum, where the sampled energy at M = 8 lies 0.015 ± 0.005 below it (2·10⁷ steps), of
 which the trap's primitive action accounts for about 0.01 (0.0065 for the pair).
+
+## 20. Squared pair propagator of an isotropic pair potential (`PairPotentialInteraction`)
+
+**Pair action.** Two particles with kinetic scale λ and pair potential V(r) have the relative
+Hamiltonian H = -D∇² + V(r), D = 2λ, in d dimensions. With σ = Dτ the free relative
+propagator is ρ₀(r, r′) = (4πσ)^(-d/2) exp(-|r - r′|²/(4σ)), and the pair-product action
+of a link is u = ln(ρ/ρ₀) with ρ = ⟨r|e^{-τH}|r′⟩ (Ceperley 1995). The weight of a path is
+the product over slices of the free single-particle links, the external potential, and
+exp(Σ_{pairs} u) over the relative links; u is a fixed function of the link, so every move
+keeps the acceptance it has for any pair action, with the pair factor exp(Σ Δu) of the
+changed links in the ratio of new to old weights, and a link with u = -Inf rejected. The
+energy estimators read ∂u/∂τ (§8). ρ is computed by matrix squaring (Storer 1968; Klemm and
+Storer 1973): ρ(2τ) = ∫ dc ρ(τ; r, c) ρ(τ; c, r′), started from the primitive approximation
+at τ₀ = τ/2^K and squared K = `nsquare` times. The primitive error of ρ is O(τ₀²) relative
+per link and the composition halves the number of links per squaring, so the error of the
+result falls by 4 per squaring (measured below).
+
+**Partial waves.** For d = 2, 3 the propagator of a central potential separates,
+
+    ρ(r, r′) = (r r′)^(-(d-1)/2) Σₙ wₙ(θ) ρₙ(r, r′),   wₙ = (2 - δₙ₀) cos(nθ)/(2π) (d = 2),
+    wₙ = (2n + 1) Pₙ(cos θ)/(4π) (d = 3),
+
+with θ the angle between r and r′. Each radial propagator ρₙ squares on its own on
+r ∈ (a, ∞), a the core radius (0 without one), with the measure dc: the c^(d-1) of the
+volume element cancels against the prefactor (c c)^(-(d-1)/2). The free radial propagator is ρₙ⁰ = (√(r r′)/(2σ)) e^{-(r² + r′²)/(4σ)} I_ν(z),
+z = r r′/(2σ), ν = n + (d - 2)/2. The code stores R = ρₙ e^{(r - r′)²/(4σ)}, which for the
+free channel is φ(z)/√(4πσ) with φ = √(2πz) e^{-z} I_ν(z) of order 1. In these scaled units
+the squaring is
+
+    R′(r, r′) = Σ_c w_c R(r, c) R(c, r′) exp(-(c - m̄)²/(2σ)),   m̄ = (r + r′)/2,
+
+since (r - c)² + (c - r′)² = (r - r′)²/2 + 2(c - m̄)², and its derivative D = σ ∂R/∂σ follows
+from the product rule with ∂/∂σ of the Gaussian, D′ = Σ w G [D R + R D + R R (c - m̄)²/(2σ)]
+(the new time is 2σ, and σ′ ∂/∂σ′ = σ ∂/∂σ). φ comes from the Hankel series
+φ = Σₖ (-1)ᵏ aₖ(ν) z⁻ᵏ for z ≥ 30 + ν², where its terms fall below 10⁻¹⁷ before they grow,
+and from `besselix` below. Channels are kept while φ_ν(zmax) ≥ 10⁻¹⁷ φ_{ν₀}(zmax),
+zmax = rmax²/(2σ): 70 channels for helium at τ = 0.025 K⁻¹ and rmax = 6 Å.
+
+In one dimension the relative coordinate is squared on the line [-X, X] without a core, and
+on the half-line [a, ∞) with one, since a hard core forbids crossing; the table holds the
+link on one side and the link across contact. Even and odd channels were not used: a
+crossing link is their difference, which cancels to e⁻ᵗ of the terms (next paragraph) with
+no angle cutoff to rescue it.
+
+**Start.** At σ₀ = σ/2^K each channel starts as its free radial propagator, exact, times
+exp(-τ₀(V(r) + V(r′))/2), and for a hard core times the image factor of a flat wall,
+W = 1 - exp(-(r - a)(r′ - a)/σ₀). W is the exact ratio for a flat wall at a, so the start
+puts the node of ρ at r = a and errs only through the curvature of the core, which the
+squarings resolve. Near the core the squared propagator then has the node of the hard-sphere
+propagator, which the primitive start alone (zero inside, free outside) reaches only as
+√τ₀.
+
+**Grids.** The table radii rₖ = a + (k - 1)h_T, h_T = (rmax - a)/(ngrid - 1), extend
+MARGIN·√σ = 7√σ beyond rmax, where the cut domain changes the table by e⁻⁴⁹. Stage k
+(time σₖ = σ/2^(K-k)) uses the table grid refined by the power of 2 that brings its step to
+at most 0.5√σₖ, where the trapezoidal sum of a free Gaussian is exact to e^{-2π²/0.25};
+the refinements nest, so each squaring keeps every m-th point. Matrices are banded to
+|r - r′| ≤ 12√σₖ, beyond which the free factor is e⁻³⁶. The intermediate point is summed by
+the trapezoidal rule: spectral for an integrand even about the lower end, which holds for a
+hard core (W is odd in c - a, so R R is even), for every channel at the origin in three
+dimensions (φ_ν ∝ z^{ν+1/2}, odd powers of c in R, even in R R), and on the line (the ends
+lie beyond every band). In two dimensions without a core R R is odd in c at the origin
+(z^{ν+1/2} with integer ν), so the first eight weights take the Euler-Maclaurin end
+correction exact for odd polynomials to degree 15. Gregory end weights, tried instead,
+lost accuracy on the even integrands.
+
+**Table.** The ratio F = ρ/ρ₀ at a link of radii r, r′ and η = sin(θ/2) is
+
+    F = 1 + eᵗ (4πσ)^(d/2) (r r′)^(-(d-1)/2) Σₙ wₙ(θ) (Rₙ - Rₙ⁰),   t = r r′ η²/σ,
+
+since ρ₀ = (4πσ)^(-d/2) e^{-(r - r′)²/(4σ)} e^{-t}. Differences to the free channel keep the
+sum small where V does not reach, but at large t the sum cancels to e⁻ᵗ of its terms, so
+rounding grows as eᵗ·10⁻¹⁶ (10⁻⁵ at t = 20 on the harmonic pair). Entries with
+t > 20 continue the last two below it linearly in t with a slope of at most 1, the slope at
+which ρ stops falling with the angle; such links have free weight e⁻²⁰ against the
+shortest one between the same radii. The table stores v = ln(F/W) with W = 1 -
+exp(-(r - a)(r′ - a)/σ) for a core (1 without), smooth at the core where F and W both
+vanish, and its τ-derivative ∂v/∂τ = (2λ/σ)(σ∂F/∂σ / F - σ ∂ ln W/∂σ). Entries with
+F/W < e⁻²⁵ hold -25 and a zero derivative. The first radius (the core or the origin, where
+the partial waves divide by r) is extrapolated cubically from the next four. The grid does
+not depend on τ, so the derivative table is the τ-derivative of the action table to the
+accuracy of the squaring, except where an entry crosses the angle cutoff.
+
+**Lookup.** A link reads u at r = |r|, r′ = |r′| and η² = (|r - r′|² - (r - r′)²)/(4r r′)
+from the squared distances: tricubic Lagrange interpolation on (η, r, r′), plus ln W for a
+core. In one dimension η selects the side node or the crossing node exactly. An end inside
+the core gives -Inf; in one dimension with a core a crossing link gives -Inf at any length,
+so the range is Inf there (as for `LiebLinigerInteraction`, §18). A link with an end beyond
+rmax is free: the action is that of V cut off at rmax, so V should be negligible there
+(tail corrections are not applied). The lookup costs 59 ns without allocation for helium
+(16 angles).
+
+**Accuracy.** Against the Mehler kernel of the harmonic pair κr²/2 (κ = 1, λ = 1/2,
+τ = 0.1, ngrid 41, nangle 17, K = 10, links with t ≤ 20): action error 1.6·10⁻⁷, 2.0·10⁻⁶
+and 9.9·10⁻⁷ in one, two and three dimensions, derivative 5·10⁻⁶, 3.5·10⁻⁴ and 2.1·10⁻⁴.
+At the nodes the error falls by 4 per squaring, from 3.6·10⁻⁴ at K = 4 to 5.6·10⁻⁹ at
+K = 12 in one dimension. Hard rods in one dimension match the image solution
+ln(1 - e^{-(r - a)(r′ - a)/σ}) to 10⁻¹², since the wall start is exact there. Hard spheres
+(a = 0.5, τ = 0.1) against a table of ngrid 200, nangle 48, K = 12: action error 3.5·10⁻⁴
+where the weight exceeds 10⁻³ (1.9·10⁻⁶ of the free peak in ρ) at the defaults, 4.6·10⁻⁵ at
+ngrid 150, nangle 48. Helium (HFDHE2, τ = 0.025 K⁻¹, rmax = 6 Å) against ngrid 300,
+nangle 48, K = 12: maximum error 10⁻³ and rms 4.8·10⁻⁵ at the defaults, 3.7·10⁻⁴ and
+1.8·10⁻⁵ at nangle 32. Rounding in the cancelling partial-wave sum leaves an absolute error
+of ρ/ρ₀ of up to 3·10⁻⁵ near the angle cutoff (measured as the change of the helium table
+under a reassociated sum), so u itself is resolved only where ρ/ρ₀ is well above that:
+to 7·10⁻⁵ where u > -5 and to 2·10⁻³ where u > -10. The sums run in a fixed order, so the
+table is the same on every machine and a seeded chain is reproducible.
+
+**Physical check.** Two hard spheres of radius a = 0.5 in a trap of frequency 1 (λ = 1/2):
+the s-wave levels of the relative transfer matrix with the squared action and the primitive
+trap action, against the finite-difference levels of -u″ + r²u/4 = E u, u(a) = 0, lie below
+by 9.2·10⁻⁴ (ground) and 1.9·10⁻³ (first excited) at τ = 0.1, by 2.3·10⁻⁴ and 4.7·10⁻⁴ at
+τ = 0.05 and by 6·10⁻⁵ and 1.2·10⁻⁴ at τ = 0.025, a τ² convergence; the extrapolation of
+τ = 0.1 and 0.05 is within 4·10⁻⁶ of the exact levels. Refining the table (ngrid 200,
+nangle 64, or K = 13) changes the levels by below 10⁻⁶.
+
+**Cost.** Construction is dominated by the last squarings of every channel at the table
+step: about 0.3 s for the helium workload (ngrid 40, nangle 16, K = 8), 0.5 s for the harmonic
+tables of the tests, 1.1 s for helium at the defaults with rmax = 6 Å, on one core. It runs once
+per `System` and can be shared by preparing the interaction once
+(`PairPotentialPropagator`).
+
+**Box.** `System` requires L ≥ 8√σ of every pair propagator (§18) and rmax below L/2.
+
+**Validated by** `test/system/pair_potential_propagator.jl`: the harmonic pair against the
+Mehler kernel in one to three dimensions, action and derivative; hard rods against the
+image solution, crossing links -Inf beyond the table and range Inf; the derivative table
+against a central difference of tables in τ in one to three dimensions; a purely repulsive
+core lowers every link; the HFDHE2 potential at its minimum and zero; the s-wave spectrum
+of two hard spheres in a trap extrapolated in τ; boundary checks.
+`test/scenarios/pair_potential_pair.jl`: two bosons in a one-dimensional trap with a soft
+Gaussian pair potential (canonical and worm moves, and `Displace`, `Reshape` and `Permute`
+each dominating) and with hard rods, energy and exchange against the exact finite-M
+transfer matrix of the relative coordinate with the same table, the energy from a
+difference of ln Z over tables at τ ± ϵ. `test/scenarios/pair_potential_pair_3d.jl`: two
+hard spheres in a three-dimensional trap, distinguishable (`Displace` and `Reshape`
+dominating) and bosons (canonical moves and `Permute` dominating), against the partial-wave
+transfer matrix of the relative coordinate with the same table.

@@ -1,0 +1,603 @@
+"""
+    AbstractPairPotential
+
+Isotropic pair potential V(r) of two particles at separation r, from which
+[`PairPotentialInteraction`](@ref) computes the pair propagator by matrix squaring. A
+subtype implements
+
+- `pair_potential(V, r::Float64) -> Float64`: the value V(r), finite for every
+  r > [`core_radius`](@ref PIMC.core_radius)`(V)`;
+- optionally `core_radius(V) -> Float64`: a radius a > 0 below which V is infinite (a hard
+  core), so that the pair propagator vanishes whenever one end of a link lies inside it
+  (default `0.0`, no hard core). `pair_potential` is not called below it.
+
+The potential is in the units of the kinetic term λ∇² of the [`System`](@ref): energies
+and λ/length² share one unit.
+"""
+abstract type AbstractPairPotential end
+
+"""
+    pair_potential(V::AbstractPairPotential, r::Float64) -> Float64
+
+The value V(r) at separation `r` above the core radius. Required for every
+[`AbstractPairPotential`](@ref).
+"""
+function pair_potential end
+
+"""
+    core_radius(V::AbstractPairPotential) -> Float64
+
+The radius a of a hard core: V(r) = ∞ for r < a, and the pair propagator vanishes for every
+link with an end inside the core. Default `0.0`, no hard core.
+"""
+core_radius(::AbstractPairPotential) = 0.0
+
+"""
+    AzizPotential()
+
+The HFDHE2 helium pair potential of Aziz, Nain, Carley, Taylor and McConville,
+J. Chem. Phys. 70, 4330 (1979), in kelvin with r in ångström:
+
+    V(r) = ε [A exp(-α x) - F(x) (C₆/x⁶ + C₈/x⁸ + C₁₀/x¹⁰)],   x = r/r_m,
+    F(x) = exp(-(D/x - 1)²) for x < D, and 1 otherwise,
+
+with ε = 10.8 K, r_m = 2.9673 Å, A = 0.5448504·10⁶, α = 13.353384, C₆ = 1.3732412,
+C₈ = 0.4253785, C₁₀ = 0.1781 and D = 1.241314. For ⁴He the kinetic scale is
+λ = ħ²/2m = 6.0596 K Å² ([`System`](@ref) keyword `λ`). V is finite at every r (its value
+at contact is εA = 5.9·10⁶ K), so it has no hard core.
+"""
+struct AzizPotential <: AbstractPairPotential end
+
+function pair_potential(::AzizPotential, r::Float64)
+    x = r / 2.9673
+    repulsion = 0.5448504e6 * exp(-13.353384 * x)
+    D = 1.241314
+    # Below x = D/40 the damping exp(-(D/x - 1)²) is below e⁻¹⁵²¹: the dispersion is zero.
+    x < D / 40 && return 10.8 * repulsion
+    damping = x < D ? exp(-(D / x - 1)^2) : 1.0
+    x2 = x^2
+    dispersion = damping * (1.3732412 + (0.4253785 + 0.1781 / x2) / x2) / x2^3
+    return 10.8 * (repulsion - dispersion)
+end
+
+"""
+    PairPotentialInteraction(V; rmax, ngrid = 100, nangle = 32, nsquare = 10)
+
+Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)), in
+the pair-product approximation with the pair propagator of V computed by matrix squaring
+(Storer, J. Math. Phys. 9, 964 (1968); Klemm and Storer, Aust. J. Phys. 26, 43 (1973);
+Ceperley, Rev. Mod. Phys. 67, 279 (1995)). A [`System`](@ref) of dimension 1, 2 or 3
+tabulates the pair action u = ln(ρ/ρ₀) of the relative coordinate for its own time step τ
+and kinetic scale λ when it is built ([`PairPotentialPropagator`](@ref PIMC.PairPotentialPropagator)).
+
+In two and three dimensions the propagator is expanded in partial waves (cosines of the
+angle in two, Legendre polynomials in three); in one it is squared on the line, or on the
+half-line beyond a hard core. Each propagator is squared `nsquare` times from the primitive approximation at τ/2^nsquare, with the free radial
+propagator exact and, for a hard core, the image factor of a flat wall
+(`docs/derivations.md` §19). The error of the squaring falls by a factor 4 per squaring.
+The table holds u and ∂u/∂τ on `ngrid` radii from the core radius to `rmax` and `nangle`
+values of sin(θ/2), with θ the angle between the two ends of the link, and interpolates
+them by cubic Lagrange polynomials. Links with an end beyond `rmax` are free, as for V cut
+off at `rmax`, which [`System`](@ref) requires below L/2; links with an end inside a hard
+core have zero weight. The radial step (rmax - a)/(ngrid - 1) also sets the quadrature of
+the last squarings, so it must resolve the scale on which V varies.
+
+It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), so a
+[`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ.
+"""
+struct PairPotentialInteraction{P <: AbstractPairPotential} <: AbstractInteraction
+    potential::P
+    rmax::Float64
+    ngrid::Int
+    nangle::Int
+    nsquare::Int
+end
+
+function PairPotentialInteraction(
+        V::AbstractPairPotential; rmax::Real, ngrid::Integer = 100, nangle::Integer = 32, nsquare::Integer = 10,
+    )
+    a = core_radius(V)
+    0 <= a < Inf || throw(ArgumentError("the core radius must be non-negative and finite, got $a"))
+    a < rmax < Inf || throw(ArgumentError("rmax must be finite and exceed the core radius $a, got $rmax"))
+    ngrid >= 6 || throw(ArgumentError("ngrid must be at least 6, got $ngrid"))
+    nangle >= 4 || throw(ArgumentError("nangle must be at least 4, got $nangle"))
+    nsquare >= 0 || throw(ArgumentError("nsquare must be non-negative, got $nsquare"))
+    return PairPotentialInteraction(V, Float64(rmax), Int(ngrid), Int(nangle), Int(nsquare))
+end
+
+"""
+    PairPotentialPropagator
+
+The pair action of a [`PairPotentialInteraction`](@ref) tabulated for one dimension, time
+step τ and kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare_interaction).
+Prepare it once to share the table between systems with the same dimension, τ and λ;
+preparing it again checks that they match.
+"""
+struct PairPotentialPropagator <: AbstractInteraction
+    dim::Int
+    τ::Float64
+    λ::Float64
+    a::Float64       # core radius; the radial grid starts here
+    rmax::Float64    # last radius of the table
+    Δr::Float64      # radial step
+    a2::Float64      # a², the hard-core test on squared distances
+    rmax2::Float64   # rmax²
+    # v = u - ln W at (sin(θ/2), r, r′) on the grid, W the image factor of a hard core (1 without)
+    action::Array{Float64, 3}
+    # ∂v/∂τ on the same grid
+    derivative::Array{Float64, 3}
+    function PairPotentialPropagator(dim, τ, λ, a, rmax, Δr, a2, rmax2, action::Array{Float64, 3}, derivative::Array{Float64, 3})
+        n = size(action, 2)
+        n >= 4 && size(action, 3) == n && size(derivative) == size(action) && size(action, 1) >= (dim == 1 ? 2 : 4) ||
+            throw(ArgumentError("the tables must be equal in size, square in the radii, with at least 4 radii and enough angles"))
+        return new(dim, τ, λ, a, rmax, Δr, a2, rmax2, action, derivative)
+    end
+end
+
+is_exact_propagator(::PairPotentialInteraction) = true
+is_exact_propagator(::PairPotentialPropagator) = true
+# A one-dimensional hard core forbids crossing at any length, so pairs are not pruned there
+# (as for `LiebLinigerInteraction`).
+interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.a > 0 ? Inf : U.rmax
+
+function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)
+    dim == U.dim || throw(ArgumentError("PairPotentialPropagator was tabulated for dim = $(U.dim); the system has dim = $dim"))
+    isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
+        ArgumentError("PairPotentialPropagator was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
+    )
+    return U
+end
+
+function prepare_interaction(U::PairPotentialInteraction, dim::Int, τ::Float64, λ::Float64)
+    1 <= dim <= 3 || throw(ArgumentError("PairPotentialInteraction needs dim = 1, 2 or 3, got $dim"))
+    0 < τ < Inf && 0 < λ < Inf || throw(ArgumentError("τ and λ must be positive and finite"))
+    action, derivative = squared_pair_action(U, dim, 2λ * τ, λ)
+    a = core_radius(U.potential)
+    Δr = (U.rmax - a) / (U.ngrid - 1)
+    return PairPotentialPropagator(dim, τ, λ, a, U.rmax, Δr, a^2, U.rmax^2, action, derivative)
+end
+
+# ---------------------------------------------------------------------------------------
+# Construction by matrix squaring (docs/derivations.md §19)
+
+# Squaring grids keep at most SQUARING_STEP √σₖ between radii at time σₖ, where the
+# trapezoidal sum of the Gaussian integrand of one squaring is exact to exp(-2π²/0.25) for
+# a free propagator. Bands reach BAND √σₖ, where the free factor exp(-r²/(4σₖ)) is e⁻³⁶,
+# and the domain MARGIN √σ beyond rmax, where a wall changes the table by exp(-MARGIN²).
+const SQUARING_STEP = 0.5
+const BAND = 12.0
+const MARGIN = 7.0
+# Partial waves are kept while the free channel weighs at least CHANNEL_CUTOFF of the
+# lowest one at the largest tabulated z = rmax²/(2σ).
+const CHANNEL_CUTOFF = 1.0e-17
+# The ratio ρ/ρ₀ is a partial-wave sum that cancels to e⁻ᵗ of its terms on a link with
+# free weight e⁻ᵗ below the shortest link between the same radii, t = r r′ sin²(θ/2)/σ, so
+# rounding grows as eᵗ 10⁻¹⁶ (10⁻⁵ at t = 20 on the harmonic pair). Entries with t above
+# ANGLE_CUTOFF continue the last two below it linearly in t, with a slope of at most 1, so
+# that ρ does not grow with the angle there.
+const ANGLE_CUTOFF = 20.0
+# Entries where ρ/(ρ₀ W) < exp(ACTION_FLOOR), resolved by the sums to no relative
+# accuracy, hold ACTION_FLOOR and a zero derivative.
+const ACTION_FLOOR = -25.0
+
+# Corrections to the trapezoidal weights of the first radii, for an integrand c E(c) with E
+# even: exact for odd polynomials up to degree 15 (Euler-Maclaurin, derivations §19). Only
+# the two-dimensional channels without a core have such an integrand at the origin.
+const ODD_END_CORRECTION = (
+    14334414125131 / 91462481510400, -949437300568649 / 16005934264320000, 13043845962023 / 592812380160000,
+    -4436541947807 / 640237370572800, 1096193632393 / 640237370572800, -660473357 / 2155681382400,
+    80168657839 / 2286562037760000, -61430943169 / 32011868528640000,
+)
+
+# One stage of the squaring: time σ, grid step h, number of grid points n, band half-width W
+# in grid points, the refinement of the table grid, and the first grid point x0. The grid
+# is a radial one from the core radius, or in one dimension without a core the whole line
+# from -X to X.
+struct SquaringStage
+    σ::Float64
+    h::Float64
+    n::Int
+    W::Int
+    refine::Int
+    x0::Float64
+end
+
+function squaring_stages(a::Float64, hT::Float64, nT::Int, σ::Float64, K::Int, line::Bool)
+    stages = Vector{SquaringStage}(undef, K + 1)
+    for k in 0:K
+        σk = σ / 2.0^(K - k)
+        refine = k == K ? 1 : 2^max(0, ceil(Int, log2(hT / (SQUARING_STEP * sqrt(σk)))))
+        h = hT / refine
+        n = (line ? 2 : 1) * (nT - 1) * refine + 1
+        x0 = line ? -(nT - 1) * hT : a
+        stages[k + 1] = SquaringStage(σk, h, n, min(n - 1, ceil(Int, BAND * sqrt(σk) / h)), refine, x0)
+    end
+    return stages
+end
+
+# φ(z) = √(2πz) e⁻ᶻ I_ν(z) and z φ′(z), the scaled modified Bessel function of the free
+# radial propagator, and its logarithmic derivative times φ. Above HANKEL_ONSET + ν² from
+# the asymptotic series φ = Σₖ (-1)ᵏ aₖ(ν) z⁻ᵏ, which ends for half-integer ν and is exact
+# to rounding there for the other orders (derivations §19); below it from `besselix`, where
+# the cancellation in z φ′ costs at most a factor of order HANKEL_ONSET + ν² in accuracy.
+const HANKEL_ONSET = 30.0
+
+function scaled_bessel(ν::Float64, z::Float64)
+    if z >= HANKEL_ONSET + ν^2
+        μ = 4ν^2
+        term, φ, zφ′ = 1.0, 1.0, 0.0
+        for k in 1:80
+            term *= -(μ - (2k - 1)^2) / (8k * z)
+            φ += term
+            zφ′ -= k * term
+            abs(term) < 1.0e-17 && break
+        end
+        return φ, zφ′
+    end
+    z == 0 && return 0.0, 0.0   # ν ≥ 0 here: φ vanishes as √z
+    s = sqrt(2π * z)
+    i0, i1 = besselix(ν, z), besselix(ν + 1, z)
+    return s * i0, s * ((0.5 + ν - z) * i0 + z * i1)
+end
+
+# The free radial propagator of channel n in `dim` = 2 or 3 dimensions, scaled by
+# exp((r - r′)²/(4σ)), and σ times its σ-derivative: R⁰ = φ(z)/√(4πσ) with z = r r′/(2σ) and
+# ν = n + (dim - 2)/2.
+function free_radial(dim::Int, n::Int, r::Float64, r′::Float64, σ::Float64)
+    c = 1 / sqrt(4π * σ)
+    φ, zφ′ = scaled_bessel(n + (dim - 2) / 2, r * r′ / (2σ))
+    R = c * φ
+    return R, -R / 2 - c * zφ′
+end
+
+# Number of channels beyond the lowest that carry weight at z = zmax.
+function channel_count(dim::Int, zmax::Float64)
+    ν0 = (dim - 2) / 2
+    lowest = first(scaled_bessel(ν0, zmax))
+    n = 0
+    while first(scaled_bessel(n + 1 + ν0, zmax)) >= CHANNEL_CUTOFF * lowest
+        n += 1
+    end
+    return n
+end
+
+# Angular weight of channel n at cos θ = x in `dim` = 2 or 3 dimensions, with
+# ρ = (r r′)^(-(dim-1)/2) Σₙ wₙ(θ) ρₙ: (2 - δₙ₀) cos(nθ)/(2π) in two dimensions and
+# (2n + 1) Pₙ(cos θ)/(4π) in three, by the Chebyshev and Legendre recurrences.
+function angular_weight(dim::Int, n::Int, x::Float64)
+    if dim == 2
+        n == 0 && return 1 / (2π)
+        t0, t1 = 1.0, x
+        for _ in 2:n
+            t0, t1 = t1, 2x * t1 - t0
+        end
+        return t1 / π
+    end
+    n == 0 && return 1 / (4π)
+    p0, p1 = 1.0, x
+    for l in 1:(n - 1)
+        p0, p1 = p1, ((2l + 1) * x * p1 - l * p0) / (l + 1)
+    end
+    return (2n + 1) * p1 / (4π)
+end
+
+# Image factor of a hard wall at a for a link from r to r′: W = 1 - exp(-(r - a)(r′ - a)/σ),
+# and σ ∂ ln W/∂σ.
+@inline function wall_factor(a::Float64, r::Float64, r′::Float64, σ::Float64)
+    x = (r - a) * (r′ - a) / σ
+    return -expm1(-x), wall_log_derivative(x)
+end
+
+# σ ∂ ln W/∂σ = -x/(eˣ - 1) for W = 1 - e⁻ˣ, x ∝ 1/σ; -1 in the limit x → 0 at the wall.
+@inline wall_log_derivative(x::Float64) = x > 0 ? -x / expm1(x) : -1.0
+
+# The propagator of one channel at the start σ₀ = σ/2^K of the squaring, in the band
+# storage of `squaring_step!`: the free propagator times exp(-τ₀(V(r) + V(r′))/2) and, for a
+# hard core, the wall factor; D holds σ₀ ∂/∂σ₀. In one dimension the free propagator of the
+# line, scaled: 1/√(4πσ₀); above, the free radial propagator of channel n.
+function start_channel!(R::Matrix{Float64}, D::Matrix{Float64}, st::SquaringStage, Vs::Vector{Float64}, dim::Int, n::Int, a::Float64, λ::Float64)
+    σ0, h, W = st.σ, st.h, st.W
+    τ0 = σ0 / (2λ)
+    fill!(R, 0.0)
+    fill!(D, 0.0)
+    for p in 1:st.n, o in 0:min(W, st.n - p)
+        q = p + o
+        r, r′ = st.x0 + (p - 1) * h, st.x0 + (q - 1) * h
+        R0, D0 = dim == 1 ? (1 / sqrt(4π * σ0), -1 / (2sqrt(4π * σ0))) : free_radial(dim, n, r, r′, σ0)
+        f = exp(-τ0 * (Vs[p] + Vs[q]) / 2)
+        v, dv = R0 * f, D0 * f - R0 * f * τ0 * (Vs[p] + Vs[q]) / 2
+        if a > 0
+            w, dlnw = wall_factor(a, r, r′, σ0)
+            v, dv = v * w, dv * w + v * w * dlnw
+        end
+        R[W + 1 + o, p], D[W + 1 + o, p] = v, dv
+        R[W + 1 - o, q], D[W + 1 - o, q] = v, dv
+    end
+    return R, D
+end
+
+# One squaring: the radial propagator of stage `old` (band storage R[o, p] = R(p, p + o - W - 1),
+# scaled by exp((r - r′)²/(4σ)), and D = σ ∂R/∂σ) to stage `new`, whose radii are every
+# m-th of the old ones. With the midpoint m̄ = (r + r′)/2,
+#   R′(r, r′) = Σ_c w_c R(r, c) R(c, r′) exp(-(c - m̄)²/(2σ)),
+#   D′(r, r′) = Σ_c w_c exp(-(c - m̄)²/(2σ)) [D R + R D + R R (c - m̄)²/(2σ)],
+# where σ is the old time and the new one is 2σ (derivations §19).
+function squaring_step!(
+        Rn::Matrix{Float64}, Dn::Matrix{Float64}, new::SquaringStage,
+        R::Matrix{Float64}, D::Matrix{Float64}, old::SquaringStage, w::Vector{Float64},
+    )
+    W, n, Wn = old.W, old.n, new.W
+    m = old.refine ÷ new.refine
+    size(R) == size(D) == (2W + 1, n) && length(w) == n && size(Rn) == size(Dn) == (2Wn + 1, new.n) ||
+        throw(ArgumentError("squaring buffers do not match their stages"))
+    (new.n - 1) * m + 1 == n || throw(ArgumentError("the new grid is not a subgrid of the old one"))
+    # Gaussian factor and its σ-derivative term at c - m̄ = e h/2, e = 2c - p - q in -2W..2W
+    G = [exp(-(e * old.h / 2)^2 / (2old.σ)) for e in (-2W):(2W)]
+    Q = [(e * old.h / 2)^2 / (2old.σ) for e in (-2W):(2W)]
+    fill!(Rn, 0.0)
+    fill!(Dn, 0.0)
+    for p′ in 1:new.n, o in 0:min(Wn, new.n - p′)
+        p = (p′ - 1) * m + 1
+        q = p + o * m
+        lo, hi = max(1, q - W), min(n, p + W)
+        acc, dacc = 0.0, 0.0
+        # bounds: lo ≥ q - W ≥ p - W and hi ≤ p + W, so both band offsets lie in 1:2W+1;
+        # 1 ≤ lo ≤ c ≤ hi ≤ n; e + 2W + 1 = 2c - p - q + 2W + 1 lies in 1:4W+1 for such c.
+        # No @simd: its reassociation depends on the vector width of the machine, and the
+        # rounding of the table must not, so that a seeded chain is the same everywhere.
+        @inbounds for c in lo:hi
+            x, y = R[c - p + W + 1, p], R[c - q + W + 1, q]
+            e = 2c - p - q + 2W + 1
+            g = w[c] * G[e]
+            acc += g * x * y
+            dacc += g * (D[c - p + W + 1, p] * y + x * D[c - q + W + 1, q] + x * y * Q[e])
+        end
+        Rn[Wn + 1 + o, p′], Dn[Wn + 1 + o, p′] = acc, dacc
+        Rn[Wn + 1 - o, p′ + o], Dn[Wn + 1 - o, p′ + o] = acc, dacc
+    end
+    return Rn, Dn
+end
+
+# Quadrature weights of the integral over the intermediate point on a squaring grid: the
+# trapezoidal rule, which is spectrally accurate for an integrand that is even about the
+# lower end, as for a hard core (the image factor) and for every channel at the origin in
+# three dimensions; on the whole line the ends lie beyond every band. Two-dimensional
+# channels at the origin have an odd integrand and get the end correction.
+function radial_weights(st::SquaringStage, dim::Int, a::Float64)
+    w = fill(st.h, st.n)
+    w[1] = w[end] = st.h / 2
+    if dim == 2 && a == 0
+        for i in eachindex(ODD_END_CORRECTION)
+            i < st.n && (w[i + 1] += st.h * ODD_END_CORRECTION[i])
+        end
+    end
+    return w
+end
+
+# The propagator of channel n at σ on the extended table grid, in band storage.
+function square_channel(stages::Vector{SquaringStage}, Vs::Vector{Float64}, weights::Vector{Vector{Float64}}, dim::Int, n::Int, a::Float64, λ::Float64)
+    first_stage = stages[1]
+    R = zeros(2first_stage.W + 1, first_stage.n)
+    D = similar(R)
+    start_channel!(R, D, first_stage, Vs, dim, n, a, λ)
+    for k in 1:(length(stages) - 1)
+        new = stages[k + 1]
+        Rn, Dn = zeros(2new.W + 1, new.n), zeros(2new.W + 1, new.n)
+        squaring_step!(Rn, Dn, new, R, D, stages[k], weights[k])
+        R, D = Rn, Dn
+    end
+    return R, D
+end
+
+# The ratio entry v = ln(F/W) and ∂v/∂τ from F = ρ/ρ₀, σ ∂F/∂σ and the wall factor, or the
+# floor where F/W is not resolved.
+function ratio_entry(F::Float64, σdF::Float64, W::Float64, dlnW::Float64, σ::Float64, λ::Float64)
+    F / W > exp(ACTION_FLOOR) || return ACTION_FLOOR, 0.0
+    return log(F / W), 2λ / σ * (σdF / F - dlnW)
+end
+
+# The tables of v = ln(ρ/(ρ₀ W)) and ∂v/∂τ on (sin(θ/2), r, r′) for a System of dimension
+# `dim`, σ = 2λτ (derivations §19).
+function squared_pair_action(U::PairPotentialInteraction, dim::Int, σ::Float64, λ::Float64)
+    a = core_radius(U.potential)
+    ngrid = U.ngrid
+    hT = (U.rmax - a) / (ngrid - 1)
+    nT = ngrid + ceil(Int, MARGIN * sqrt(σ) / hT)
+    line = dim == 1 && a == 0
+    stages = squaring_stages(a, hT, nT, σ, U.nsquare, line)
+    start = stages[1]
+    Vs = [pair_potential(U.potential, abs(start.x0 + (p - 1) * start.h)) for p in 1:start.n]
+    # At the hard core itself the start vanishes through the wall factor; V is not evaluated there.
+    a > 0 && (Vs[1] = 0.0)
+    all(isfinite, Vs) || throw(ArgumentError("the pair potential must be finite above its core radius"))
+    weights = [radial_weights(st, dim, a) for st in stages]
+    rs = [a + (i - 1) * hT for i in 1:ngrid]
+    if dim == 1
+        v, dv = line_action(stages, Vs, weights, rs, nT, a, σ, λ)
+    else
+        v, dv = partial_wave_action(stages, Vs, weights, rs, U.nangle, dim, a, σ, λ, U.rmax)
+    end
+    # The first radius, the hard core or the origin, where ρ and ρ₀ W both vanish or the
+    # partial waves divide by r: cubic extrapolation from the next four radii.
+    nη = size(v, 1)
+    for T in (v, dv)
+        for j in 2:ngrid, k in 1:nη
+            T[k, 1, j] = T[k, j, 1] = 4T[k, 2, j] - 6T[k, 3, j] + 4T[k, 4, j] - T[k, 5, j]
+        end
+        for k in 1:nη
+            T[k, 1, 1] = 4T[k, 1, 2] - 6T[k, 1, 3] + 4T[k, 1, 4] - T[k, 1, 5]
+        end
+    end
+    return v, dv
+end
+
+# One dimension: the propagator of the relative coordinate is squared on the line (or the
+# half-line beyond a hard core), so F = ρ/ρ₀ = √(4πσ) R for the link on one side (angle 1)
+# and across contact (angle 2) without a partial-wave sum. A crossing pair beyond the band,
+# of free weight below e⁻³⁶ of a link of zero length, takes the value of the same side.
+function line_action(stages::Vector{SquaringStage}, Vs::Vector{Float64}, weights::Vector{Vector{Float64}}, rs::Vector{Float64}, nT::Int, a::Float64, σ::Float64, λ::Float64)
+    ngrid = length(rs)
+    R, D = square_channel(stages, Vs, weights, 1, 0, a, λ)
+    final = stages[end]
+    W = final.W
+    centre = a > 0 ? 0 : nT - 1   # grid index of radius rs[i] is centre + i
+    v = zeros(2, ngrid, ngrid)
+    dv = zeros(2, ngrid, ngrid)
+    c = sqrt(4π * σ)
+    for j in 2:ngrid, i in 2:j
+        Wl, dlnW = a > 0 ? wall_factor(a, rs[i], rs[j], σ) : (1.0, 0.0)
+        p = centre + i
+        if j - i <= W
+            Rp, Dp = R[W + 1 + j - i, p], D[W + 1 + j - i, p]
+            v[1, i, j], dv[1, i, j] = ratio_entry(c * Rp, c * (Dp + Rp / 2), Wl, dlnW, σ, λ)
+        end
+        q = centre + 2 - j   # the partner on the other side, at -rs[j]
+        if a == 0 && i + j - 2 <= W
+            Rp, Dp = R[W + 1 + q - p, p], D[W + 1 + q - p, p]
+            v[2, i, j], dv[2, i, j] = ratio_entry(c * Rp, c * (Dp + Rp / 2), 1.0, 0.0, σ, λ)
+        else
+            v[2, i, j], dv[2, i, j] = v[1, i, j], dv[1, i, j]
+        end
+    end
+    for j in 2:ngrid, i in 1:(j - 1), k in 1:2
+        v[k, j, i], dv[k, j, i] = v[k, i, j], dv[k, i, j]
+    end
+    return v, dv
+end
+
+# Two and three dimensions: the partial-wave sum of the squared radial propagators at nangle
+# values of η = sin(θ/2), as F = 1 + eᵗ (4πσ)^(d/2) (r r′)^(-(d-1)/2) Σₙ wₙ(θ) (Rₙ - Rₙ⁰) with
+# t = r r′ η²/σ.
+function partial_wave_action(stages::Vector{SquaringStage}, Vs::Vector{Float64}, weights::Vector{Vector{Float64}}, rs::Vector{Float64}, nangle::Int, dim::Int, a::Float64, σ::Float64, λ::Float64, rmax::Float64)
+    ngrid = length(rs)
+    final = stages[end]
+    ηs = collect(range(0.0, 1.0; length = nangle))
+    S = zeros(nangle, ngrid, ngrid)
+    DS = zeros(nangle, ngrid, ngrid)
+    wn = zeros(nangle)
+    for n in 0:channel_count(dim, rmax^2 / (2σ))
+        R, D = square_channel(stages, Vs, weights, dim, n, a, λ)
+        for k in 1:nangle
+            wn[k] = angular_weight(dim, n, 1 - 2ηs[k]^2)
+        end
+        for j in 1:ngrid, i in 1:j
+            j - i <= final.W || continue
+            R0, D0 = free_radial(dim, n, rs[i], rs[j], σ)
+            δ, dδ = R[final.W + 1 + j - i, i] - R0, D[final.W + 1 + j - i, i] - D0
+            for k in 1:nangle
+                S[k, i, j] += wn[k] * δ
+                DS[k, i, j] += wn[k] * dδ
+            end
+        end
+    end
+    v = zeros(nangle, ngrid, ngrid)
+    dv = zeros(nangle, ngrid, ngrid)
+    for j in 2:ngrid, i in 2:j
+        j - i <= final.W || continue
+        r, r′ = rs[i], rs[j]
+        pref = (4π * σ)^(dim / 2) / (r * r′)^((dim - 1) / 2)
+        Wl, dlnW = a > 0 ? wall_factor(a, r, r′, σ) : (1.0, 0.0)
+        last = 0   # the last angle below the cutoff
+        for k in 1:nangle
+            t = r * r′ * ηs[k]^2 / σ
+            if t > ANGLE_CUTOFF
+                v[k, i, j], dv[k, i, j] = continued_action(v, dv, ηs, last, k, i, j, r * r′ / σ, 2λ / σ)
+                continue
+            end
+            last = k
+            F = 1 + exp(t) * pref * S[k, i, j]
+            σdF = exp(t) * pref * ((dim / 2 - t) * S[k, i, j] + DS[k, i, j])
+            v[k, i, j], dv[k, i, j] = ratio_entry(F, σdF, Wl, dlnW, σ, λ)
+        end
+    end
+    for j in 2:ngrid, i in 1:(j - 1), k in 1:nangle
+        v[k, j, i], dv[k, j, i] = v[k, i, j], dv[k, i, j]
+    end
+    return v, dv
+end
+
+# The entry at angle k beyond the cutoff, continued linearly in t = c η² from the last two
+# angles below it (b = `last` and b - 1), with a slope of at most 1, and its τ-derivative;
+# `dlnt` = -∂ ln t/∂τ = 2λ/σ. The weights of a slope below 1 do not depend on τ, so the
+# continued derivative is the derivative of the continued action.
+function continued_action(v::Array{Float64, 3}, dv::Array{Float64, 3}, ηs::Vector{Float64}, b::Int, k::Int, i::Int, j::Int, c::Float64, dlnt::Float64)
+    b >= 2 || return v[b, i, j], dv[b, i, j]
+    a = b - 1
+    f = (ηs[k]^2 - ηs[b]^2) / (ηs[b]^2 - ηs[a]^2)
+    Δt = c * (ηs[k]^2 - ηs[b]^2)
+    slope = (v[b, i, j] - v[a, i, j]) / (c * (ηs[b]^2 - ηs[a]^2))
+    slope <= 1 && return v[b, i, j] + f * (v[b, i, j] - v[a, i, j]), dv[b, i, j] + f * (dv[b, i, j] - dv[a, i, j])
+    return v[b, i, j] + Δt, dv[b, i, j] - Δt * dlnt
+end
+
+# ---------------------------------------------------------------------------------------
+# Evaluation
+
+# The four-point stencil of cubic Lagrange interpolation at x (in grid steps from the first
+# of n ≥ 4 nodes, clamped to the grid): first node index and the four weights.
+@inline function cubic_stencil(x::Float64, n::Int)
+    x = clamp(x, 0.0, Float64(n - 1))
+    s = clamp(floor(Int, x) - 1, 0, n - 4)
+    y = x - s
+    return s + 1, (-(y - 1) * (y - 2) * (y - 3) / 6, y * (y - 2) * (y - 3) / 2, -y * (y - 1) * (y - 3) / 2, y * (y - 1) * (y - 2) / 6)
+end
+
+# The angular node(s) of a link: in one dimension the same side (1) or the crossing (2) node
+# exactly; above, the cubic stencil in η = sin(θ/2).
+@inline function angle_stencil(U::PairPotentialPropagator, r::Float64, r′::Float64, rr, rr′, dd)
+    if U.dim == 1
+        return (rr + rr′ >= dd ? 1 : 2), (1.0, 0.0, 0.0, 0.0), 1
+    end
+    η2 = r * r′ > 0 ? clamp((dd - (r - r′)^2) / (4r * r′), 0.0, 1.0) : 0.0
+    nη = size(U.action, 1)
+    k, w = cubic_stencil(sqrt(η2) * (nη - 1), nη)
+    return k, w, 4
+end
+
+# Interpolation of `table` (v or ∂v/∂τ) at one link inside the table.
+@inline function interpolate_link(table::Array{Float64, 3}, U::PairPotentialPropagator, r::Float64, r′::Float64, rr, rr′, dd)
+    n = size(table, 2)
+    i, wi = cubic_stencil((r - U.a) / U.Δr, n)
+    j, wj = cubic_stencil((r′ - U.a) / U.Δr, n)
+    k, wk, nk = angle_stencil(U, r, r′, rr, rr′, dd)
+    checkbounds(table, k, i, j)
+    checkbounds(table, k + nk - 1, i + 3, j + 3)
+    total = 0.0
+    # bounds: the two corners checked above span the stencil
+    @inbounds for b in 1:4, c in 1:4
+        wbc = wi[c] * wj[b]
+        for e in 1:nk
+            total += wbc * wk[e] * table[k + e - 1, i + c - 1, j + b - 1]
+        end
+    end
+    return total
+end
+
+# The value enters every move's acceptance as the pair factor exp(Σ_links Δu) of the ratio of
+# new to old weights (docs/derivations.md §19): the tabulated u is a fixed function of the
+# link, so each move keeps the detailed balance it has for any pair action, and -Inf rejects.
+# Tests on squared distances. The hard core comes first: a bead inside the core of another
+# makes every link it ends or starts impossible, whatever the other end.
+function pair_action(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
+    (rr < U.a2 || rr′ < U.a2) && return -Inf
+    # In one dimension a link that crosses a hard core has zero weight, however long.
+    U.dim == 1 && U.a > 0 && rr + rr′ < dd && return -Inf
+    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    r, r′ = sqrt(rr), sqrt(rr′)
+    v = interpolate_link(U.action, U, r, r′, rr, rr′, dd)
+    U.a > 0 || return v
+    σ = 2U.λ * U.τ
+    return v + log(-expm1(-(r - U.a) * (r′ - U.a) / σ))
+end
+
+function pair_action_derivative(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
+    (rr < U.a2 || rr′ < U.a2) && return 0.0
+    U.dim == 1 && U.a > 0 && rr + rr′ < dd && return 0.0
+    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    r, r′ = sqrt(rr), sqrt(rr′)
+    dv = interpolate_link(U.derivative, U, r, r′, rr, rr′, dd)
+    U.a > 0 || return dv
+    σ = 2U.λ * U.τ
+    x = (r - U.a) * (r′ - U.a) / σ
+    return dv + 2U.λ / σ * wall_log_derivative(x)   # ∂τ ln W, with ∂σ/∂τ = 2λ
+end
