@@ -1,5 +1,5 @@
-# G-sector estimators (docs/derivations.md §12.7): the Green's function of the uniform mode
-# G(gτ) at every gap, the condensate fraction G(τ)/N and the one-body density matrix n(r) from
+# G-sector estimators (docs/derivations.md §12.7): the Green's function G(k, gτ) of the plane
+# waves of the torus at every gap, the condensate fraction G(τ)/N and the one-body density matrix n(r) from
 # worms of one link, all normalised against the Z sector through the constant C of the
 # extended weight, against their exact finite-M values for ideal bosons
 # (test/helpers/worm_references.jl).
@@ -15,27 +15,30 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 """
 Replica matrix of the G-sector estimators of the chains `build(seed)` with the moves
-`moves(s)`: per row G(gτ) for g = 1..m̄, then the condensate fraction and its in-chain error
-when `condensate`, then n(r) over `nbins` bins when `nbins > 0`.
+`moves(s)`: per row G(k, gτ) for the shells of |n| ≤ `nmax` and g = 1..m̄ (shells first),
+then the condensate fraction and its in-chain error when `condensate`, then n(r) over
+`nbins` bins when `nbins > 0`, and last the in-chain errors of G(k, gτ), in the order of
+its values.
 """
-function estimator_replicas(build, moves, seeds; condensate = false, nbins = 0, thermalisation = 0, steps = 400_000)
+function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, nbins = 0, thermalisation = 0, steps = 400_000)
     return replicas(seeds) do seed
         s = build(seed)
         mv = moves(s)
         thermalisation > 0 && thermalise!(s, mv; steps = thermalisation)
         measure!(s, mv, (); steps = 20_000)
-        G = GreensFunction(s, mv)
+        G = GreensFunction(s, mv; nmax)
         observables = condensate ? (G, CondensateFraction(s, mv)) : (G,)
         n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1))
         nbins > 0 && (observables = (observables..., n))
         measure!(s, mv, observables; steps, every = 5)
-        row = copy(distribution(G).mean)
+        e = distribution(G)
+        row = vec(e.mean)
         if condensate
             f = estimate(observables[2])
             append!(row, (f.mean, f.error))
         end
         nbins > 0 && append!(row, distribution(n).mean)
-        row
+        append!(row, vec(e.error))
     end
 end
 
@@ -48,14 +51,32 @@ function compare(name, x, exact)
     return nothing
 end
 
+# The in-chain errors of G(k, gτ), the last columns of the replica matrix: replica r
+# contributes the pull (value - exact)/error of point mod1(r, P) of the P points, chosen by
+# its index before anything is sampled, so that the pulls of different replicas are
+# independent. With errors that hold the mean square pull is χ²₂₄/24, between 0.25 and 2.5
+# but once in 10⁴; errors that ignore the autocorrelation give a larger one.
+function compare_errors(name, x, exact)
+    P = length(exact)
+    first_error = size(x, 2) - P
+    pulls = [(x[r, mod1(r, P)] - exact[mod1(r, P)]) / x[r, first_error + mod1(r, P)] for r in axes(x, 1)]
+    χ² = sum(abs2, pulls) / length(pulls)
+    @info "G-sector estimators, $name, mean square pull of the in-chain errors of G" χ²
+    @test 0.25 < χ² < 2.5
+    return nothing
+end
+
 seeds(base) = base .+ (1:24)
 
-@testset "Green's function of $N bosons in a trap on a torus, m̄ = $mbar" for (N, mbar, base) in
+@testset "Green's function at |n| ≤ 2 of $N bosons in a trap on a torus, m̄ = $mbar" for (N, mbar, base) in
     ((1, 5, 21_000), (3, 5, 22_000), (2, 3, 23_000))
     β, M, L, d = 3.0, 6, 3.0, 2
     build(seed) = System(HarmonicTrap(1.0); N, M, β, L, dim = d, λ = 0.5, seed)
     moves(s) = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
-    compare("trap on a torus, N = $N, m̄ = $mbar", estimator_replicas(build, moves, seeds(base)), ring_trap_greens_function(β, M, L, d, N; mbar))
+    x = estimator_replicas(build, moves, seeds(base); nmax = 2)
+    G = vec(ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 2))
+    compare("trap on a torus, N = $N, m̄ = $mbar", x[:, eachindex(G)], G)
+    compare_errors("trap on a torus, N = $N, m̄ = $mbar", x, G)
 end
 
 @testset "Green's function and condensate fraction of $N free bosons on a torus in $d dimensions, $name" for (N, d, name, base) in
@@ -64,19 +85,23 @@ end
     build(seed) = System(NoPotential(); N, M, β, L, λ, dim = d, seed)
     explicit(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     mbar = name == "worm_moves" ? move_size(worm_moves(build(0))[3]) : M - 1
-    x = estimator_replicas(build, name == "worm_moves" ? worm_moves : explicit, seeds(base); condensate = true, thermalisation = name == "worm_moves" ? 20_000 : 0)
-    G = free_greens_function(β, M, L, λ, d, N; mbar)
-    # for ideal bosons on a torus G does not depend on the time: it is the occupation n₀ of
-    # the zero-momentum mode
-    @test all(≈(G[1]), G)
-    compare("free torus, d = $d, $name, N = $N, m̄ = $mbar", x[:, 1:(mbar + 1)], vcat(G, G[1] / N))
+    x = estimator_replicas(build, name == "worm_moves" ? worm_moves : explicit, seeds(base); nmax = 2, condensate = true, thermalisation = name == "worm_moves" ? 20_000 : 0)
+    G = free_greens_function(β, M, L, λ, d, N; mbar, nmax = 2)
+    # for ideal bosons on a torus G(0, t) does not depend on the time: it is the occupation n₀
+    # of the zero-momentum mode; G(k, t) = e^{λk²t} n_k grows with t
+    @test size(G, 1) == (d == 1 ? 3 : 4) # |n|² = 0, 1, 4 on the ring and 0, 1, 2, 4 on the square torus
+    @test all(≈(G[1, 1]), G[1, :]) && all(issorted, eachrow(G))
+    G = vec(G)
+    columns = length(G)
+    compare("free torus, d = $d, $name, N = $N, m̄ = $mbar", x[:, 1:(columns + 1)], vcat(G, G[1] / N))
     # the in-chain error of the condensate fraction against the spread of the replicas:
     # with errors that hold, the mean square pull is χ²₂₄/24, between 0.25 and 2.5 but
     # once in 10⁴
-    f, err = x[:, mbar + 1], x[:, mbar + 2]
+    f, err = x[:, columns + 1], x[:, columns + 2]
     χ² = sum(abs2, (f .- G[1] / N) ./ err) / length(f)
     @info "condensate fraction, mean square pull of the in-chain errors" χ²
     @test 0.25 < χ² < 2.5
+    compare_errors("free torus, d = $d, $name, N = $N, m̄ = $mbar", x, G)
 end
 
 """V(x) = -depth cos²(πx/L): one well on the ring of side L, a periodic potential that does not confine."""
@@ -95,10 +120,11 @@ PIMC.check_dimension(::CosineRing, dim::Int) = dim == 1 ? nothing : throw(Argume
     @test close_ratio_bound(; L, λ, τ = β / M, d = 1, sector_weight = 0.3, mbar = M - 1, vmax = depth) < 100
     build(seed) = System(CosineRing(depth, L); N, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    x = estimator_replicas(build, moves, seeds(base); condensate = true)
-    closed, open, _ = coordinate_chains(y -> -depth * cospi(y / L)^2, β / M, L, λ, N * M)
-    G = greens_function_reference(k -> closed[k * M], ℓ -> open[ℓ], N; mbar = M - 1, M, volume = L)
-    compare("periodic well, N = $N", x[:, 1:M], vcat(G, G[1] / N))
+    x = estimator_replicas(build, moves, seeds(base); nmax = 2, condensate = true)
+    closed, open, moments = coordinate_chains(y -> -depth * cospi(y / L)^2, β / M, L, λ, N * M)
+    G = vec(greens_function_reference(k -> closed[k * M], ℓ -> open[ℓ], N; mbar = M - 1, M, volume = L, nmax = 2, cosine = (ℓ, q) -> moments[ℓ, q]))
+    compare("periodic well, N = $N", x[:, 1:(length(G) + 1)], vcat(G, G[1] / N))
+    compare_errors("periodic well, N = $N", x, G)
 end
 
 @testset "One-body density matrix of $N free bosons on a ring" for (N, base) in ((1, 28_000), (3, 29_000))
@@ -107,7 +133,7 @@ end
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = estimator_replicas(build, moves, seeds(base); nbins)
     exact = free_ring_density_matrix(β, M, L, λ, N; nbins, rmax = L / 2)
-    compare("free ring, N = $N", x[:, M:end], exact)
+    compare("free ring, N = $N", x[:, M:(M + nbins - 1)], exact)
 end
 
 # In two dimensions the bins are annuli, whose areas the estimator divides by, and the corners
@@ -118,7 +144,7 @@ end
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = estimator_replicas(build, moves, seeds(base); nbins)
     exact = free_torus_density_matrix(β, M, L, λ, N; nbins, rmax = L / 2)
-    compare("free torus, d = 2, N = $N", x[:, M:end], exact)
+    compare("free torus, d = 2, N = $N", x[:, M:(M + nbins - 1)], exact)
 end
 
 # Under the Takahashi-Imada action every bead, the head and the tail included, carries the
@@ -131,10 +157,11 @@ end
     @test close_ratio_bound(; L, λ = 0.5, τ, d, sector_weight = 0.2, mbar, vmax = ti_scale(τ) * d * L^2 / 8) < 100
     build(seed) = System(HarmonicTrap(1.0); N, M, β, L, dim = d, λ = 0.5, action = TakahashiImada(), seed)
     moves(s) = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
-    x = estimator_replicas(build, moves, seeds(base))
-    closed, open, _ = coordinate_chains(y -> ti_scale(τ) * y^2 / 2, τ, L, 0.5, N * M)
-    exact = greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d)
-    compare("trap on a torus, Takahashi-Imada, N = $N", x, exact)
+    x = estimator_replicas(build, moves, seeds(base); nmax = 2)
+    closed, open, moments = coordinate_chains(y -> ti_scale(τ) * y^2 / 2, τ, L, 0.5, N * M)
+    exact = vec(greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d, d, nmax = 2, cosine = (ℓ, q) -> moments[ℓ, q]))
+    compare("trap on a torus, Takahashi-Imada, N = $N", x[:, eachindex(exact)], exact)
+    compare_errors("trap on a torus, Takahashi-Imada, N = $N", x, exact)
 end
 
 @testset "Contract of the G-sector estimators" begin
@@ -147,6 +174,26 @@ end
     @test_throws ArgumentError estimate(f)
     # the estimators divide by the C of their own OpenClose, which the moves must hold
     @test_throws ArgumentError GreensFunction(s, (Displace(1.0), Reshape(2)))
+    # the cube |n_a| ≤ nmax of the momentum vectors holds at most 10⁴ of them: nmax ≤ 49 on
+    # the square torus, ≤ 4999 on the ring
+    @test_throws ArgumentError GreensFunction(s, moves; nmax = -1)
+    @test_throws ArgumentError GreensFunction(s, moves; nmax = 50)
+    @test_throws ArgumentError GreensFunction(s, moves; nmax = UInt8(200))
+    @test GreensFunction(s, moves; nmax = 49) isa GreensFunction
+    # the shells |n|² = 0, 1, 2, 4 of the square torus, and |n|² = 0, 1, 4, 9 of the ring
+    Gk = GreensFunction(s, moves; nmax = 2)
+    ring = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, dim = 1, seed = 1)
+    ring_moves = (OpenClose(4; sector_weight = 0.3), Reshape(2), Displace(1.0))
+    G1 = GreensFunction(ring, ring_moves; nmax = 3)
+    measure!(ring, ring_moves, (G1,); steps = 1_000, every = 1)
+    k, t = distribution(G1).axis
+    @test k ≈ 2π / 3 .* (0:3) && t ≈ timestep(ring) .* (1:4)
+    # a cut-off of any integer type is one number: 201 shells on the ring
+    G200 = GreensFunction(ring, ring_moves; nmax = UInt8(200))
+    measure!(ring, ring_moves, (G200,); steps = 1_000, every = 1)
+    @test size(distribution(G200).mean) == (201, 4) && distribution(G200).axis[1] ≈ 2π / 3 .* (0:200)
+    # the estimator reads the head-tail displacement along every axis it was built for
+    @test_throws ArgumentError measure!(ring, moves, (G,); steps = 10)
     @test_throws ArgumentError measure!(s, other, (G,); steps = 10)
     @test_throws ArgumentError measure!(s, other, (n,); steps = 10)
     @test_throws ArgumentError measure!(s, other, (f,); steps = 10)
@@ -159,9 +206,14 @@ end
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.G)
     @test_throws ArgumentError measure!(s, moves, (G,); steps = 10)
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.Z)
-    measure!(s, moves, (G, n, f); steps = 1_000, every = 1)
-    t, values = distribution(G)
-    @test t ≈ timestep(s) .* (1:4) && length(values) == 4
+    measure!(s, moves, (G, Gk, n, f); steps = 1_000, every = 1)
+    (k, t), values = distribution(G)
+    @test k == [0.0] && t ≈ timestep(s) .* (1:4) && size(values) == (1, 4)
+    e = distribution(Gk)
+    @test e.axis[1] ≈ 2π / 3 .* [0, 1, √2, 2] && e.axis[2] == t
+    @test size(e.mean) == size(e.error) == (4, 4)
+    # the uniform mode is the first row, with the arithmetic of nmax = 0 to the bit
+    @test e.mean[1, :] == vec(values) && e.error[1, :] == vec(distribution(G).error)
     @test length(distribution(n).axis) == 50
     @test estimate(f).mean > 0
 end
