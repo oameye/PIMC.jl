@@ -1,6 +1,6 @@
 # 0007: Carlo.jl as a package extension, not the core loop
 
-Status: accepted, not yet implemented (issue #9)
+Status: accepted, not yet implemented (issue #144, item 6)
 
 ## Context
 

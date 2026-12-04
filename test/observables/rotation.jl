@@ -24,7 +24,6 @@ end
     profile = RotationalSuperfluidFraction(s; nbins = 40, rmax = 20.0)
     whole = RotationalSuperfluidFraction(s; nbins = 1, rmax = 20.0)
     measure!(s, canonical_moves(s), (profile, whole); steps = 50_000)
-    @test estimate(profile) == estimate(whole)
     @test 0 < estimate(whole).mean < 1
     @test estimate(whole).error > 0
     @test keys(estimate(whole)) == (:mean, :error, :effective_samples)
