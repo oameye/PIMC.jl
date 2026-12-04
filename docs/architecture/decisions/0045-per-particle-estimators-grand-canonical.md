@@ -1,4 +1,4 @@
-# 0038: Estimators per particle take a ratio of averages in the grand-canonical ensemble, selected by the ensemble type
+# 0045: Estimators per particle take a ratio of averages in the grand-canonical ensemble, selected by the ensemble type
 
 Status: accepted. Replaces the refusal of `PairDistance`, `PermutationCycles` and `WindingSuperfluidFraction` in the grand-canonical ensemble that 0030 decided.
 
