@@ -46,7 +46,7 @@ erfcx lives in SpecialFunctions.
   `ContactInteraction`, `ContactPropagator` and `LiebLinigerInteraction`; an approximate
   pair-product action, a path function too, declares it alone. `System` throws an
   `ArgumentError` for an interacting `U` declared exact and not a pair propagator, which
-  would be read per slice and mis-weight pairs past the antipode. A primitive pair potential
+  would be read per slice and weigh pairs past the antipode wrongly. A primitive pair potential
   keeps the minimum image of each slice, where its periodic potential is evaluated.
 - `hard_core_radius` is deleted. It duplicated the `-Inf` region of `pair_action`, no package
   code read it once the placement evaluates the pair action, and its value 0 for the 1D hard
