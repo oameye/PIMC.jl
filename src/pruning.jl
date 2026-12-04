@@ -20,6 +20,13 @@
     return beyond_range(s, gap)
 end
 
+"""
+Bound on the change of the torus distance between two beads that one common shift moves:
+`wrap(x + δ, L)` rounds each coordinate by at most 1.5 units in the last place of L, so the
+separation of two shifted beads changes by at most 3√dim of them.
+"""
+shift_rounding(s::System) = 4 * sqrt(s.dim) * eps(s.L)
+
 """Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
 window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =
     max_distance(view(window, :, 1:(m + 1)), centre, s.L)

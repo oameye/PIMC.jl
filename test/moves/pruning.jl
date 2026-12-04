@@ -59,3 +59,25 @@ end
     @test all(>(0), pruned.rates)
     @test pruned.N != 12   # worldlines were inserted or removed
 end
+
+# Long exchange cycles in a dense box, with Displace dominating the chain: a shifted cycle has
+# members out of range of each other, whose links the move skips, and Permute exchanges tails
+# next to particles out of range of both worldlines.
+@testset "Skipping out-of-range pairs within a shifted cycle leaves the chain bit-identical (seed $seed)" for seed in (11, 12)
+    dense(U; seed) = System(NoPotential(), U; N = 24, M = 16, β = 2.0, L = 7.0, λ = 0.5, seed)
+    function cycles_chain(U)
+        s = dense(U; seed)
+        moves = (Displace(1.0; weight = 4), Reshape(6), Permute(6))
+        cycles = PermutationCycles(s)
+        thermalise!(s, moves; steps = 2_000)
+        for _ in 1:3_000
+            measure!(s, moves, (cycles,); steps = 1, every = 1)
+            PIMC.check_invariants(s)
+        end
+        lengths, fractions = distribution(cycles)
+        return (; positions = copy(positions(s)), permutation = collect(permutation(s)), long = sum(fractions[4:end]))
+    end
+    pruned, unpruned = cycles_chain(U), cycles_chain(Unpruned(U))
+    @test pruned == unpruned
+    @test pruned.long > 0.1   # a tenth of the particles sat in cycles of four or more
+end

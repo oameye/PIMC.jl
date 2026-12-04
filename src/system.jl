@@ -555,7 +555,9 @@ end
 Set the cached pair action of the `k` links of the chain from particle `p0`, slice `j0`,
 which the move has just made absent, to zero against every particle. A pair with an absent
 link holds zero, the value a link that becomes present again keeps against the particles
-its move does not list as near (see `commit_pairs!`).
+its move does not list as near (see `commit_pairs!`). An entry that holds zero already, out
+of range or absent, is not written again; the cache is symmetric, so reading the contiguous
+one of its two entries decides for both.
 """
 function clear_links!(s::System, p0::Int, j0::Int, k::Int)
     interacting(s.interaction) || return nothing
@@ -565,6 +567,7 @@ function clear_links!(s::System, p0::Int, j0::Int, k::Int)
     @inbounds for i in 1:k
         p, j = chain_bead(s, p0, j0 + i - 1)
         for q in 1:nparticles(s)
+            s.pairs[q, p, j] === 0.0 && continue
             s.pairs[q, p, j] = 0.0
             s.pairs[p, q, j] = 0.0
         end
@@ -684,19 +687,24 @@ from > M) and their successors in the permutation.
 function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     checkbounds(s.r, :, from:s.M, n1)
     checkbounds(s.r, :, from:s.M, n2)
+    if interacting(s.interaction)
+        # The links from slice `from` on change their particle label with their beads. A
+        # particle apart from both worldlines holds an exact zero against each, so the swap
+        # leaves it as it is. The test reads the bounds of the beads before the exchange.
+        @inbounds for q in 1:nparticles(s) # bounds: pairs is capacity × capacity × M and q ∈ 1:N, and the two checks above
+            (q == n1 || q == n2) && continue
+            apart(s, n1, q, 0.0) && apart(s, n2, q, 0.0) && continue
+            for j in from:s.M
+                s.pairs[q, n1, j], s.pairs[q, n2, j] = s.pairs[q, n2, j], s.pairs[q, n1, j]
+                s.pairs[n1, q, j], s.pairs[n2, q, j] = s.pairs[n2, q, j], s.pairs[n1, q, j]
+            end
+        end
+    end
     @inbounds for j in from:s.M # bounds: the two checks above and the System shape invariant
         for d in 1:s.dim
             s.r[d, j, n1], s.r[d, j, n2] = s.r[d, j, n2], s.r[d, j, n1]
         end
         s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
-    end
-    if interacting(s.interaction)
-        # the links from slice `from` on change their particle label with their beads
-        @inbounds for j in from:s.M, q in 1:nparticles(s) # bounds: pairs is capacity × capacity × M and q ∈ 1:N, and see above
-            (q == n1 || q == n2) && continue
-            s.pairs[q, n1, j], s.pairs[q, n2, j] = s.pairs[q, n2, j], s.pairs[q, n1, j]
-            s.pairs[n1, q, j], s.pairs[n2, q, j] = s.pairs[n2, q, j], s.pairs[n1, q, j]
-        end
     end
     s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
     refresh_bounds!(s, n1)

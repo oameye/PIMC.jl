@@ -441,6 +441,13 @@ every link of the pair beyond the interaction range R. Under the `interaction_ra
 contract such a term is exactly zero (ADR 0004). The sums are therefore unchanged bit for
 bit.
 
+Two members p and q of a cycle that `Displace` shifts (§4) keep their separations up to the
+rounding of the shift: `wrap(x + δ, L)` moves each coordinate by at most 1.5 units in the
+last place of L away from x + δ, so the distance of two shifted beads changes by at most
+3√d of them. The move skips the pair when the bounds place it beyond R plus 4√d units in the
+last place of L. Every link of the pair then starts beyond R before and after the shift, so
+the trial action and the cached one are both exactly zero.
+
 A pair sum also stops at its first term of `-Inf` (a hard-core overlap, or a link the pair
 propagator gives zero weight). The proposal then has π(X′) = 0 whatever the remaining terms
 are, so it is rejected exactly as with the full sum, and the Metropolis test still draws its

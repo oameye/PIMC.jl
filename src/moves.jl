@@ -170,9 +170,11 @@ end
 
 """
 Cached pair action of the `m` present links of the chain starting at particle `p0`, slice
-`j0`, against every particle; links that are absent in the G sector are left out. The moves
-that read it propose no new beads and list no near particles, and a read of the cache costs
-less than the distance test that would list them.
+`j0`, against every particle. A pair with an absent link holds zero in the cache, so the
+sum reads every entry of the contiguous column without testing which links are present; the
+zeros leave it bit for bit the sum over the present pairs. The moves that read it propose no
+new beads and list no near particles, and a read of the cache costs less than the distance
+test that would list them.
 """
 function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
@@ -183,7 +185,7 @@ function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     @inbounds for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
         for q in 1:nparticles(s)
-            (q == p || !link_present(s, q, j)) && continue
+            q == p && continue
             total += s.pairs[q, p, j]
         end
     end
@@ -223,18 +225,20 @@ function propose_bridge!(
 end
 
 """
-Stable normalisation of the first `n` log weights, one per present particle: returns
-(max, Σₖ exp(lw[k] - max)) over k ∈ 1:n, so that ln Σₖ exp(lw[k]) = max + ln(total). The
-buffer holds one entry per stored worldline, and those of absent particles are stale.
+Stable normalisation of the first `n` log weights, one per present particle: replaces each
+lw[k], k ∈ 1:n, by its relative weight exp(lw[k] - max) and returns (max, Σₖ exp(lw[k] - max)),
+so that ln Σₖ exp(lw[k]) = max + ln(total). The buffer holds one entry per stored worldline,
+and those of absent particles are stale.
 """
-function shifted_total(lw::Vector{Float64}, n::Int)
+function normalise_weights!(lw::Vector{Float64}, n::Int)
     maxw = -Inf
     for k in 1:n
         maxw = max(maxw, lw[k])
     end
     total = 0.0
     for k in 1:n
-        total += exp(lw[k] - maxw)
+        lw[k] = exp(lw[k] - maxw)
+        total += lw[k]
     end
     return maxw, total
 end
@@ -376,12 +380,16 @@ function attempt!(move::Displace, s::System)
         end
         # Links between members c < e of the cycle, both shifted: the separations equal the old
         # ones up to rounding, Δu_{pq,j} = u(shifted) - u(cached), which is zero except where
-        # rounding crosses a step of u. Not pruned, because a pair within the range bound
-        # can sit at the edge of the range. Each term goes to both members' trial layers and
-        # both members list each other as partners, so that commit_worldline_pairs! stores
-        # exactly what the acceptance used.
+        # rounding crosses a step of u. A pair within the range bound can sit at the edge of
+        # the range and is evaluated. A pair apart by more than the rounding of the shift
+        # (`shift_rounding`) is out of range before and after, with an exact zero in the
+        # cache and in the action, and is skipped. Each evaluated term goes to both members'
+        # trial layers and both members list each other as partners, so that
+        # commit_worldline_pairs! stores exactly what the acceptance used.
+        ε = shift_rounding(s)
         @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle # bounds: see above
             p, q = w.cycle[c], w.cycle[e]
+            apart(s, p, q, ε) && continue
             c′, e′ = c + 1, e == ncycle ? 1 : e + 1
             w.npartners[c] += 1
             w.partners[w.npartners[c], c] = q
@@ -550,12 +558,12 @@ function attempt!(move::Permute, s::System)
         w.logweights[k] = free_log_propagator(s, x1, chain_end(s, k, jm), t) +
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
-    maxw, total = shifted_total(w.logweights, nparticles(s))
+    maxw, total = normalise_weights!(w.logweights, nparticles(s))
     u = rand(rng) * total
     n2 = nparticles(s)
     acc = 0.0
     for k in 1:nparticles(s)
-        acc += exp(w.logweights[k] - maxw)
+        acc += w.logweights[k]
         if u <= acc
             n2 = k
             break
@@ -570,7 +578,7 @@ function attempt!(move::Permute, s::System)
         Ek = k == n1 ? E2 : (k == n2 ? E1 : chain_end(s, k, jm))
         w.logweights[k] = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
     end
-    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
+    maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     oldA, oldB = gather_chain!(w.old_a, s, n1, j0, m), gather_chain!(w.old_b, s, n2, j0, m)
@@ -1078,12 +1086,12 @@ function attempt!(move::Swap, s::System)
     for k in 1:nparticles(s)
         w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
     end
-    maxw, total = shifted_total(w.logweights, nparticles(s))
+    maxw, total = normalise_weights!(w.logweights, nparticles(s))
     u = rand(rng) * total
     d = 0
     acc = 0.0
     for k in 1:nparticles(s)
-        acc += exp(w.logweights[k] - maxw)
+        acc += w.logweights[k]
         if u <= acc && k != p
             d = k
             break
@@ -1097,7 +1105,7 @@ function attempt!(move::Swap, s::System)
     for k in 1:nparticles(s)
         w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
     end
-    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
+    maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     old = gather_chain!(w.old_a, s, d, j, m)
