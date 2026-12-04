@@ -13,7 +13,7 @@ insert_dominated(s) = (OpenClose(nslices(s) ÷ 2; weight = 4), AdvanceRecede(3),
 
 # AdvanceRecede carries most of the weight, and Swap builds the exchange cycles in which a
 # whole worldline is advanced and receded (docs/derivations.md §12.10): in every case below
-# these steps make most of the changes of N, 1.7 to 4.6 times as many as Insert and Remove.
+# these steps make 0.8 to 4.6 times as many changes of N as Insert and Remove.
 worldline_dominated(s) = (OpenClose(nslices(s) ÷ 2), AdvanceRecede(3; weight = 8), Swap(4; weight = 2), Reshape(4), Displace(1.0))
 
 function grand_canonical_run(s; steps = 400_000, moves = insert_dominated(s))
@@ -121,12 +121,14 @@ end
     compare(grand_canonical_run(flat), exact)
 end
 
-# AdvanceRecede by whole worldlines dominating, on the systems above: N changes mostly inside
+# AdvanceRecede by whole worldlines dominating, on systems like those above: N changes largely inside
 # exchange cycles. Each factor of its acceptance is needed: without n/(n + 1) ⟨N⟩ moves by 8
-# to 18 standard errors in every case, without e^{βμ} by 14 to 62 where μ ≠ 0, and weighing
+# to 18 standard errors in every case, without e^{βμ} by 8.6 to 62 where μ ≠ 0, and weighing
 # the advanced and receded beads with V instead of W moves ⟨N⟩ of the Takahashi-Imada case
-# from 0.89 to 2.2 ± 0.12. The pair case has capacity two, where every advance from N = 2 is
-# refused, and the ring's P(N) is tested by Hotelling's test.
+# from 0.89 to 2.2 ± 0.12. Leaving out the pair action of the new links against the particle
+# the advance starts from moves ⟨N⟩ of the interacting case by 9.8 standard errors;
+# that case has capacity three, where every advance from N = 3 is refused, and the ring's
+# P(N) is tested by Hotelling's test.
 @testset "AdvanceRecede by whole worldlines" begin
     @testset "Ideal bosons in a two-dimensional trap" begin
         β, M, d, μ, capacity, L = 1.0, 10, 2, 1.0, 12, 10.0
@@ -146,16 +148,15 @@ end
         s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, action = TakahashiImada(), seed = 84, ensemble = GrandCanonical(μ; capacity))
         compare(grand_canonical_run(s; steps = 1_000_000, moves = worldline_dominated(s)), exact)
     end
-    @testset "Interacting bosons in a trap, capacity two" begin
-        β, M, d, μ, κ, L = 1.0, 10, 1, 1.5, 3.0, 12.0
-        τ, ω = β / M, relative_ω(κ)
-        z1 = exp(d * mode_lnz(periodic(M), τ, 1.0))
-        centre = d * mode_lnz(periodic(M), τ, 1.0)
-        Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, ω)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, ω))) / 2
-        Z = [1.0, z1, Z2]
-        E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true)]
+    # up to three bosons with a harmonic pair interaction in two dimensions: an advanced or
+    # receded worldline interacts with the rest of its own cycle and, from N = 2 on, with a
+    # particle outside it, and every one of those pair terms enters the acceptance
+    @testset "Interacting bosons in a trap, capacity three" begin
+        β, M, d, μ, κ, L, capacity = 1.0, 10, 2, 1.0, 2.0, 12.0, 3
+        Z = harmonic_boson_ladder(β, M, d; κ)
+        E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true), first(exact_3bosons(β, M, d; κ))]
         exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
-        s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 82, ensemble = GrandCanonical(μ; capacity = 2))
+        s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 82, ensemble = GrandCanonical(μ; capacity))
         compare(grand_canonical_run(s; moves = worldline_dominated(s)), exact)
     end
     @testset "Free bosons on a ring" begin

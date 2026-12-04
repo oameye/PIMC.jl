@@ -1715,12 +1715,15 @@ same random numbers as before.
 
 **Validated by** `test/moves/detailed_balance_grand_canonical.jl`, the testset "AdvanceRecede
 by whole worldlines": `AdvanceRecede` at most of the weight and `Swap` building the cycles,
-so that 1.7 to 4.6 times as many changes of N come from these steps as from Insert and
+so that 0.8 to 4.6 times as many changes of N come from these steps as from Insert and
 Remove; ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional trap, of the
-Takahashi-Imada trap of §12.8, of two bosons with a harmonic pair interaction at capacity two,
-and of free bosons on a ring, whose P(N) is compared by Hotelling's test. Dropping n/(n + 1)
-moves ⟨N⟩ by 8 to 18 standard errors in every case, dropping e^{βμ} by 14 to 62 where μ ≠ 0,
-and accepting with V while storing W moves ⟨N⟩ of the Takahashi-Imada case by 11. A wrong
+Takahashi-Imada trap of §12.8, of up to three bosons with a harmonic pair interaction in two
+dimensions, where a new worldline interacts with the rest of its own cycle and, from N = 2 on,
+with a particle outside it, and of free bosons on a ring, whose P(N) is compared by
+Hotelling's test. Dropping n/(n + 1) moves ⟨N⟩ by 8 to 18 standard errors in every case,
+dropping e^{βμ} by 8.6 to 62 where μ ≠ 0, accepting with V while storing W moves ⟨N⟩ of the
+Takahashi-Imada case by 11, and leaving out the pair action of the new links against the
+particle the advance starts from moves ⟨N⟩ of the interacting case by 9.8. A wrong
 relabelling (a worm head left on the particle that leaves, or pair actions left on the old
 label) fails `check_invariants`, which `test/moves/grand_canonical.jl` runs after every step
 with these steps at most of the weight, for each interaction and both actions.
