@@ -495,9 +495,9 @@ end
 # The System shape invariant, on which the @inbounds loops over a configuration rely. With
 # n = capacity(s), the number of stored worldlines (N itself in the canonical ensemble): r is
 # dim × M × n, pot is M × n, radius and next have n entries, and every Workspace array has the
-# size its field comment states with N read as n. For an interacting system pairs is
-# n × n × M and pair_trial n × M × n; otherwise both are empty and every use sits behind
-# `interacting`. The constructor fixes these sizes and nothing resizes them. The particle
+# size its field comment states with N read as n, partners among them n × n. For an
+# interacting system pairs is n × n × M and pair_trial n × M × n; otherwise both are empty
+# and every use sits behind `interacting`. The constructor fixes these sizes and nothing resizes them. The particle
 # count satisfies 0 ≤ N ≤ n, and next restricted to 1:N is a permutation of 1:N, so a loop
 # over p, q ∈ 1:N, or over next[p] for such p, stays inside every array.
 
@@ -687,7 +687,7 @@ from > M) and their successors in the permutation.
 function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     checkbounds(s.r, :, from:s.M, n1)
     checkbounds(s.r, :, from:s.M, n2)
-    if interacting(s.interaction)
+    if interacting(s.interaction) && from <= s.M
         # The links from slice `from` on change their particle label with their beads. A
         # particle apart from both worldlines holds an exact zero against each, so the swap
         # leaves it as it is. The test reads the bounds of the beads before the exchange.

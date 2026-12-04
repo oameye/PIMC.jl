@@ -326,7 +326,8 @@ where the pairs within C are counted once.
 
 The absent beads of the gap move with their worldline. They carry no weight, but their stored
 positions and potentials stay consistent, so the bookkeeping of the cache is the same in both
-sectors; the cached pair action of a pair with an absent link is held at zero and never read.
+sectors; the cached pair action of a pair with an absent link is held at zero, so a sum over
+the cache that reads it (`cached_window_action`) adds an exact zero.
 
 **Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
 weight on two particles with a harmonic pair interaction, against the exact finite-M energy
@@ -442,10 +443,12 @@ contract such a term is exactly zero (ADR 0004). The sums are therefore unchange
 bit.
 
 Two members p and q of a cycle that `Displace` shifts (§4) keep their separations up to the
-rounding of the shift: `wrap(x + δ, L)` moves each coordinate by at most 1.5 units in the
-last place of L away from x + δ, so the distance of two shifted beads changes by at most
-3√d of them. The move skips the pair when the bounds place it beyond R plus 4√d units in the
-last place of L. Every link of the pair then starts beyond R before and after the shift, so
+rounding of the shift: for a shift of at most s per coordinate, `wrap(x + δ, L)` moves each
+coordinate by at most 1.5 units in the last place of L + s away from x + δ (half a unit for
+x + δ, half for the subtracted period, after which the difference is exact, half for the
+period added back), so the distance of two shifted beads changes by at most 3√d of them. The
+move skips the pair when the bounds place it beyond R plus 4√d units in the last place of
+L + s, a bound that holds for every step, also one above L/2 before tuning clamps it. Every link of the pair then starts beyond R before and after the shift, so
 the trial action and the cached one are both exactly zero.
 
 A pair sum also stops at its first term of `-Inf` (a hard-core overlap, or a link the pair

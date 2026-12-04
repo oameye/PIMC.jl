@@ -21,11 +21,14 @@
 end
 
 """
-Bound on the change of the torus distance between two beads that one common shift moves:
-`wrap(x + δ, L)` rounds each coordinate by at most 1.5 units in the last place of L, so the
-separation of two shifted beads changes by at most 3√dim of them.
+Bound on the change of the torus distance between two beads that one common shift of at most
+`step` per coordinate moves. `wrap(x + δ, L)` with |x| ≤ L/2 and |δ| ≤ step rounds each
+coordinate by at most 1.5 units in the last place of L + step: half a unit for x + δ, half for
+the period L k it subtracts (|L k| ≤ L + step, and the difference is then exact), half for
+the period it may add back. The separation of two shifted beads changes by at most 3√dim of
+them. The bound holds for every step `Displace` accepts, also before `tune!` clamps it to L/2.
 """
-shift_rounding(s::System) = 4 * sqrt(s.dim) * eps(s.L)
+shift_rounding(s::System, step::Float64) = 4 * sqrt(s.dim) * eps(s.L + step)
 
 """Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
 window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =

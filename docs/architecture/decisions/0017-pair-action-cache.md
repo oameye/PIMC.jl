@@ -15,7 +15,7 @@ Every move evaluated the pair action of the path it replaces as well as of the p
 - `exchange_tails!` moves the rows of exchanged tails with their beads.
 - `Displace` evaluates the links between two members of the shifted cycle with its proposal, because a common displacement keeps their separations only up to rounding, and `commit_worldline_pairs!` stores them with the links to the other particles.
 
-Entries of a link that is absent in the G sector are never read; they are recomputed when the link is created. They hold zero since ADR 0043, so that a commit can skip the particles out of range. Pairs beyond the interaction range hold an exact zero. `check_invariants` compares every entry of two present links with the recomputed value bit for bit.
+Entries of a link that is absent in the G sector carry no weight; they are recomputed when the link is created. They hold zero since ADR 0043, so that a commit can skip the particles out of range and a sum over a contiguous column of the cache (`cached_window_action`) reads them as exact zeros without testing which links are present. Pairs beyond the interaction range hold an exact zero. `check_invariants` compares every entry of two present links with the recomputed value bit for bit.
 
 ## Measured
 

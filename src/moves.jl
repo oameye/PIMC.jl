@@ -349,15 +349,19 @@ function attempt!(move::Displace, s::System)
     end
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
-        @inbounds for c in 1:ncycle # bounds: see above
+        # bounds: see above. Each column c of partners (N × N) receives distinct particles other
+        # than its member p: here each q ∉ cycle at most once, below each other member at most
+        # once, so npartners[c] ≤ N - 1 and every write lies inside the column.
+        @inbounds for c in 1:ncycle
             p = w.cycle[c]
             # the cycle was collected along the permutation, so bead 1 of its successor
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
             w.npartners[c] = 0
             for q in 1:nparticles(s)
-                # in the cycle, or out of range before and after: every pair action is an
-                # exact zero, and commit_worldline_pairs! leaves the entry as it is
+                # a member of the cycle is shifted too and is evaluated in the loop below; a
+                # particle out of range before and after has exact-zero pair actions, and
+                # commit_worldline_pairs! leaves its entry as it is
                 (w.incycle[q] || apart(s, p, q, δ)) && continue
                 w.npartners[c] += 1
                 w.partners[w.npartners[c], c] = q
@@ -386,8 +390,9 @@ function attempt!(move::Displace, s::System)
         # cache and in the action, and is skipped. Each evaluated term goes to both members'
         # trial layers and both members list each other as partners, so that
         # commit_worldline_pairs! stores exactly what the acceptance used.
-        ε = shift_rounding(s)
-        @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle # bounds: see above
+        ε = shift_rounding(s, move.step)
+        # bounds: see above; each pair (c, e) is visited once, so the partner counts stay ≤ N - 1
+        @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
             p, q = w.cycle[c], w.cycle[e]
             apart(s, p, q, ε) && continue
             c′, e′ = c + 1, e == ncycle ? 1 : e + 1
@@ -414,7 +419,10 @@ function attempt!(move::Displace, s::System)
     @label evaluated
     accepted = metropolis(rng, logratio)
     if accepted
-        @inbounds for c in 1:ncycle # bounds: see above
+        # bounds: see above. Each column c of partners (N × N) receives distinct particles other
+        # than its member p: here each q ∉ cycle at most once, below each other member at most
+        # once, so npartners[c] ≤ N - 1 and every write lies inside the column.
+        @inbounds for c in 1:ncycle
             p = w.cycle[c]
             move_worldline!(s, p, view(w.moved_cycle, :, :, c), view(w.pot_cycle, :, c))
             commit_worldline_pairs!(s, p, c)
