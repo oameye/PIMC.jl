@@ -255,6 +255,16 @@ BigFloat it agrees to 8 units in the last place from cL² = 0.01, the smallest s
 64 images cover, to cL² = 10⁴ and across the crossover at E = 40
 (`test/system/torus_propagator.jl`).
 
+The 64 images cover a segment of m links when cL² = L²/(4λmτ) ≥ 40/64², the spread at which
+image 64 has relative weight e⁻⁴⁰. The windows of `Reshape`, `Permute` and `Swap` and the gap
+of the worm span at most M - 1 links, and the closed loop that starts each worldline spans M,
+so no image sum reaches beyond t = β. `System` therefore requires (64 L)² ≥ 160 λβ, that is
+L ≥ 0.198 √(λβ), about 1/18 of the thermal wavelength, and every image sum of an admitted box
+is complete. A cut-off that grows with t instead would need √(37/cL²) images, and the
+rounding of the recurrence grows with their number: 36 units in the last place at
+cL² = 10⁻³ and 268 at 10⁻⁴ (ADR 0038). A box much smaller than the thermal wavelength is
+the regime of the momentum form of the sum, which no run uses.
+
 The ring-lattice runs of the thesis (Ch. 5: N = 20, M = 200, β = 5, λ = 1/π², L = 8 for the
 lattice of norm 25 and L = 10 for norm 65) do evaluate the image sum, because `Reshape`
 tunes its window to between 49 and 171 links there. The probability that a bridge

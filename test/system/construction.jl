@@ -111,9 +111,12 @@ end
     @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end
 
-# The image sums of a link stop at 64 box lengths, so a box far narrower than one thermal
-# step is refused: L ≥ √(160 λτ)/64, here 0.0699 for λτ = 1/8.
-@testset "A box far narrower than a link is refused" begin
-    @test_throws ArgumentError System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.06, dim = 1, seed = 1)
-    @test System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.08, dim = 1, seed = 1) isa System
+# The image sums stop at 64 box lengths and span segments of up to β, so a box far narrower
+# than the thermal wavelength is refused: L ≥ √(160 λβ)/64, here 0.1398 for λβ = 1/2. The
+# bound does not depend on M.
+@testset "A box far narrower than the thermal wavelength is refused" begin
+    @test_throws ArgumentError System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.13, dim = 1, seed = 1)
+    @test_throws ArgumentError System(NoPotential(); N = 1, M = 64, β = 1.0, L = 0.13, dim = 1, seed = 1)
+    @test System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.15, dim = 1, seed = 1) isa System
+    @test System(NoPotential(); N = 1, M = 64, β = 1.0, L = 0.15, dim = 1, seed = 1) isa System
 end
