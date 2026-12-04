@@ -1236,12 +1236,22 @@ evaluations of V and of N - 1 pair actions, and (K + 1)² distances.
 
 Measured on the systems of the n(r) tests (24 replicas of 400 000 steps, every fifth sampled,
 d = 1 and d = 2, N = 3 free bosons, L = 2.5, β = 1, M = 4), the variance per bin falls by 7.6
-to 8.8 at K = 4 and 11 to 12 at K = 16, and the run time grows by 6 to 9 % at K = 4: at fixed
+to 8.8 at K = 4 and 11 to 12 at K = 16, and the run time grows by 7 to 9 % at K = 4: at fixed
 error n(r) costs 7 to 8 times less CPU time at K = 4, the default, and 6 times less at
 K = 16, whose extra draws outweigh their gain. With a contact interaction (g₀ = 3) and with an
 optical lattice and harmonic pairs on the torus of side 2.5 and 2, N = 3, the gain at K = 4 is
-8.2 and 7.6. The draws take the generator of the system, so measuring n(r) with K > 0 changes
-the random numbers the moves see after it, not the distribution they sample.
+8.2 and 7.6.
+
+The gain falls with M. A candidate lies within √(2λτ) per axis of the neighbouring bead, which
+spans four bins of width L/20 at M = 4 and one at M = 64, so the candidates of one sample
+spread over fewer bins and their average removes less of the binning noise. The cost falls
+too: the share of G samples with gap 1 shrinks with the number of gaps, so the regrowth is
+paid on fewer samples. With the moves of `worm_moves` (200 replicas of 2·10⁶ steps, every fifth
+sampled, N = 3, L = 2.5, β = 1, ten bins), n(r) at K = 4 costs at fixed error 5.1, 4.0 and 3.2
+times less CPU time on the ring and 6.4, 6.3 and 3.4 times less on the square torus at
+M = 4, 16 and 64, at 1.15, 1.02 and 1.006 times the run time; no bin gains less than 2.3. The
+draws take the generator of the system, so measuring n(r) with K > 0 changes the random
+numbers the moves see after it, not the distribution they sample.
 
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
@@ -1258,10 +1268,12 @@ side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fr
 the gap of one link (on the free torus G does not depend on g); and n(r) of
 one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
 the bins are annuli and the corners of the cell are left out, and of one and three bosons in
-the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), all
-with the end regrowth at K = 4; the regrown n(r) against the histogram of the stored ends with
-a strong harmonic attraction (where dropping the pair weights shifts n(0) by 13 errors) and
-with a contact interaction, over independent replicas; and G(k, gτ) of one and three
+the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), and
+of two bosons on the ring with a strong harmonic attraction against the transfer matrix of
+the pair (`pair_density_matrix`, where dropping the pair weights shifts n(r) by up to 26
+errors), all with the end regrowth at K = 4; the regrown n(r) of three bosons on the square
+torus against the histogram of the stored ends with a strong harmonic attraction and with a
+contact interaction, over independent replicas; and G(k, gτ) of one and three
 bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the

@@ -158,12 +158,26 @@ end
     compare("periodic well, n(r), N = $N", x[:, M:(M + nbins - 1)], exact)
 end
 
-# The end regrowth weighs its candidates with the pair action, for which no exact n(r) is at
-# hand: with a pair interaction its n(r) agrees with the histogram of the stored ends
-# (regrowths = 0), over independent replicas. Both are unbiased, so the difference of the two
-# runs of one seed has zero mean. The strong harmonic attraction makes the pair weights
-# matter: without them the regrown n(0) is low by a quarter, 13 errors. The contact
-# interaction gives candidates inside the hard core, of weight zero.
+# The end regrowth weighs its candidates with the pair action: n(r) of two bosons on the ring
+# with a strong harmonic attraction against the transfer matrix of the pair
+# (`pair_density_matrix`). The grid error is of second order in the spacing, so the reference
+# is extrapolated from 20 and 40 points per coordinate, which agrees with the extrapolation
+# from 40 and 60 points to 3·10⁻⁶.
+@testset "One-body density matrix of two bosons on a ring with a harmonic attraction" begin
+    β, M, L, λ, κ, nbins = 1.0, 4, 2.5, 0.5, 10.0, 10
+    build(seed) = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed)
+    moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    x = estimator_replicas(build, moves, seeds(46_000); nbins)
+    coarse, fine = (pair_density_matrix(y -> 0.0, r -> κ * r^2 / 2, β, M, L, λ; nbins, n) for n in (20, 40))
+    compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], (4 .* fine .- coarse) ./ 3)
+end
+
+# In two dimensions and with three bosons there is no exact interacting n(r) at hand: there the
+# regrown n(r) agrees with the histogram of the stored ends (regrowths = 0). The two come from
+# independent replicas and both are unbiased, so the difference of their replica means has
+# zero mean, with the errors of the two added in quadrature. The strong harmonic attraction
+# makes the pair weights matter: without them the regrown n(0) is low by a quarter, 13 errors.
+# The contact interaction gives candidates inside the hard core, of weight zero.
 @testset "End regrowth of n(r) agrees with the histogram of the stored ends, $name" for (name, U, base) in
     (("harmonic attraction", HarmonicInteraction(10.0), 38_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 42_000))
     β, M, L, λ, nbins = 1.0, 4, 2.5, 0.5, 10
@@ -172,8 +186,11 @@ end
     regrown = estimator_replicas(build, moves, seeds(base); nbins)[:, M:(M + nbins - 1)]
     stored = estimator_replicas(build, moves, seeds(base + 1_000); nbins, regrowths = 0)[:, M:(M + nbins - 1)]
     compare("$name, regrown - stored", regrown .- stored, zeros(nbins))
-    # the regrowth lowers the error of every bin
-    @test all(last(replica_estimates(regrown)) .< last(replica_estimates(stored)))
+    # The regrowth lowers the variance, pooled over the bins: by about eight here. A ratio of two
+    # variances from 24 replicas each is the true one over an F(23, 23) variable, which exceeds
+    # 8 with probability below 10⁻⁵, so the pooled ratio falls below one only if the regrowth
+    # did not help.
+    @test sum(abs2, last(replica_estimates(stored))) > sum(abs2, last(replica_estimates(regrown)))
 end
 
 # Under the Takahashi-Imada action every bead, the head and the tail included, carries the

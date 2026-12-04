@@ -1307,8 +1307,11 @@ sample the estimator draws `regrowths` further positions of each end from the fr
 ρ₀(τ) out of that neighbour, weighs every candidate with its potential and pair action, and
 bins every head-tail pair of candidates, the stored ends included, with the product of their
 normalised weights (docs/derivations.md §12.7). This is a conditional expectation over the
-candidates, unbiased for every number of them, with weights in [0, 1]. On the systems of the
-tests `regrowths = 4` divides the variance of n(r) by about eight at the same run time;
+candidates, unbiased for every number of them, with weights in [0, 1]. The gain falls with
+the number of beads M, as the spread √(2λτ) of the candidates shrinks against the bins: for
+three bosons on a ring or torus of side 2.5 at β = 1 with ten bins, `regrowths = 4` divides
+the CPU time of n(r) at fixed error by 5 to 7 at M = 4, 4 to 6 at M = 16 and about 3 at
+M = 64, where gap-one samples are rare and the regrowth costs under 1 % of the run time.
 `regrowths = 0` is the histogram of the stored ends. The draws take the generator of the
 system, so a chain that measures n(r) with `regrowths > 0` differs, in its random numbers,
 from one that does not.
