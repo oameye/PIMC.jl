@@ -9,7 +9,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "inverse_square.jl"))
 
-const β, M, λ = 1.0, 8, 0.5
+const β, M, λ = 1.0, 4, 0.5
 
 function trapped_run(g, dim, build, seed; N = 2, M = M, steps = 300_000)
     s = System(HarmonicTrap(1.0), InverseSquareInteraction(g); N, M, β, L = 12.0, λ, dim, seed, initial_extent = 1.0)

@@ -149,6 +149,11 @@ function debye_besseli(ν::Float64, z::Float64)
     for k in 1:DEBYE_TERMS
         pk *= p
         νk *= ν
+        # |Σ_j a_kj p^{2j}| is largest at p = 0, where it is a_k0, and a_k0 grows by less than
+        # 7.1 per order: from ν = 15 on, every remaining term is below a_k0 p^k/ν^k. Once that
+        # is below 6·10⁻¹⁸, under half an ulp of the series (≥ 0.99), adding them would not
+        # change it
+        DEBYE_COEFFICIENTS[last + 1] * pk < 6.0e-18 * νk && break
         poly = 0.0
         for j in (last + k + 1):-1:(last + 1)
             poly = muladd(poly, p2, DEBYE_COEFFICIENTS[j])

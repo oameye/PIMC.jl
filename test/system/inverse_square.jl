@@ -79,44 +79,52 @@ function legendre(ℓ, c)
 end
 
 """
-The leading eigenvalues of partial wave ℓ of the relative transfer kernel
+The leading eigenvalues of the partial waves `ℓs` of the relative transfer kernel
 e^{-τr²/8} ρ₀ exp(pair_action) e^{-τr′²/8} at λ = 1/2 in `d` dimensions, projected out by
 Gauss-Legendre quadrature over the angle (`nc` nodes) and the radius on [0, R] (`nr` nodes);
-in one dimension the kernel on the half-line x, x′ > 0.
+in one dimension the kernel on the half-line x, x′ > 0. The kernel is symmetric in r and r′,
+and every wave projects the same values of the pair action, so each is evaluated once.
 """
-function channel_eigenvalues(d, g, τ, ℓ; nr = 100, R = 12.0, nc = 48)
+function channel_eigenvalues(d, g, τ, ℓs; nr = 100, R = 12.0, nc = 48)
     U = prepare_interaction(InverseSquareInteraction(g), d, τ, λ)
     σ = 2λ * τ
     rs, wr = gauss_legendre(nr, 0.0, R)
-    θs, wθ = gauss_legendre(nc, 0.0, π)
+    θs, wθ = d == 1 ? ([0.0], [1.0]) : gauss_legendre(nc, 0.0, π)
     ρ(rr, rr′, dd) = exp(-dd / (4σ) + pair_action(U, rr, rr′, dd, τ, λ)) / (4π * σ)^(d / 2)
-    K = zeros(nr, nr)
-    for i in 1:nr, j in 1:nr
+    # ∫ dΩ over the angle between r and r′: 2∫₀^π dθ cos(ℓθ) in two dimensions,
+    # 2π ∫₀^π dθ sin θ P_ℓ(cos θ) in three
+    angular(ℓ, θ, w) = d == 1 ? 1.0 : d == 2 ? 2w * cos(ℓ * θ) : 2π * w * sin(θ) * legendre(ℓ, cos(θ))
+    Ks = [zeros(nr, nr) for _ in ℓs]
+    for i in 1:nr, j in i:nr
         r, r′ = rs[i], rs[j]
-        k = d == 1 ? ρ(r^2, r′^2, (r - r′)^2) : 0.0
+        scale = exp(-τ * (r^2 + r′^2) / 8) * (r * r′)^((d - 1) / 2) * sqrt(wr[i] * wr[j])
         for (θ, w) in zip(θs, wθ)
-            d == 1 && break
-            dd = r^2 + r′^2 - 2r * r′ * cos(θ)
-            # ∫ dΩ over the angle between r and r′: 2∫₀^π dθ cos(ℓθ) in two dimensions,
-            # 2π ∫₀^π dθ sin θ P_ℓ(cos θ) in three
-            k += d == 2 ? 2w * cos(ℓ * θ) * ρ(r^2, r′^2, dd) : 2π * w * sin(θ) * legendre(ℓ, cos(θ)) * ρ(r^2, r′^2, dd)
+            dd = d == 1 ? (r - r′)^2 : r^2 + r′^2 - 2r * r′ * cos(θ)
+            # links longer than √(200σ) weigh below e⁻⁵⁰ of the free peak and are left out: the
+            # entries they leave out are below 10⁻¹⁸, which moves no eigenvalue by more than
+            # nr times that, 10⁻¹⁶ of itself, against the tolerance of 10⁻¹⁰
+            dd < 200σ || continue
+            value = scale * ρ(r^2, r′^2, dd)
+            for (K, ℓ) in zip(Ks, ℓs)
+                K[i, j] += angular(ℓ, θ, w) * value
+            end
         end
-        K[i, j] = k * exp(-τ * (r^2 + r′^2) / 8) * (r * r′)^((d - 1) / 2) * sqrt(wr[i] * wr[j])
+        for K in Ks
+            K[j, i] = K[i, j]
+        end
     end
-    return sort(eigvals(Symmetric(K)); rev = true)
+    return [sort(eigvals(Symmetric(K)); rev = true) for K in Ks]
 end
 
 # The exact eigenvalues t^{2n + νℓ + 1}, cosh η = 1 + τ²/2, test both the partial-wave orders
 # and the sum over them: a wrong order or a missing wave moves every eigenvalue of its channel.
-@testset "partial wave $ℓ in $d dimensions against the spectrum of the trapped chain, g = $g" for (d, ℓ, g, τ) in
-    (
-        (1, 0, 1.3, 0.2), (1, 0, 20.0, 0.1), (2, 0, 1.3, 0.2), (2, 1, 1.3, 0.2), (2, 2, 1.3, 0.2), (2, 0, 10.0, 0.05),
-        (3, 0, 1.3, 0.2), (3, 1, 1.3, 0.2), (3, 2, 1.3, 0.2), (3, 1, 0.05, 0.1),
-    )
-    ν = sqrt((ℓ + (d - 2) / 2)^2 + g)   # γ = g/(2λ) = g
+@testset "partial waves $ℓs in $d dimensions against the spectrum of the trapped chain, g = $g" for (d, ℓs, g, τ) in
+    ((1, (0,), 1.3, 0.2), (1, (0,), 20.0, 0.1), (2, (0, 1, 2), 1.3, 0.2), (2, (0,), 10.0, 0.05), (3, (0, 1, 2), 1.3, 0.2), (3, (1,), 0.05, 0.1))
     t = exp(-acosh(1 + τ^2 / 2))
-    exact = [t^(2n + ν + 1) for n in 0:2]
-    @test channel_eigenvalues(d, g, τ, ℓ)[1:3] ≈ exact rtol = 1.0e-10
+    for (ℓ, eigenvalues) in zip(ℓs, channel_eigenvalues(d, g, τ, ℓs))
+        ν = sqrt((ℓ + (d - 2) / 2)^2 + g)   # γ = g/(2λ) = g
+        @test eigenvalues[1:3] ≈ [t^(2n + ν + 1) for n in 0:2] rtol = 1.0e-10
+    end
 end
 
 @testset "repulsive: the pair action is never positive, and -Inf at contact" begin

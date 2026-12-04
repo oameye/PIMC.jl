@@ -12,8 +12,11 @@ potentials = [
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
 # The dimension each one is prepared for is the first it accepts.
-specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), HardRodInteraction(0), HardRodInteraction(0.4)]
-dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
+specified = [
+    NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), HardRodInteraction(0), HardRodInteraction(0.4),
+    InverseSquareInteraction(1.5),
+]
+dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 : 2
 interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.

@@ -2796,7 +2796,7 @@ to 0.2 (to 10⁻¹⁴ on finer grids); the three-dimensional free sum (γ = 10�
 every direction up to z = 125, within 10⁻¹⁴ of the free peak; u ≤ 0 and `-Inf` at contact;
 the one-dimensional crossing link of zero weight and the hard core at γ → 0; the derivative
 against a central difference in τ. `test/scenarios/inverse_square_pair.jl`: two particles
-in a trap at β = 1, M = 8 against the exact finite-M energy and exchange, in one dimension at
+in a trap at β = 1, M = 4 against the exact finite-M energy and exchange, in one dimension at
 α = 2 (canonical and worm moves, exchange exactly 0), in two and three at γ = 1 (canonical
 moves, and the worm moves in two); three Calogero particles at α = 2, M = 32 against the
 continuum, where the sampled energy at M = 8 lies 0.015 ± 0.005 below it (2·10⁷ steps), of
