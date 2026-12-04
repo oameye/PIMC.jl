@@ -235,7 +235,7 @@ function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Flo
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
     L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
     Lfree = pair_free_length(U, L)
-    Lfree >= Lmin || throw(ArgumentError("the box side L = $L leaves a pair a free length of $Lfree beside its core, too small at τ = $τ: it must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the image of the far face of the core weighs below e⁻¹⁶ per link"))
+    Lfree >= Lmin || throw(ArgumentError("the free length $Lfree that the box leaves a pair beside its core is too small at τ = $τ: it must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the image of the far face of the core weighs below e⁻¹⁶ per link"))
     return nothing
 end
 
