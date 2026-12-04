@@ -1,6 +1,7 @@
-# Numerical validation of docs/derivations.md §12.8: OpenClose in the grand-canonical ensemble,
-# where it also inserts and removes worldlines, leaves the exact distribution of N invariant.
-# OpenClose carries most of the selection weight; the references are the exact finite-M
+# Numerical validation of docs/derivations.md §12.8 and §12.10: OpenClose in the grand-canonical
+# ensemble, where it also inserts and removes worldlines, and AdvanceRecede, which there also
+# advances and recedes the worm by whole worldlines, leave the exact distribution of N
+# invariant. One of them carries most of the selection weight; the references are the exact finite-M
 # canonical partition functions and energies of n = 0..capacity particles, weighted by
 # e^{βμn} and cut off at the capacity like the sampled ensemble. In the cases that also test
 # P(N), the probabilities of N = 0..K-1 from independent replicas are compared with the exact
@@ -8,8 +9,14 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 
-function grand_canonical_run(s; steps = 400_000)
-    moves = (OpenClose(nslices(s) ÷ 2; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
+insert_dominated(s) = (OpenClose(nslices(s) ÷ 2; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
+
+# AdvanceRecede carries most of the weight, and Swap builds the exchange cycles in which a
+# whole worldline is advanced and receded (docs/derivations.md §12.10): in every case below
+# these steps make most of the changes of N, 1.7 to 4.6 times as many as Insert and Remove.
+worldline_dominated(s) = (OpenClose(nslices(s) ÷ 2), AdvanceRecede(3; weight = 8), Swap(4; weight = 2), Reshape(4), Displace(1.0))
+
+function grand_canonical_run(s; steps = 400_000, moves = insert_dominated(s))
     observables = (ParticleNumber(s), Compressibility(s), ThermodynamicEnergy(s))
     thermalise!(s, moves; steps = 20_000)
     measure!(s, moves, observables; steps, every = 10)
@@ -25,10 +32,11 @@ end
 
 # P(N) for N = 0..K-1 against the exact distribution, over 40 replicas built by `build(seed)`.
 # The probabilities beyond K - 1 are left out, so that no bin is fixed by the others.
-function compare_distribution(build, exact, K; steps)
+function compare_distribution(build, exact, K; steps, moves = insert_dominated)
     x = reduce(
         hcat, map(1:40) do r
-            n = first(grand_canonical_run(build(500 + r); steps))
+            s = build(500 + r)
+            n = first(grand_canonical_run(s; steps, moves = moves(s)))
             distribution(n).mean[1:K]
         end
     )
@@ -111,4 +119,55 @@ end
     # 10⁻⁸; without the sum over the images of the tail its density would vary by 12 %.
     flat = System(HarmonicTrap(0.0); N = 1, M, β, L, dim = d, λ, seed = 76, ensemble = GrandCanonical(μ; capacity))
     compare(grand_canonical_run(flat), exact)
+end
+
+# AdvanceRecede by whole worldlines dominating, on the systems above: N changes mostly inside
+# exchange cycles. Each factor of its acceptance is needed: without n/(n + 1) ⟨N⟩ moves by 8
+# to 18 standard errors in every case, without e^{βμ} by 14 to 62 where μ ≠ 0, and weighing
+# the advanced and receded beads with V instead of W moves ⟨N⟩ of the Takahashi-Imada case
+# from 0.89 to 2.2 ± 0.12. The pair case has capacity two, where every advance from N = 2 is
+# refused, and the ring's P(N) is tested by Hotelling's test.
+@testset "AdvanceRecede by whole worldlines" begin
+    @testset "Ideal bosons in a two-dimensional trap" begin
+        β, M, d, μ, capacity, L = 1.0, 10, 2, 1.0, 12, 10.0
+        τ = β / M
+        Z, E = ideal_boson_ladder(
+            k -> exp(d * mode_lnz(periodic(k * M), τ, 1.0)), k -> d * k * mode_energy(periodic(k * M), τ, 1.0, k * M), capacity,
+        )
+        exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+        s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, seed = 81, ensemble = GrandCanonical(μ; capacity))
+        compare(grand_canonical_run(s; moves = worldline_dominated(s)), exact)
+    end
+    @testset "Ideal bosons in a trap, Takahashi-Imada" begin
+        β, M, d, μ, capacity, L = 8.0, 4, 1, 0.4, 8, 10.0
+        τ, ω = β / M, sqrt(ti_scale(β / M))
+        Z, E = ideal_boson_ladder(k -> exp(d * mode_lnz(periodic(k * M), τ, ω)), k -> d * k * ti_mode_energy(periodic(k * M), τ, k * M), capacity)
+        exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+        s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = d, action = TakahashiImada(), seed = 84, ensemble = GrandCanonical(μ; capacity))
+        compare(grand_canonical_run(s; steps = 1_000_000, moves = worldline_dominated(s)), exact)
+    end
+    @testset "Interacting bosons in a trap, capacity two" begin
+        β, M, d, μ, κ, L = 1.0, 10, 1, 1.5, 3.0, 12.0
+        τ, ω = β / M, relative_ω(κ)
+        z1 = exp(d * mode_lnz(periodic(M), τ, 1.0))
+        centre = d * mode_lnz(periodic(M), τ, 1.0)
+        Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, ω)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, ω))) / 2
+        Z = [1.0, z1, Z2]
+        E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true)]
+        exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+        s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 82, ensemble = GrandCanonical(μ; capacity = 2))
+        compare(grand_canonical_run(s; moves = worldline_dominated(s)), exact)
+    end
+    @testset "Free bosons on a ring" begin
+        β, M, d, μ, λ, capacity, L = 1.0, 8, 1, 0.0, 0.5, 8, 3.0
+        q2(m) = λ * (2π * m / L)^2
+        z(k) = sum(exp(-k * β * q2(m)) for m in -200:200)^d
+        ε(k) = d * sum(k * q2(m) * exp(-k * β * q2(m)) for m in -200:200) / z(k)^(1 / d)
+        Z, E = ideal_boson_ladder(z, ε, capacity)
+        exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
+        build(seed) = System(NoPotential(); N = 1, M, β, L, dim = d, λ, seed, ensemble = GrandCanonical(μ; capacity))
+        s = build(83)
+        compare(grand_canonical_run(s; moves = worldline_dominated(s)), exact)
+        compare_distribution(build, exact, capacity; steps = 200_000, moves = worldline_dominated)
+    end
 end

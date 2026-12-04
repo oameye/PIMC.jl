@@ -83,6 +83,30 @@ contact = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
     @test all(visited)
 end
 
+# AdvanceRecede by whole worldlines splices worldlines into an exchange cycle and cuts them
+# out of it, relabelling the stored worldlines: every cache is checked after every step, with
+# the steps that change N inside a cycle making most of the attempts.
+@testset "Whole worldlines keep every cache, $(nameof(typeof(U))), $(nameof(typeof(A)))" for (U, A) in (
+        (NoInteraction(), Primitive()), (HarmonicInteraction(1.0), Primitive()), (contact, Primitive()),
+        (NoInteraction(), TakahashiImada()), (contact, TakahashiImada()),
+    )
+
+    s = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 1.0, L = 10.0, dim = 2, action = A, seed = 4, ensemble = GrandCanonical(2.0; capacity = 6))
+    moves = (OpenClose(4; weight = 2), AdvanceRecede(2; weight = 6), Swap(3), Reshape(3), Displace(1.0))
+    thermalise!(s, moves; steps = 2_000)
+    advance = moves[2]
+    seen = Set{Int}()
+    consistent = true
+    for _ in 1:5_000
+        measure!(s, moves, (); steps = 1, every = 1)
+        push!(seen, nparticles(s))
+        consistent &= PIMC.check_invariants(s)
+    end
+    @test consistent
+    @test length(seen) >= 3
+    @test acceptance_rate(advance) > 0
+end
+
 @testset "positions and permutation follow N" begin
     s = gc_system(1, 3; μ = 4.0)
     x, P = positions(s), permutation(s)

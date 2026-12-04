@@ -1025,6 +1025,20 @@ backwards from the tail, and needs k < gap; recede removes the k links and beads
 and needs gap + k ≤ m̄, so the two are inverse to each other. The kinetic action cancels
 against the walk, and the acceptance is min(1, exp(∓τ ΣV ± Σ ln ρ_pair)) over the added
 (advance) or removed (recede) beads and links. Acts in the G sector only. Not tuned.
+
+In the [`GrandCanonical`](@ref) ensemble the step is a whole worldline, M links, with
+probability 1/(K + 1), and k uniform in 1..K otherwise, with K = min(slices, m̄ - 1). Advance
+then grows M links and beads by the free walk past the head or before the tail onto a new
+particle, and recede takes the M links before the head or after the tail out of the open
+worldline's exchange cycle, with the particle they span; the gap stays. For N particles
+before the step,
+
+    advance: min(1, e^{βμ} N/(N + 1) · exp(-τ ΣV + Σ ln ρ_pair))
+    recede:  min(1, e^{-βμ} N/(N - 1) · exp(τ ΣV - Σ ln ρ_pair)),
+
+the recede only when the cycle spans two particles or more, and the advance not at the
+capacity. Together with Insert and Remove of [`OpenClose`](@ref), which act on a worm that is
+a particle of its own, this changes N inside exchange cycles too.
 """
 struct AdvanceRecede <: AbstractMove
     slices::Int
@@ -1041,17 +1055,102 @@ move_size(m::AdvanceRecede) = m.slices
 tune!(::AdvanceRecede, ::System) = nothing
 is_applicable(::AdvanceRecede, sector::Sector.T) = sector == Sector.G
 
-function attempt!(move::AdvanceRecede, s::System)
+attempt!(move::AdvanceRecede, s::System) = attempt!(move, s, s.ensemble)
+
+function attempt!(move::AdvanceRecede, s::System, ::Canonical)
     rng = s.rng
     K = min(move.slices, s.worm.limit - 1)
     K >= 1 || return false   # a worm of one link can neither grow nor shrink
     at_head, advance = rand(rng, Bool), rand(rng, Bool)
-    k = rand(rng, 1:K)
+    return step_worm!(s, at_head, advance, rand(rng, 1:K))
+end
+
+# Grand canonical: the step is k ∈ 1..K or a whole worldline, each with probability
+# 1/(K + 1), which K depends on through m̄ only (docs/derivations.md §12.10).
+function attempt!(move::AdvanceRecede, s::System, ensemble::GrandCanonical)
+    rng = s.rng
+    K = min(move.slices, s.worm.limit - 1)
+    at_head, advance = rand(rng, Bool), rand(rng, Bool)
+    k = rand(rng, 1:(K + 1))
+    k <= K && return step_worm!(s, at_head, advance, k)
+    return advance ? advance_worldline!(s, ensemble, at_head) : recede_worldline!(s, ensemble, at_head)
+end
+
+function step_worm!(s::System, at_head::Bool, advance::Bool, k::Int)
     if at_head
         return advance ? advance_worm!(s, k) : recede_worm!(s, k)
     else
         return advance ? advance_tail!(s, k) : recede_tail!(s, k)
     end
+end
+
+"""
+Particle `a` and chain position σ ∈ 2..M + 1 of the first of M beads that a whole worldline
+adds or removes at the head (`at_head`) or at the tail of the open worm: the bead after the
+head, or the tail itself. The bead before it is chain position σ - 1 of `a`.
+"""
+function worldline_start(s::System, at_head::Bool)
+    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    a, j′ = at_head ? (p, j) : chain_bead(s, p, j + g - 1)
+    return a, j′ + 1
+end
+
+# Advance by a whole worldline (G, n → G, n + 1): M links and beads grown by a free walk from
+# the head, forwards in imaginary time, or from the tail, backwards, so that the head or the
+# tail moves by M links onto a new particle and the gap stays. The walk cancels the kinetic
+# weight of the new links, and C(n + 1)/C(n) = n/(n + 1):
+#     A = min(1, e^{βμ} n/(n + 1) · e^{-τ ΣV_new + Σu_new}),
+# with V the bead potential of the action (W under Takahashi-Imada). An advance into a system
+# at its capacity is refused.
+function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
+    n = nparticles(s)
+    n < capacity(s) || return false   # the sampled ensemble ends at the capacity
+    M, w = s.M, s.work
+    a, σ = worldline_start(s, at_head)
+    # in chain order: the head and the M new beads after it, or the M new beads and the old tail
+    walk = view(w.old_a, :, 1:(M + 1))
+    pe, je = at_head ? (a, σ - 1) : chain_bead(s, a, σ)
+    for d in 1:s.dim
+        walk[d, 1] = s.r[d, je, pe]
+    end
+    free_walk!(s.rng, walk, s.L, s.τ, s.λ)
+    for i in 1:(M + 1), d in 1:s.dim
+        w.bridge_a[d, i] = walk[d, at_head ? i : M + 2 - i]
+    end
+    new, j0 = at_head ? (2:(M + 1), σ - 1) : (1:M, σ)
+    logratio = s.β * ensemble.μ + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, new) +
+        new_worldline_pair_action(s, w.bridge_a, mod1(j0, M), M)
+    metropolis(s.rng, logratio) || return false
+    q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
+    at_head && set_worm!(s, q, σ - 1, s.worm.gap)
+    p0, j0′ = chain_bead(s, a, j0)
+    # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
+    commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
+    return true
+end
+
+# Recede by a whole worldline (G, n → G, n - 1), the inverse of the advance: the M links and
+# beads before the head, the head included, or from the tail on, the tail included, leave,
+# so that the head or the tail moves by M links and the gap stays. Possible only when the
+# cycle of the open worldline spans two particles or more, next[head] ≠ head; the open
+# worldline of its own leaves through Remove instead (OpenClose).
+#     A = min(1, e^{-βμ} n/(n - 1) · e^{τ ΣV_removed - Σu_removed})
+function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
+    p = s.worm.head
+    s.next[p] == p && return false
+    n = nparticles(s)
+    if at_head
+        # the new head is M links before the old one, on the same slice of the predecessor
+        a, σ = predecessor(s, p), s.worm.slice + 1
+    else
+        a, σ = worldline_start(s, false)
+    end
+    j0 = at_head ? σ - 1 : σ   # first removed link
+    logratio = -s.β * ensemble.μ + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
+        cached_window_action(s, a, j0, s.M)
+    metropolis(s.rng, logratio) || return false
+    excise_worldline!(s, a, σ)
+    return true
 end
 
 function advance_worm!(s::System, k::Int)

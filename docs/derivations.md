@@ -4,7 +4,8 @@ This note derives every formula the sampler relies on: the target distribution, 
 acceptance probability of each move, the energy estimators and the contact propagator (its
 table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
 estimators (§12), the grand-canonical worm and the compressibility (§12.8), the estimators
-per particle in the grand-canonical ensemble (§12.9), the
+per particle in the grand-canonical ensemble (§12.9), the whole worldlines that the worm gains
+and loses inside exchange cycles (§12.10), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
 fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
@@ -743,7 +744,8 @@ limit). It is the reference of
 The thesis (sections "Worm algorithm" and "Worms algorithm in the Canonical ensemble")
 extends the configuration space by open worldlines. Sections 12.1 to 12.6 treat the
 canonical variant: N is fixed and the worm moves are Open/Close, Advance/Recede and the worm
-Permute. The grand-canonical variant adds Insert/Remove and the chemical potential (§12.8).
+Permute. The grand-canonical variant adds Insert/Remove and the chemical potential (§12.8),
+and steps of Advance/Recede by a whole worldline (§12.10).
 
 **Extended target.** A G-sector configuration Y = (r, P, h, g) is a Z configuration with a
 worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ m̄, with m̄ ≤ M - 1 the largest gap of
@@ -1387,8 +1389,9 @@ The labelled Z-sector weight of §1 becomes
 and a G configuration with n stored worldlines, the open one included, carries
 e^{βμn}/n! · C(n) · (the product over its present beads and links), with C(n) of §12 at
 N = n. The G sector holds n slots whatever the gap, so the factor e^{βμn} does not change
-along a worm: `AdvanceRecede`, `Swap`, `Displace` and `Reshape` keep n and their acceptances
-are those of §4, §5, §12.2 and §12.3. The thesis instead weighs each present link with e^{τμ},
+along a worm: `Swap`, `Displace`, `Reshape` and the steps of `AdvanceRecede` by k < M links
+keep n and their acceptances are those of §4, §5, §12.2 and §12.3; its steps by a whole
+worldline change n by one (§12.10). The thesis instead weighs each present link with e^{τμ},
 which puts e^{±kτμ} into Advance/Recede; both are valid G weights, as §12 shows for any choice
 that leaves the Z sector alone, and ours keeps every canonical move unchanged. A G-sector
 estimator that needs the thesis's weight multiplies by e^{-τμg}. Open/Close keep n, so μ
@@ -1631,6 +1634,96 @@ fractions, lies 0.05 to 0.09 lower, and the replicas refuse it at 11 errors. As 
 of the reference without sampling, it reduces to the canonical one at capacity one and to
 the flat free profile without the wells, and its global fraction equals the N-weighted mean
 of the canonical ones.
+
+### 12.10 Grand-canonical ensemble: a whole worldline at either end of the worm
+
+**Why.** Insert and Remove (§12.8) change N only through a worm that is a worldline of its own,
+`next[p_h] = p_h`. Every accepted insert is matched by an accepted remove, so the rate of
+changes of N is at most the fraction P(own | G) of G configurations of that kind, a property
+of the target. In a degenerate cloud the worm mostly sits in a long exchange cycle and that
+fraction is small (0.085 at ⟨N⟩ = 20, 0.034 at ⟨N⟩ = 43 in the contact clouds of ADR 0046).
+The steps below add or remove a worldline wherever the worm is. In those clouds they raise the efficiency at fixed
+error of ⟨N⟩ by about 2.6 at ⟨N⟩ = 43 and 1.8 at ⟨N⟩ = 20 with the move set of 0046, and lose
+nothing at ⟨N⟩ = 2.3 (docs/architecture/decisions/0055-advance-recede-by-a-whole-worldline.md).
+
+**The step.** In the grand-canonical ensemble `AdvanceRecede` picks, after the end (head or
+tail) and the direction (advance or recede) with probability 1/2 each, the step k uniformly
+among 1..K and M, each with probability 1/(K + 1), K = min(slices, m̄ - 1). For k ≤ K it is
+the step of §12.2. For k = M:
+
+- **Advance** at the head: a free walk of M steps (`free_walk!`) from the head, forwards in
+  imaginary time; its M beads lie on the M slices after the head, one each, and the last is the
+  new head, on the head's slice. At the tail: the same walk from the tail backwards; the last
+  bead is the new tail, on the tail's slice. The gap g and its slices are unchanged, the open
+  worldline gains M links and M beads, and the number of stored worldlines grows from n to
+  n + 1. Refused (the identity) at n = capacity.
+- **Recede** at the head: the M links before the head and the M beads ending at the head
+  leave, and the bead M links before the head becomes the head. At the tail: the M links
+  after the tail and the M beads starting at the tail leave, and the bead M links after the
+  tail becomes the tail. n falls by one. Allowed only when the cycle that holds the worm spans
+  two particles or more, `next[p_h] ≠ p_h`.
+
+**Validity of recede.** If the worm's cycle spans k ≥ 2 particles, the open chain from tail
+to head has kM - g ≥ 2M - g > M links, so the M removed links are present, the M removed beads
+do not include the other end, and the shorter chain keeps (k - 1)M - g ≥ M - g ≥ 1 links. If
+k = 1, removing M links would remove the worm itself; that transition is Remove's. An advance
+from a cycle of k gives one of k + 1 ≥ 2, so every advance can be receded, and a recede from
+k gives k - 1 ≥ 1 particles, from which the advance is always proposed below the capacity: the
+two are each other's inverse at the same end. Their selection probability,
+(1/4) · 1/(K + 1), is the same in both directions, because K depends on the state only through
+m̄, which no move of an open worm changes.
+
+**Storage.** M consecutive beads of a chain lie on M distinct slices, so they fill one
+worldline's worth of storage, spread over the two particles whose chain they cross. Let
+(a, σ - 1) be the bead before the first added or removed one, σ ∈ 2..M + 1: the head for an
+advance at the head, the bead before the tail at the tail. Advancing inserts a particle
+q = n + 1 after a: q takes the beads, links and successor that a had from slice σ on, a takes
+the first M - σ + 1 new beads on its slices σ..M, q the other σ - 1 on its slices 1..σ - 1, and
+next[a] = q (`splice_worldline!`). Receding is the inverse (`excise_worldline!`): a takes the
+beads and successor of b = next[a] from slice σ on and b leaves; the last particle then takes
+b's label (`relabel_last!`, as in Remove). A worm head among the moved beads keeps its
+position in the chain and changes its label with them. Only labels change besides the added
+or removed beads, so by the lumping of §12.8 the pair is unique in both directions on
+configurations of unlabelled worldlines: from any labelled member of a class the advance with
+a given walk reaches one member of the target class, and the recede from any member of that
+class reaches one member of the first.
+
+**Acceptance.** The G weight of n stored worldlines is e^{βμn} C(n) × (the product over present
+beads and links), and C(n + 1)/C(n) = n/(n + 1), the only n-dependence of C (§12). The added
+links carry Π ρ_T(τ), which the walk proposes with exactly that density (§1, §12.2), so with
+the potential and pair action of the M new beads and links,
+
+    A_advance = min(1, e^{βμ} n/(n + 1) · e^{-τΣV_new + Σu_new}),
+    A_recede  = min(1, e^{-βμ} n/(n - 1) · e^{τΣV_removed - Σu_removed}),
+
+with n the stored worldlines before the step and V the bead potential of the action (W under
+`TakahashiImada`, §17). Neither w nor m̄ enters: both are the same before and after. Σu runs
+over the pairs of a new link with every present link on its slice, other links of the open
+cycle included; two new links never share a slice. The factor n/(n + 1) is that of C, not a
+labelling factor: in labelled weights the extra 1/(n + 1) of the 1/n! of §12.8 cancels against
+the n + 1 labels the new worldline could take.
+
+**Interaction with the other worm moves.** Each component of the mixture keeps detailed
+balance with respect to the same extended target, so the order and weights of the moves do
+not matter. Insert and Remove (`OpenClose`) connect Z and G configurations whose worm is a
+worldline of its own, and a whole-worldline step connects G configurations of n and n ± 1
+that differ by a segment of M links of the worm's cycle; the transitions are disjoint, and an
+advance at the tail of an own worldline produces a cycle of two, not an Insert. The capacity
+restricts the target to n ≤ capacity in both sectors, and a refused advance is the identity,
+as a refused insert is (§12.8). The canonical ensemble keeps K choices of k and draws the
+same random numbers as before.
+
+**Validated by** `test/moves/detailed_balance_grand_canonical.jl`, the testset "AdvanceRecede
+by whole worldlines": `AdvanceRecede` at most of the weight and `Swap` building the cycles,
+so that 1.7 to 4.6 times as many changes of N come from these steps as from Insert and
+Remove; ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional trap, of the
+Takahashi-Imada trap of §12.8, of two bosons with a harmonic pair interaction at capacity two,
+and of free bosons on a ring, whose P(N) is compared by Hotelling's test. Dropping n/(n + 1)
+moves ⟨N⟩ by 8 to 18 standard errors in every case, dropping e^{βμ} by 14 to 62 where μ ≠ 0,
+and accepting with V while storing W moves ⟨N⟩ of the Takahashi-Imada case by 11. A wrong
+relabelling (a worm head left on the particle that leaves, or pair actions left on the old
+label) fails `check_invariants`, which `test/moves/grand_canonical.jl` runs after every step
+with these steps at most of the weight, for each interaction and both actions.
 
 ## 13. Winding number (`WindingNumber`)
 

@@ -74,8 +74,18 @@ small_trapped_cloud(seed) =
     System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 40.0, dim = 2, seed, ensemble = GrandCanonical(0.0; capacity = 16))
 insert_moves(::System) = (OpenClose(5; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
 
+# A dense repulsive cloud, ⟨N⟩ ≈ 20 at μ = 4 in the unit trap with the strongest contact
+# coupling inside its validity range: the worm mostly sits in a long exchange cycle, where N
+# changes through the whole-worldline steps of AdvanceRecede rather than through Insert and
+# Remove (docs/architecture/decisions/0055-advance-recede-by-a-whole-worldline.md).
+contact_cloud(seed) = System(
+    HarmonicTrap(1.0), ContactInteraction(2.0; rmax = 3.0); N = 10, M = 10, β = 1.0, L = 16.0, dim = 2, seed,
+    ensemble = GrandCanonical(4.0; capacity = 64),
+)
+
 # The grand-canonical systems whose ⟨N⟩ is converged: name => (parameter label, system of a
 # seed, thermalisation steps, steps per convergence check).
 const PARTICLE_NUMBER_SYSTEMS = (;
     small_trapped_cloud = ("trap, small cloud, d = 2, L = 40", small_trapped_cloud, 50_000, 50_000),
+    contact_cloud = ("trap, contact cloud, d = 2, L = 16", contact_cloud, 150_000, 100_000),
 )

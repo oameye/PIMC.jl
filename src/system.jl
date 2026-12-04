@@ -6,16 +6,16 @@ Scratch buffers owned by one [`System`](@ref); never shared between systems or t
 the sizes below is the number of stored worldlines, the capacity of a grand-canonical system.
 """
 struct Workspace
-    bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Permute)
+    bridge_a::Matrix{Float64}     # dim × (M + 1): proposed chain A (Reshape, Permute, a whole worldline of AdvanceRecede)
     bridge_b::Matrix{Float64}     # dim × M: proposed chain B (Permute)
-    old_a::Matrix{Float64}        # dim × M: current chain A
+    old_a::Matrix{Float64}        # dim × (M + 1): current chain A, or a walk before it is put in chain order
     old_b::Matrix{Float64}        # dim × M: current chain B
     shift::Vector{Float64}        # dim: centre-of-mass displacement
     point::Vector{Float64}        # dim: one shifted bead
     logweights::Vector{Float64}   # N: permutation weights
     incycle::Vector{Bool}         # N: membership of the moved permutation cycle
     cycle::Vector{Int}            # N: particles of the moved cycle
-    pot_a::Vector{Float64}        # M: external potential along proposed chain A
+    pot_a::Vector{Float64}        # M + 1: external potential along proposed chain A
     pot_b::Vector{Float64}        # M: external potential along proposed chain B
     moved_cycle::Array{Float64, 3} # dim × M × N: beads of the shifted cycle, wrapped into the box
     pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
@@ -33,8 +33,8 @@ end
 # The near list starts as the identity: a system that does not prune keeps it, and only the
 # count changes (see mark_near!).
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
-    zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim, M), zeros(dim), zeros(dim),
-    zeros(N), fill(false, N), zeros(Int, N), zeros(M), zeros(M), zeros(dim, M, N), zeros(M, N), collect(1:N), Ref(N),
+    zeros(dim, M + 1), zeros(dim, M), zeros(dim, M + 1), zeros(dim, M), zeros(dim), zeros(dim),
+    zeros(N), fill(false, N), zeros(Int, N), zeros(M + 1), zeros(M), zeros(dim, M, N), zeros(M, N), collect(1:N), Ref(N),
     cached ? zeros(Int, N, N) : zeros(Int, 0, 0), zeros(Int, N),
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
@@ -72,7 +72,8 @@ potential): the particle number N of the [`System`](@ref) varies, and a configur
 particles carries the weight e^{βμN} on top of that of the canonical ensemble.
 [`OpenClose`](@ref) samples it by inserting and removing whole worldlines beside opening and
 closing them, so a grand-canonical system is thermalised with it ([`thermalise!`](@ref)
-throws otherwise). N stays in 0..`capacity`, the number of worldlines the system stores:
+throws otherwise), and [`AdvanceRecede`](@ref) also grows or shrinks the open worldline by a
+whole worldline inside its exchange cycle. N stays in 0..`capacity`, the number of worldlines the system stores:
 the sampled ensemble is the grand-canonical one restricted to N ≤ capacity, exact for that
 restriction, and a capacity well above the largest N the run visits makes the restriction
 immaterial ([`ParticleNumber`](@ref) shows how far the run reached). The estimators per
@@ -163,7 +164,7 @@ returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is
 struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble}
     dim::Int
     # The number of particles present, read through `nparticles`. It is the one piece of the
-    # system that changes size, written by insert_worldline! and remove_worldline! only; it
+    # system that changes size, written by insert_worldline!, splice_worldline! and relabel_last! only; it
     # sits in a Ref so that the System itself stays immutable and its other fields are
     # loaded once in the hot loops.
     count::IntRef
@@ -280,7 +281,8 @@ end
 
 Number of particles N in the current configuration: fixed in the [`Canonical`](@ref)
 ensemble, and in 0..capacity in the [`GrandCanonical`](@ref) one, where it changes as
-[`OpenClose`](@ref) inserts and removes worldlines.
+[`OpenClose`](@ref) inserts and removes worldlines and [`AdvanceRecede`](@ref) advances and
+recedes the worm by whole worldlines.
 """
 nparticles(s::System) = s.count[]
 
@@ -673,8 +675,8 @@ end
 
 """
 Store the pair action of the `m` links of the chain starting at particle `p0`, slice `j0`,
-from layer `slot` of the trial buffer, where the move that proposed them left the action of
-window link i against the link of particle q on the same slice at `pair_trial[q, i, slot]`
+1 ≤ m ≤ M, so that they lie on distinct slices, from layer `slot` of the trial buffer, where
+the move that proposed them left the action of window link i against the link of particle q on the same slice at `pair_trial[q, i, slot]`
 (zero for a link it skipped) for every particle q of the near list (`mark_near!`). Only those
 entries are written: the pair action against a particle off the list is an exact zero before
 and after the move, out of range or with an absent link, and the cache holds that zero
@@ -686,7 +688,7 @@ the proposal was evaluated: on those rows their roles as partner q are swapped. 
 function commit_pairs!(s::System, p0::Int, j0::Int, m::Int, slot::Int, a::Int, b::Int, from::Int)
     interacting(s.interaction) || return nothing
     checkbounds(s.pairs, :, p0, j0)
-    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
+    1 <= m <= s.M || throw(ArgumentError("a chain of new links needs 1 ≤ m ≤ M of them"))
     checkbounds(s.work.pair_trial, :, m, slot)
     a == b == 0 || checkbounds(s.work.pair_trial, a, m, slot)
     a == b == 0 || checkbounds(s.work.pair_trial, b, m, slot)
@@ -815,15 +817,27 @@ end
 
 """
 Remove particle `p`, an open worldline of its own (`next[p] == p`), after the worm on it has
-been closed with `set_worm!`. The last particle N takes its label: its beads, potentials,
-bound, pair actions and place in the permutation move to `p`, so the present particles stay
-1..N - 1. Particle labels carry no weight (docs/derivations.md §12.8).
+been closed with `set_worm!`. The last particle N takes its label (`relabel_last!`), so the
+present particles stay 1..N - 1. Particle labels carry no weight (docs/derivations.md §12.8).
 """
 function remove_worldline!(s::System, p::Int)
-    last = nparticles(s)
-    1 <= p <= last || throw(ArgumentError("particle $p is not present"))
+    1 <= p <= nparticles(s) || throw(ArgumentError("particle $p is not present"))
     s.next[p] == p || throw(ArgumentError("particle $p is not a worldline of its own"))
     worm_open(s) && throw(ArgumentError("the worm must be closed before its worldline is removed"))
+    relabel_last!(s, p)
+    return nothing
+end
+
+"""
+Free the slot of particle `p`, which no particle links to any more, by moving the last
+particle N into it: its beads, potentials, bound, pair actions, place in the permutation and
+the worm head, if it is on N, take the label `p`, and N falls by one. Labels carry no weight
+(docs/derivations.md §12.8), so the configuration is the same up to its labelling.
+"""
+function relabel_last!(s::System, p::Int)
+    last = nparticles(s)
+    1 <= p <= last || throw(ArgumentError("particle $p is not present"))
+    s.next[p] = p   # unlinked: no particle points to p, and p must not be found as a predecessor
     if p != last
         # bounds: p, last ∈ 1:N ⊆ 1:capacity, q ∈ 1:N and j ∈ 1:M under the System shape invariant
         @inbounds for j in 1:s.M
@@ -839,16 +853,99 @@ function remove_worldline!(s::System, p::Int)
                 s.pairs[p, q, j] = s.pairs[last, q, j]
             end
         end
-        if s.next[last] == last
-            s.next[p] = p
-        else
+        if s.next[last] != last
             s.next[predecessor(s, last)] = p
             s.next[p] = s.next[last]
         end
         pruned(s) && (s.radius[p] = s.radius[last])
+        s.worm.head == last && (s.worm.head = p)
     end
     s.next[last] = last
     s.count[] = last - 1
+    return nothing
+end
+
+"""
+Insert a new particle q = N + 1 into the chain at chain position `σ` of particle `a`, with
+2 ≤ σ ≤ M + 1: the `M` columns of `beads` (dim × M, inside the box) and their potentials `pot`
+become the beads at chain positions σ..σ + M - 1, one per slice. Particle `a` keeps its beads
+before slice σ and takes the first M - σ + 1 new ones; q takes the remaining σ - 1 new ones
+and, from slice σ on, the beads, links, pair actions and successor that `a` had there, and `a`
+links to q. A worm head among the beads that move to q moves with them; slice and gap stay.
+The caller commits the pair action of the M new links (`commit_pairs!`).
+"""
+function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Float64}, pot::AbstractVector{Float64})
+    q = nparticles(s) + 1
+    q <= capacity(s) || throw(ArgumentError("the system is full: N = $(nparticles(s)) is its capacity"))
+    1 <= a < q || throw(ArgumentError("particle $a is not present"))
+    2 <= σ <= s.M + 1 || throw(ArgumentError("a splice starts at a chain position in 2..M + 1"))
+    axes(beads) == (1:s.dim, 1:s.M) && axes(pot) == (1:s.M,) || throw(DimensionMismatch("beads must be dim × M and pot of length M"))
+    # bounds: a, q ∈ 1:capacity, j ∈ 1:M, columns i ∈ 1:M by the checks above and the System
+    # shape invariant
+    @inbounds for j in 1:s.M
+        if j >= σ
+            i = j - σ + 1
+            for d in 1:s.dim
+                s.r[d, j, q] = s.r[d, j, a]
+                s.r[d, j, a] = beads[d, i]
+            end
+            s.pot[j, q] = s.pot[j, a]
+            s.pot[j, a] = pot[i]
+        else
+            i = s.M - σ + 1 + j
+            for d in 1:s.dim
+                s.r[d, j, q] = beads[d, i]
+            end
+            s.pot[j, q] = pot[i]
+        end
+    end
+    if interacting(s.interaction)
+        # the links of `a` from slice σ on change their label to q with their beads
+        @inbounds for j in σ:s.M, x in 1:(q - 1) # bounds: see above
+            x == a && continue
+            s.pairs[x, q, j] = s.pairs[x, a, j]
+            s.pairs[q, x, j] = s.pairs[a, x, j]
+        end
+    end
+    s.next[q] = s.next[a]
+    s.next[a] = q
+    s.count[] = q
+    s.worm.gap > 0 && s.worm.head == a && s.worm.slice >= σ && (s.worm.head = q)
+    refresh_bounds!(s, a)
+    refresh_bounds!(s, q)
+    return q
+end
+
+"""
+Delete the M beads at chain positions `σ`..σ + M - 1 of particle `a`, with 2 ≤ σ ≤ M + 1,
+the inverse of `splice_worldline!`. They span `a` from slice σ and b = next[a] ≠ a before it:
+`a` takes the beads, links, pair actions and successor of b from slice σ on, a worm head on b
+moves to `a` at the same slice, and b leaves (`relabel_last!`). Every deleted link must be
+present; the worm keeps its slice and gap.
+"""
+function excise_worldline!(s::System, a::Int, σ::Int)
+    1 <= a <= nparticles(s) || throw(ArgumentError("particle $a is not present"))
+    2 <= σ <= s.M + 1 || throw(ArgumentError("an excision starts at a chain position in 2..M + 1"))
+    b = s.next[a]
+    b == a && throw(ArgumentError("particle $a is a worldline of its own, which leaves through remove_worldline!"))
+    # bounds: a, b ∈ 1:N, j ∈ σ:M ⊆ 1:M and x ∈ 1:N under the System shape invariant
+    @inbounds for j in σ:s.M
+        for d in 1:s.dim
+            s.r[d, j, a] = s.r[d, j, b]
+        end
+        s.pot[j, a] = s.pot[j, b]
+    end
+    if interacting(s.interaction)
+        @inbounds for j in σ:s.M, x in 1:nparticles(s) # bounds: see above
+            (x == a || x == b) && continue
+            s.pairs[x, a, j] = s.pairs[x, b, j]
+            s.pairs[a, x, j] = s.pairs[b, x, j]
+        end
+    end
+    s.next[a] = s.next[b]
+    s.worm.gap > 0 && s.worm.head == b && (s.worm.head = a)
+    refresh_bounds!(s, a)
+    relabel_last!(s, b)
     return nothing
 end
 
