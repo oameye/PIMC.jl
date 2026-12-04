@@ -1417,7 +1417,11 @@ makes the mode along its own pair antiperiodic and the one across it periodic; a
 is that pair with probability 1/3 and lies at 60° to it otherwise, with variances 2v(π) and
 (v(π) + 3v(0))/2 (`trapped_pair_mixture`). The distribution of the distance below a is then
 Σ_N P(N) N(N - 1)/2 F_N(a) normalised, F_N the probability of |x_p - x_q| < a in the
-mixture of N.
+mixture of N. For ideal bosons on a ring in a periodic potential the local winding fraction is the ratio of the superfluid weight and the bead density summed over the
+samples, so with the canonical Z_N ρ_s,N(x) and Z_N ρ_N(x) of §14, which carry the common
+factor Z_N, it is Σ_N e^{βμN} Z_N ρ_s,N(x) / Σ_N e^{βμN} Z_N ρ_N(x) integrated over each bin,
+and the global fraction Σ_N e^{βμN} Z_N ∫ρ_s,N / Σ_N e^{βμN} N Z_N
+(`grand_canonical_winding_profile`).
 
 **Validated by** `test/observables/per_particle_grand_canonical.jl`: the exchange fraction and
 the winding superfluid fraction of free bosons on a ring (capacity 4, M = 4, μ = 0 and
@@ -1430,6 +1434,12 @@ against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate
 `test/distributions/pair_distance.jl`: the pair-distance distribution of the same trapped
 bosons in 8 bins, over 30 replicas by Hotelling's T² (p = 0.73), which refuses the per-sample
 weights P(2) and P(3) at p ~ 10⁻¹³; the mixtures reproduce the canonical ⟨r²⟩ of N = 2 and 3.
+`test/scenarios/lattice_ring_superfluid.jl`: the local winding fraction of up to three ideal
+bosons on the ring with two wells of §14 (M = 16, μ = -4.5, P(N) between 0.23 and 0.26 for
+N = 0..3), which varies between 0.68 in the wells and 1.09 between them, in 8 bins and
+globally (0.827) over 24 replicas; the reference reduces to the canonical one at capacity
+one, to the flat free profile without the wells, and its global fraction to the
+N-weighted mean of the canonical ones.
 
 ## 13. Winding number (`WindingNumber`)
 

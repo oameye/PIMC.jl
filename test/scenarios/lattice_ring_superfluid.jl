@@ -5,7 +5,9 @@
 # fraction vary along it, by 14 % for one particle at M = 4 and 60 % at M = 16. At M = 4
 # every link has weight in its periodic images (L²/4λτ = 8), at M = 16 the longer links do.
 # Three bosons exchange, so links of several particles share a bin: only there does the
-# profile depend on which link is assigned to which bead. The lattice is a test-local potential built
+# profile depend on which link is assigned to which bead. In the grand-canonical ensemble
+# the profile weights the particle numbers by P(N), with their weight and density summed
+# (`grand_canonical_winding_profile`). The lattice is a test-local potential built
 # through the documented `AbstractPotential` interface.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -57,5 +59,45 @@ end
     @info "lattice ring, N = $(c.N), M = $(c.M), local superfluid fraction" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
     @test vanishes(rows, vcat(reference.profile, reference.fraction))
     # the test has the power to see the profile: a flat one at the global value is refused
+    @test !vanishes(rows[:, 1:NBINS], fill(reference.fraction, NBINS))
+end
+
+# Grand-canonical ideal bosons on the same ring (docs/derivations.md §12.9): the local
+# fraction is the ratio of the superfluid weight and the bead density summed over the
+# samples, so each particle number enters both with P(N) and its own weight and density.
+# At μ = -4.5 the populations of N = 0..3 are within 13 % of each other.
+const GRAND = (M = 16, μ = -4.5, capacity = 3, lattice = CosineLattice(8.0, 1.0))
+exact_grand_canonical(V, μ, capacity; n = 64) = grand_canonical_winding_profile(V, L, λ, β, GRAND.M, μ, capacity, NBINS; n)
+
+@testset "The grand-canonical reference: free limit, one particle, sum rule and grid convergence" begin
+    V = x -> PIMC.potential(GRAND.lattice, [x])
+    free = exact_grand_canonical(x -> 0.0, GRAND.μ, GRAND.capacity)
+    W² = [first(free_boson_winding(β, L, λ, 1, m)) for m in 1:GRAND.capacity]
+    @test free.fraction ≈ L^2 * sum(free.P[2:end] .* W²) / (2λ * β * sum(m * free.P[m + 1] for m in 1:GRAND.capacity)) rtol = 1.0e-10
+    @test free.profile ≈ fill(free.fraction, NBINS) rtol = 1.0e-10
+    # a capacity of one leaves the empty system, which adds nothing, and one particle
+    one = exact_grand_canonical(V, GRAND.μ, 1)
+    @test one.fraction ≈ exact((; N = 1, GRAND.M, GRAND.lattice)).fraction rtol = 1.0e-12
+    @test one.profile ≈ exact((; N = 1, GRAND.M, GRAND.lattice)).profile rtol = 1.0e-12
+    reference, fine = exact_grand_canonical(V, GRAND.μ, GRAND.capacity), exact_grand_canonical(V, GRAND.μ, GRAND.capacity; n = 96)
+    canonical = [exact((; N = m, GRAND.M, GRAND.lattice)).fraction for m in 1:GRAND.capacity]
+    @test reference.fraction ≈ sum(m * reference.P[m + 1] * canonical[m] for m in 1:GRAND.capacity) /
+        sum(m * reference.P[m + 1] for m in 1:GRAND.capacity) rtol = 1.0e-12
+    @test reference.fraction ≈ fine.fraction rtol = 1.0e-12
+    @test reference.profile ≈ fine.profile rtol = 1.0e-12
+    @test maximum(reference.P) - minimum(reference.P) < 0.13 * maximum(reference.P)
+    @test maximum(reference.profile) - minimum(reference.profile) > 0.1
+end
+
+@testset "Local superfluid fraction in a lattice on a ring, grand-canonical, M = $(GRAND.M)" begin
+    reference = exact_grand_canonical(x -> PIMC.potential(GRAND.lattice, [x]), GRAND.μ, GRAND.capacity)
+    rows = replicas(1:24) do seed
+        s = System(GRAND.lattice; N = 1, GRAND.M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(GRAND.μ; GRAND.capacity))
+        moves = (Displace(0.5), Reshape(8), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(8))
+        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 300_000)
+        vcat(last(distribution(f)), estimate(f).mean)
+    end
+    @info "lattice ring, grand-canonical, local superfluid fraction" reference.P reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
+    @test vanishes(rows, vcat(reference.profile, reference.fraction))
     @test !vanishes(rows[:, 1:NBINS], fill(reference.fraction, NBINS))
 end

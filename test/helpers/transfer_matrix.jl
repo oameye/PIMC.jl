@@ -108,13 +108,13 @@ function bin_average(density::AbstractVecOrMat, nbins)
 end
 
 """
-    winding_profile(V, L, λ, β, M, N, nbins; n) -> (; fraction, profile)
+    winding_ladder(V, L, λ, β, M, N; n) -> (; Z, weight, density)
 
-Exact winding superfluid fraction of `N` ideal bosons on a ring of length `L` in the
-potential `V(x)` of their coordinate, at `M` beads with the primitive action, and its local
-fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points
-(docs/derivations.md §14). With X the displacement of a link, summed over its periodic
-images, the twisted links
+Canonical partition functions `Z[m + 1]` of m = 0..`N` ideal bosons on a ring of length `L`
+in the potential `V(x)` of their coordinate, at `M` beads with the primitive action, and for
+each m = 1..N on a grid of `n` points the local superfluid weight `weight[m]` and the bead
+density of one slice `density[m]`, both multiplied by Z_m (docs/derivations.md §14). With X
+the displacement of a link, summed over its periodic images, the twisted links
 
     T₁(x, y) = e^{-τV(x)/2} Σₙ X ρ₀(X) e^{-τV(y)/2},   T₂ the same with X²,   X = y - x + nL,
 
@@ -125,12 +125,12 @@ link leaving the bead at x,
 
 the first term pairs the link with each other link of the cycle, the second with itself. A
 link of one cycle does not correlate with the winding of another, whose mean is zero by path
-reversal. In the canonical cycle expansion, Z_n = (1/n) Σ_k Tr(T^{kM}) Z_{n-k}, the local
-superfluid weight is (M/2λβ) Σ_k Z_{N-k} G_k(x)/Z_N and the bead density of one slice is
-Σ_k Z_{N-k} T^{kM}(x, x)/Z_N; the local fraction in a bin is the ratio of their integrals over
-the bin, and the global fraction is the integral of the weight over N.
+reversal. In the canonical cycle expansion, Z_m = (1/m) Σ_k Tr(T^{kM}) Z_{m-k}, so
+Z_m times the local superfluid weight is (M/2λβ) Σ_k Z_{m-k} G_k(x) and Z_m times the bead
+density is Σ_k Z_{m-k} T^{kM}(x, x). Each is a density per grid point: its sum over the grid
+is its integral over the ring.
 """
-function winding_profile(V, L, λ, β, M, N, nbins; n)
+function winding_ladder(V, L, λ, β, M, N; n)
     τ = β / M
     x = grid_axis(L, n)
     reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)       # as in `link_matrices`
@@ -154,7 +154,43 @@ function winding_profile(V, L, λ, β, M, N, nbins; n)
         others = sum(P[a + 1] * T1 * P[k * M - 1 - a] for a in 0:(k * M - 2))
         return [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[k * M], :, i)) for i in 1:n]
     end
-    weight = sum(Z[N - k + 1] .* G(k) for k in 1:N) .* (M / (2λ * β * Z[N + 1]))
-    density = sum(Z[N - k + 1] .* [P[k * M + 1][i, i] for i in 1:n] for k in 1:N) ./ Z[N + 1]
-    return (; fraction = sum(weight) / N, profile = bin_average(weight, nbins) ./ bin_average(density, nbins))
+    Gs = [G(k) for k in 1:N]
+    weight = [sum(Z[m - k + 1] .* Gs[k] for k in 1:m) .* (M / (2λ * β)) for m in 1:N]
+    density = [sum(Z[m - k + 1] .* [P[k * M + 1][i, i] for i in 1:n] for k in 1:m) for m in 1:N]
+    return (; Z, weight, density)
+end
+
+"""
+    winding_profile(V, L, λ, β, M, N, nbins; n) -> (; fraction, profile)
+
+Exact winding superfluid fraction of `N` ideal bosons on a ring of length `L` in the
+potential `V(x)` of their coordinate, at `M` beads with the primitive action, and its local
+fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points: the ratio of the
+bin integrals of the local superfluid weight and of the bead density of
+[`winding_ladder`](@ref); the global fraction is the integral of the weight over N.
+"""
+function winding_profile(V, L, λ, β, M, N, nbins; n)
+    (; Z, weight, density) = winding_ladder(V, L, λ, β, M, N; n)
+    return (; fraction = sum(weight[N]) / (N * Z[N + 1]), profile = bin_average(weight[N], nbins) ./ bin_average(density[N], nbins))
+end
+
+"""
+    grand_canonical_winding_profile(V, L, λ, β, M, μ, capacity, nbins; n) -> (; P, fraction, profile)
+
+The same in the grand-canonical ensemble at chemical potential `μ` restricted to N ≤
+`capacity` (docs/derivations.md §12.9): P(m) ∝ e^{βμm} Z_m, the global fraction
+Σ_m e^{βμm} ∫weight_m / Σ_m e^{βμm} m Z_m = L²⟨W²⟩/(2λβ⟨N⟩), and the local fraction the ratio
+of the bin integrals of Σ_m e^{βμm} weight_m and Σ_m e^{βμm} density_m, with weight_m and
+density_m of [`winding_ladder`](@ref), which carry the factor Z_m. The empty system adds
+nothing to either.
+"""
+function grand_canonical_winding_profile(V, L, λ, β, M, μ, capacity, nbins; n)
+    (; Z, weight, density) = winding_ladder(V, L, λ, β, M, capacity; n)
+    e = [exp(β * μ * m) for m in 1:capacity]
+    w, ρ = sum(e .* weight), sum(e .* density)
+    return (;
+        P = grand_canonical_weights(Z, β, μ),
+        fraction = sum(w) / sum(e[m] * m * Z[m + 1] for m in 1:capacity),
+        profile = bin_average(w, nbins) ./ bin_average(ρ, nbins),
+    )
 end
