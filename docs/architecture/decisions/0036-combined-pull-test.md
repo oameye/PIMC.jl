@@ -1,6 +1,6 @@
 # 0036: The pulls of all comparisons with exact values are tested together
 
-Status: accepted
+Status: accepted; the cause it gives for the low mean squared pull (errors made conservative by the maximum over binning levels) refuted by ADR 0051
 
 ## Context
 
