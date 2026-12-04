@@ -1,4 +1,4 @@
-# 0038: Insert draws the tail from a density that the potential type chooses
+# 0046: Insert draws the tail from a density that the potential type chooses
 
 Status: accepted. Amends 0030, whose Insert drew the tail uniformly in the box.
 
