@@ -65,20 +65,24 @@ end
 end
 
 # The deep ring lattice at low temperature of docs/architecture/decisions/0053-canonical-moves-deep-lattice.md:
-# V₀ = 10, β = 5, M = 40 and Takahashi-Imada, as on the thesis lattice. Neither move set
+# V₀ = 10 and β = 5, at M = 20 with the primitive action. It tests that the moves leave the
+# exact distribution stationary inside a deep well, not that they mix: neither move set
 # carries the particle between the two sites of the cell within a run, so the density is not
-# compared; the energy is the same in both sites and tests the moves inside a deep well. The
-# chains are independent and of equal length, so their mean has the error of the root sum of
-# squares of their errors over their number. At 16 chains of 4·10⁶ steps that error is about
-# 0.0013 for the canonical and 0.0018 for the worm set: a shift of the energy by 0.008 is six
-# and four and a half errors.
+# compared, and the energy is the same in both sites. A defect of an acceptance shifts the
+# energy 1.7 to 8 times more at M = 20 than at M = 40, the error per unit of run time is
+# smaller, and the primitive transfer matrix is converged on the grid of 60 points, where
+# the Takahashi-Imada one at M = 20 is not. The chains are independent and of equal length,
+# so their mean has the error of the root sum of squares of their errors over their number,
+# about 0.0018 for the canonical and 0.0021 for the worm set at 8 chains of 3·10⁶ steps.
+const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
+const DEEP_EXACT = action_transfer_matrix(DEEP.V, Primitive(), DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
+
 @testset "Deep ring lattice, low temperature: energy, $name moves" for (name, build) in
     (("canonical", canonical_moves), ("worm", worm_moves))
-    V, L, β, M = OpticalLattice(-10.0, lattice_angles(25)), 5.0, 5.0, 40
-    exact = action_transfer_matrix(V, TakahashiImada(), L, λ, β / M, M; n = 60, dim = 2).energy
-    chains = map(1:16) do seed
-        s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed)
-        (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); thermalisation = 200_000, steps = 4_000_000, every = 40)
+    (; V, L, β, M), exact = DEEP, DEEP_EXACT
+    chains = map(1:8) do seed
+        s = System(V; N = 1, M, β, L, λ, seed)
+        (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); thermalisation = 20_000, steps = 3_000_000, every = 20)
         estimate(E)
     end
     E = (sum(first, chains) / length(chains), sqrt(sum(c -> c.error^2, chains)) / length(chains))

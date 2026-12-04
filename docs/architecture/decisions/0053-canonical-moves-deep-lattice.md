@@ -62,7 +62,36 @@ At V₀ = 6 (n = 25, 2·10⁷ steps, two chains each) all three sets agree (E/N 
 ## Decision
 
 - `canonical_moves` keeps its composition and sizes, and its docstring states the limitation: in a lattice whose wells are deep against the temperature it is exact but not ergodic in practice, since it does not change the occupation of the wells within a run, and even a relaxed chain misses the thermal defects. It recommends no move set in general: it states that `worm_moves` relaxed the occupation of the 31-atom thesis system with τ of about 10⁵ steps, and that they do not move a single particle between deep wells either (0 to 2 hops in 4·10⁶ steps).
-- The one-particle scenario test gains the deep ring lattice at low temperature (V₀ = 10, β = 5, M = 40, `TakahashiImada`), whose energy both sets must reproduce from the transfer matrix. Each set runs 16 independent chains (seeds 1 to 16) of 4·10⁶ steps after 2·10⁵ of thermalisation, measured every 40 steps; the error of their mean is 0.0013 for the canonical and 0.0018 for the worm set, and the guard costs about 55 s. It guards the correctness half of this record: a shift of 0.008 is six and four and a half errors, a shift of 0.004 three and two, so it fails a bias of the size of the non-ergodicity effect above with high probability only at its upper end. It does not test ergodicity: the density is not compared, since neither set moves the particle between the two sites within the run.
+- The one-particle scenario test gains the deep ring lattice at low temperature (V₀ = 10, β = 5, L = 5, N = 1) at M = 20 with the primitive action, whose energy both sets must reproduce from the transfer matrix (grid of 60 points, computed once). Each set runs 8 independent chains (seeds 1 to 8) of 3·10⁶ steps after 2·10⁴ of thermalisation, measured every 20 steps; the error of their mean is 0.0018 for the canonical and 0.0021 for the worm set, and the guard costs about 11 s on one thread (next section). It guards the correctness half of this record and not ergodicity: the density is not compared, since neither set moves the particle between the two sites within the run.
+
+## The guard
+
+The guard must detect a stationarity bias of a move in a deep well at low cost. Its error per unit of run time is set by the energy estimator, whose variance grows with M at fixed β, and by the autocorrelation time of the energy (about 200 steps, from the long worldline modes that short `Reshape` windows relax slowly); thermalisation is under 5 % of the cost. Local time on one thread for an error of 0.001 of the mean energy of one set (extrapolated from 4 chains of 10⁶ steps, uncertain by about 30 %), and the convergence of the transfer matrix:
+
+| system (V₀ = 10, L = 5) | `canonical_moves` | `worm_moves` | reference |
+|---|---|---|---|
+| β = 5, M = 40, `TakahashiImada` (the former guard) | 48 s | 64 s | 4 s per call, converged at 60 points |
+| β = 5, M = 20, `TakahashiImada` | 27 s | 32 s | off by 0.0015 at 60 points; 80 points take about 6 s |
+| β = 5, M = 10, `TakahashiImada` | | | changes by 0.34 from 60 to 80 points |
+| β = 2.5, M = 10, `TakahashiImada` | 260 s | 78 s | |
+| β = 5, M = 20, `Primitive` (adopted) | 18 s | 20 s | 1.8 s, converged to 3·10⁻⁵ |
+| β = 5, M = 10, `Primitive` | 21 s | 25 s | changes by 0.11 from 40 to 60 points |
+
+A higher temperature mixes excited states into the energy and raises its variance, a larger τ needs a finer grid for the Takahashi-Imada reference, and measuring every 10 to 100 steps changes the cost by less than 30 %. The moves and their acceptances are the same for both actions, which differ only in the bead potential, so the primitive action loses no coverage of the moves; the Takahashi-Imada action has its own scenario test.
+
+Power was measured by mutation: one deliberate defect in one acceptance, 32 chains of 10⁷ steps for each mutant and set (errors 0.0004 to 0.0008), shift of the energy against the unmodified code:
+
+| mutation | M = 40, `TakahashiImada`: canonical, worm | M = 20, `Primitive`: canonical, worm |
+|---|---|---|
+| `Displace` omits bead M from its acceptance | +0.0035, +0.0040 | +0.017, +0.015 |
+| `Displace` multiplies its log ratio by 0.9 | +0.014, +0.011 | +0.024, +0.021 |
+| `Reshape` omits the last interior bead | +0.25, +0.14 | +1.5, +1.1 |
+| opening a worm omits one removed bead | worm +0.043 | worm +0.24 |
+| receding the head omits one removed bead | worm +0.011 | worm +0.071 |
+
+The adopted guard sees the weakest mutation at 9.7 errors (canonical) and 6.8 (worm), where the former guard saw it at 2.7 and 2.2 at five times the cost. A mutation that drops one bead weighs one bead in M, so its shift grows as M falls; a uniform factor grows less. An abstract shift of 0.004 (the size of the non-ergodicity bias above) is 2.2 and 1.8 errors of the adopted guard, against 3.1 and 2.2 of the former; reaching four errors for it takes an error of 0.001, about 40 s for the two sets at the cheapest setting measured.
+
+Not adopted for the guard: chains drawn from the exact distribution (the public interface does not set positions, and thermalisation is not the cost); a `Displace`-dominated chain (an error of 0.001 costs 1100 s, since `Displace` barely changes the kinetic energy, and the mixed sets already show the `Displace` mutants at six errors or more); a `Reshape`-dominated chain (15 s per 0.001 at M = 20, but blind to the `Displace` mutants, +0.001); the density or a site share as a second observable (under `TakahashiImada` `Density` bins shifted beads, whose exact bin weights the grid does not resolve, and a bead density narrower than the grid spacing makes bin integrals of the reference inaccurate inside a well).
 - The ring-lattice examples sample with `worm_moves` (as #123 already does).
 
 ## Not adopted
