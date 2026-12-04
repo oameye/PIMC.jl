@@ -1,27 +1,32 @@
 """
 Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks. N in
 the sizes below is the number of stored worldlines, the capacity of a grand-canonical system.
+The array types are parameters so that a chain of a [`Chains`](@ref) batch holds views into
+the batch's storage.
 """
-struct Workspace
-    bridge_a::Matrix{Float64}     # dim × M: proposed chain A (Reshape, Permute)
-    bridge_b::Matrix{Float64}     # dim × M: proposed chain B (Permute)
-    old_a::Matrix{Float64}        # dim × M: current chain A
-    old_b::Matrix{Float64}        # dim × M: current chain B
-    shift::Vector{Float64}        # dim: centre-of-mass displacement
-    point::Vector{Float64}        # dim: one shifted bead
-    logweights::Vector{Float64}   # N: permutation weights
-    incycle::Vector{Bool}         # N: membership of the moved permutation cycle
-    cycle::Vector{Int}            # N: particles of the moved cycle
-    pot_a::Vector{Float64}        # M: external potential along proposed chain A
-    pot_b::Vector{Float64}        # M: external potential along proposed chain B
-    moved_cycle::Array{Float64, 3} # dim × M × N: beads of the shifted cycle, wrapped into the box
-    pot_cycle::Matrix{Float64}    # M × N: external potential of the shifted cycle
-    near::Vector{Bool}            # N: particles that may interact with the moved window
-    pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
-    pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
-    gradient::Vector{Float64}     # dim: ∇V at one bead
-    slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
-    hessian::Matrix{Float64}      # dim × dim: Hessian of V at one bead
+struct Workspace{
+        F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
+        B <: AbstractVector{Bool}, Z <: AbstractVector{Int},
+    }
+    bridge_a::F2      # dim × M: proposed chain A (Reshape, Permute)
+    bridge_b::F2      # dim × M: proposed chain B (Permute)
+    old_a::F2         # dim × M: current chain A
+    old_b::F2         # dim × M: current chain B
+    shift::F1         # dim: centre-of-mass displacement
+    point::F1         # dim: one shifted bead
+    logweights::F1    # N: permutation weights
+    incycle::B        # N: membership of the moved permutation cycle
+    cycle::Z          # N: particles of the moved cycle
+    pot_a::F1         # M: external potential along proposed chain A
+    pot_b::F1         # M: external potential along proposed chain B
+    moved_cycle::F3   # dim × M × N: beads of the shifted cycle, wrapped into the box
+    pot_cycle::F2     # M × N: external potential of the shifted cycle
+    near::B           # N: particles that may interact with the moved window
+    pair_trial::F3    # N × M × N: pair action of proposed links (see commit_pairs!)
+    pair_mutual::F1   # M: pair action between two proposed windows
+    gradient::F1      # dim: ∇V at one bead
+    slice::F2         # dim × N: the beads of one slice as an observable reads them
+    hessian::F2       # dim × dim: Hessian of V at one bead
 end
 
 Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
@@ -96,23 +101,16 @@ function check_particle_number(e::GrandCanonical, N::Integer)
     return nothing
 end
 
-"""
-Open worldline of the canonical worm algorithm. In the G sector (`gap > 0`) the head is bead
-`slice` of particle `head`; the `gap` links that follow it along the chain, and the `gap - 1`
-beads between them, are absent, so the tail is the bead `gap` links after the head. Their
-storage keeps stale positions and potentials. `gap == 0` is the Z sector. The G sector holds
-the worms with `gap ≤ limit`, the largest gap of the move that opened the worm, and
-`limit < M`, so the absent links lie on distinct slices.
-"""
-mutable struct Worm
-    head::Int
-    slice::Int
-    gap::Int
-    limit::Int
-end
-
-"""The concrete type of `Ref(0)`, a mutable cell of one `Int`."""
-const IntRef = typeof(Ref(0))
+# The integer state of a configuration, held in one array (`System.state`) so that a chain
+# of a batch holds it as a view: the number of particles present and the open worldline of
+# the worm algorithm. In the G sector (gap > 0) the head is bead `slice` of particle `head`;
+# the `gap` links that follow it along the chain, and the `gap - 1` beads between them, are
+# absent, so the tail is the bead `gap` links after the head. Their storage keeps stale
+# positions and potentials. `gap == 0` is the Z sector. The G sector holds the worms with
+# `gap ≤ limit`, the largest gap of the move that opened the worm, and `limit < M`, so the
+# absent links lie on distinct slices.
+const COUNT, HEAD, SLICE, GAP, LIMIT = 1, 2, 3, 4, 5
+const STATE_ENTRIES = 5
 
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
@@ -146,13 +144,12 @@ in it, and none at L = 16 did; at κ = k/2 and L = 200 none did. All random numb
 returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
 """
-struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble}
+struct System{
+        P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble,
+        F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
+        Z <: AbstractVector{Int}, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace,
+    }
     dim::Int
-    # The number of particles present, read through `nparticles`. It is the one piece of the
-    # system that changes size, written by insert_worldline! and remove_worldline! only; it
-    # sits in a Ref so that the System itself stays immutable and its other fields are
-    # loaded once in the hot loops.
-    count::IntRef
     M::Int
     β::Float64
     τ::Float64
@@ -164,15 +161,23 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     ensemble::E
     # The arrays below are sized for the stored particles (`stored_particles`), N in the
     # canonical ensemble and the capacity in the grand-canonical one; particles 1..N are present.
-    r::Array{Float64, 3}        # dim × M × capacity
-    pot::Matrix{Float64}        # M × capacity: bead_potential at every bead, kept in step with r by every move
-    radius::Vector{Float64}     # capacity: worldline bound, see refresh_bounds!
-    pairs::Array{Float64, 3}    # capacity × capacity × M: pair action of link j of p against link j of q, see commit_pairs!
-    next::Vector{Int}           # capacity: the permutation on 1..N
-    worm::Worm
+    # Their types are parameters: a `System` of its own holds arrays, a chain of a `Chains`
+    # batch views into the batch's storage.
+    r::F3            # dim × M × capacity
+    pot::F2          # M × capacity: bead_potential at every bead, kept in step with r by every move
+    radius::F1       # capacity: worldline bound, see refresh_bounds!
+    pairs::F3        # capacity × capacity × M: pair action of link j of p against link j of q, see commit_pairs!
+    next::Z          # capacity: the permutation on 1..N
+    # STATE_ENTRIES: the particle count, written by insert_worldline! and remove_worldline!
+    # only, and the worm, written by set_worm! only (see COUNT)
+    state::Z
     seed::Int128
-    rng::Xoshiro
-    work::Workspace
+    rng::G
+    # The generator of the state-independent choices of the moves: which move, which window,
+    # which particle of a fixed N. A system of its own draws them from `rng` itself; the chains
+    # of a batch share one stream of them, so that they take the same branches side by side.
+    choices::H
+    work::W
 end
 
 # The bead count from exactly one of M and τ; 0 stands for "not given". The inputs are any
@@ -231,10 +236,11 @@ function System(
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
     check_action(action, potential, U)
     n = stored_particles(ensemble, Int(N))
+    rng = Xoshiro(Int128(seed))
     s = System(
-        Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
-        zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U)),
+        Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
+        zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n),
+        [Int(N); zeros(Int, STATE_ENTRIES - 1)], Int128(seed), rng, rng, Workspace(Int(dim), beads, n, interacting(U)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -247,7 +253,9 @@ Number of particles N in the current configuration: fixed in the [`Canonical`](@
 ensemble, and in 0..capacity in the [`GrandCanonical`](@ref) one, where it changes as
 [`OpenClose`](@ref) inserts and removes worldlines.
 """
-nparticles(s::System) = s.count[]
+# bounds: `state` has STATE_ENTRIES entries (shape invariant below), and COUNT and GAP lie in
+# 1:STATE_ENTRIES
+nparticles(s::System) = @inbounds s.state[COUNT]
 
 """Number of worldlines `s` stores, the largest particle number it can hold."""
 capacity(s::System) = size(s.r, 3)
@@ -271,9 +279,12 @@ rng_seed(s::System) = s.seed
 closed configurations are measured in the Z sector only, the G-sector estimators in both (see
 [`measure!`](@ref)); in the G sector the beads of the worm's gap hold stale positions.
 """
-sector(s::System) = s.worm.gap == 0 ? Sector.Z : Sector.G
+sector(s::System) = @inbounds(s.state[GAP]) == 0 ? Sector.Z : Sector.G   # bounds: see nparticles
 
-worm_open(s::System) = s.worm.gap > 0
+worm_open(s::System) = s.state[GAP] > 0
+
+"""The open worldline of `s` as `(; head, slice, gap, limit)`, all zero in the Z sector (see `COUNT`)."""
+worm_state(s::System) = (head = s.state[HEAD], slice = s.state[SLICE], gap = s.state[GAP], limit = s.state[LIMIT])
 
 """
     worm_gap(s::System) -> Int
@@ -283,7 +294,7 @@ tail along the chain, and the `worm_gap(s) - 1` beads between them are absent. I
 1..m̄ in [`Sector.G`](@ref Sector), with m̄ the largest gap of the [`OpenClose`](@ref) that
 opened the worm, and is 0 in `Sector.Z`.
 """
-worm_gap(s::System) = s.worm.gap
+worm_gap(s::System) = s.state[GAP]
 
 """
     worm_head(s::System) -> @NamedTuple{particle::Int, slice::Int}
@@ -294,7 +305,7 @@ The head of the open worldline in [`Sector.G`](@ref Sector): its position is
 """
 function worm_head(s::System)
     worm_open(s) || throw(ArgumentError("the worm head is defined in Sector.G only"))
-    return (particle = s.worm.head, slice = s.worm.slice)
+    return (particle = s.state[HEAD], slice = s.state[SLICE])
 end
 
 """
@@ -307,8 +318,9 @@ the particle that follows it in the permutation. Throws an `ArgumentError` in `S
 """
 function worm_tail(s::System)
     worm_open(s) || throw(ArgumentError("the worm tail is defined in Sector.G only"))
-    j = s.worm.slice + s.worm.gap
-    return j <= s.M ? (particle = s.worm.head, slice = j) : (particle = s.next[s.worm.head], slice = j - s.M)
+    head, slice, gap = worm_state(s)
+    j = slice + gap
+    return j <= s.M ? (particle = head, slice = j) : (particle = s.next[head], slice = j - s.M)
 end
 
 """
@@ -329,9 +341,9 @@ the links at chain positions slice .. slice + gap - 1 from the head are absent; 
 they lie on the head's particle and, past slice M, on its successor.
 """
 function link_present(s::System, q::Int, j::Int)
-    gap = s.worm.gap
+    gap = @inbounds s.state[GAP]   # bounds: see nparticles
     gap == 0 && return true
-    head, slice = s.worm.head, s.worm.slice
+    head, slice = worm_state(s)
     last = slice + gap - 1
     q == head && slice <= j <= last && return false
     return !(last > s.M && q == s.next[head] && j <= last - s.M)
@@ -341,7 +353,7 @@ end
 Whether bead `j` of particle `q` is present: in the G sector the g - 1 beads between the head
 and the tail are absent, which are the beads whose outgoing link is absent, except the head.
 """
-bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.head && j == s.worm.slice)
+bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.state[HEAD] && j == s.state[SLICE])
 
 """
 Read-only `dim × M × N` view of the bead positions of a [`System`](@ref), over the N
@@ -434,7 +446,7 @@ function initialise_paths!(s::System, extent::Float64)
     for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
             for d in 1:s.dim
-                loop[d, 1] = extent * (2 * rand(s.rng) - 1)
+                loop[d, 1] = extent * (2 * uniform(s.rng) - 1)
                 loop[d, s.M + 1] = loop[d, 1]
             end
             levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
@@ -457,7 +469,7 @@ function initialise_paths!(s::System, extent::Float64)
     return s
 end
 
-function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
+function overlaps(s::System, loop::AbstractMatrix{Float64}, p::Int, a::Float64)
     a > 0 || return false
     for q in 1:(p - 1), j in 1:s.M
         squared_distance(view(loop, :, j), view(s.r, :, j, q), s.L) < a^2 && return true
@@ -493,7 +505,8 @@ end
 # dim × M × n, pot is M × n, radius and next have n entries, and every Workspace array has the
 # size its field comment states with N read as n. For an interacting system pairs is
 # n × n × M and pair_trial n × M × n; otherwise both are empty and every use sits behind
-# `interacting`. The constructor fixes these sizes and nothing resizes them. The particle
+# `interacting`. state has STATE_ENTRIES entries. The constructors (`System` and `chain` of a
+# `Chains` batch) fix these sizes and nothing resizes them. The particle
 # count satisfies 0 ≤ N ≤ n, and next restricted to 1:N is a permutation of 1:N, so a loop
 # over p, q ∈ 1:N, or over next[p] for such p, stays inside every array.
 
@@ -515,12 +528,12 @@ Write columns `cols` of `buffer` (and their potentials `pot`), by default the in
 at particle `p0`, following the permutation across slice M.
 """
 function write_chain!(
-        s::System, buffer::Matrix{Float64}, pot::Vector{Float64}, p0::Int, j0::Int, m::Int,
+        s::System, buffer::AbstractMatrix{Float64}, pot::AbstractVector{Float64}, p0::Int, j0::Int, m::Int,
         cols::UnitRange{Int} = 2:m,
     )
     check_window(s, buffer, p0, j0, m)
     checkbounds(pot, m)
-    isempty(cols) || 1 <= first(cols) <= last(cols) <= m || throw(ArgumentError("columns $cols lie outside the window"))
+    isempty(cols) || 1 <= first(cols) <= last(cols) <= m || throw(ArgumentError("the columns lie outside the window"))
     @inbounds for i in cols # bounds: check_window, cols ⊆ 1:m, and pot holds m entries
         p, j = chain_bead(s, p0, j0 + i - 1)
         for d in 1:s.dim
@@ -539,10 +552,10 @@ Set the worm: head at bead `slice` of particle `head` with `gap` absent links ou
 bead positions before or after through `write_chain!` and `exchange_tails!`; this only
 changes which links are present.
 """
-function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.worm.limit)
+function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.state[LIMIT])
     0 <= gap <= limit < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap ≤ limit < M"))
     gap == 0 || checkbounds(s.r, :, slice, head)
-    s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit = gap == 0 ? (0, 0, 0, 0) : (head, slice, gap, limit)
+    s.state[HEAD], s.state[SLICE], s.state[GAP], s.state[LIMIT] = gap == 0 ? (0, 0, 0, 0) : (head, slice, gap, limit)
     return nothing
 end
 
@@ -676,7 +689,7 @@ slice `jt`. The M - links - 1 absent beads after the head take the tail's positi
 potential, stale but consistent. The caller sets the worm and commits the pair action of the
 new links; the pairs of its absent links are stale until a move makes them present.
 """
-function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64}, jt::Int, links::Int)
+function insert_worldline!(s::System, walk::AbstractMatrix{Float64}, pot::AbstractVector{Float64}, jt::Int, links::Int)
     p = nparticles(s) + 1
     p <= capacity(s) || throw(ArgumentError("the system is full: N = $(nparticles(s)) is its capacity"))
     1 <= links < s.M || throw(ArgumentError("an inserted worldline needs 1 ≤ links < M"))
@@ -692,7 +705,7 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
         s.pot[j, p] = pot[i]
     end
     s.next[p] = p
-    s.count[] = p
+    s.state[COUNT] = p
     refresh_bounds!(s, p)
     return nothing
 end
@@ -732,7 +745,7 @@ function remove_worldline!(s::System, p::Int)
         pruned(s) && (s.radius[p] = s.radius[last])
     end
     s.next[last] = last
-    s.count[] = last - 1
+    s.state[COUNT] = last - 1
     return nothing
 end
 
@@ -749,10 +762,11 @@ checked in the worm's gap too, where they are stale but consistent. Throws an `E
 """
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
+    length(s.state) == STATE_ENTRIES || error("the state vector does not hold $STATE_ENTRIES entries")
     0 <= nparticles(s) <= capacity(s) || error("the particle number $(nparticles(s)) is not in 0:capacity")
     fixed_particle_number(s) && nparticles(s) != capacity(s) && error("a canonical system has lost or gained a particle")
     sort(view(s.next, 1:nparticles(s))) == 1:nparticles(s) || error("the permutation `next` is not a bijection")
-    (; head, slice, gap, limit) = s.worm
+    (; head, slice, gap, limit) = worm_state(s)
     0 <= gap <= limit < s.M || error("the worm gap $gap is not in 0:limit with limit $limit below M")
     if gap == 0
         head == slice == limit == 0 || error("a closed configuration records a worm head")
