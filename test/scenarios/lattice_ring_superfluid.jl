@@ -5,7 +5,9 @@
 # fraction vary along it, by 14 % for one particle at M = 4 and 60 % at M = 16. At M = 4
 # every link has weight in its periodic images (L²/4λτ = 8), at M = 16 the longer links do.
 # Three bosons exchange, so links of several particles share a bin: only there does the
-# profile depend on which link is assigned to which bead. The lattice is a test-local potential built
+# profile depend on which link is assigned to which bead. In the grand-canonical ensemble
+# the profile weights the particle numbers by P(N), with their weight and density summed
+# (`grand_canonical_winding_profile`). The lattice is a test-local potential built
 # through the documented `AbstractPotential` interface.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -58,4 +60,64 @@ end
     @test vanishes(rows, vcat(reference.profile, reference.fraction))
     # the test has the power to see the profile: a flat one at the global value is refused
     @test !vanishes(rows[:, 1:NBINS], fill(reference.fraction, NBINS))
+end
+
+# Grand-canonical ideal bosons on the same ring (docs/derivations.md §12.9): the local
+# fraction is the ratio of the superfluid weight and the bead density summed over the
+# samples, so each particle number enters both with P(N) and its own weight and density.
+# At β = 1/2 the canonical fractions of N = 1, 2, 3 are 0.24, 0.44 and 0.57, so this ratio
+# lies 0.05 to 0.09 above the P(N)-weighted mean of the canonical profiles and fractions,
+# the per-sample average, which the sampled profile must refuse. At μ = -5.2 every
+# population of N = 0..3 is at least 0.14.
+const GRAND = (M = 16, β = 0.5, μ = -5.2, capacity = 3, lattice = CosineLattice(8.0, 1.0))
+lattice(x) = PIMC.potential(GRAND.lattice, [x])
+exact_grand_canonical(V, capacity; n = 64) =
+    grand_canonical_winding_profile(V, L, λ, GRAND.β, GRAND.M, GRAND.μ, capacity, NBINS; n)
+exact_canonical(N) = winding_profile(lattice, L, λ, GRAND.β, GRAND.M, N, NBINS; n = 64)
+
+"""The per-sample average: canonical profiles and fractions weighted by P(N) over N ≥ 1."""
+function per_sample_average(reference)
+    canonical = [exact_canonical(m) for m in 1:GRAND.capacity]
+    P = reference.P[2:end] ./ sum(reference.P[2:end])
+    return sum(P[m] .* canonical[m].profile for m in 1:GRAND.capacity), sum(P[m] * canonical[m].fraction for m in 1:GRAND.capacity)
+end
+
+# Self-checks of the reference: identities and limits it must satisfy, without sampling.
+@testset "The grand-canonical reference: free limit, one particle, sum rule and grid convergence" begin
+    free = exact_grand_canonical(x -> 0.0, GRAND.capacity)
+    W² = [first(free_boson_winding(GRAND.β, L, λ, 1, m)) for m in 1:GRAND.capacity]
+    @test free.fraction ≈ L^2 * sum(free.P[2:end] .* W²) / (2λ * GRAND.β * sum(m * free.P[m + 1] for m in 1:GRAND.capacity)) rtol = 1.0e-10
+    @test free.profile ≈ fill(free.fraction, NBINS) rtol = 1.0e-10
+    # a capacity of one leaves the empty system, which adds nothing, and one particle
+    one = exact_grand_canonical(lattice, 1)
+    @test one.fraction ≈ exact_canonical(1).fraction rtol = 1.0e-12
+    @test one.profile ≈ exact_canonical(1).profile rtol = 1.0e-12
+    # the global fraction is L²⟨W²⟩/(2λβ⟨N⟩), the N-weighted mean of the canonical fractions
+    reference, fine = exact_grand_canonical(lattice, GRAND.capacity), exact_grand_canonical(lattice, GRAND.capacity; n = 96)
+    canonical = [exact_canonical(m).fraction for m in 1:GRAND.capacity]
+    @test reference.fraction ≈ sum(m * reference.P[m + 1] * canonical[m] for m in 1:GRAND.capacity) /
+        sum(m * reference.P[m + 1] for m in 1:GRAND.capacity) rtol = 1.0e-12
+    @test reference.fraction ≈ fine.fraction rtol = 1.0e-12
+    @test reference.profile ≈ fine.profile rtol = 1.0e-12
+    @test minimum(reference.P) > 0.13
+    @test maximum(reference.profile) - minimum(reference.profile) > 0.1
+    profile, fraction = per_sample_average(reference)
+    @test minimum(reference.profile .- profile) > 0.04 && reference.fraction - fraction > 0.05
+end
+
+@testset "Local superfluid fraction in a lattice on a ring, grand-canonical, M = $(GRAND.M)" begin
+    reference = exact_grand_canonical(lattice, GRAND.capacity)
+    rows = replicas(1:24) do seed
+        s = System(GRAND.lattice; N = 1, GRAND.M, GRAND.β, L, λ, dim = 1, seed, ensemble = GrandCanonical(GRAND.μ; GRAND.capacity))
+        moves = (Displace(0.5), Reshape(8), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(8))
+        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 300_000)
+        vcat(distribution(f).mean, estimate(f).mean)
+    end
+    profile, fraction = per_sample_average(reference)
+    @info "lattice ring, grand-canonical, local superfluid fraction" reference.P reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction)) per_sample = largest_deviation(rows, vcat(profile, fraction))
+    @test vanishes(rows, vcat(reference.profile, reference.fraction))
+    @test !vanishes(rows[:, 1:NBINS], fill(reference.fraction, NBINS))
+    # the ratio of the sums, not the P(N)-weighted mean of the canonical profiles
+    @test !vanishes(rows[:, 1:NBINS], profile)
+    @test !vanishes(rows[:, end:end], fill(fraction, 1))
 end
