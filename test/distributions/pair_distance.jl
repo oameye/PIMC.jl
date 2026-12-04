@@ -87,3 +87,33 @@ end
     @test p > P_MIN
     @test first(hotelling(x, uniform)) < P_MIN
 end
+
+# Up to three bosons in a one-dimensional trap with a harmonic pair, grand-canonical: the
+# histogram sums the pairs of every sample, so N particles count with P(N) N(N - 1)/2 and
+# the distance distribution is the mixture of the two- and three-boson ones with weights
+# P(2) and 3 P(3) (docs/derivations.md §12.9). The average of the per-sample histograms
+# weights them with P(2) and P(3).
+@testset "Interacting bosons in a trap, grand-canonical: pair distance distribution" begin
+    β, M, μ, κ, L, capacity, rmax, nbins = 1.0, 10, 1.5, 1.0, 12.0, 3, 2.4, 8
+    two, three = trapped_pair_mixture(β, M, 2; κ), trapped_pair_mixture(β, M, 3; κ)
+    @test sum(w * σ² for (w, σ²) in two) ≈ exact_pair_r2(β, M, 1; κ, bosons = true)
+    @test sum(w * σ² for (w, σ²) in three) ≈ exact_3bosons(β, M, 1; κ)[2]
+    P = grand_canonical_weights(harmonic_boson_ladder(β, M, 1; κ), β, μ)
+    below(a, w₂, w₃) = (w₂ * mixture_below(two, a) + w₃ * mixture_below(three, a)) / (w₂ + w₃)
+    exact = conditional_bins(a -> below(a, P[3], 3 * P[4]), rmax, nbins)
+    per_sample = conditional_bins(a -> below(a, P[3], P[4]), rmax, nbins)
+    x = reduce(
+        hcat, map(1:30) do r
+            s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = 1, seed = 5000 + r, ensemble = GrandCanonical(μ; capacity))
+            moves = (OpenClose(M ÷ 2; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))
+            g = PairDistance(s; nbins, rmax)
+            thermalise!(s, moves; steps = 20_000)
+            measure!(s, moves, (g,); steps = 200_000, every = 10)
+            bin_probabilities(g)
+        end
+    )
+    p, F = hotelling(x, exact)
+    @info "interacting bosons in a trap, grand-canonical pair distances" F p hotelling(x, per_sample)
+    @test p > P_MIN
+    @test first(hotelling(x, per_sample)) < P_MIN
+end

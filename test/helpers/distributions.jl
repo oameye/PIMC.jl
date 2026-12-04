@@ -68,6 +68,41 @@ function trapped_boson_bin_probabilities(edges, β, M, d, N)
     return [sum(fractions[k] * (normal_cdf(b, σ[k]) - normal_cdf(a, σ[k])) for k in 1:N) for (a, b) in zip(edges, edges[2:end])]
 end
 
+"""
+Gaussian mixture of the displacement x_p - x_q between two of n = 2 or 3 bosons at one time
+slice in the one-dimensional trap with pair potential κ r²/2 (mass 1): a vector of
+`(weight, variance)` pairs, averaged over the pairs and the permutations. For n = 2 the
+relative coordinate (mass 1/2) is periodic for the identity and antiperiodic for the
+exchange. For n = 3 the orthonormal Jacobi modes q₁ = (x₁ - x₂)/√2, q₂ (mass 1,
+ω² = 1 + 3κ) are periodic for the identity, turn by ±2π/3 for the cycles of three, and for
+a transposition are antiperiodic along the exchanged pair's direction and periodic across
+it; a pair is that pair with probability 1/3 and at 60° to it otherwise. Each class is
+weighted as in [`exact_3bosons`](@ref).
+"""
+function trapped_pair_mixture(β, M, n; κ)
+    τ = β / M
+    if n == 2
+        p, ω = exchange_probability(β, M, 1, κ), relative_ω(κ)
+        return [(1 - p, mode_x2(periodic(M), τ, ω, M, 0.5)), (p, mode_x2(antiperiodic(M), τ, ω, M, 0.5))]
+    end
+    n == 3 || throw(ArgumentError("n must be 2 or 3"))
+    ω = sqrt(1 + 3κ)
+    v(φ) = mode_x2(twisted(M, φ), τ, ω, M, 1.0)
+    # (number of permutations, twist angles of the two relative modes)
+    classes = ((1, (0.0, 0.0)), (3, (0.0, Float64(π))), (2, (2π / 3, -2π / 3)))
+    lnz = [sum(mode_lnz(twisted(M, φ), τ, ω) for φ in φs) for (_, φs) in classes]
+    w = [k * exp(l - maximum(lnz)) for ((k, _), l) in zip(classes, lnz)]
+    w ./= sum(w)
+    return [
+        (w[1], 2v(0.0)),
+        (w[2] / 3, 2v(π)), (2w[2] / 3, (v(π) + 3v(0.0)) / 2),
+        (w[3], 2v(2π / 3)),
+    ]
+end
+
+"""Probability that |x| < a for the Gaussian mixture `mixture` of `(weight, variance)` pairs."""
+mixture_below(mixture, a) = sum(w * erf(a / sqrt(2σ²)) for (w, σ²) in mixture)
+
 # One coordinate of the one-body density matrix of a free particle on the ring of length L at
 # inverse temperature kβ, without the factor 1/L: Σ_q exp(-kβλq²) cos(qx), q = 2πm/L. At
 # x = 0 it is the cycle partition function per dimension.
