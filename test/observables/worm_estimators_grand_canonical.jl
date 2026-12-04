@@ -23,14 +23,14 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
         thermalise!(s, moves; steps = 20_000)
         G, f, n = GreensFunction(s, moves), CondensateFraction(s, moves), OneBodyDensityMatrix(s, moves; nbins)
         measure!(s, moves, (G, f, n); steps = 400_000, every = 5)
-        vcat(distribution(G).mean, estimate(f).mean, distribution(n).mean)
+        vcat(vec(distribution(G).mean), estimate(f).mean, distribution(n).mean)
     end
 
     Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), capacity)
     P = [exp(β * μ * k) * Z[k + 1] for k in 0:capacity]
     P ./= sum(P)
     N = sum(P[k + 1] * k for k in 0:capacity)
-    G = sum(P[k + 1] * free_greens_function(β, M, L, λ, 1, k; mbar) for k in 1:capacity)
+    G = sum(P[k + 1] * vec(free_greens_function(β, M, L, λ, 1, k; mbar)) for k in 1:capacity)
     n = sum(P[k + 1] * k * free_ring_density_matrix(β, M, L, λ, k; nbins, rmax = L / 2) for k in 1:capacity) / N
     exact = vcat(G, G[1] / N, n)
 

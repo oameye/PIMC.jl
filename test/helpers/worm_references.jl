@@ -169,20 +169,54 @@ function open_chain_end_variance(ℓ, τ, ω)
     return y[1] - y[n]
 end
 
-# G-sector estimators (§12.7). The Green's function of the uniform mode of the box at the time
-# gτ is G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d), the weights of `g_configuration_weights`
-# summed over the head cycle and divided by the volume, and the condensate fraction is G(τ)/N.
+# G-sector estimators (§12.7). The Green's function of the plane wave k at the time gτ is
+# G(k, gτ) = Σ_k′ W_k′(g) Z_{N-k′} ⟨cos(k·(h - t))⟩ / (Z_N L^d), the weights of
+# `g_configuration_weights` summed over the head cycle with the moment of the head-tail
+# displacement and divided by the volume; at k = 0 the moment is one, and the condensate
+# fraction is G(0, τ)/N.
 
-"""Green's function `G[g]` of the uniform mode at the times gτ, g = 1..`mbar`, of `N` ideal bosons."""
-greens_function_reference(z, open, N; mbar, M, volume) = vec(sum(g_configuration_weights(z, open, N; mbar, M); dims = 2)) ./ volume
-
-function ring_trap_greens_function(β, M, L, d, N; mbar, n = 240)
-    closed, open, _ = ring_trap_chains(β / M, L, N * M; n)
-    return greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d)
+"""
+Integer vectors of `d` components with |n| ≤ `nmax`, grouped by shell in order of increasing
+|n|²: a vector of the shells, each a vector of its integer vectors.
+"""
+function momentum_shells_reference(d, nmax)
+    vectors = vec([collect(Tuple(i)) for i in CartesianIndices(ntuple(_ -> (-nmax):nmax, d))])
+    filter!(n -> sum(abs2, n) <= nmax^2, vectors)
+    norms = sort(unique(sum(abs2, n) for n in vectors))
+    return [filter(n -> sum(abs2, n) == q, vectors) for q in norms]
 end
 
-function free_greens_function(β, M, L, λ, d, N; mbar)
-    return greens_function_reference(k -> free_closed_cycle(k, β, L, λ)^d, ℓ -> L^d, N; mbar, M, volume = L^d)
+"""
+Green's function `G[i, g]` of the plane waves k = 2πn/L of the torus, averaged over the shells
+i of `momentum_shells_reference(d, nmax)`, at the times gτ, g = 1..`mbar`, of `N` ideal
+bosons, in the layout of `distribution(GreensFunction(s, moves; nmax)).mean`. For a potential
+that is a sum over the coordinates and even in each, the head-tail displacement of an open
+chain of ℓ links is a product over the axes of one-coordinate chains whose sine moments
+vanish, so ⟨cos(k·(h - t))⟩ = Π_a c_{|n_a|}^{(ℓ)}, with `cosine(ℓ, q)` the moment
+⟨cos(2πq(h_a - t_a)/L)⟩ of one coordinate (c₀ = 1), and
+
+    G(k, gτ) = Σ_k′ W_k′(g) Z_{N-k′} Π_a c_{|n_a|}^{(k′M-g)} / (Z_N L^d).
+
+At the default `nmax = 0` it is the uniform mode alone, and `cosine` is never called.
+"""
+function greens_function_reference(z, open, N; mbar, M, volume, d = 1, nmax = 0, cosine = (ℓ, q) -> 1.0)
+    W = g_configuration_weights(z, open, N; mbar, M)
+    shells = momentum_shells_reference(d, nmax)
+    moment(n, ℓ) = prod(q == 0 ? 1.0 : cosine(ℓ, abs(q)) for q in n)
+    return [sum(W[g, k] * sum(moment(n, k * M - g) for n in shell) / length(shell) for k in 1:N) / volume for shell in shells, g in 1:mbar]
+end
+
+"""Green's function of the unit trap on the torus at the shells of |n| ≤ `nmax` and the gaps 1..`mbar`, as `greens_function_reference`."""
+function ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 0, n = 240)
+    closed, open, moments = ring_trap_chains(β / M, L, N * M; n, harmonics = max(nmax, 1))
+    return greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d, d, nmax, cosine = (ℓ, q) -> moments[ℓ, q])
+end
+
+"""Green's function of free bosons on the torus, as `ring_trap_greens_function`."""
+function free_greens_function(β, M, L, λ, d, N; mbar, nmax = 0)
+    τ = β / M
+    z(k) = free_closed_cycle(k, β, L, λ)^d
+    return greens_function_reference(z, ℓ -> L^d, N; mbar, M, volume = L^d, d, nmax, cosine = (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ))
 end
 
 """

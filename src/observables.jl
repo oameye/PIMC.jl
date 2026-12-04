@@ -1102,52 +1102,104 @@ end
 worm_sample_weight(worm::OpenClose, s::System) = 1 / (sector_constant(worm, s) * s.M)
 
 """
-    GreensFunction(s, moves)
+    GreensFunction(s, moves; nmax = 0)
 
-Matsubara Green's function of the uniform mode of the box, G(t) = ⟨a₀†(t) a₀(0)⟩ with
-a₀ = L^(-d/2) ∫ψ(x) dx, at the imaginary times t = gτ for every gap g = 1..m̄ of the worm,
-m̄ the largest gap of the [`OpenClose`](@ref) among `moves`. A particle is removed at time 0
-and restored at t, and the other N - 1 particles propagate in between; it is -G(-t) in the
-convention G(t) = -⟨T a(t) a†(0)⟩. It is estimated from the gap of the worm
-(docs/derivations.md §12.7): G(gτ) = ⟨[gap = g]/(C M L^d)⟩/⟨[closed]⟩ over the samples
-of [`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
-weight at the sector weight of the measurement. On a torus G(t → 0) is the occupation of
-the zero-momentum mode, and for ideal bosons there G(t) does not depend on t.
+Matsubara Green's function of the plane waves of the box, G(k, t) = ⟨a_k†(t) a_k(0)⟩ with
+a_k = L^(-d/2) ∫e^{-ik·x} ψ(x) dx, for the momenta k = 2πn/L of the torus with integer vectors
+n, |n| ≤ `nmax`, averaged over each shell of equal |n|, at the imaginary times t = gτ for every
+gap g = 1..m̄ of the worm, m̄ the largest gap of the [`OpenClose`](@ref) among `moves`. The
+default `nmax = 0` is the uniform mode k = 0 alone. A particle is removed at time 0 and
+restored at t, and the other N - 1 particles propagate in between; it is -G(k, -t) in the
+convention G(k, t) = -⟨T a_k(t) a_k†(0)⟩. It is estimated from the gap and the head-tail
+displacement h - t of the worm (docs/derivations.md §12.7):
+G(k, gτ) = ⟨[gap = g] cos(k·(h - t))/(C M L^d)⟩/⟨[closed]⟩ over the samples of
+[`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
+weight at the sector weight of the measurement. On a torus G(k, t → 0) is the occupation n_k
+of the mode k, its momentum distribution, and for ideal bosons G(k, t) = e^{λk²t} n_k. Each
+sample costs one complex exponential per axis and momentum component and one product per
+momentum vector.
 
 In the grand-canonical ensemble ([`GrandCanonical`](@ref)) the same ratio is the average
-Σₙ P(n) Gₙ(t) of the canonical Green's functions over the distribution P(n) of the particle
-number, each propagated with the Hamiltonian H; the Green's function propagated with
+Σₙ P(n) Gₙ(k, t) of the canonical Green's functions over the distribution P(n) of the
+particle number, each propagated with the Hamiltonian H; the Green's function propagated with
 H - μN is e^{-μt} times it (docs/derivations.md §12.8).
 
-It is the G(t) of the discretised path integral: the head and the tail carry the full bead
+It is the G(k, t) of the discretised path integral: the head and the tail carry the full bead
 weight e^{-τV} (the effective potential W of [`TakahashiImada`](@ref) under that action), not
 the symmetric half weights of the operator e^{-τV/2} e^{-τK} e^{-τV/2}. The two agree for a
 uniform system and differ by the factor e^{-τ[V(x) + V(y)]/2} under the integral otherwise,
-a relative bias of order τ against the continuum G(t) at every order of the action: under
+a relative bias of order τ against the continuum G(k, t) at every order of the action: under
 `TakahashiImada` it dominates the fourth-order error of the action. The tests compare with
 exact finite-M values that contain this convention.
 
-`moves` must be the tuple the estimator is measured with, and `measure!` throws an
-`ArgumentError` otherwise. `distribution(G)` returns the times gτ and the values G(gτ)
-with their errors.
+`nmax` is at most `largest_nmax(dim)`, the largest cut-off whose cube of integer vectors
+|n_a| ≤ nmax holds no more than 10⁴ of them: 4999 in one dimension, 49 in two, 10 in three.
+The shells are enumerated from that cube, and a sample sums over the vectors of the ball. Each
+shell and gap is a point of the error analysis, which keeps 64 block histograms of the
+shells × m̄ points (`HistogramAccumulator`), 512 bytes per point and at most 10⁶ points: in
+one dimension a large `nmax` holds nmax + 1 shells, 2.5 MB per gap at `nmax = 4999`, and
+the constructor throws an `ArgumentError` when the shells and gaps exceed 10⁶ points.
+
+Throws an `ArgumentError` for an `nmax` outside 0..`largest_nmax(dim)`. `moves` must be the
+tuple the estimator is measured with, and `measure!` throws an `ArgumentError` otherwise.
+`distribution(G)` returns the shell momenta |k| and the times gτ as its axes, and G(|k|, gτ)
+with its errors as matrices, one row per shell and one column per time.
 """
 struct GreensFunction
     worm::OpenClose
     τ::Float64
+    L::Float64
     volume::Float64                 # L^d
-    profile::HistogramAccumulator   # m̄ points, 1/(C M L^d) of the G samples with gap g, over the Z samples
+    momenta::Matrix{Int}            # d × vectors: the integer vectors n with |n| ≤ nmax
+    shell::Vector{Int}              # vectors: the shell of each, by increasing |n|
+    norms::Vector{Int}              # shells: |n|² of the shell
+    multiplicity::Vector{Int}       # shells: number of vectors in the shell
+    phases::Matrix{ComplexF64}      # (2nmax + 1) × d buffer: e^{2πi m Δ_a/L}, m = -nmax..nmax
+    terms::Vector{Float64}          # shells buffer: Σ over the shell of cos(k·Δ)
+    profile::HistogramAccumulator   # shells × m̄ points, shell fastest: the shell mean of cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
 end
 
-function GreensFunction(s::System, moves::Tuple)
+"""
+Largest momentum cut-off `nmax` of [`GreensFunction`](@ref) in `d` dimensions: the cube of
+integer vectors with |n_a| ≤ nmax, which the shells are enumerated from and which bounds the
+vectors of a sample, holds at most 10⁴ of them, (2nmax + 1)^d ≤ 10⁴.
+"""
+largest_nmax(d::Int) = (floor(Int, 1.0e4^(1 / d)) - 1) ÷ 2
+
+function GreensFunction(s::System, moves::Tuple; nmax::Integer = 0)
+    0 <= nmax <= largest_nmax(s.dim) ||
+        throw(ArgumentError("nmax must lie in 0..$(largest_nmax(s.dim)) in $(s.dim) dimensions, got $nmax"))
+    n = Int(nmax)
     worm = worm_move(moves)
-    return GreensFunction(worm, s.τ, s.L^s.dim, HistogramAccumulator(largest_gap(worm, s)))
+    momenta, shell, norms, multiplicity = momentum_shells(s.dim, n)
+    return GreensFunction(
+        worm, s.τ, s.L, s.L^s.dim, momenta, shell, norms, multiplicity, zeros(ComplexF64, 2n + 1, s.dim),
+        zeros(length(norms)), HistogramAccumulator(length(norms) * largest_gap(worm, s)),
+    )
+end
+
+"""
+The integer vectors n of `d` components with |n| ≤ `nmax` as the columns of a matrix, the
+shell of each, and per shell, in order of increasing |n|, its |n|² and number of vectors.
+"""
+function momentum_shells(d::Int, nmax::Int)
+    side = 2nmax + 1
+    component(index::Int, a::Int) = mod(div(index, side^(a - 1)), side) - nmax
+    norm2(index::Int) = sum(component(index, a)^2 for a in 1:d)
+    inside = [index for index in 0:(side^d - 1) if norm2(index) <= nmax^2]
+    momenta = [component(index, a) for a in 1:d, index in inside]
+    norms = sort!(unique!(Int[norm2(index) for index in inside]))
+    shell = Int[searchsortedfirst(norms, norm2(index)) for index in inside]
+    multiplicity = Int[count(==(i), shell) for i in eachindex(norms)]
+    return momenta, shell, norms, multiplicity
 end
 
 observes(::GreensFunction, ::Sector.T) = true
 
 function check_observable(o::GreensFunction, s::System)
-    o.τ == s.τ && o.volume == s.L^s.dim && npoints(o.profile) == largest_gap(o.worm, s) ||
-        throw(ArgumentError("GreensFunction was built for a different time step, box or largest gap"))
+    o.τ == s.τ && o.L == s.L && size(o.momenta, 1) == s.dim &&
+        npoints(o.profile) == length(o.norms) * largest_gap(o.worm, s) ||
+        throw(ArgumentError("GreensFunction was built for a different time step, box, dimension or largest gap"))
     return nothing
 end
 
@@ -1157,10 +1209,31 @@ function check_observable(o::GreensFunction, s::System, moves::Tuple)
 end
 
 # The gap indexes the profile bounds-checked: `observe!` is public and may be called with a
-# worm that another OpenClose opened.
+# worm that another OpenClose opened. The cosine has the period L of the box, so the
+# displacement needs no choice of image.
 function observe!(o::GreensFunction, s::System)
     if worm_open(s)
-        add_numerator!(o.profile, worm_gap(s), worm_sample_weight(o.worm, s) / o.volume)
+        h, t = worm_head(s), worm_tail(s)
+        nmax = (size(o.phases, 1) - 1) ÷ 2
+        for a in axes(o.phases, 2)
+            θ = 2 * (s.r[a, h.slice, h.particle] - s.r[a, t.slice, t.particle]) / o.L
+            for m in (-nmax):nmax
+                o.phases[m + nmax + 1, a] = cispi(m * θ)
+            end
+        end
+        fill!(o.terms, 0.0)
+        for v in axes(o.momenta, 2)
+            z = one(ComplexF64)
+            for a in axes(o.momenta, 1)
+                z *= o.phases[o.momenta[a, v] + nmax + 1, a]
+            end
+            o.terms[o.shell[v]] += real(z)
+        end
+        weight = worm_sample_weight(o.worm, s) / o.volume
+        offset = (worm_gap(s) - 1) * length(o.terms)
+        for i in eachindex(o.terms)
+            add_numerator!(o.profile, offset + i, weight * (o.terms[i] / o.multiplicity[i]))
+        end
     else
         add_denominator!(o.profile, 1, 1.0)
     end
@@ -1169,16 +1242,21 @@ function observe!(o::GreensFunction, s::System)
 end
 
 """
-    distribution(G::GreensFunction) -> (; axis, mean, error)
+    distribution(G::GreensFunction) -> (; axis = (k, t), mean, error)
 
-The imaginary times t = gτ for g = 1..m̄ and the Green's function G(t) of the uniform mode
-of the box, with the error of each value, a ratio of the G-sector sum to the count of closed
-samples. Throws an `ArgumentError` before the first sample of a closed configuration, which
-the normalisation needs.
+The momenta |k| = 2π|n|/L of the shells and the imaginary times t = gτ for g = 1..m̄ as the
+axes, and the Green's function G(|k|, t) with the error of each value as matrices, one row per
+shell and one column per time. Each value is a ratio of the G-sector sum to the count of
+closed samples. Throws an `ArgumentError` before the first sample of a closed configuration,
+which the normalisation needs.
 """
 function distribution(o::GreensFunction)
     mean, error = estimate(o.profile)
-    return (; axis = range(o.τ; step = o.τ, length = npoints(o.profile)), mean, error)
+    shells = length(o.norms)
+    times = npoints(o.profile) ÷ shells
+    k = 2π .* sqrt.(o.norms) ./ o.L
+    t = range(o.τ; step = o.τ, length = times)
+    return (; axis = (k, t), mean = reshape(mean, shells, times), error = reshape(error, shells, times))
 end
 
 """Volume of the unit ball in `d` dimensions."""

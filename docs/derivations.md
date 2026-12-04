@@ -1158,11 +1158,33 @@ each sample estimates P(Z) G_M in its numerator and P(Z) in its denominator. The
 however, fixes which gaps exist, so `measure!` refuses a worm opened with another m̄ and an
 estimator built with another `OpenClose` than the one it runs with.
 
-- **`GreensFunction`**: f = [g = g′]/L^d for each g′ = 1..m̄, which is
-  G(g′τ) = L^{-d} ∫∫ G_M(x, y; g′τ) dx dy = ⟨a₀†(g′τ) a₀(0)⟩ for the uniform mode
-  a₀ = L^{-d/2} ∫ ψ of the box. For ideal bosons G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d); on the
-  torus W_k(g) = L^d and G = Σ_k Z_{N-k}/Z_N, the canonical occupation n₀ of the
-  zero-momentum mode, at every g.
+- **`GreensFunction`**: f = [g = g′] cos(k·(h - t))/L^d for each g′ = 1..m̄ and each momentum
+  k = 2πn/L of the torus with an integer vector n, |n| ≤ n_max. This is
+  G(k, g′τ) = L^{-d} ∫∫ e^{-ik·(x - y)} G_M(x, y; g′τ) dx dy = ⟨a_k†(g′τ) a_k(0)⟩ for the
+  plane wave a_k = L^{-d/2} ∫ e^{-ik·x} ψ(x) dx of the box. The imaginary part,
+  L^{-d} ∫∫ sin(k·(x - y)) G_M, vanishes: for a real Hamiltonian the cyclic trace gives
+  G_M(x, y; t) = G_M(y, x; t), so the integrand is odd under x ↔ y. The cosine has the period L
+  along every axis, so the displacement needs no choice of image. The estimator averages f
+  over the shell of the vectors n of equal |n|, which contains -n with n, and reports one value
+  per shell; k = 0 is the uniform mode a₀ = L^{-d/2} ∫ ψ. Per sample it costs one complex
+  exponential e^{2πim(h_a - t_a)/L} per axis a and per m = -n_max..n_max, and one product
+  over the axes per vector n. The data that the k = 0 sums and the n(r) histogram hold do not
+  give G at k ≠ 0: the former keep no displacement, and the latter only the radial distance
+  at g = 1, binned. G(k, t) is therefore one accumulator over the shells, of which the uniform
+  mode is the first row.
+
+  For ideal bosons on a head cycle of k′ particles the displacement is that of an open chain
+  of ℓ = k′M - g links, so G(k, gτ) = Σ_{k′} W_{k′}(g) Z_{N-k′} ⟨cos(k·(h - t))⟩_ℓ / (Z_N L^d). For a
+  potential that is a sum over the coordinates and even in each, the moment is the product
+  Π_a c_{|n_a|}^{(ℓ)} of the one-coordinate moments of §12.6, whose sine parts vanish, and on
+  the free torus c_q^{(ℓ)} = e^{-λℓτ(2πq/L)²} gives
+
+      G(k, gτ) = Σ_{k′} e^{-λk²(k′β - gτ)} Z_{N-k′}/Z_N = e^{λk²gτ} n_k ,
+
+  with n_k the canonical occupation of the mode k. At k = 0 it is n₀ = Σ_{k′} Z_{N-k′}/Z_N at
+  every g, as below. G(k, t → 0) is the momentum
+  distribution n_k; read at t = τ it carries the factor e^{λk²τ} of the free propagation over
+  one time step, a bias of order τ like that of the condensate fraction below.
 - **`CondensateFraction`**: f = [g = 1]/L^d with b = N instead of 1 for a closed
   configuration, which is G(τ)/N. On a torus the occupation
   of the zero-momentum mode per particle is the condensate fraction of the finite box. It is
@@ -1181,20 +1203,23 @@ estimator built with another `OpenClose` than the one it runs with.
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
 
-**Validated by** `test/observables/worm_estimators.jl`: G(gτ) at every gap for one, two and
+**Validated by** `test/observables/worm_estimators.jl`: G(k, gτ) at every gap and at the
+shells |n| ≤ 2 for one, two and
 three bosons in the unit trap on the torus of §12.5 (β = 3, M = 6, L = 3, d = 2) with
-m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(gτ) and the
+m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(k, gτ) and the
 condensate fraction of one and three free bosons on the torus of §12.5 in two dimensions,
-with an explicit move set and with `worm_moves`, and of three in one dimension; G(gτ) and the
+with an explicit move set and with `worm_moves`, and of three in one dimension, where G(k, gτ)
+grows as e^{λk²gτ}; G(k, gτ) and the
 condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
-side 2.5, where G falls by a quarter per time step, so the condensate fraction is pinned to
+side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fraction is pinned to
 the gap of one link (on the free torus G does not depend on g); and n(r) of
 one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
-the bins are annuli and the corners of the cell are left out; and G(gτ) of one and three
+the bins are annuli and the corners of the cell are left out; and G(k, gτ) of one and three
 bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
-in-chain error of the condensate fraction is compared with their spread.
+in-chain errors of the condensate fraction and of G(k, gτ) (one point per replica, chosen by
+its index) are compared with the exact values through their mean square pull.
 
 ### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
 

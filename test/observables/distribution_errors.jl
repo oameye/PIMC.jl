@@ -219,21 +219,21 @@ naive_error(o::NaiveBin) = sqrt((o.squares / o.n - (o.sum / o.n)^2) / (o.n - 1))
 end
 
 # G-sector estimators: every point is the ratio of a sum over open worms to a count of closed
-# configurations, or to their particle number. G(gτ) of two bosons in a trap on a torus and
-# n(r) of three free bosons on a ring, against their exact finite-M values
-# (test/helpers/worm_references.jl).
+# configurations, or to their particle number. G(k, gτ) of two bosons in a trap on a torus at
+# the shells |n| ≤ 2 and every gap, 12 points, and n(r) of three free bosons on a ring,
+# against their exact finite-M values (test/helpers/worm_references.jl).
 @testset "Green's function and one-body density matrix over 100 seeds" begin
     β, M, L, d, N, mbar = 3.0, 6, 3.0, 2, 2, 3
-    G = ring_trap_greens_function(β, M, L, d, N; mbar)
+    G = ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 2)
     pulls_G = map(1:100) do r
         s = System(HarmonicTrap(1.0); N, M, β, L, dim = d, λ = 0.5, seed = 6000 + r)
         moves = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
         measure!(s, moves, (); steps = 20_000)
-        o = GreensFunction(s, moves)
+        o = GreensFunction(s, moves; nmax = 2)
         measure!(s, moves, (o,); steps = 100_000, every = 1)
-        g = mod1(r, mbar)
+        i = mod1(r, length(G))
         e = distribution(o)
-        (e.mean[g] - G[g]) / e.error[g]
+        (e.mean[i] - G[i]) / e.error[i]
     end
     β, M, L, λ, N, nbins = 1.0, 4, 2.5, 0.5, 3, 10
     exact = free_ring_density_matrix(β, M, L, λ, N; nbins, rmax = L / 2)
