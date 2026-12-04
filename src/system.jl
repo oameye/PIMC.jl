@@ -620,34 +620,19 @@ function commit_mutual_pairs!(s::System, n1::Int, n2::Int, j0::Int, m::Int)
     return nothing
 end
 
-"""Store the pair action of every link of worldline p against the particles outside its cycle from layer `slot`."""
+"""
+Store the pair action of every link of worldline p against every other particle from layer
+`slot`, where `Displace` left it for its shifted cycle, the links to the other members of the
+cycle included.
+"""
 function commit_worldline_pairs!(s::System, p::Int, slot::Int)
     interacting(s.interaction) || return nothing
     checkbounds(s.pairs, :, p, :)
     checkbounds(s.work.pair_trial, :, :, slot)
     @inbounds for q in 1:nparticles(s) # bounds: the checks above
-        s.work.incycle[q] && continue
+        q == p && continue
         for j in 1:s.M
             u = s.work.pair_trial[q, j, slot]
-            s.pairs[q, p, j] = u
-            s.pairs[p, q, j] = u
-        end
-    end
-    return nothing
-end
-
-"""
-Recompute the pair action between the first `ncycle` particles of `work.cycle` after they
-were displaced together. The displacement leaves their separations unchanged only up to
-rounding, and the cache holds the value of the stored positions bit for bit.
-"""
-function refresh_cycle_pairs!(s::System, ncycle::Int)
-    interacting(s.interaction) || return nothing
-    checkbounds(s.work.cycle, 1:ncycle)
-    for c in 1:(ncycle - 1), e in (c + 1):ncycle
-        p, q = s.work.cycle[c], s.work.cycle[e]
-        for j in 1:s.M
-            u = link_action(s, p, q, j)
             s.pairs[q, p, j] = u
             s.pairs[p, q, j] = u
         end

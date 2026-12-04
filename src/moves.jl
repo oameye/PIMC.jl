@@ -273,8 +273,10 @@ end
 
 Rigid displacement of one permutation cycle by δ uniform in [-step, step]^dim. A particle is
 chosen uniformly and its whole cycle moves, so the proposal is symmetric. The kinetic action
-and the pair action within the cycle are unchanged; the acceptance is
-exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads and its links to other particles. Acts in
+is unchanged; the acceptance is exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the cycle's beads, its
+links to other particles and the links between two of its members. A common shift keeps
+those last separations only up to rounding, which can cross a step of the pair action
+(a hard core, the edge of a table), so they are evaluated like the others. Acts in
 both sectors: in the G sector the sums run over the present beads and links only, and the
 beads of the worm's gap move with their worldline. Tuned towards 40–60 % acceptance, with
 step ≤ L/2.
@@ -332,8 +334,9 @@ function attempt!(move::Displace, s::System)
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
             for q in 1:nparticles(s)
-                if w.incycle[q] || apart(s, p, q, δ)
-                    # in the cycle, or out of range before and after
+                w.incycle[q] && continue   # the links within the cycle follow below
+                if apart(s, p, q, δ)
+                    # out of range before and after
                     for j in 1:s.M
                         w.pair_trial[q, j, c] = 0.0
                     end
@@ -354,6 +357,26 @@ function attempt!(move::Displace, s::System)
                 logratio == -Inf && @goto evaluated
             end
         end
+        # Links between members c < e of the cycle, both shifted: the separations equal the old
+        # ones up to rounding, Δu_{pq,j} = u(shifted) - u(cached), which is zero except where
+        # rounding crosses a step of u. Not pruned, because a pair within the range bound
+        # can sit at the edge of the range. Each term goes to both members' trial layers, so
+        # that commit_worldline_pairs! stores exactly what the acceptance used.
+        @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle # bounds: see above
+            p, q = w.cycle[c], w.cycle[e]
+            c′, e′ = c + 1, e == ncycle ? 1 : e + 1
+            for j in 1:s.M
+                j′, cj′, ej′ = j < s.M ? (j + 1, c, e) : (1, c′, e′)
+                u = pair_link(
+                    s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                    view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                )
+                w.pair_trial[q, j, c] = u
+                w.pair_trial[p, j, e] = u
+                link_present(s, p, j) && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
+            end
+            logratio == -Inf && @goto evaluated
+        end
     end
 
     @label evaluated
@@ -364,7 +387,6 @@ function attempt!(move::Displace, s::System)
             move_worldline!(s, p, view(w.moved_cycle, :, :, c), view(w.pot_cycle, :, c))
             commit_worldline_pairs!(s, p, c)
         end
-        refresh_cycle_pairs!(s, ncycle)
     end
     @inbounds for c in 1:ncycle # bounds: see above
         w.incycle[w.cycle[c]] = false
