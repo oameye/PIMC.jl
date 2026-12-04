@@ -21,7 +21,7 @@ using SpecialFunctions: besselj0, bessely0
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
-export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction
+export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
@@ -36,13 +36,14 @@ export estimate, distribution
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
 public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
-public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, is_pair_propagator, prepare_interaction, ContactPropagator
+public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, is_pair_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 
 include("geometry.jl")
 include("accumulator.jl")
 include("potentials.jl")
 include("interactions.jl")
+include("inverse_square.jl")
 include("actions.jl")
 include("system.jl")
 include("pruning.jl")
