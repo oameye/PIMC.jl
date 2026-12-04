@@ -1099,6 +1099,16 @@ A fresh set of the canonical moves with sizes and weights taken from `s`: a disp
 one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
 attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
 `Reshape` from there.
+
+The set does not carry a worldline from one well of a deep lattice to another. The tuned
+`Displace` step shrinks to the width of a well, a `Reshape` window keeps its end beads, and
+`Permute` exchanges worldlines that already overlap. The chain then samples exactly within
+the occupation of the wells it reached in thermalisation, but changes that occupation over
+far more steps than a run takes: in the ring lattice `lattice_angles(25)` at depth 10 E_r and
+β = 5/E_r a single particle did not leave its site in 4·10⁶ steps, and 31 contact-interacting
+bosons needed 2.5·10⁷ to more than 10⁸ steps to empty their doubly occupied sites.
+[`worm_moves`](@ref) relax it with an autocorrelation time of about 10⁵ steps there and are
+the set for deep lattices (docs/architecture/decisions/0053).
 """
 function canonical_moves(s::System)
     m, weight = default_window(s), local_weight(s)

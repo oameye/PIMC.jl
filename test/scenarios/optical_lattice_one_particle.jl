@@ -3,6 +3,10 @@
 # lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes). A link
 # cannot reach half the box, erfc(L/(4√(λτ))) < 10⁻⁹ in every case, so only its nearest image
 # contributes to the weight and to the kinetic energy.
+#
+# In the deep ring lattice at low temperature neither move set moves the particle between the
+# two sites of the cell within a run (docs/architecture/decisions/0053), so its density is not
+# compared; the energy is the same in both sites and tests the moves there.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -14,6 +18,7 @@ const CASES = (
     (name = "square lattice", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 1.0, M = 8, grid = 24, nbins = 8),
     (name = "square lattice, low temperature", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 3.0, M = 24, grid = 32, nbins = 8),
     (name = "ring lattice", V = OpticalLattice(-6.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
+    (name = "deep ring lattice, low temperature", V = OpticalLattice(-10.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 5.0, M = 40, grid = 60, nbins = 10),
 )
 
 reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
