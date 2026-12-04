@@ -1382,7 +1382,17 @@ Z_N = (1/N!) Σ_P z_cm Π z_rel(P), with the relative rings twisted by the permu
 §11 (`harmonic_boson_ladder`); at κ = 0 it is the ideal-boson recursion to 10⁻¹⁵. The
 canonical ⟨r²⟩ per pair and exchange fraction of N = 2 and 3 then give
 ⟨r²⟩ = (P(2) r²₂ + 3P(3) r²₃)/(P(2) + 3P(3)) and the exchange fraction
-(2P(2)p₂ + 3P(3)f₃)/⟨N⟩.
+(2P(2)p₂ + 3P(3)f₃)/⟨N⟩. The pair-distance distribution takes the same weights. In one
+dimension x_p - x_q at one slice is a Gaussian mixture over the permutation classes. For
+N = 2 the relative coordinate (mass 1/2) is periodic or antiperiodic. For N = 3 the Jacobi
+modes q₁ = (x₁ - x₂)/√2 and q₂ (mass 1) are periodic for the identity, and a cycle of three
+turns the (q₁, q₂) plane by ±2π/3, which keeps the covariance isotropic, so
+Var(x_p - x_q) = 2v(2π/3) with v(φ) the variance of a ring twisted by φ. A transposition
+makes the mode along its own pair antiperiodic and the one across it periodic; a given pair
+is that pair with probability 1/3 and lies at 60° to it otherwise, with variances 2v(π) and
+(v(π) + 3v(0))/2 (`trapped_pair_mixture`). The distribution of the distance below a is then
+Σ_N P(N) N(N - 1)/2 F_N(a) normalised, F_N the probability of |x_p - x_q| < a in the
+mixture of N.
 
 **Validated by** `test/observables/per_particle_grand_canonical.jl`: the exchange fraction and
 the winding superfluid fraction of free bosons on a ring (capacity 4, M = 4, μ = 0 and
@@ -1392,6 +1402,9 @@ to three bosons in the one-dimensional trap with κ = 1 (capacity 3, μ = 1.5), 
 the exact ratio of averages. The average of the per-sample ratios differs by 6 to 34 errors
 in each case (0.457 against 0.575 for the exchange fraction on the ring at μ = 0, 0.573
 against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate is far from it.
+`test/distributions/pair_distance.jl`: the pair-distance distribution of the same trapped
+bosons in 8 bins, over 30 replicas by Hotelling's T² (p = 0.73), which refuses the per-sample
+weights P(2) and P(3) at p ~ 10⁻¹³; the mixtures reproduce the canonical ⟨r²⟩ of N = 2 and 3.
 
 ## 13. Winding number (`WindingNumber`)
 
