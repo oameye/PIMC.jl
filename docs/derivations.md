@@ -3,7 +3,8 @@
 This note derives every formula the sampler relies on: the target distribution, the
 acceptance probability of each move, the energy estimators and the contact propagator (its
 table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
-estimators (§12), the grand-canonical worm and the compressibility (§12.8), the
+estimators (§12), the grand-canonical worm and the compressibility (§12.8), the estimators
+per particle in the grand-canonical ensemble (§12.9), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
 fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
@@ -1189,11 +1190,33 @@ each sample estimates P(Z) G_M in its numerator and P(Z) in its denominator. The
 however, fixes which gaps exist, so `measure!` refuses a worm opened with another m̄ and an
 estimator built with another `OpenClose` than the one it runs with.
 
-- **`GreensFunction`**: f = [g = g′]/L^d for each g′ = 1..m̄, which is
-  G(g′τ) = L^{-d} ∫∫ G_M(x, y; g′τ) dx dy = ⟨a₀†(g′τ) a₀(0)⟩ for the uniform mode
-  a₀ = L^{-d/2} ∫ ψ of the box. For ideal bosons G(gτ) = Σ_k W_k(g) Z_{N-k} / (Z_N L^d); on the
-  torus W_k(g) = L^d and G = Σ_k Z_{N-k}/Z_N, the canonical occupation n₀ of the
-  zero-momentum mode, at every g.
+- **`GreensFunction`**: f = [g = g′] cos(k·(h - t))/L^d for each g′ = 1..m̄ and each momentum
+  k = 2πn/L of the torus with an integer vector n, |n| ≤ n_max. This is
+  G(k, g′τ) = L^{-d} ∫∫ e^{-ik·(x - y)} G_M(x, y; g′τ) dx dy = ⟨a_k†(g′τ) a_k(0)⟩ for the
+  plane wave a_k = L^{-d/2} ∫ e^{-ik·x} ψ(x) dx of the box. The imaginary part,
+  L^{-d} ∫∫ sin(k·(x - y)) G_M, vanishes: for a real Hamiltonian the cyclic trace gives
+  G_M(x, y; t) = G_M(y, x; t), so the integrand is odd under x ↔ y. The cosine has the period L
+  along every axis, so the displacement needs no choice of image. The estimator averages f
+  over the shell of the vectors n of equal |n|, which contains -n with n, and reports one value
+  per shell; k = 0 is the uniform mode a₀ = L^{-d/2} ∫ ψ. Per sample it costs one complex
+  exponential e^{2πim(h_a - t_a)/L} per axis a and per m = -n_max..n_max, and one product
+  over the axes per vector n. The data that the k = 0 sums and the n(r) histogram hold do not
+  give G at k ≠ 0: the former keep no displacement, and the latter only the radial distance
+  at g = 1, binned. G(k, t) is therefore one accumulator over the shells, of which the uniform
+  mode is the first row.
+
+  For ideal bosons on a head cycle of k′ particles the displacement is that of an open chain
+  of ℓ = k′M - g links, so G(k, gτ) = Σ_{k′} W_{k′}(g) Z_{N-k′} ⟨cos(k·(h - t))⟩_ℓ / (Z_N L^d). For a
+  potential that is a sum over the coordinates and even in each, the moment is the product
+  Π_a c_{|n_a|}^{(ℓ)} of the one-coordinate moments of §12.6, whose sine parts vanish, and on
+  the free torus c_q^{(ℓ)} = e^{-λℓτ(2πq/L)²} gives
+
+      G(k, gτ) = Σ_{k′} e^{-λk²(k′β - gτ)} Z_{N-k′}/Z_N = e^{λk²gτ} n_k ,
+
+  with n_k the canonical occupation of the mode k. At k = 0 it is n₀ = Σ_{k′} Z_{N-k′}/Z_N at
+  every g, as below. G(k, t → 0) is the momentum
+  distribution n_k; read at t = τ it carries the factor e^{λk²τ} of the free propagation over
+  one time step, a bias of order τ like that of the condensate fraction below.
 - **`CondensateFraction`**: f = [g = 1]/L^d with b = N instead of 1 for a closed
   configuration, which is G(τ)/N. On a torus the occupation
   of the zero-momentum mode per particle is the condensate fraction of the finite box. It is
@@ -1212,20 +1235,23 @@ estimator built with another `OpenClose` than the one it runs with.
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
 
-**Validated by** `test/observables/worm_estimators.jl`: G(gτ) at every gap for one, two and
+**Validated by** `test/observables/worm_estimators.jl`: G(k, gτ) at every gap and at the
+shells |n| ≤ 2 for one, two and
 three bosons in the unit trap on the torus of §12.5 (β = 3, M = 6, L = 3, d = 2) with
-m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(gτ) and the
+m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(k, gτ) and the
 condensate fraction of one and three free bosons on the torus of §12.5 in two dimensions,
-with an explicit move set and with `worm_moves`, and of three in one dimension; G(gτ) and the
+with an explicit move set and with `worm_moves`, and of three in one dimension, where G(k, gτ)
+grows as e^{λk²gτ}; G(k, gτ) and the
 condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
-side 2.5, where G falls by a quarter per time step, so the condensate fraction is pinned to
+side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fraction is pinned to
 the gap of one link (on the free torus G does not depend on g); and n(r) of
 one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
-the bins are annuli and the corners of the cell are left out; and G(gτ) of one and three
+the bins are annuli and the corners of the cell are left out; and G(k, gτ) of one and three
 bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
-in-chain error of the condensate fraction is compared with their spread.
+in-chain errors of the condensate fraction and of G(k, gτ) (one point per replica, chosen by
+its index) are compared with the exact values through their mean square pull.
 
 ### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
 
@@ -1311,10 +1337,9 @@ is ⟨N⟩ and
 
     n₀/N = Σ_n P(n) G_n(τ) / Σ_n P(n) n ,   n(r) = Σ_n P(n) ∫ G_{M,n}(x + r, x; τ) dx / Σ_n P(n) n .
 
-In the canonical ensemble b = N is a constant and both reduce to §12.7. The estimators that
-stay refused in the grand-canonical ensemble are those whose samples presuppose a fixed
-particle number in their normalisation: the pair distribution, the cycle distribution and
-the winding superfluid fraction.
+In the canonical ensemble b = N is a constant and both reduce to §12.7. The pair
+distribution, the cycle distribution and the winding superfluid fraction divide by a
+function of N as well; §12.9 gives them the same form.
 
 **Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity, with the canonical finite-M
 Z_N and E_N of §11: from the cycle recursion for ideal bosons in the trap and on the ring,
@@ -1341,6 +1366,114 @@ interaction and both actions. `test/observables/worm_estimators_grand_canonical.
 G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
 μ = -1, where P(n) is near uniform and falls by about e per particle) with the
 averages over P(n) of the canonical references of §12.7.
+
+### 12.9 Estimators per particle in the grand-canonical ensemble
+
+**Ratio of averages.** `PairDistance`, `PermutationCycles` and `WindingSuperfluidFraction`
+estimate a quantity per particle or per pair, a/b with b a function of N: b = M N(N - 1)/2
+for the pairs of all slices, b = N for the particles, b = 2dλβN for the superfluid fraction.
+In the grand-canonical ensemble the estimate is ⟨a⟩/⟨b⟩, a ratio of two ensemble averages,
+not the average ⟨a/b⟩ of the per-sample ratios. The reason is that the physical quantity is
+a ratio of two extensive averages of the ensemble. The fraction of the particles in cycles
+of length k is the mean number of such particles over the mean number of particles; the
+superfluid fraction is the superfluid density over the density; the mean square pair
+distance is the second moment of the two-body density ρ₂(r₁, r₂), whose integral is
+⟨N(N - 1)⟩. The average of the per-sample ratios instead weighs every configuration alike
+whatever its N, Σ_N P(N) a_N/b_N, which is no property of the ensemble, and it is undefined
+where b vanishes (N = 0, or N < 2 for the pairs). The two agree when N does not fluctuate:
+in the canonical ensemble, and in the thermodynamic limit, where δN/N → 0. In the finite
+ensemble restricted to N ≤ capacity, which the sampler samples exactly, only the ratio of
+averages is the thermodynamic quantity, as for `CondensateFraction` in §12.8.
+
+**Winding superfluid fraction.** The derivation of §14 carries over with the grand
+potential Ω in place of F. With the walls moving at v, a configuration of N particles and
+winding W carries the phase e^{i m v·WL/ħ} and the weight e^{βμN} of the ensemble, so
+
+    e^{-β(Ω_v - Ω_0)} = ⟨e^{i m v·WL/ħ}⟩ ,    β ∂²Ω_v/∂v² |_{v=0} = (m²L²/ħ²) ⟨W²⟩/d
+
+with the average over the grand-canonical ensemble. The normal mass is ∂²Ω_v/∂v² at fixed
+μ, and the total mass is m⟨N⟩, hence
+
+    ρ_s/ρ = L² ⟨W²⟩ / (2 d λ β ⟨N⟩) .
+
+At fixed N it is the canonical F_v, and the two derivatives agree to O(v²): Ω_v is the
+Legendre transform of F_v, ∂Ω_v/∂v = ∂F_v/∂v at the stationary N, and the correction from
+the change of that N with v carries ∂²F/∂v∂N, which vanishes at v = 0 since F_v is even in v.
+The local profile of §14 is a ratio of sums over the samples already, so in the
+grand-canonical ensemble it is ρ_s(r)/ρ(r) with
+
+    ρ_s(r) = (L/(2dλβ)) ⟨W · Σ_l X_l δ(r - r_l)⟩ ,    ρ(r) = ⟨Σ_beads δ(r - r_b)⟩ / M ,
+
+both grand-canonical averages. The sum rule of §14 holds configuration by configuration, so
+∫ρ_s(r) dr = L²⟨W²⟩/(2dλβ) = ⟨N⟩ ρ_s/ρ and ∫ρ(r) dr = ⟨N⟩: the profile weighted by the
+density averages to the global fraction.
+
+**Cycles and pairs.** The fraction of the particles in cycles of length k is ⟨n_k⟩/⟨N⟩,
+with n_k the number of particles in cycles of length k; Σ_k n_k = N, so the fractions add up
+to one, and the exchange fraction is 1 - ⟨n_1⟩/⟨N⟩. `distribution` divides the counts
+summed over the samples by their sum, which is this ratio in both ensembles; the lengths run
+to the capacity. The mean square pair distance is ⟨Σ_j Σ_{p<q} r²_{pq}⟩/⟨M N(N - 1)/2⟩, and
+the pair-distance distribution, the histogram summed over the samples divided by its sum,
+is ⟨histogram⟩/⟨pairs below rmax⟩: the distribution of the distance in the two-body density
+of the ensemble, conditioned on r < rmax as in the canonical ensemble. A configuration with
+N particles thus counts with its N, or with its N(N - 1)/2 pairs.
+
+**One mechanism, both ensembles.** Each sample is the pair (a, b). The grand-canonical
+estimators accumulate the two series in a `RatioAccumulator` and estimate ⟨a⟩/⟨b⟩ with the
+error of the linearised series (a - Rb)/⟨b⟩ (§16). In the canonical ensemble b is a
+constant, ⟨a⟩/⟨b⟩ = ⟨a/b⟩ and the linearised series is a/b - R: a `BinningAccumulator` of a/b
+gives the same mean and error, and keeps the canonical numbers bit for bit, which a ratio
+of two sums would change by rounding. The ensemble type selects the accumulator when the
+observable is built (`per_particle_accumulator`), and an observable built for one ensemble
+refuses a system of the other. An empty configuration adds a = b = 0 to both series; when
+⟨b⟩ = 0, `estimate` throws.
+
+**Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity as in §12.8, with the canonical
+finite-M values of each N. For ideal bosons on a ring, n_k of N particles averages to
+z_k Z_{N-k}/Z_N, and ⟨W²⟩_N is the twisted-boundary sum of §13, so
+⟨n_k⟩ = Σ_N P(N) z_k Z_{N-k}/Z_N and ⟨W²⟩ = Σ_N P(N) ⟨W²⟩_N. For up to three bosons in the
+harmonic trap with the pair potential κr²/2, the orthonormal Jacobi coordinates have unit
+Jacobian and the mode partition functions do not depend on the mass, so
+Z_N = (1/N!) Σ_P z_cm Π z_rel(P), with the relative rings twisted by the permutation as in
+§11 (`harmonic_boson_ladder`); at κ = 0 it is the ideal-boson recursion to 10⁻¹⁵. The
+canonical ⟨r²⟩ per pair and exchange fraction of N = 2 and 3 then give
+⟨r²⟩ = (P(2) r²₂ + 3P(3) r²₃)/(P(2) + 3P(3)) and the exchange fraction
+(2P(2)p₂ + 3P(3)f₃)/⟨N⟩. The pair-distance distribution takes the same weights. In one
+dimension x_p - x_q at one slice is a Gaussian mixture over the permutation classes. For
+N = 2 the relative coordinate (mass 1/2) is periodic or antiperiodic. For N = 3 the Jacobi
+modes q₁ = (x₁ - x₂)/√2 and q₂ (mass 1) are periodic for the identity, and a cycle of three
+turns the (q₁, q₂) plane by ±2π/3, which keeps the covariance isotropic, so
+Var(x_p - x_q) = 2v(2π/3) with v(φ) the variance of a ring twisted by φ. A transposition
+makes the mode along its own pair antiperiodic and the one across it periodic; a given pair
+is that pair with probability 1/3 and lies at 60° to it otherwise, with variances 2v(π) and
+(v(π) + 3v(0))/2 (`trapped_pair_mixture`). The distribution of the distance below a is then
+Σ_N P(N) N(N - 1)/2 F_N(a) normalised, F_N the probability of |x_p - x_q| < a in the
+mixture of N. For ideal bosons on a ring in a periodic potential the local winding fraction is the ratio of the superfluid weight and the bead density summed over the
+samples, so with the canonical Z_N ρ_s,N(x) and Z_N ρ_N(x) of §14, which carry the common
+factor Z_N, it is Σ_N e^{βμN} Z_N ρ_s,N(x) / Σ_N e^{βμN} Z_N ρ_N(x) integrated over each bin,
+and the global fraction Σ_N e^{βμN} Z_N ∫ρ_s,N / Σ_N e^{βμN} N Z_N
+(`grand_canonical_winding_profile`).
+
+**Validated by** `test/observables/per_particle_grand_canonical.jl`: the exchange fraction and
+the winding superfluid fraction of free bosons on a ring (capacity 4, M = 4, μ = 0 and
+μ = -1), the cycle-length fractions and the local superfluid fraction, flat at the global
+value, over 24 replicas, and the mean square pair distance and the exchange fraction of up
+to three bosons in the one-dimensional trap with κ = 1 (capacity 3, μ = 1.5), each against
+the exact ratio of averages. The average of the per-sample ratios differs by 6 to 34 errors
+in each case (0.457 against 0.575 for the exchange fraction on the ring at μ = 0, 0.573
+against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate is far from it.
+`test/distributions/pair_distance.jl`: the pair-distance distribution of the same trapped
+bosons in 8 bins, over 30 replicas by Hotelling's T² (p = 0.73), which refuses the per-sample
+weights P(2) and P(3) at p ~ 10⁻¹³; the mixtures reproduce the canonical ⟨r²⟩ of N = 2 and 3.
+`test/scenarios/lattice_ring_superfluid.jl`: the local winding fraction of up to three ideal
+bosons on the ring with two wells of §14 (M = 16, β = 1/2, μ = -5.2, P(N) between 0.14 and
+0.36 for N = 0..3), which varies between 0.34 in the wells and 0.61 between them, in 8 bins
+and globally (0.438) over 24 replicas. The canonical fractions of N = 1, 2, 3 are 0.24, 0.44
+and 0.57, so the per-sample average, the P(N)-weighted mean of the canonical profiles and
+fractions, lies 0.05 to 0.09 lower, and the replicas refuse it at 11 errors. As self-checks
+of the reference without sampling, it reduces to the canonical one at capacity one and to
+the flat free profile without the wells, and its global fraction equals the N-weighted mean
+of the canonical ones.
 
 ## 13. Winding number (`WindingNumber`)
 
@@ -1695,6 +1828,46 @@ series, a ratio with a constant denominator and one of independent series) and `
 the mean and over chains with exact finite-M references, the pulls are calibrated where
 n_eff is a few hundred, and far too wide where n_eff is below 40.
 
+**Errors of a histogram (`distribution`).** Every point of a histogram or profile is a ratio
+of two averages, Rᵢ = ⟨aᵢ⟩/⟨bᵢ⟩: the samples of a bin over a normalisation that is the sample
+count (`Density`, `ParticleNumber`), the total of the histogram per sample
+(`PairDistance`, `PermutationCycles`, `WindingNumber`), the count or the particle number of
+the closed samples (`GreensFunction`, `OneBodyDensityMatrix`, §12.7), or a density of the same
+bin (the local superfluid fractions, §14 and §15). The error of Rᵢ is that of the linearised
+series (aᵢ - Rᵢ bᵢ)/⟨bᵢ⟩, as above. Blocking every point at every level would cost a push per
+point and sample, whether or not the sample reached the point, and 160 numbers per point. The
+histogram is instead summed into 64 consecutive blocks of equal length: when all are complete,
+neighbours are merged in pairs and the length doubles (batch means with a doubling block
+length). The run then ends with k complete blocks, 32 ≤ k ≤ 63, each of m = n/k samples, and
+a block being filled, of length f m with 0 ≤ f < 1. With Aᵢₗ and Bᵢₗ the sums of block l, Rᵢ
+the ratio of the sums over every sample and zₗ = Aᵢₗ - Rᵢ Bᵢₗ, the zₗ sum to zero over all
+blocks. Once m is much longer than τ_int, zₗ is independent across blocks with variance
+proportional to the block length, σ_b² for a complete block and f σ_b² for the one being
+filled, and
+
+    σ_b² ≈ [Σ_{l ≤ k} zₗ² + z_{k+1}²/f] / (k' - 1),    error(Rᵢ)² = (k + f) σ_b² / (Σₗ Bᵢₗ)²,
+
+with k' = k + 1 blocks when f > 0 and k' = k otherwise: the weighted variance of k' block
+sums of known relative lengths, about their mean, which is zero. The mean and the error rest
+on the same samples: dropping the block being filled from the error alone would report a
+point reached only there with error zero. A block being filled that is shorter than τ_int
+has a variance below f σ_b², so its weight 1/f overstates its spread, never understates it.
+This is the coarsest level of the blocking above, the one with 32 to 63 blocks, which the
+blocked error of a scalar also includes in its maximum: once n/k is much longer than τ_int the
+block means are independent and the pulls follow Student's t with k - 1 degrees of freedom,
+of variance (k - 1)/(k - 3), 1.03 to 1.07, or about k degrees of freedom with a block
+being filled. A sample costs its additions to the current block
+and nothing else, so the hot path is that of a histogram of means; merging costs 64 histograms
+once per doubling. The run cannot tell from the block means alone whether n/k exceeds τ_int,
+so no effective sample size is reported per point; the scalar `estimate` of the same chain
+states it. A point whose denominator sums to zero, a bin no sample reached, reports zero
+with error zero.
+
+Validated by `test/observables/distribution_errors.jl`: over AR(1) series with exact bin
+probabilities and conditional means, and over chains with exact finite-M densities, cycle
+fractions, Green's functions and one-body density matrices, one pull per replica, the pulls
+are calibrated, while the error of independent samples is far too small.
+
 ## 17. Fourth-order action (`TakahashiImada`)
 
 The primitive action of §1 comes from exp(-τH) ≈ exp(-τV/2) exp(-τT) exp(-τV/2) with
@@ -1915,7 +2088,8 @@ What is implemented corrects the external potential only:
   (the two "pair primitive" lines of the table). Expanded, Σ_p |F_p|² holds three-body
   terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither the cache of one value per bead nor
   the cache of one value per pair of links, and every move would need a per-slice force
-  cache. That is the second stage (#36).
+  cache. Implemented without a cache, it costs 3 to 6 times the primitive action per step
+  and does not pay for that at the targets an energy study aims for (ADR 0050).
 
 The estimators, by observable:
 

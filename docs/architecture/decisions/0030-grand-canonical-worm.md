@@ -1,6 +1,6 @@
 # 0030: The grand-canonical worm: a capacity, a mutable particle count, Insert and Remove inside `OpenClose`
 
-Status: accepted. Extends 0014, which left the grand-canonical ensemble open (#17).
+Status: accepted. Extends 0014, which left the grand-canonical ensemble open (#17). The refusal of `PairDistance`, `PermutationCycles` and `WindingSuperfluidFraction` is replaced by 0045.
 
 ## Context
 

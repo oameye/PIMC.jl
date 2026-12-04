@@ -7,6 +7,7 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "action_transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const λ = 1 / π^2
@@ -24,7 +25,7 @@ function replica_densities(c, build; replicas = 32, steps = 100_000)
     return map(1:replicas) do seed
         s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed)
         (d,) = sample!(s, build(s), (Density(s; c.nbins),); thermalisation = 10_000, steps)
-        reshape(last(distribution(d)), c.nbins, c.nbins)
+        reshape(distribution(d).mean, c.nbins, c.nbins)
     end
 end
 
@@ -63,6 +64,32 @@ end
     end
 end
 
+# The deep ring lattice at low temperature of docs/architecture/decisions/0053-canonical-moves-deep-lattice.md:
+# V₀ = 10 and β = 5, at M = 20 with the primitive action. It tests that the moves leave the
+# exact distribution stationary inside a deep well, not that they mix: neither move set
+# carries the particle between the two sites of the cell within a run, so the density is not
+# compared, and the energy is the same in both sites. A defect of an acceptance shifts the
+# energy 1.7 to 8 times more at M = 20 than at M = 40, the error per unit of run time is
+# smaller, and the primitive transfer matrix is converged on the grid of 60 points, where
+# the Takahashi-Imada one at M = 20 is not. The chains are independent and of equal length,
+# so their mean has the error of the root sum of squares of their errors over their number,
+# about 0.0018 for the canonical and 0.0021 for the worm set at 8 chains of 3·10⁶ steps.
+const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
+const DEEP_EXACT = action_transfer_matrix(DEEP.V, Primitive(), DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
+
+@testset "Deep ring lattice, low temperature: energy, $name moves" for (name, build) in
+    (("canonical", canonical_moves), ("worm", worm_moves))
+    (; V, L, β, M), exact = DEEP, DEEP_EXACT
+    chains = map(1:8) do seed
+        s = System(V; N = 1, M, β, L, λ, seed)
+        (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); thermalisation = 20_000, steps = 3_000_000, every = 20)
+        estimate(E)
+    end
+    E = (sum(first, chains) / length(chains), sqrt(sum(c -> c.error^2, chains)) / length(chains))
+    @info "Deep ring lattice, $name moves" exact energy = E
+    @test agrees(E, exact)
+end
+
 # A heavy particle is classical: the ring polymer shrinks to a point with the Boltzmann weight
 # exp(-βV), the density is exp(-βV)/∫exp(-βV) and the energy d/2β + ⟨V⟩. At λ = 10⁻⁵ the bead
 # spread 2λβ(M² - 1)/12M² shifts the effective potential by less than 10⁻³, below the errors
@@ -85,7 +112,7 @@ end
     samples = map(1:32) do seed
         s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed)
         (d,) = sample!(s, moves(s), (Density(s; nbins),); thermalisation = 10_000, steps = 100_000)
-        reshape(last(distribution(d)), nbins, nbins)
+        reshape(distribution(d).mean, nbins, nbins)
     end
     @test consistent([a .- density for a in samples])
     @test consistent([[sum((a .- density) .* density)] for a in samples])

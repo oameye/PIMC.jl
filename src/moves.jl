@@ -1121,6 +1121,21 @@ A fresh set of the canonical moves with sizes and weights taken from `s`: a disp
 one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
 attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
 `Reshape` from there.
+
+The set is exact but, on a lattice whose wells are deep against the temperature, not ergodic
+in practice. It leaves the exact distribution stationary (tested against exact finite-M
+results for one particle and three ideal bosons in such a lattice), but it does not carry a
+worldline from one well to another: the tuned `Displace` step shrinks to the width of a well,
+a `Reshape` window keeps its end beads, and `Permute` exchanges worldlines that already
+overlap. The occupation of the wells then changes over far more steps than a run takes. In
+the ring lattice `lattice_angles(25)` at depth 10 E_r and β = 5/E_r a single particle did not
+leave its site in 4·10⁶ steps, and 31 contact-interacting bosons on 32 sites needed 2.5·10⁷ to
+more than 10⁸ steps to remove all defects (doubly occupied sites and atoms between sites). A
+chain that has removed them does not create the thermal defects of equilibrium either, so
+even its energy is biased: E/N lies 0.004 to 0.008 below the worm value there. For those 31
+bosons [`worm_moves`](@ref) relax the occupation with an autocorrelation time of about 10⁵
+steps; they do not move a single particle between such wells either (0 to 2 hops in 4·10⁶
+steps). See docs/architecture/decisions/0053-canonical-moves-deep-lattice.md.
 """
 function canonical_moves(s::System)
     m, weight = default_window(s), local_weight(s)

@@ -24,7 +24,7 @@ function observables(moves, seed; steps = 150_000)
     axis, n = distribution(D)
     n = reshape(n, 8, 8)
     cell = [sum(n[i + a, j + b] for a in (0, 4), b in (0, 4)) / 4 for i in 1:4, j in 1:4]
-    return vcat(estimate(E).mean, estimate(C).mean, estimate(G).mean, vec(cell), distribution(G)[2])
+    return vcat(estimate(E).mean, estimate(C).mean, estimate(G).mean, vec(cell), distribution(G).mean)
 end
 
 @testset "Canonical and worm moves agree for contact-interacting bosons in a lattice" begin

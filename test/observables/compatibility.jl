@@ -60,7 +60,7 @@ end
     @test sum(fractions) ≈ 1
     r, P = distribution(obs.r)
     @test sum(P) * step(r) ≈ 1
-    @test length(last(distribution(obs.n))) == 8^2
+    @test length(distribution(obs.n).mean) == 8^2
     @test 0 <= estimate(obs.cycles).mean <= 1
 end
 
