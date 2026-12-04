@@ -111,7 +111,7 @@ end
         s = System(GRAND.lattice; N = 1, GRAND.M, GRAND.β, L, λ, dim = 1, seed, ensemble = GrandCanonical(GRAND.μ; GRAND.capacity))
         moves = (Displace(0.5), Reshape(8), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(8))
         (f,) = sample!(s, moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 300_000)
-        vcat(last(distribution(f)), estimate(f).mean)
+        vcat(distribution(f).mean, estimate(f).mean)
     end
     profile, fraction = per_sample_average(reference)
     @info "lattice ring, grand-canonical, local superfluid fraction" reference.P reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction)) per_sample = largest_deviation(rows, vcat(profile, fraction))
