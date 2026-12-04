@@ -3,14 +3,11 @@
 # lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes). A link
 # cannot reach half the box, erfc(L/(4√(λτ))) < 10⁻⁹ in every case, so only its nearest image
 # contributes to the weight and to the kinetic energy.
-#
-# In the deep ring lattice at low temperature neither move set moves the particle between the
-# two sites of the cell within a run (docs/architecture/decisions/0053), so its density is not
-# compared; the energy is the same in both sites and tests the moves there.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "action_transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const λ = 1 / π^2
@@ -18,7 +15,6 @@ const CASES = (
     (name = "square lattice", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 1.0, M = 8, grid = 24, nbins = 8),
     (name = "square lattice, low temperature", V = OpticalLattice(-6.0, lattice_angles(1)), period = 1.0, L = 2.0, β = 3.0, M = 24, grid = 32, nbins = 8),
     (name = "ring lattice", V = OpticalLattice(-6.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
-    (name = "deep ring lattice, low temperature", V = OpticalLattice(-10.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 5.0, M = 40, grid = 60, nbins = 10),
 )
 
 reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
@@ -66,6 +62,28 @@ end
         @info "$(c.name) density, $label" smallest_tail([a .- g(a) for a in samples])
         @test consistent([a .- g(a) for a in samples])
     end
+end
+
+# The deep ring lattice at low temperature of docs/architecture/decisions/0053-canonical-moves-deep-lattice.md:
+# V₀ = 10, β = 5, M = 40 and Takahashi-Imada, as on the thesis lattice. Neither move set
+# carries the particle between the two sites of the cell within a run, so the density is not
+# compared; the energy is the same in both sites and tests the moves inside a deep well. The
+# chains are independent and of equal length, so their mean has the error of the root sum of
+# squares of their errors over their number. At 16 chains of 4·10⁶ steps that error is about
+# 0.0013 for the canonical and 0.0018 for the worm set: a shift of the energy by 0.008 is six
+# and four and a half errors.
+@testset "Deep ring lattice, low temperature: energy, $name moves" for (name, build) in
+    (("canonical", canonical_moves), ("worm", worm_moves))
+    V, L, β, M = OpticalLattice(-10.0, lattice_angles(25)), 5.0, 5.0, 40
+    exact = action_transfer_matrix(V, TakahashiImada(), L, λ, β / M, M; n = 60, dim = 2).energy
+    chains = map(1:16) do seed
+        s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed)
+        (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); thermalisation = 200_000, steps = 4_000_000, every = 40)
+        estimate(E)
+    end
+    E = (sum(first, chains) / length(chains), sqrt(sum(c -> c.error^2, chains)) / length(chains))
+    @info "Deep ring lattice, $name moves" exact energy = E
+    @test agrees(E, exact)
 end
 
 # A heavy particle is classical: the ring polymer shrinks to a point with the Boltzmann weight
