@@ -52,7 +52,7 @@ function accepted_observables(s, moves)
         s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s; nbins = 8),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
-        s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
+        s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
     )

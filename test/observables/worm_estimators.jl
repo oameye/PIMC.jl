@@ -17,8 +17,8 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 Replica matrix of the G-sector estimators of the chains `build(seed)` with the moves
 `moves(s)`: per row G(k, gτ) for the shells of |n| ≤ `nmax` and g = 1..m̄ (shells first),
 then the condensate fraction and its in-chain error when `condensate`, then n(r) over
-`nbins` bins with `regrowths` regrown ends when `nbins > 0`, and last the in-chain errors of
-G(k, gτ), in the order of its values.
+`nbins` bins when `nbins > 0`, and last the in-chain errors of G(k, gτ), in the order of its
+values. G and n(r) regrow `regrowths` candidates of each end.
 """
 function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, nbins = 0, regrowths = 4, thermalisation = 0, steps = 400_000)
     return replicas(seeds) do seed
@@ -26,7 +26,7 @@ function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, n
         mv = moves(s)
         thermalisation > 0 && thermalise!(s, mv; steps = thermalisation)
         measure!(s, mv, (); steps = 20_000)
-        G = GreensFunction(s, mv; nmax)
+        G = GreensFunction(s, mv; nmax, regrowths)
         observables = condensate ? (G, CondensateFraction(s, mv)) : (G,)
         n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1), regrowths)
         nbins > 0 && (observables = (observables..., n))
@@ -172,25 +172,35 @@ end
     compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], (4 .* fine .- coarse) ./ 3)
 end
 
-# In two dimensions and with three bosons there is no exact interacting n(r) at hand: there the
-# regrown n(r) agrees with the histogram of the stored ends (regrowths = 0). The two come from
-# independent replicas and both are unbiased, so the difference of their replica means has
+# In two dimensions and with three bosons there is no exact interacting G(k, gτ) or n(r) at
+# hand: there both agree with the estimators of the stored ends (regrowths = 0). The two come
+# from independent replicas and both are unbiased, so the difference of their replica means has
 # zero mean, with the errors of the two added in quadrature. The strong harmonic attraction
-# makes the pair weights matter: without them the regrown n(0) is low by a quarter, 13 errors.
-# The contact interaction gives candidates inside the hard core, of weight zero.
-@testset "End regrowth of n(r) agrees with the histogram of the stored ends, $name" for (name, U, base) in
+# makes the pair weights matter: without them the regrown n(0) is low by a quarter, 13 errors,
+# and G(k, τ) at |n| = 1 is off by 44 errors. The contact interaction gives candidates inside
+# the hard core, of weight zero. At the gap M - 1 the links of the two ends lie on one slice
+# and couple through the pair action, so the stored ends are used there.
+@testset "End regrowth of G(k, gτ) and n(r) agrees with the stored ends, $name" for (name, U, base) in
     (("harmonic attraction", HarmonicInteraction(10.0), 38_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 42_000))
-    β, M, L, λ, nbins = 1.0, 4, 2.5, 0.5, 10
+    β, M, L, λ, nbins, nmax = 1.0, 4, 2.5, 0.5, 10, 2
+    shells, columns = 4, 4 * (M - 1) # |n|² = 0, 1, 2, 4 at the gaps g = 1..M - 1
     build(seed) = System(NoPotential(), U; N = 3, M, β, L, λ, dim = 2, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    regrown = estimator_replicas(build, moves, seeds(base); nbins)[:, M:(M + nbins - 1)]
-    stored = estimator_replicas(build, moves, seeds(base + 1_000); nbins, regrowths = 0)[:, M:(M + nbins - 1)]
-    compare("$name, regrown - stored", regrown .- stored, zeros(nbins))
-    # The regrowth lowers the variance, pooled over the bins: by about eight here. A ratio of two
-    # variances from 24 replicas each is the true one over an F(23, 23) variable, which exceeds
-    # 8 with probability below 10⁻⁵, so the pooled ratio falls below one only if the regrowth
-    # did not help.
-    @test sum(abs2, last(replica_estimates(stored))) > sum(abs2, last(replica_estimates(regrown)))
+    values = 1:(columns + nbins)
+    regrown = estimator_replicas(build, moves, seeds(base); nmax, nbins)[:, values]
+    stored = estimator_replicas(build, moves, seeds(base + 1_000); nmax, nbins, regrowths = 0)[:, values]
+    compare("$name, regrown - stored", regrown .- stored, zeros(length(values)))
+    # The regrowth lowers the variance pooled over the bins of n(r), by 7 to 9 here, and over
+    # the values of G at k ≠ 0 and g ≤ M - 2, by 6 to 10. A ratio of two variances from 24
+    # replicas each is the true one over an F(23, 23) variable, which exceeds 5 with
+    # probability 10⁻⁴, so a pooled ratio falls below one only if the regrowth did not help.
+    # Each value alone would not do: the smallest of their ratios is about 2, which F(23, 23)
+    # exceeds with probability 0.05.
+    pooled(x, j) = sum(abs2, last(replica_estimates(x[:, j])))
+    density, regrown_G = (columns + 1):(columns + nbins), [(g - 1) * shells + i for g in 1:(M - 2) for i in 2:shells]
+    @info "$name, pooled variance ratios of the end regrowth" density = pooled(stored, density) / pooled(regrown, density) G = pooled(stored, regrown_G) / pooled(regrown, regrown_G)
+    @test pooled(stored, density) > pooled(regrown, density)
+    @test pooled(stored, regrown_G) > pooled(regrown, regrown_G)
 end
 
 # Under the Takahashi-Imada action every bead, the head and the tail included, carries the
@@ -223,11 +233,12 @@ end
     # the cube |n_a| ≤ nmax of the momentum vectors holds at most 10⁴ of them: nmax ≤ 49 on
     # the square torus, ≤ 4999 on the ring
     @test_throws ArgumentError GreensFunction(s, moves; nmax = -1)
+    @test_throws ArgumentError GreensFunction(s, moves; nmax = 1, regrowths = -1)
     @test_throws ArgumentError GreensFunction(s, moves; nmax = 50)
     @test_throws ArgumentError GreensFunction(s, moves; nmax = UInt8(200))
     @test GreensFunction(s, moves; nmax = 49) isa GreensFunction
     # the shells |n|² = 0, 1, 2, 4 of the square torus, and |n|² = 0, 1, 4, 9 of the ring
-    Gk = GreensFunction(s, moves; nmax = 2)
+    Gk, Gs = GreensFunction(s, moves; nmax = 2), GreensFunction(s, moves; nmax = 2, regrowths = 0)
     ring = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, dim = 1, seed = 1)
     ring_moves = (OpenClose(4; sector_weight = 0.3), Reshape(2), Displace(1.0))
     G1 = GreensFunction(ring, ring_moves; nmax = 3)
@@ -253,14 +264,19 @@ end
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.G)
     @test_throws ArgumentError measure!(s, moves, (G,); steps = 10)
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.Z)
-    measure!(s, moves, (G, Gk, n, f); steps = 1_000, every = 1)
+    measure!(s, moves, (G, Gk, Gs, n, f); steps = 1_000, every = 1)
     (k, t), values = distribution(G)
     @test k == [0.0] && t ≈ timestep(s) .* (1:4) && size(values) == (1, 4)
     e = distribution(Gk)
     @test e.axis[1] ≈ 2π / 3 .* [0, 1, √2, 2] && e.axis[2] == t
     @test size(e.mean) == size(e.error) == (4, 4)
-    # the uniform mode is the first row, with the arithmetic of nmax = 0 to the bit
-    @test e.mean[1, :] == vec(values) && e.error[1, :] == vec(distribution(G).error)
+    # the uniform mode, the first row, does not depend on the ends: without regrowths it has
+    # the arithmetic of nmax = 0 to the bit, with them up to the rounding of the normalised
+    # weights, whose sum is one to 10⁻¹⁶ per sample
+    es = distribution(Gs)
+    @test es.mean[1, :] == vec(values) && es.error[1, :] == vec(distribution(G).error)
+    @test e.mean[1, :] ≈ vec(values) rtol = 1.0e-12
+    @test e.error[1, :] ≈ vec(distribution(G).error) rtol = 1.0e-9
     @test length(distribution(n).axis) == 50
     @test estimate(f).mean > 0
 end

@@ -1127,7 +1127,21 @@ end
 worm_sample_weight(worm::OpenClose, s::System) = 1 / (sector_constant(worm, s) * s.M)
 
 """
-    GreensFunction(s, moves; nmax = 0)
+Candidates of the two ends of an open worm, over which the G-sector estimators average
+(docs/derivations.md §12.7): column 1 of `heads` and `tails` is the stored end, the further
+columns are regrown, and `a` and `b` hold their weights normalised to sum to one.
+"""
+struct EndCandidates
+    heads::Matrix{Float64} # dim × (regrowths + 1)
+    tails::Matrix{Float64} # dim × (regrowths + 1)
+    a::Vector{Float64}     # regrowths + 1: weights of the head candidates
+    b::Vector{Float64}     # regrowths + 1: weights of the tail candidates
+end
+
+EndCandidates(dim::Int, regrowths::Int) = EndCandidates(zeros(dim, regrowths + 1), zeros(dim, regrowths + 1), ones(regrowths + 1), ones(regrowths + 1))
+
+"""
+    GreensFunction(s, moves; nmax = 0, regrowths = 4)
 
 Matsubara Green's function of the plane waves of the box, G(k, t) = ⟨a_k†(t) a_k(0)⟩ with
 a_k = L^(-d/2) ∫e^{-ik·x} ψ(x) dx, for the momenta k = 2πn/L of the torus with integer vectors
@@ -1140,9 +1154,29 @@ displacement h - t of the worm (docs/derivations.md §12.7):
 G(k, gτ) = ⟨[gap = g] cos(k·(h - t))/(C M L^d)⟩/⟨[closed]⟩ over the samples of
 [`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
 weight at the sector weight of the measurement. On a torus G(k, t → 0) is the occupation n_k
-of the mode k, its momentum distribution, and for ideal bosons G(k, t) = e^{λk²t} n_k. Each
-sample costs one complex exponential per axis and momentum component and one product per
-momentum vector.
+of the mode k, its momentum distribution, and for ideal bosons G(k, t) = e^{λk²t} n_k.
+
+**End regrowth.** Given the rest of the configuration, the head depends only on the bead
+before it and the tail only on the bead after it. At each sample the estimator draws
+`regrowths` further positions of each end from the free link ρ₀(τ) out of that neighbour,
+weighs every candidate with its potential and pair action, and averages cos(k·(x - y)) over
+every head-tail pair of candidates, the stored ends included, with the product of their
+normalised weights, as [`OneBodyDensityMatrix`](@ref) does at the gap of one link
+(docs/derivations.md §12.7). This is a conditional expectation, unbiased for every number of
+candidates. It applies at every gap except M - 1 when the links of the two ends couple, through
+a pair interaction or as the one link of a head cycle of one particle; there the stored ends
+are used. The gain grows with |k| and falls with the number of beads M, whose longer open
+chains leave a smaller part of the displacement to the end links: for three bosons on a ring
+or torus of side 2.5 at β = 1, `regrowths = 4` divides the CPU time of G(k ≠ 0, t) at fixed
+error by about 10 on average at M = 4, 3 to 4 at M = 16 and 1.3 at M = 64, at 1.1 to 1.4 times
+the run time; at M = 64 it breaks even at the lowest shell |n| = 1 and wins above it, and
+`regrowths = 0` then saves the run time. The uniform mode does not depend on the ends, so
+with `nmax = 0` nothing is regrown, and `regrowths = 0` keeps the stored ends at every k. With
+regrowths the k = 0 row of `nmax > 0` equals that of `nmax = 0` up to the rounding of the
+normalised weights, 10⁻¹² relative. The draws take the generator of the system, so a chain
+that measures G(k ≠ 0, t) with `regrowths > 0` differs, in its random numbers, from one that
+does not. Each sample costs one complex exponential per axis and candidate, nmax products for
+the other harmonics, and per momentum vector one product over the axes per candidate.
 
 In the grand-canonical ensemble ([`GrandCanonical`](@ref)) the same ratio is the average
 Σₙ P(n) Gₙ(k, t) of the canonical Green's functions over the distribution P(n) of the
@@ -1165,7 +1199,8 @@ shells × m̄ points (`HistogramAccumulator`), 512 bytes per point and at most 1
 one dimension a large `nmax` holds nmax + 1 shells, 2.5 MB per gap at `nmax = 4999`, and
 the constructor throws an `ArgumentError` when the shells and gaps exceed 10⁶ points.
 
-Throws an `ArgumentError` for an `nmax` outside 0..`largest_nmax(dim)`. `moves` must be the
+Throws an `ArgumentError` for an `nmax` outside 0..`largest_nmax(dim)` or a negative
+`regrowths`. `moves` must be the
 tuple the estimator is measured with, and `measure!` throws an `ArgumentError` otherwise.
 `distribution(G)` returns the shell momenta |k| and the times gτ as its axes, and G(|k|, gτ)
 with its errors as matrices, one row per shell and one column per time.
@@ -1179,9 +1214,11 @@ struct GreensFunction
     shell::Vector{Int}              # vectors: the shell of each, by increasing |n|
     norms::Vector{Int}              # shells: |n|² of the shell
     multiplicity::Vector{Int}       # shells: number of vectors in the shell
-    phases::Matrix{ComplexF64}      # (2nmax + 1) × d buffer: e^{2πi m Δ_a/L}, m = -nmax..nmax
-    terms::Vector{Float64}          # shells buffer: Σ over the shell of cos(k·Δ)
-    profile::HistogramAccumulator   # shells × m̄ points, shell fastest: the shell mean of cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
+    ends::EndCandidates             # candidates of the head and the tail and their weights
+    head_waves::Array{ComplexF64, 3} # (2nmax + 1) × d × candidates buffer: e^{2πi m x_a/L} of the head candidates, m = -nmax..nmax
+    tail_waves::Array{ComplexF64, 3} # the same for the tail candidates
+    terms::Vector{Float64}          # shells buffer: Σ over the shell of the regrown cos(k·Δ)
+    profile::HistogramAccumulator   # shells × m̄ points, shell fastest: the shell mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
 end
 
 """
@@ -1191,14 +1228,18 @@ vectors of a sample, holds at most 10⁴ of them, (2nmax + 1)^d ≤ 10⁴.
 """
 largest_nmax(d::Int) = (floor(Int, 1.0e4^(1 / d)) - 1) ÷ 2
 
-function GreensFunction(s::System, moves::Tuple; nmax::Integer = 0)
+function GreensFunction(s::System, moves::Tuple; nmax::Integer = 0, regrowths::Integer = 4)
     0 <= nmax <= largest_nmax(s.dim) ||
         throw(ArgumentError("nmax must lie in 0..$(largest_nmax(s.dim)) in $(s.dim) dimensions, got $nmax"))
+    regrowths >= 0 || throw(ArgumentError("regrowths must be non-negative, got $regrowths"))
     n = Int(nmax)
     worm = worm_move(moves)
     momenta, shell, norms, multiplicity = momentum_shells(s.dim, n)
+    # the uniform mode does not depend on the ends, so it alone needs no candidates
+    candidates = n == 0 ? 1 : Int(regrowths) + 1
     return GreensFunction(
-        worm, s.τ, s.L, s.L^s.dim, momenta, shell, norms, multiplicity, zeros(ComplexF64, 2n + 1, s.dim),
+        worm, s.τ, s.L, s.L^s.dim, momenta, shell, norms, multiplicity, EndCandidates(s.dim, candidates - 1),
+        zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(ComplexF64, 2n + 1, s.dim, candidates),
         zeros(length(norms)), HistogramAccumulator(length(norms) * largest_gap(worm, s)),
     )
 end
@@ -1234,26 +1275,10 @@ function check_observable(o::GreensFunction, s::System, moves::Tuple)
 end
 
 # The gap indexes the profile bounds-checked: `observe!` is public and may be called with a
-# worm that another OpenClose opened. The cosine has the period L of the box, so the
-# displacement needs no choice of image.
+# worm that another OpenClose opened.
 function observe!(o::GreensFunction, s::System)
     if worm_open(s)
-        h, t = worm_head(s), worm_tail(s)
-        nmax = (size(o.phases, 1) - 1) ÷ 2
-        for a in axes(o.phases, 2)
-            θ = 2 * (s.r[a, h.slice, h.particle] - s.r[a, t.slice, t.particle]) / o.L
-            for m in (-nmax):nmax
-                o.phases[m + nmax + 1, a] = cispi(m * θ)
-            end
-        end
-        fill!(o.terms, 0.0)
-        for v in axes(o.momenta, 2)
-            z = one(ComplexF64)
-            for a in axes(o.momenta, 1)
-                z *= o.phases[o.momenta[a, v] + nmax + 1, a]
-            end
-            o.terms[o.shell[v]] += real(z)
-        end
+        shell_terms!(o, s)
         weight = worm_sample_weight(o.worm, s) / o.volume
         offset = (worm_gap(s) - 1) * length(o.terms)
         for i in eachindex(o.terms)
@@ -1264,6 +1289,56 @@ function observe!(o::GreensFunction, s::System)
     end
     end_sample!(o.profile)
     return nothing
+end
+
+"""
+Fill `o.terms` with the sum over each shell of cos(k·(h - t)), averaged over the end
+candidates. The plane waves have the period L of the box, so the ends need no choice of
+image. Over the candidates, Σᵢⱼ aᵢ bⱼ cos(k·(xᵢ - yⱼ)) is the real part of
+(Σᵢ aᵢ e^{ik·xᵢ})(Σⱼ bⱼ e^{ik·yⱼ})*, a cost linear in the candidates.
+"""
+function shell_terms!(o::GreensFunction, s::System)
+    # nmax = 0: the one vector k = 0 has cos = 1 whatever the ends, which are not read
+    length(o.terms) == 1 && (o.terms[1] = 1.0; return o.terms)
+    n = regrow_ends!(o.ends, s)
+    plane_waves!(o.head_waves, o.ends.heads, n, o.L)
+    plane_waves!(o.tail_waves, o.ends.tails, n, o.L)
+    nmax = (size(o.head_waves, 1) - 1) ÷ 2
+    fill!(o.terms, 0.0)
+    for v in axes(o.momenta, 2)
+        head, tail = zero(ComplexF64), zero(ComplexF64)
+        for i in 1:n
+            zh, zt = complex(o.ends.a[i]), complex(o.ends.b[i])
+            for a in axes(o.momenta, 1)
+                m = o.momenta[a, v] + nmax + 1
+                zh *= o.head_waves[m, a, i]
+                zt *= o.tail_waves[m, a, i]
+            end
+            head += zh
+            tail += zt
+        end
+        o.terms[o.shell[v]] += real(head * conj(tail))
+    end
+    return o.terms
+end
+
+"""
+Fill `waves[m + nmax + 1, a, i]` with e^{2πi m x_a/L} for m = -nmax..nmax, the components a of
+the first `n` columns x of `x`, by powers of one complex exponential per component.
+"""
+function plane_waves!(waves::Array{ComplexF64, 3}, x::Matrix{Float64}, n::Int, L::Float64)
+    nmax = (size(waves, 1) - 1) ÷ 2
+    for i in 1:n, a in axes(x, 1)
+        z = cispi(2 * x[a, i] / L)
+        w = one(ComplexF64)
+        waves[nmax + 1, a, i] = w
+        for m in 1:nmax
+            w *= z
+            waves[nmax + 1 + m, a, i] = w
+            waves[nmax + 1 - m, a, i] = conj(w)
+        end
+    end
+    return waves
 end
 
 """
@@ -1336,10 +1411,7 @@ struct OneBodyDensityMatrix
     dim::Int
     L::Float64
     rmax::Float64
-    heads::Matrix{Float64}          # dim × (regrowths + 1): the stored head, then the regrown ones
-    tails::Matrix{Float64}          # dim × (regrowths + 1): the same for the tail
-    a::Vector{Float64}              # regrowths + 1: normalised weights of the head candidates
-    b::Vector{Float64}              # regrowths + 1: normalised weights of the tail candidates
+    ends::EndCandidates             # candidates of the head and the tail and their weights
     profile::HistogramAccumulator   # nbins points: Σ over the candidate pairs (i, j) in the bin of aᵢbⱼ/(C M shell) of the G samples with gap 1, over N of the Z samples
 end
 
@@ -1347,10 +1419,7 @@ function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax
     nbins >= 1 || throw(ArgumentError("nbins must be positive"))
     0 < rmax <= s.L / 2 || throw(ArgumentError("rmax must lie in (0, L/2], the radius the minimum-image cell holds, got $rmax"))
     regrowths >= 0 || throw(ArgumentError("regrowths must be non-negative, got $regrowths"))
-    K = Int(regrowths) + 1
-    return OneBodyDensityMatrix(
-        worm_move(moves), s.dim, s.L, Float64(rmax), zeros(s.dim, K), zeros(s.dim, K), ones(K), ones(K), HistogramAccumulator(Int(nbins)),
-    )
+    return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), EndCandidates(s.dim, Int(regrowths)), HistogramAccumulator(Int(nbins)))
 end
 
 observes(::OneBodyDensityMatrix, ::Sector.T) = true
@@ -1369,17 +1438,18 @@ function observe!(o::OneBodyDensityMatrix, s::System)
     if !worm_open(s)
         add_denominator!(o.profile, 1, Float64(nparticles(s)))
     elseif worm_gap(s) == 1
-        regrow_ends!(o, s)
+        c = o.ends
+        n = regrow_ends!(c, s)
         nbins = npoints(o.profile)
         Δ = o.rmax / nbins
         weight = worm_sample_weight(o.worm, s)
         ball = unit_ball_volume(s.dim) * Δ^s.dim
-        for i in axes(o.heads, 2), j in axes(o.tails, 2)
-            r = sqrt(squared_distance(view(o.heads, :, i), view(o.tails, :, j), s.L))
+        for i in 1:n, j in 1:n
+            r = sqrt(squared_distance(view(c.heads, :, i), view(c.tails, :, j), s.L))
             k = floor(Int, r / Δ) + 1
             k <= nbins || continue
             shell = ball * (k^s.dim - (k - 1)^s.dim)
-            add_numerator!(o.profile, k, weight * (o.a[i] * o.b[j]) / shell)
+            add_numerator!(o.profile, k, weight * (c.a[i] * c.b[j]) / shell)
         end
     end
     end_sample!(o.profile)
@@ -1387,33 +1457,41 @@ function observe!(o::OneBodyDensityMatrix, s::System)
 end
 
 """
-Fill the head and tail candidates of `o` for the open worm of `s` with a gap of one link:
-column 1 the stored end, columns 2.. drawn from the free link ρ₀(τ) out of the bead before
-the head and the bead after the tail, and their weights normalised to sum to one
-(docs/derivations.md §12.7). Without regrowths the weights stay one.
+Fill the candidates `c` for the open worm of `s` and return how many of each end to average
+over. Column 1 is the stored end. When the head and the tail are independent given the rest
+of the configuration, columns 2.. are drawn from the free link ρ₀(τ) out of the bead before
+the head and the bead after the tail, the weights are normalised to sum to one, and all
+columns count. Otherwise, and without regrowths, the stored ends alone count, with weight one.
+The ends are independent unless their present links lie on the same slice, at the gap M - 1,
+and either couple through the pair action or are one link, the tail before the head
+(docs/derivations.md §12.7).
 """
-function regrow_ends!(o::OneBodyDensityMatrix, s::System)
+function regrow_ends!(c::EndCandidates, s::System)
     h, t = worm_head(s), worm_tail(s)
     hp, hj = h.slice > 1 ? (h.particle, h.slice - 1) : (predecessor(s, h.particle), s.M)
     tp, tj = successor(s, t.particle, t.slice)
-    σ = sqrt(2 * s.λ * s.τ)
     for d in 1:s.dim
-        o.heads[d, 1] = s.r[d, h.slice, h.particle]
-        o.tails[d, 1] = s.r[d, t.slice, t.particle]
+        c.heads[d, 1] = s.r[d, h.slice, h.particle]
+        c.tails[d, 1] = s.r[d, t.slice, t.particle]
     end
-    for i in 2:size(o.heads, 2), d in 1:s.dim
-        o.heads[d, i] = wrap(s.r[d, hj, hp] + σ * randn(s.rng), s.L)
-        o.tails[d, i] = wrap(s.r[d, tj, tp] + σ * randn(s.rng), s.L)
+    independent = hj != t.slice || (!interacting(s.interaction) && hp != t.particle)
+    if size(c.heads, 2) == 1 || !independent
+        c.a[1] = c.b[1] = 1.0
+        return 1
     end
-    size(o.heads, 2) == 1 && return nothing
-    for i in axes(o.heads, 2)
-        head, tail = view(o.heads, :, i), view(o.tails, :, i)
-        o.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj)
-        o.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice)
+    σ = sqrt(2 * s.λ * s.τ)
+    for i in 2:size(c.heads, 2), d in 1:s.dim
+        c.heads[d, i] = wrap(s.r[d, hj, hp] + σ * randn(s.rng), s.L)
+        c.tails[d, i] = wrap(s.r[d, tj, tp] + σ * randn(s.rng), s.L)
     end
-    normalise_log_weights!(o.a)
-    normalise_log_weights!(o.b)
-    return nothing
+    for i in axes(c.heads, 2)
+        head, tail = view(c.heads, :, i), view(c.tails, :, i)
+        c.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj)
+        c.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice)
+    end
+    normalise_log_weights!(c.a)
+    normalise_log_weights!(c.b)
+    return size(c.heads, 2)
 end
 
 """
@@ -1472,6 +1550,10 @@ equal-time occupation by a term of order τ, the propagation of the system over 
 and the full end weights of [`GreensFunction`](@ref), at every order of the action, so under
 [`TakahashiImada`](@ref) this bias dominates the fourth-order error. The tests compare with
 exact finite-M values at the hole time τ, which contain it.
+
+The estimate depends on the open worm through its gap alone, not through the positions of
+its ends, so it has no end regrowth: averaging over regrown ends, as `OneBodyDensityMatrix`
+and `GreensFunction` at k ≠ 0 do, would return the same value (docs/derivations.md §12.7).
 
 A confined system has no zero-momentum mode, and the constructor throws an `ArgumentError`
 for a confining potential ([`is_confining`](@ref PIMC.is_confining)). `moves` must be the

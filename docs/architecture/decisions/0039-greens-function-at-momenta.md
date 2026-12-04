@@ -1,6 +1,9 @@
 # 0039: GreensFunction samples the plane waves of the torus up to a shell |n| ≤ nmax
 
-Status: accepted. Extends 0031 and the `distribution` contract of 0042.
+Status: accepted. Extends 0031 and the `distribution` contract of 0042. 0049 averages the
+k ≠ 0 values over regrown worm ends: with it the k = 0 row of `nmax > 0` equals the
+`nmax = 0` value up to 10⁻¹² relative (to the bit with `regrowths = 0`), and the cost per
+sample is that of 0049.
 
 ## Context
 

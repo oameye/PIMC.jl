@@ -1,6 +1,6 @@
 # G-sector estimators in the grand-canonical ensemble (docs/derivations.md §12.8): the
-# Green's function G(gτ) is the average Σₙ P(n) Gₙ(gτ) of the canonical ones over the
-# distribution of the particle number, and the condensate fraction and the one-body density
+# Green's function G(k, gτ) is the average Σₙ P(n) Gₙ(k, gτ) of the canonical ones over the
+# distribution of the particle number, here at |n| ≤ 2 with the end regrowth at k ≠ 0, and the condensate fraction and the one-body density
 # matrix are ratios to the mean particle number, Σₙ P(n) Gₙ(τ)/Σₙ P(n) n and
 # Σₙ P(n) n nₙ(r)/Σₙ P(n) n. The canonical finite-M references of free bosons on a ring
 # (test/helpers/worm_references.jl) are weighted with P(n) ∝ e^{βμn} Zₙ up to the capacity.
@@ -21,7 +21,7 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
         s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         moves = (OpenClose(mbar; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
         thermalise!(s, moves; steps = 20_000)
-        G, f, n = GreensFunction(s, moves), CondensateFraction(s, moves), OneBodyDensityMatrix(s, moves; nbins)
+        G, f, n = GreensFunction(s, moves; nmax = 2), CondensateFraction(s, moves), OneBodyDensityMatrix(s, moves; nbins)
         measure!(s, moves, (G, f, n); steps = 400_000, every = 5)
         vcat(vec(distribution(G).mean), estimate(f).mean, distribution(n).mean)
     end
@@ -30,7 +30,7 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
     P = [exp(β * μ * k) * Z[k + 1] for k in 0:capacity]
     P ./= sum(P)
     N = sum(P[k + 1] * k for k in 0:capacity)
-    G = sum(P[k + 1] * vec(free_greens_function(β, M, L, λ, 1, k; mbar)) for k in 1:capacity)
+    G = sum(P[k + 1] * vec(free_greens_function(β, M, L, λ, 1, k; mbar, nmax = 2)) for k in 1:capacity)
     n = sum(P[k + 1] * k * free_ring_density_matrix(β, M, L, λ, k; nbins, rmax = L / 2) for k in 1:capacity) / N
     exact = vcat(G, G[1] / N, n)
 
