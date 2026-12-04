@@ -75,7 +75,7 @@ What the measurements show:
 
 (iv) **Unconverged runs are untouched by the plateau candidates.** With no plateau they fall back to the top level and report the error and n_eff of the maximum (identical pulls at 5 R and on the rare-`Permute` chains). The maximum over k ≥ 64 makes them far worse (pull variance 14 to 27 at 5 R) and lifts their n_eff above 64, so ADR 0024's signal would no longer separate them.
 
-(v) **The low mean square of the combined pull test is not the maximum.** Most comparisons of the suite rest on a few hundred effective samples, where the maximum is slightly too small (i), and at its most conservative the maximum gives a pull variance of 0.88. The 0.56 over 87 pulls in CI (2.9 standard errors below 1) therefore comes mostly from elsewhere; this decision does not identify the source, which is followed up on issue #38 (https://github.com/oameye/PIMC.jl/issues/38#issuecomment-7408307608).
+(v) **The low mean square of the combined pull test is only partly the maximum.** At its most conservative the maximum gives a pull variance of 0.88, so it cannot explain the 0.56 over 87 pulls in CI (2.9 standard errors below 1) alone. ADR 0036 ("Measured on the suite") splits it: the suite's comparisons rest on a median of 3·10⁴ effective samples, where the maximum gives 0.91 over other seeds, and the fixed seeds are a low draw of that statistic.
 
 ## Decision
 
@@ -93,7 +93,7 @@ Not adopted:
 
 ## Consequences
 
-- PR #102's estimate of 29 % conservative errors does not hold for the blocking itself: the maximum is at most 7 % conservative, on runs of thousands of effective samples, and slightly too small at a few hundred. ADR 0036 keeps its one-sided χ² test, but the cause it gives for the low mean square (errors made conservative by the maximum over binning levels) is refuted; its status line says so, and the source stays open (issue #38).
+- PR #102's estimate of 29 % conservative errors does not hold for the blocking itself: the maximum is at most 7 % conservative, on runs of thousands of effective samples, and slightly too small at a few hundred. ADR 0036 keeps its one-sided χ² test; the maximum accounts for a mean square of about 0.91 on the suite's long runs, and the rest of the low mean square is the draw of the fixed seeds (ADR 0036).
 - A new candidate must beat these tables on the same chains: a pull variance at least as close to 1 as the maximum's at n_eff of a few hundred and at the 10 % stop, and no smaller error for unconverged runs.
 
 ## Reproduction
