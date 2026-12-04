@@ -15,7 +15,9 @@
 # length a = exp(-2π/g) = 0.043, and the contact propagator is valid for a/√(2λτ) below 0.37:
 # τ = 0.125 (M = 40) with the fourth-order Takahashi-Imada action instead of M = 200.
 # The thesis coupling g = 20 (a = 0.73) lies outside the zero-range validity range at every
-# τ, and `ContactInteraction` rejects it.
+# τ, and `ContactInteraction` rejects it. The moves are the worm set: at V₀ = 10 the canonical
+# moves leave atoms on the rings for longer than 10⁸ steps, and their chains disagree with each
+# other and with the worm chains, which agree with canonical chains at V₀ = 4 and 6.
 using PIMC
 using Plots: heatmap, plot, savefig
 
@@ -29,11 +31,11 @@ const COUPLING = 2.0
 """
 One chain of the ring lattice of norm `n`: the density histogram, the global winding
 superfluid fraction, the exchange fraction and the energy. `moves` builds the move set from
-the system: `canonical_moves` as in the thesis, or `worm_moves`, which samples windings better.
+the system: `worm_moves`, or `canonical_moves` as in the thesis, which mix too slowly at V₀ = 10.
 """
 function ring_lattice(
         n; V₀, g = COUPLING, β = 5.0, M = 40, L = BOXES[n].L, N = BOXES[n].N, seed = 1,
-        thermalisation = 100_000, steps = 500_000, every = 50, nbins = 200, moves = canonical_moves
+        thermalisation = 100_000, steps = 500_000, every = 50, nbins = 200, moves = worm_moves
     )
     U = ContactInteraction(g; rmax = 1.0, ngrid = 200)
     s = System(OpticalLattice(-V₀, lattice_angles(n)), U; N, M, β, L, λ = 1 / π^2, seed, action = TakahashiImada())
