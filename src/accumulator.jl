@@ -11,25 +11,34 @@ over blocks of `2^(l-1)` samples; while its count is odd it also holds the last 
 waiting for a partner. Deviations from the first sample keep the variances free of
 cancellation, and make them exactly zero for a constant series. The error estimate is
 the largest standard error over levels that still hold at least 32 blocks, which is the
-plateau value once blocks are longer than the autocorrelation time.
+plateau value once blocks are longer than the autocorrelation time. The levels are held in
+arrays: one accumulator of a [`Chains`](@ref) batch holds them for every chain, with a chain
+index, and the accumulator of one chain is a view into them.
 """
-mutable struct BinningAccumulator
-    const deviations::Vector{Float64}
-    const squares::Vector{Float64}
-    const counts::Vector{Int}
-    const pending::Vector{Float64}
-    total::Float64
-    shift::Float64
-    BinningAccumulator() = new(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), 0.0, 0.0)
+struct BinningAccumulator{V <: AbstractArray{Float64}, W <: AbstractArray{Int}}
+    deviations::V
+    squares::V
+    counts::W
+    pending::V
+    sums::V    # TOTAL: the sum of all samples; SHIFT: the first sample
 end
 
+const TOTAL, SHIFT = 1, 2
+
+BinningAccumulator() = BinningAccumulator(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), zeros(2))
+
+"""The type of `BinningAccumulator()`, which holds its levels in arrays of its own."""
+const OwnBinningAccumulator = BinningAccumulator{Vector{Float64}, Vector{Int}}
+
 function Base.push!(acc::BinningAccumulator, x::Float64)
-    acc.counts[1] == 0 && (acc.shift = x)
-    acc.total += x
+    acc.counts[1] == 0 && (acc.sums[SHIFT] = x)
+    acc.sums[TOTAL] += x
+    shift = acc.sums[SHIFT]
     level = 1
-    # bounds: the only constructor gives every vector NLEVELS entries, and level <= NLEVELS
-    @inbounds while level <= NLEVELS
-        y = x - acc.shift
+    # bounds: every vector holds the levels of `counts`: the constructor gives the four of
+    # them NLEVELS entries, a batch of chains its own equal number, and level <= that number
+    @inbounds while level <= length(acc.counts)
+        y = x - shift
         acc.deviations[level] += y
         acc.squares[level] += y * y
         acc.counts[level] += 1
@@ -82,7 +91,7 @@ function estimate(acc::BinningAccumulator)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
     variance = level -> block_variance(acc, level)
     err, effective_samples = blocked_error(variance, acc.counts)
-    return (; mean = acc.total / n, error = err, effective_samples)
+    return (; mean = acc.sums[TOTAL] / n, error = err, effective_samples)
 end
 
 """
@@ -91,10 +100,10 @@ samples, from the unbiased variance `variance(level)` of its block means at each
 largest standard error over level 1 and the levels that hold at least 32 blocks, and
 n_eff = variance(1)/error², or 0 when the error is 0.
 """
-function blocked_error(variance::F, counts::Vector{Int}) where {F}
+function blocked_error(variance::F, counts::AbstractVector{Int}) where {F}
     v₁ = variance(1)
     err = sqrt(v₁ / counts[1])
-    for level in 2:NLEVELS
+    for level in 2:length(counts)
         k = counts[level]
         k >= MIN_BLOCKS || break
         err = max(err, sqrt(variance(level) / k))
@@ -113,9 +122,9 @@ estimator that is a quotient of two averages. Its error is that of the linearise
 variances of a, b and a + b.
 """
 struct RatioAccumulator
-    numerator::BinningAccumulator
-    denominator::BinningAccumulator
-    sum::BinningAccumulator
+    numerator::OwnBinningAccumulator
+    denominator::OwnBinningAccumulator
+    sum::OwnBinningAccumulator
     RatioAccumulator() = new(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
 end
 
@@ -142,7 +151,7 @@ error is 0.
 function estimate(acc::RatioAccumulator)
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
+    ā, b̄ = acc.numerator.sums[TOTAL] / n, acc.denominator.sums[TOTAL] / n
     b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
     R = ā / b̄
     variance = level -> linearised_variance(acc, level, R) / b̄^2

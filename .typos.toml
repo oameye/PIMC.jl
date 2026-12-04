@@ -1,2 +1,5 @@
 [files]
 extend-exclude = ["test/golden/", "*.toml"]
+
+[default.extend-identifiers]
+NetKet = "NetKet"

@@ -45,8 +45,8 @@ across the box. Under the [`TakahashiImada`](@ref) action V is replaced by
 ∂(τW)/∂τ = V + (τ²λ/4)|∇V|². `estimate(e)` returns the mean and its
 autocorrelation-corrected error.
 """
-struct ThermodynamicEnergy
-    acc::BinningAccumulator
+struct ThermodynamicEnergy{A <: BinningAccumulator}
+    acc::A
 end
 ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 
@@ -71,7 +71,7 @@ term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hes
 [`ThermodynamicEnergy`](@ref).
 """
 struct VirialEnergy
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 function VirialEnergy(s::System)
@@ -475,7 +475,7 @@ For a closed configuration each sum is L times an integer, the winding of the pa
 takes the nearest image of every link: the links of a permutation cycle return to their
 first bead.
 """
-function winding_sum!(total::Vector{Float64}, s::System)
+function winding_sum!(total::AbstractVector{Float64}, s::System)
     checkbounds(total, 1:s.dim)
     fill!(total, 0.0)
     reach = 0.0
@@ -579,7 +579,7 @@ struct WindingNumber
     total::Vector{Float64}    # dim: link displacement sums of the current sample
     work::Vector{Float64}     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
     scratch::Vector{Float64}  # as work
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 """
@@ -992,7 +992,7 @@ and the estimate has no error.
 """
 struct ParticleNumber
     profile::HistogramAccumulator # capacity + 1 points, N = 0..capacity, over one shared denominator, the samples
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 function ParticleNumber(s::System)
@@ -1078,7 +1078,7 @@ function estimate(k::Compressibility)
     acc = k.moments
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    a, b = acc.numerator.total / n, acc.denominator.total / n   # ⟨N²⟩ and ⟨N⟩
+    a, b = acc.numerator.sums[TOTAL] / n, acc.denominator.sums[TOTAL] / n   # ⟨N²⟩ and ⟨N⟩
     b != 0 || throw(ArgumentError("the mean particle number is zero"))
     κ = k.βV * (a - b^2) / b^2
     ca, cb = k.βV / b^2, -2 * k.βV * a / b^3          # ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩
@@ -1118,8 +1118,8 @@ the estimator would divide by the constant C of another extended ensemble than t
 function check_worm(worm::OpenClose, s::System, moves::Tuple)
     worm_move(moves) === worm ||
         throw(ArgumentError("the G-sector estimator was built with another OpenClose than the one among the moves"))
-    worm_open(s) && s.worm.limit != largest_gap(worm, s) &&
-        throw(ArgumentError("the open worm has the largest gap $(s.worm.limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
+    worm_open(s) && worm_state(s).limit != largest_gap(worm, s) &&
+        throw(ArgumentError("the open worm has the largest gap $(worm_state(s).limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
     return nothing
 end
 

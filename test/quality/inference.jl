@@ -26,3 +26,26 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
         end
     end
 end
+
+# A batch of chains of every workload that `Chains` takes, run on the CPU threads.
+@testset "inference, chains of $name" for (name, build) in pairs(WORKLOADS)
+    s, moves, _ = build()
+    observables = (ThermodynamicEnergy(s),)
+    b = try
+        Chains(s, moves, observables; count = 2)
+    catch e
+        e isa ArgumentError || rethrow()
+        nothing
+    end
+    if b !== nothing
+        @test_opt target_modules = (PIMC,) Chains(s, moves, observables; count = 2)
+        @test_call target_modules = (PIMC,) Chains(s, moves, observables; count = 2)
+        @test_opt target_modules = (PIMC,) thermalise!(b; steps = 10)
+        @test_call target_modules = (PIMC,) thermalise!(b; steps = 10)
+        @test_opt target_modules = (PIMC,) measure!(b; steps = 10)
+        @test_call target_modules = (PIMC,) measure!(b; steps = 10)
+        measure!(b; steps = 40, every = 2)
+        @test_opt target_modules = (PIMC,) estimate(b, 1)
+        @test_call target_modules = (PIMC,) estimate(b, 1)
+    end
+end
