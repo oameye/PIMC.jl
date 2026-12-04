@@ -32,6 +32,45 @@ the Gaussian tail costs one normal draw per coordinate and a few elementary func
 insert or remove (0 bytes allocated, as before). The gain grows with the volume of the box
 against that of the cloud; it is about 1.7 where the box is only a few clouds wide (L = 10).
 
+### A repulsive cloud of many particles
+
+The Gaussian is the cloud of one particle, and a repulsive cloud of many particles is wider,
+so its edge, where inserts are accepted most easily, is proposed less often than it is
+occupied. That was measured on `ContactInteraction(2.0; rmax = 3.0)`, the strongest coupling
+inside its validity range, in the unit trap, d = 2, β = 1, M = 10, L = 16, capacity 64 or 80,
+with the move set above. Each chain thermalised 10⁵ steps with the one-particle tail, then
+10⁵ more while the per-coordinate rms of the beads was recorded, then the tail under test was
+fixed, 5·10⁴ steps run, and 2·10⁷ steps measured. τ_int is in steps, from the blocked error
+of each chain; the cost of a step is the same for every width, so τ_int is the cost at
+fixed error. Four seeds each, ranges over the seeds:
+
+| system | tail σ | insert acceptance | remove acceptance | τ_int(N) | τ_int(E) |
+|---|---|---|---|---|---|
+| μ = 4, ⟨N⟩ = 19.9, rms 1.26 to 1.28 | one particle, 1.04 | 0.081 | 0.90 | 2270 to 3390 | 1140 to 1740 |
+| | measured rms | 0.088 to 0.110 | 0.98 to 0.99 | 3200 to 4110 | 1370 to 1890 |
+| | 1.25 × rms | 0.089 to 0.091 | 1.00 | 2550 to 3130 | 1280 to 1570 |
+| | 1.5 × rms | 0.089 to 0.090 | 1.00 | 2810 to 3700 | 1410 to 1870 |
+| | uniform | 0.060 to 0.061 | 0.67 to 0.68 | 3210 to 5280 | 1720 to 2350 |
+| μ = 6, ⟨N⟩ = 42.9, rms 1.48 to 1.52 | one particle, 1.04 | 0.030 to 0.037 | 0.82 to 0.85 | 7270 to 11000 | 4470 to 6980 |
+| | measured rms | 0.035 to 0.044 | 1.00 | 7250 to 11500 | 4390 to 7350 |
+| | 1.25 × rms | 0.035 to 0.044 | 1.00 | 8640 to 9790 | 5420 to 6360 |
+| | 1.5 × rms | 0.035 to 0.044 | 1.00 | 7970 to 9820 | 4240 to 5360 |
+| | uniform | 0.030 to 0.036 | 0.82 to 0.86 | 8230 to 10100 | 5120 to 6380 |
+
+No width does better than the one-particle Gaussian beyond the spread of the seeds, in ⟨N⟩ or
+in the energy, and at ⟨N⟩ = 43 not even the uniform tail does worse. A wider tail lifts the
+remove acceptance to about 1 and the insert acceptance by about a tenth, but the insert stays
+below 0.11 for every q, and at ⟨N⟩ = 43 it varies more between seeds than between tails. The
+tail density moves only the factor e^{-τΣV}/q(x) of the insert; the pair action of the new
+worldline, a free walk through the paths already in the cloud, is the same for every q, and
+in a repulsive cloud the potential and the repulsion together are nearly flat across it (in
+the Thomas-Fermi picture V + g n is constant there), so where in the cloud the tail lands
+matters little.
+
+`HarmonicInteraction` with κ < 0, the other repulsive interaction, gives no such cloud: the
+relative modes soften as k + Nκ falls with N, Z_N grows with N, and the chain runs to the
+capacity. At κ = -0.02, capacity 40, ⟨N⟩ was 0.7 at μ = -0.5 and 39.8 to 40.0 at μ ≥ 1.
+
 ## Decision
 
 - **The tail density is a type chosen from the potential type**, `tail_density(V, s)`:
@@ -69,6 +108,12 @@ against that of the cloud; it is about 1.7 where the box is only a few clouds wi
   `cloud_size` states only the second moment of the cloud, not that it is Gaussian; a
   potential whose cloud has heavier tails would be undersampled where the inserts that remove
   the most worldlines lie. Where the cloud is Gaussian the type says so with a method.
+- **A tail width set from the cloud measured during thermalisation**, frozen for the
+  measurement, or a Thomas-Fermi profile of the measured radius. Both are exact while frozen,
+  but the measurement above shows nothing to gain: widths from 1 to 1.5 times the measured
+  rms of a contact-interacting cloud of 20 or 43 particles give the same τ_int(N) and τ_int(E)
+  as the one-particle Gaussian within the spread of four seeds. A tuned width would add state
+  to `OpenClose` and a second tuning rule for no measured gain.
 - **A public `tail_density` for user potentials.** It would be the first extension point of a
   move rather than of the physics; it stays internal until a potential other than the trap
   asks for it.
@@ -83,6 +128,8 @@ against that of the cloud; it is about 1.7 where the box is only a few clouds wi
   (⟨N⟩, κ_T, ⟨E⟩ and P(N) by Hotelling's test over 40 replicas), the fallback (free bosons on
   a ring, now also with P(N)) and the flat trap k = 0, where q is the Gaussian of width L and
   only its image sum makes it uniform.
-- The Gaussian is the cloud of one particle. A strongly repulsive cloud of many particles is
-  wider, and its outer tails are then proposed less often than they are occupied; the chain
-  stays exact, and its insert acceptance there is not measured.
+- The Gaussian is the cloud of one particle. A repulsive cloud of many particles is wider,
+  and its edge is proposed less often than it is occupied, but that does not slow the chain
+  there: in the contact-interacting clouds of ⟨N⟩ = 20 and 43 above, no tail width and not
+  the uniform tail beats it at fixed error of ⟨N⟩ or the energy. Insert in a dense cloud is
+  limited by the pair action of the new worldline, which no tail density changes.
