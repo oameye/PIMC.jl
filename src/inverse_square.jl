@@ -22,14 +22,14 @@ Chebyshev and Legendre polynomials T_m and P_ℓ:
 - d = 3: ρ/ρ₀ = √(π/(2z)) e^{z(1 - c)} Σ_ℓ (2ℓ + 1) P_ℓ(c) Ĩ_{ν_ℓ}(z).
 
 The sums run until the remaining partial waves are below 10⁻¹⁷ of the summed magnitudes,
-about 9√z terms for large z. Ĩ_ν is computed from Base alone, to 4·10⁻¹⁴ relative and to
-1.5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀. The propagator vanishes at contact in every
-dimension, so the pair action is `-Inf` there.
+about 9√z terms for large z, or until they underflow. Ĩ_ν is computed from Base alone, to
+5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀ ([`scaled_besseli`](@ref PIMC.scaled_besseli)). The
+propagator vanishes at contact in every dimension, so the pair action is `-Inf` there.
 
 Where c < 0 the sums alternate and lose relative accuracy as e^{z(1 - c)}, which never
 exceeds exp(|r - r′|²/(4σ)): the propagator is off by at most about 10⁻¹⁵ of the free peak
 (4πσ)^{-d/2} on any link. The repulsion holds ρ/ρ₀ in [0, 1], and the evaluated ratio is
-kept there.
+kept there; the τ-derivative is that of the action so evaluated.
 
 In a periodic box a pair link is read against the nearest image of contact
 ([`link_geometry`](@ref PIMC.link_geometry)), and the other images of the 1/r² tail are not
@@ -65,10 +65,13 @@ struct InverseSquarePropagator <: AbstractInteraction
     end
 end
 
-prepare_interaction(U::InverseSquareInteraction, dim::Int, ::Float64, ::Float64) = InverseSquarePropagator(U.g, dim)
+function prepare_interaction(U::InverseSquareInteraction, dim::Int, τ::Float64, λ::Float64)
+    return prepare_interaction(InverseSquarePropagator(U.g, dim), dim, τ, λ)
+end
 
-function prepare_interaction(U::InverseSquarePropagator, dim::Int, ::Float64, ::Float64)
+function prepare_interaction(U::InverseSquarePropagator, dim::Int, ::Float64, λ::Float64)
     dim == U.dim || throw(ArgumentError("InverseSquarePropagator was prepared for dim = $(U.dim), got $dim"))
+    isfinite(U.g / 2λ) || throw(ArgumentError("the coupling γ = g/(2λ) overflows at g = $(U.g), λ = $λ"))
     return U
 end
 
@@ -116,13 +119,14 @@ const DEBYE_COEFFICIENTS = (
     832859.3040162893, -2.3455796352225152e8, 1.1465754899448236e10, -2.2961937296824646e11, 2.4850009280340854e12, -1.663482472489248e13, 7.437312290867914e13, -2.3260483118893994e14, 5.230548825784446e14, -8.57461032982895e14, 1.0269551960827625e15, -8.894969398810265e14, 5.4273966498765975e14, -2.213496387025252e14, 5.417751075510605e13, -6.019723417234006e12,
 )
 
-# Regions of `scaled_besseli`, chosen against the power series in 512-bit arithmetic over
-# 0 ≤ ν ≤ 120 and 10⁻⁴ ≤ z ≤ 1000 (derivations §19): the Debye expansion from ν = 15, whose
-# first omitted term u₁₆/ν¹⁶ is below 7·10⁻¹⁶ there; below it Miller's recurrence up to
-# z = 40 and the Hankel expansion beyond, whose terms grow at most by e^{ν²/(2z)} < 17
-# before they fall.
+# Regions of `scaled_besseli`, chosen against the power series in 512-bit arithmetic
+# (derivations §19): the Debye expansion from ν = 15, whose first omitted term u₁₆/ν¹⁶ is
+# below 7·10⁻¹⁶ there; below it the power series up to z = 10⁻⁴, Miller's recurrence up to
+# z = 40 and the Hankel expansion beyond, whose terms grow at most by e^{ν²/(2z)} < 17 before
+# they fall.
 const DEBYE_ONSET = 15.0
 const DEBYE_TERMS = 15
+const SERIES_LIMIT = 1.0e-4
 const MILLER_LIMIT = 40.0
 const MILLER_MARGIN = 20
 
@@ -130,12 +134,33 @@ const MILLER_MARGIN = 20
     scaled_besseli(ν, z) -> Float64
 
 e⁻ᶻ I_ν(z), the exponentially scaled modified Bessel function of the first kind, for ν ≥ 0
-and z > 0, accurate to 4·10⁻¹⁴ relative and to 1.5·10⁻¹⁵ of 1/√(2πz), from Base alone.
+and z > 0, from Base alone. Measured against the power series in 512-bit arithmetic for
+0 ≤ ν ≤ 1000 and z from the smallest subnormal number to 1000, it is within 5·10⁻¹⁵ of
+1/√(2πz). Where the value is a normal floating-point number it is within 10⁻¹⁴ relative for
+ν < 15; for ν ≥ 15 the rounding of the exponent of Debye's expansion grows with its magnitude,
+to 4·10⁻¹⁴ relative down to e⁻⁵⁰/√(2πz) and 2.5·10⁻¹³ down to underflow.
 """
 function scaled_besseli(ν::Float64, z::Float64)
     ν >= DEBYE_ONSET && return debye_besseli(ν, z)
     z > MILLER_LIMIT && return hankel_besseli(ν, z)
+    z < SERIES_LIMIT && return power_series_besseli(ν, z)
     return miller_besseli(ν, z)
+end
+
+# The first two terms of the power series, e⁻ᶻ (z/2)^ν/Γ(1 + ν) [1 + (z/2)²/(ν + 1)], for
+# ν < 15 and z < 10⁻⁴, where the omitted terms are below (z/2)⁴/(2(ν + 1)(ν + 2)) < 2·10⁻¹⁸
+# of the sum. There Miller's recurrence, whose values grow by 2(k + m)/z per order, loses
+# accuracy (6·10⁻¹⁴ relative at z = 10⁻¹²) and overflows near z = 10⁻⁶⁰. With n = ⌊ν⌋ and
+# m = ν - n, 1/Γ(1 + ν) = 1/(Γ(1 + m) Π_{j ≤ n} (m + j)); (z/2)^ν is formed as z^ν 2^{-ν},
+# since z/2 rounds to zero at the smallest subnormal z.
+function power_series_besseli(ν::Float64, z::Float64)
+    n = floor(Int, ν)
+    m = ν - n
+    inverse_gamma = inverse_gamma1(m)
+    for j in 1:n
+        inverse_gamma /= m + j
+    end
+    return exp(-z) * z^ν * exp2(-ν) * inverse_gamma * (1 + (z / 2)^2 / (ν + 1))
 end
 
 # Debye's uniform expansion for large ν: with s = √(ν² + z²) and p = ν/s,
@@ -222,7 +247,12 @@ end
 # w_ℓ = 2 - δ_ℓ0 and A = 1 for d = 2, and Q_ℓ = P_ℓ, w_ℓ = 2ℓ + 1 and A = √(π/(2z)) for
 # d = 3. With μ = (d - 2)/2, ∂_z [A e^{z(1 - c)} Ĩ_ν] = A e^{z(1 - c)} [Ĩ_{ν+1} + ((ν - μ)/z - c) Ĩ_ν].
 # |Q_ℓ| ≤ 1, so w_ℓ Ĩ_νℓ bounds each term; past ℓ + μ = √z the bounds fall faster than
-# geometrically, and the sum stops at the first one below 10⁻¹⁷ of their running sum.
+# geometrically, and the sum stops at the first one at most 10⁻¹⁷ of their running sum. It
+# stops for every finite z > 0 and finite γ, which `prepare_interaction` requires: at fixed z
+# the exponent of Debye's expansion falls without bound as ν grows, so Ĩ_ν(z) is zero from a
+# finite ν on, and a bound of zero meets the test at any running sum, also where the bounds
+# are subnormal and 10⁻¹⁷ of their sum rounds to zero (a strong coupling at small z). Where
+# every bound is zero the ratio is zero, a link of zero weight.
 function partial_wave_sum(dim::Int, γ::Float64, z::Float64, spread::Float64, derivative::Bool)
     μ = dim == 2 ? 0.0 : 0.5
     c = clamp(1 - spread / z, -1.0, 1.0)
@@ -236,7 +266,7 @@ function partial_wave_sum(dim::Int, γ::Float64, z::Float64, spread::Float64, de
         S += w * Q * I
         derivative && (dS += w * Q * (scaled_besseli(ν + 1, z) + ((ν - μ) / z - c) * I))
         magnitude += w * I
-        ℓ + μ >= sqrt(z) && w * I < 1.0e-17 * magnitude && break
+        ℓ + μ >= sqrt(z) && w * I <= 1.0e-17 * magnitude && break
         Qnext = dim == 2 ? (ℓ == 0 ? c : 2c * Q - Qprev) : ((2ℓ + 1) * c * Q - ℓ * Qprev) / (ℓ + 1)
         Q, Qprev = Qnext, Q
         ℓ += 1
@@ -267,11 +297,12 @@ function pair_action(U::InverseSquarePropagator, rr, rr′, dd, τ, λ)
     return F > 0 ? log(min(F, 1.0)) : -Inf
 end
 
-# ∂_τ ln(ρ/ρ₀) = (∂_z F/F) ∂z/∂τ with z = |r||r′|/(4λτ) at fixed c, so ∂z/∂τ = -z/τ. A link
-# of zero weight is never sampled; its derivative is returned as 0.
+# ∂_τ ln(ρ/ρ₀) = (∂_z F/F) ∂z/∂τ with z = |r||r′|/(4λτ) at fixed c, so ∂z/∂τ = -z/τ. It is the
+# derivative of the action as `pair_action` evaluates it: 0 where the ratio is held at 1, and
+# 0 on a link of zero weight, which is never sampled.
 function pair_action_derivative(U::InverseSquarePropagator, rr, rr′, dd, τ, λ)
     F, dF = inverse_square_ratio(U, rr, rr′, dd, τ, λ, true)
-    F > 0 || return 0.0
+    0 < F <= 1 || return 0.0
     z, _ = partial_wave_arguments(rr, rr′, dd, 2λ * τ)
     return -(z / τ) * dF / F
 end

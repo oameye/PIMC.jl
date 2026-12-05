@@ -2733,9 +2733,12 @@ I′_ν = I_{ν+1} + (ν/z) I_ν, ∂_z[(z/2)^{-μ} e^{z(1 - c)} Ĩ_ν] = (z/2)^
 equally spaced, so neither a recurrence in ℓ nor a generating function sums them. The sum is
 evaluated directly. |C_ℓ^μ(c)| ≤ C_ℓ^μ(1) for μ ≥ 0, so wℓ Ĩ_{νℓ} bounds each term (wℓ the
 degeneracy weight), and Ĩ_ν ≈ e^{-ν²/(2z)}/√(2πz) for ν² ≪ z² falls faster than wℓ grows once
-ℓ + μ > √z. The sum stops at the first term past that point whose bound is below 10⁻¹⁷ of the
-summed bounds, about 9√z terms for large z. At z = 245 a pair link costs 12 μs, at z ≈ 10
-about 3 μs, against 0.1 μs in one dimension.
+ℓ + μ > √z. The sum stops at the first term past that point whose bound is at most 10⁻¹⁷ of
+the summed bounds, about 9√z terms for large z. At a fixed z, Ĩ_ν(z) underflows to zero at a
+finite ν, so the sum also ends where the bounds are subnormal and 10⁻¹⁷ of their sum rounds
+to zero, as for a strong coupling near contact (γ = 10⁴ and z = 0.05, where
+Ĩ_{ν₀} = 6·10⁻³¹⁹); where every bound is zero the ratio is zero, a link of zero weight. At
+z = 245 a pair link costs 12 μs, at z ≈ 10 about 3 μs, against 0.1 μs in one dimension.
 
 **Accuracy.** For c < 0 the terms alternate and their sum cancels: the summed bounds are
 e^{z(1 - c)} times the result's scale, so ρ/ρ₀ carries an absolute error of about
@@ -2743,14 +2746,14 @@ e^{z(1 - c)} times the result's scale, so ρ/ρ₀ carries an absolute error of 
 z(1 - c) ≤ dd/(4σ), and the error of ρ = ρ₀ (ρ/ρ₀) is at most ε (4πσ)^{-d/2}
 e^{-(|r| - |r′|)²/(4σ)}: about 10⁻¹⁵ of the free peak on any link. Where the rounding exceeds
 the true ratio, the evaluated one may fall to zero or below, and the link gets zero weight
-(its true weight is below that error); a ratio rounded above 1 is set to 1. The same
+(its true weight is below that error); a ratio rounded above 1 is set to 1, and its
+τ-derivative to 0, the derivative of the action as evaluated. The same
 deterministic function serves every move in both directions, so detailed balance holds
 exactly for the evaluated weight. A link through contact between separations of 9.5√σ and
 8.9√σ on opposite sides (z = 42, c = -1) is such a link; its free weight is e⁻⁸⁴ of the peak.
 
-**Modified Bessel function.** Ĩ_ν(z) for ν ≥ 0, z > 0 is computed from Base alone, in three
-regions chosen against the power series in 512-bit arithmetic over 0 ≤ ν ≤ 120 and
-10⁻⁴ ≤ z ≤ 1000:
+**Modified Bessel function.** Ĩ_ν(z) for ν ≥ 0, z > 0 is computed from Base alone, in four
+regions chosen against the power series in 512-bit arithmetic:
 
 - ν ≥ 15: Debye's uniform expansion, Ĩ_ν(z) = exp(ν²/(s + z) + ν ln(z/(ν + s)))
   Σ_{k≤15} u_k(p)/ν^k /√(2πs), s = √(ν² + z²), p = ν/s, with the polynomials u_k from their
@@ -2758,20 +2761,29 @@ regions chosen against the power series in 512-bit arithmetic over 0 ≤ ν ≤ 
   less beyond;
 - ν < 15, z > 40: Hankel's expansion Σ_k (-1)^k a_k(ν) z^{-k}/√(2πz), summed past its largest
   term (at most e^{ν²/(2z)} < 17 times the result) until the terms fall below 10⁻¹⁷;
-- ν < 15, z ≤ 40: Miller's backward recurrence over the orders k + m, m = ν - ⌊ν⌋, from
+- ν < 15, z < 10⁻⁴: the first two terms of the power series,
+  (z/2)^ν e⁻ᶻ [1 + (z/2)²/(ν + 1)]/Γ(1 + ν), whose omitted terms are below 2·10⁻¹⁸ of the sum.
+  There the values of Miller's recurrence grow by 2(k + m)/z per order: it loses accuracy
+  (6·10⁻¹⁴ relative at z = 10⁻¹²) and overflows near z = 10⁻⁶⁰;
+- ν < 15, 10⁻⁴ ≤ z ≤ 40: Miller's backward recurrence over the orders k + m, m = ν - ⌊ν⌋, from
   k = ⌊ν⌋ + ⌈z⌉ + 20, normalised by the Gegenbauer expansion of eᶻ at c = 1,
   Σ_k b_k I_{k+m}(z) = eᶻ (z/2)^m/Γ(1 + m), b₀ = 1, b_k = 2(k + m) Γ(k + 2m)/(k! Γ(1 + 2m)),
   whose terms are all positive. 1/Γ(1 + m) on [0, 1] is a Chebyshev series of 17 terms.
 
-The largest relative error is 4·10⁻¹⁴, from the rounding of the Debye exponent where Ĩ_ν is
-below e⁻²⁰; relative to the scale 1/√(2πz) of Ĩ₀ every value is within 1.5·10⁻¹⁵.
+Measured over 0 ≤ ν ≤ 1000 and z from the smallest subnormal number to 1000, every value is
+within 5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀, which is the error that enters the propagator.
+Below ν = 15 the relative error is within 10⁻¹⁴. From ν = 15 on, the exponent of the Debye
+expansion, up to about 700 in magnitude near underflow, carries a rounding error of a few
+10⁻¹⁶ of itself: the relative error is within 4·10⁻¹⁴ down to e⁻⁵⁰/√(2πz) and within
+2.5·10⁻¹³ down to underflow.
 
 **Periodic box.** The pair link is read against the nearest image of contact (§1, §18), and
 the other images of contact are left out. For a contact interaction those carry a weight
 below exp(-L²/(8σ)); for g/r² they also carry the tail g/|r - nL|², which is not small. The
 sampled interaction is therefore g/r² of the minimum-image separation, not its periodic sum
 (in one dimension the sum is the Sutherland potential g(π/L)²/sin²(πx/L)). The tests use a
-trap, where the box does not enter.
+trap, where the box does not enter, so the reading of a link past the antipode in two and
+three dimensions has no exact test with this interaction (ADR 0059).
 
 **Exact finite-M reference.** In a harmonic trap V = r²/2 at λ = 1/2 the weight of two
 particles factorises into a centre-of-mass ring polymer and a relative chain with kernel
@@ -2788,13 +2800,20 @@ have E = ω(N/2 + α N(N - 1)/2 + Σⱼ j nⱼ) (the excitations of N free boson
 j = 1..N); for N > 2 the pair product is not exact at finite τ.
 
 **Validated by** `test/system/inverse_square.jl`: Ĩ_ν against the power series in 512-bit
-arithmetic on both sides of every region boundary (4·10⁻¹⁴ relative, 1.5·10⁻¹⁵ of the
-scale); the partial waves ℓ ≤ 2 of the pair action, projected out by Gauss-Legendre
-quadrature of the package's own `pair_action` over angle and radius, against the eigenvalues
-t^{2n + νℓ + 1} to 10⁻¹⁰ in one, two and three dimensions, at γ from 0.05 to 20 and τ from 0.05
-to 0.2 (to 10⁻¹⁴ on finer grids); the three-dimensional free sum (γ = 10⁻²⁰) on links of
-every direction up to z = 125, within 10⁻¹⁴ of the free peak; u ≤ 0 and `-Inf` at contact;
-the one-dimensional crossing link of zero weight and the hard core at γ → 0; the derivative
+arithmetic on both sides of every region boundary (5·10⁻¹⁴ relative, 2·10⁻¹⁵ of the scale),
+and down to the smallest subnormal z and up to ν = 1000 (the bounds above); the partial waves
+ℓ ≤ 2 of the pair action, projected out by Gauss-Legendre quadrature of the package's own
+`pair_action` over angle and radius, against the eigenvalues t^{2n + νℓ + 1} to 10⁻¹⁰ in one,
+two and three dimensions, at γ from 0.05 to 20 and τ from 0.05 to 0.2 (to 10⁻¹⁴ on finer
+grids); the sum in two and three dimensions at γ = 1 against the same sum in 512-bit
+arithmetic on links of every direction up to z = 125, within 10⁻¹⁴ of the free peak (the
+ratio is at most 0.996 wherever that tolerance is below 1, so the clamp to 1 hides no excess
+of the sum beyond it on all but the longest backward links); the action strictly negative and
+strictly falling with g on links where the evaluation error is below 10⁻⁶, and `-Inf` at
+contact; the one-dimensional crossing link of zero weight, the closed form
+1 + e⁻²ᶻ - (1 - e⁻²ᶻ)/z of the Calogero pair at α = 2 (ν = 3/2), and the hard core at γ → 0;
+at γ = 10⁴ near contact, the sum of subnormal waves against the 512-bit sum, a link where
+every wave underflows at zero weight, and the placement of 32 particles; the derivative
 against a central difference in τ. `test/scenarios/inverse_square_pair.jl`: two particles
 in a trap at β = 1, M = 4 against the exact finite-M energy and exchange, in one dimension at
 α = 2 (canonical and worm moves, exchange exactly 0), in two and three at γ = 1 (canonical

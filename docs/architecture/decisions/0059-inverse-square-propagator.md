@@ -9,27 +9,33 @@ of ADR 0034) had exact cases in one dimension only (`LiebLinigerInteraction`) an
 approximation in two (`ContactPropagator`). The repulsive inverse-square potential g/r² has
 an exact relative propagator in every dimension: wave ℓ is the free radial propagator with its
 Bessel order ℓ + (d - 2)/2 raised to νℓ = √((ℓ + (d - 2)/2)² + γ), γ = g/(2λ)
-(derivations §19). Its main role is an exact test case for the machinery in two and three
-dimensions, so accuracy and a clear error statement matter more than speed. Three choices had
-real alternatives: how to sum the partial waves, where the Bessel functions come from, and
-what the one-dimensional case is.
+(derivations §19). Its main role is an exact test case for pair propagators in two and three
+dimensions: the pair action, the relative link of a trapped pair and the acceptance of the
+moves (its limit, the periodic box, is under Consequences). Accuracy and a clear error
+statement matter more than speed. Three choices had real alternatives: how to sum the partial
+waves, where the Bessel functions come from, and what the one-dimensional case is.
 
 ## Decision
 
 - **Direct partial-wave sum.** In two and three dimensions the pair action is the logarithm of
   A e^{z(1 - c)} Σ_ℓ wℓ Qℓ(c) Ĩ_{νℓ}(z), Qℓ the Chebyshev or Legendre polynomial, summed term by
-  term until the bounds wℓ Ĩ_{νℓ} fall below 10⁻¹⁷ of their sum past ℓ + μ = √z (about 9√z
-  terms). In one dimension the even and odd waves share the order ν = √(1/4 + γ) and the sum
+  term until the bounds wℓ Ĩ_{νℓ} fall to 10⁻¹⁷ of their sum past ℓ + μ = √z (about 9√z
+  terms) or underflow to zero, which ends the sum for every z, also where the bounds are
+  subnormal. In one dimension the even and odd waves share the order ν = √(1/4 + γ) and the sum
   closes: ρ/ρ₀ = √(2πz) e⁻ᶻ I_ν(z) on one side of contact.
 - **Bessel functions from Base.** `scaled_besseli(ν, z)` = e⁻ᶻ I_ν(z) uses Debye's uniform
-  expansion for ν ≥ 15, Hankel's expansion for z > 40, and Miller's backward recurrence
-  normalised by the Gegenbauer expansion of eᶻ below. Measured against the power series in
-  512-bit arithmetic it is accurate to 4·10⁻¹⁴ relative and to 1.5·10⁻¹⁵ of 1/√(2πz). It is
-  `public`, so that the test checks it directly.
+  expansion for ν ≥ 15, Hankel's expansion for z > 40, two terms of the power series for
+  z < 10⁻⁴, where Miller's recurrence overflows near z = 10⁻⁶⁰, and Miller's backward
+  recurrence normalised by the Gegenbauer expansion of eᶻ between. Measured against the power
+  series in 512-bit arithmetic for ν ≤ 1000 and z from the smallest subnormal number to 1000,
+  it is within 5·10⁻¹⁵ of 1/√(2πz), the error that enters the propagator; the relative error
+  is within 10⁻¹⁴ below ν = 15 and grows to 2.5·10⁻¹³ near underflow above it. It is `public`,
+  so that the test checks it directly.
 - **Error statement.** For backward links the sum cancels, and ρ/ρ₀ carries an absolute error
   of about 10⁻¹⁵ e^{z(1 - c)}; since z(1 - c) ≤ |r - r′|²/(4σ), the propagator is off by at most
   about 10⁻¹⁵ of the free peak on any link. The ratio is kept in [0, 1], where the repulsion
-  holds it; a link whose ratio rounds to zero or below gets zero weight. The evaluation is one
+  holds it; a link whose ratio rounds to zero or below gets zero weight. The τ-derivative is
+  that of the action as evaluated, 0 where the ratio is held at 1. The evaluation is one
   deterministic function, so detailed balance holds exactly for the evaluated weight.
 - **Two types.** The user writes `InverseSquareInteraction(g)`; `prepare_interaction` returns
   `InverseSquarePropagator(g, dim)`, since the pair action receives squared lengths only and
@@ -78,6 +84,13 @@ Considered and not adopted:
 - A pair link costs about 0.1 μs in one dimension and 1 to 12 μs in two and three (z from
   0.5 to 250), against 0.1 μs for the contact table. Pairs are not pruned: the interaction
   has no finite range.
+- Every exact test is in a harmonic trap at L = 12, where the relative coordinate stays far
+  from the antipode. The reading of a pair link past the antipode in two and three dimensions
+  (`link_geometry`) has no exact finite-M test with this interaction: the kernel of a
+  reference must integrate the joint reading over the link of the second particle, O(n^{3d})
+  evaluations on a grid of n points per axis, and was not built. That reading is checked by
+  the geometric tests of `link_geometry` in every dimension, and against exact finite-M
+  results on the one-dimensional rings of §18 only.
 - Two workloads, `calogero_N4_M16` (worm moves, one dimension) and `inverse_square_N3_M8`
   (canonical moves, three dimensions), put the interaction under the golden, inference,
   allocation, trim and benchmark checks.

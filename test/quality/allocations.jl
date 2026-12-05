@@ -30,8 +30,8 @@ end
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
     end
-    # the three regions of the Bessel function of the inverse-square pair action
-    for (ν, z) in ((1.3, 2.0), (1.3, 80.0), (20.0, 5.0))
+    # the four regions of the Bessel function of the inverse-square pair action
+    for (ν, z) in ((1.3, 2.0), (1.3, 80.0), (20.0, 5.0), (1.3, 1.0e-6))
         @test (@test_noalloc PIMC.scaled_besseli(ν, z); true)
     end
 end
