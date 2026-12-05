@@ -34,5 +34,11 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
         SUITE["Kernels"]["pair_action_derivative"][label] =
             @benchmarkable pair_action_derivative($U, 0.5, 0.6, 0.02, 0.1, 0.5) seconds = 1
     end
+    # the tricubic lookup of a squared pair action: helium in kelvin and ångström, a link
+    # between radii of 2.4 and 2.6 Å through an angle of 33°
+    helium = prepare_interaction(PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 40, nangle = 16, nsquare = 8), 3, 0.025, 6.0596)
+    SUITE["Kernels"]["pair_action"]["PairPotentialPropagator"] = @benchmarkable pair_action($helium, 6.0, 7.0, 2.0, 0.025, 6.0596) seconds = 1
+    SUITE["Kernels"]["pair_action_derivative"]["PairPotentialPropagator"] =
+        @benchmarkable pair_action_derivative($helium, 6.0, 7.0, 2.0, 0.025, 6.0596) seconds = 1
     return SUITE
 end

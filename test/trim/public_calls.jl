@@ -9,7 +9,7 @@ using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_nume
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator,
-    is_pair_propagator
+    is_pair_propagator, pair_potential, core_radius
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -88,9 +88,14 @@ end
 
 # Every combination of potential, interaction and action that `System` accepts, with the
 # default move sets. The box of 8 holds four periods of the lattice, six cloud sizes of the
-# trap on each side and twice the range of the contact table.
+# trap on each side and twice the range of the contact and the pair-potential tables (a
+# coarse table of the helium potential, which is a potential like any other here).
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0), HardRodInteraction(0.3), InverseSquareInteraction(1.0))
+squared = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4)
+interactions = (
+    NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0), HardRodInteraction(0.3), InverseSquareInteraction(1.0),
+    squared,
+)
 for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
     dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
     s = try
@@ -137,9 +142,10 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
 PIMC.scaled_besseli(1.3, 2.0)
+pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 for U in (
         NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0),
-        HardRodInteraction(0.3), prepare_interaction(InverseSquareInteraction(1.0), 2, 0.1, 0.5),
+        HardRodInteraction(0.3), prepare_interaction(InverseSquareInteraction(1.0), 2, 0.1, 0.5), prepare_interaction(squared, 2, 0.1, 0.5),
     )
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
@@ -160,7 +166,10 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1
         has_hessian(V) && hessian!(H, V, bead)
     end
 end
-for (U, dim) in ((NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1), (HardRodInteraction(0.3), 1), (InverseSquareInteraction(1.0), 3))
+for (U, dim) in (
+        (NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1),
+        (HardRodInteraction(0.3), 1), (InverseSquareInteraction(1.0), 3), (squared, 3),
+    )
     prepared = prepare_interaction(U, dim, 0.1, 0.5)
     prepare_interaction(prepared, dim, 0.1, 0.5)
     interaction_range(U), is_exact_propagator(U), is_pair_propagator(U), has_virial(U)

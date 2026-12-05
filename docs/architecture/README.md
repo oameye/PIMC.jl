@@ -18,6 +18,7 @@ each under the file that defines it. Both are review rules.
 | `potentials.jl` | external one-body potentials (extension point) | `AbstractPotential`, `NoPotential`, `HarmonicTrap`, `OpticalLattice`, `lattice_angles`, `potential`, `virial`, `potential_and_gradient!`, `hessian!`, `is_confining`, `cloud_size`, `check_dimension`, `periods` |
 | `interactions.jl` | pair propagators (extension point) | `AbstractInteraction`, `NoInteraction`, `HarmonicInteraction`, `ContactInteraction`, `LiebLinigerInteraction`, `HardRodInteraction`, `pair_action`, `pair_action_derivative`, `pair_virial`, `link_geometry`, `interaction_range`, `has_virial`, `is_exact_propagator`, `is_pair_propagator`, `prepare_interaction`, `ContactPropagator` |
 | `inverse_square.jl` | the inverse-square interaction g/r², its exact pair propagator in one, two and three dimensions, and the scaled Bessel function it sums | `InverseSquareInteraction`, `InverseSquarePropagator`, `scaled_besseli` |
+| `pair_potentials.jl` | isotropic pair potentials (extension point) and their pair action by matrix squaring, tabulated when a system is built | `AbstractPairPotential`, `pair_potential`, `core_radius`, `AzizPotential`, `PairPotentialInteraction`, `PairPotentialPropagator` |
 | `system.jl` | the configuration and every write to it; `positions` and `permutation` are read-only views | `System`, `nparticles`, `nslices`, `timestep`, `rng_seed`, `positions`, `permutation`, `check_invariants`, `Sector`, `sector`, `worm_head`, `worm_tail`, `worm_gap` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_rate`, `attempts` |
@@ -25,18 +26,21 @@ each under the file that defines it. Both are review rules.
 | `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!`, `Until`, `to_sector!` |
 
 ```
-potentials ─────┐
-interactions ───┼──► system ──► pruning ──┬──► moves ─────────┬──► run
-inverse_square ─┤                         └──► observables ◄──┤
-geometry ───────┘                                             │
-accumulator ──────────────────────────────────────────────────┘ (observables only)
+potentials ─────────────────────────┐
+interactions ─┬─────────────────────┤
+              ├──► inverse_square ──┤
+              └──► pair_potentials ─┼──► system ──► pruning ──┬──► moves ─────────┬──► run
+geometry ───────────────────────────┘                         └──► observables ◄──┤
+accumulator ──────────────────────────────────────────────────────────────────────┘ (observables only)
 ```
 
-`system.jl` uses geometry, potentials and interactions; `inverse_square.jl` implements the
-interface of `interactions.jl` for one interaction. `observables.jl` also uses the
-accumulator and the pruning queries. Moves and measurements read the configuration and use
-none of each other's names; only `system.jl` writes the
-configuration, and the driver `run.jl` is the only file that knows both.
+`inverse_square.jl` and `pair_potentials.jl` implement the interface of `interactions.jl`,
+one for the inverse-square interaction and one for a squared pair potential, and
+`system.jl` reaches both through that interface only. `system.jl` uses geometry, potentials
+and interactions; `observables.jl` also uses the accumulator and the pruning queries. Moves
+and measurements read the configuration and use none of each other's names; only
+`system.jl` writes the configuration, and the driver `run.jl` is the only file that knows
+both.
 
 ## State ownership
 

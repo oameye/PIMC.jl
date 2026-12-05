@@ -26,6 +26,7 @@ end
     for U in (
             NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5),
             LiebLinigerInteraction(2.0), HardRodInteraction(0.3), (prepare_interaction(InverseSquareInteraction(1.0), d, 0.1, 0.5) for d in 1:3)...,
+            (prepare_interaction(PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4), d, 0.1, 0.5) for d in 1:3)...,
         )
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
