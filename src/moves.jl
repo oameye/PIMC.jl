@@ -1317,15 +1317,18 @@ default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 default_gap(s::System) = is_confining(s.potential) ? s.M ÷ 2 : s.M - 1
 
 # Selection weight of a move on a window of beads relative to Displace, which moves all M
-# beads of a cycle in one attempt. max(1, M/4) is the largest weight that lost efficiency in
-# no measured system (docs/derivations.md §2).
-local_weight(s::System) = max(1.0, s.M / 4)
+# beads of a cycle in one attempt. Against max(1, M/4), max(1, M/2) gains a factor of 1.04 to
+# 1.29 in the energy error² at fixed time on the measured lattices, contact gases and
+# many-particle traps, except two rows within their errors of one, and loses at most 8 % on
+# few-particle systems, where Displace carries the decorrelation; heavier weights lose more
+# there (docs/derivations.md §2, ADR 0048).
+local_weight(s::System) = max(1.0, s.M / 2)
 
 """
     canonical_moves(s::System) -> (Displace, Reshape, Permute)
 
 A fresh set of the canonical moves with sizes and weights taken from `s`: a displacement of
-one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/4)
+one thermal wavelength √(2λβ), windows of a quarter of the worldline, and max(1, M/2)
 attempts of each window move per displacement. [`thermalise!`](@ref) tunes the sizes of `Displace` and
 `Reshape` from there.
 
@@ -1341,7 +1344,7 @@ more than 10⁸ steps to remove all defects (doubly occupied sites and atoms bet
 chain that has removed them does not create the thermal defects of equilibrium either, so
 even its energy is biased: E/N lies 0.004 to 0.008 below the worm value there. For those 31
 bosons [`worm_moves`](@ref) relax the occupation with an autocorrelation time of about 10⁵
-steps; they do not move a single particle between such wells either (0 to 2 hops in 4·10⁶
+steps; they do not move a single particle between such wells either (0 to 6 hops in 4·10⁶
 steps). See docs/architecture/decisions/0053-canonical-moves-deep-lattice.md.
 """
 function canonical_moves(s::System)

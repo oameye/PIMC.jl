@@ -156,74 +156,79 @@ respect to π, so it satisfies it too.
 
 Any positive weights give the same stationary distribution, so they are chosen for
 efficiency. `Displace` moves all M beads of a cycle, while `Reshape`, `Permute` and the worm
-moves act on a window. The default sets give each window move max(1, M/4) attempts per
-displacement. This rule is empirical. The quantity measured is the gain
+moves act on a window. The default sets give each window move max(1, M/2) attempts per
+displacement. This rule is empirical (ADR 0048). The quantity measured is the cost
 
-    gain(k) = (σ_E² t at equal weights) / (σ_E² t with every window move at weight k),
+    cost = ⟨σ²⟩ S × (time per step),
 
-where σ_E is the error of the energy and t the CPU time, so a gain above one means weight k
-reaches a given error sooner. Canonical default moves, default sizes:
+where ⟨σ²⟩ is the mean over replicas of the squared error (`estimate`) of a chain of S steps,
+for the energy and for the exchange fraction (`PermutationCycles`). Each configuration runs
+192 replicas, each thermalised for 10⁵ steps with the weights under test and measured for
+S = 2·10⁵ steps; the time per step is measured separately on one thread, the weights of one
+system alternated, as the minimum over rounds. The gain of a weight is the cost at the
+previous rule max(1, M/4) divided by its own, so a gain above one reaches a given error
+sooner. Gains of every window move at weight M/2 and M, energy / exchange fraction, with
+bootstrap errors that include the spread of two timings:
 
-| system | M | k = 2 | 4 | 8 | 16 | 32 | 64 |
-|---|---|---|---|---|---|---|---|
-| trap, N = 1, β = 1 | 10 | 1.07 | 1.10 | 0.93 | 0.95 | 0.87 | 0.72 |
-| | 40 | 1.58 | 1.53 | 1.57 | 1.58 | 1.63 | 1.63 |
-| trap, harmonic pair, N = 2, β = 1 | 10 | 1.06 | 1.03 | 0.87 | 0.81 | 0.69 | 0.72 |
-| | 40 | 1.00 | 1.15 | 1.19 | 1.26 | 1.07 | 1.08 |
-| free, N = 4, β = 1, L = 4 | 16 | 1.06 | 1.25 | 1.43 | 1.38 | 1.34 | 1.36 |
-| trap, harmonic pair, N = 4, β = 4 | 8 | 1.04 | 1.19 | 1.12 | 1.05 | 1.02 | 0.99 |
-| | 16 | 1.15 | 1.35 | 1.25 | 1.30 | 1.42 | 1.41 |
-| | 32 | 1.23 | 1.45 | 1.36 | 1.42 | 1.52 | 1.40 |
-| | 64 | 1.33 | 1.52 | 1.66 | 1.61 | 1.54 | 1.53 |
-| | 128 | 1.25 | 1.37 | 1.46 | 1.57 | 1.79 | 1.65 |
-| trap, contact, N = 8, β = 2 | 10 | 1.68 | 1.78 | 1.85 | 2.14 | 1.88 | 1.94 |
-| | 20 | 1.48 | 1.84 | 1.92 | 2.03 | 2.27 | 2.33 |
-| | 40 | 1.51 | 1.64 | 2.05 | 1.68 | 2.12 | 2.17 |
-| square lattice, N = 16, β = 4 | 25 | 1.45 | 2.47 | 3.42 | 4.33 | 5.26 | 4.99 |
-| | 50 | 1.64 | 2.71 | 3.86 | 4.20 | 4.71 | 5.76 |
-| | 100 | 1.66 | 2.64 | 3.88 | 4.98 | 5.36 | 4.90 |
+| system | set | M | M/2 | M |
+|---|---|---|---|---|
+| trap, N = 1, β = 1 | canonical | 10 | 0.96(1) / - | 0.89(1) / - |
+| | | 40 | 0.99(3) / - | 0.99(2) / - |
+| trap, harmonic pair, N = 2, β = 1 | canonical | 10 | 0.97(2) / 0.99(2) | 0.91(2) / 0.97(1) |
+| | | 40 | 0.97(2) / 0.97(2) | 0.96(2) / 0.94(2) |
+| free, N = 4, β = 1, L = 4 | canonical | 16 | 1.01(2) / 0.92(2) | 1.03(2) / 0.83(1) |
+| trap, harmonic pair, N = 4, β = 4 | canonical | 16 | 1.08(2) / 1.09(2) | 1.09(2) / 1.11(2) |
+| | | 64 | 0.97(4) / 0.99(4) | 1.01(4) / 1.02(4) |
+| | worm | 16 | 1.06(2) / 1.09(2) | 1.15(2) / 1.21(3) |
+| | | 64 | 1.05(3) / 1.03(3) | 1.09(2) / 1.06(2) |
+| trap, harmonic pair, N = 24, β = 4 | worm | 16 | 1.27(3) / 1.29(3) | 1.61(4) / 1.65(5) |
+| trap, contact, N = 8, β = 2 | canonical | 10 | 1.19(2) / 1.15(2) | 1.27(2) / 1.23(2) |
+| | | 20 | 1.12(2) / 1.09(2) | 1.19(2) / 1.14(2) |
+| | | 40 | 1.04(2) / 1.05(2) | 1.13(2) / 1.12(3) |
+| | worm | 20 | 1.08(2) / 1.07(2) | 1.17(2) / 1.15(2) |
+| | | 40 | 1.01(2) / 0.98(2) | 0.97(4) / 0.99(4) |
+| square lattice, N = 16, β = 4, L = 8 | canonical | 25 | 1.17(2) / 1.14(3) | 1.25(2) / 1.26(3) |
+| | | 50 | 1.09(5) / 1.07(5) | 1.23(3) / 1.19(4) |
+| | | 100 | 1.08(2) / 1.10(3) | 1.09(2) / 1.12(2) |
+| | worm | 25 | 1.18(2) / 1.20(3) | 1.28(3) / 1.33(3) |
+| | | 50 | 1.12(3) / 1.14(3) | 1.18(2) / 1.23(3) |
+| square lattice, N = 36, β = 4, L = 12 | worm | 25 | 1.29(3) / 1.27(3) | 1.38(3) / 1.37(3) |
+| ring lattice, N = 16, β = 4, L = 10 | canonical | 50 | 1.09(2) / 1.07(3) | 1.15(2) / 1.13(2) |
+| | worm | 50 | 1.17(2) / 1.05(3) | 1.23(2) / 1.14(2) |
 
-Each entry is the geometric mean over seeds (six for the first three systems, four for the
-others) of runs of 1.5 s. The relative error of an entry is 5 to 15 %, so neighbouring
-entries of a row are mostly indistinguishable. `benchmark/move_weights.jl` reproduces the
-table.
+The trap of one particle has no exchange. The lattices are `OpticalLattice(4.0, ·; scale =
+0.5)` with `lattice_angles(1)` (square) and `lattice_angles(25)` (ring).
 
 What the table supports:
 
-(i) Weighting the window moves up never loses for M ≥ 16, and the gain levels off instead
-of peaking: beyond k ≈ 4 in the trap and beyond k ≈ 16 on the lattice the entries of a row
-agree within their errors.
+(i) The cost in steps hardly depends on the weight above M/4: from M/4 to 4M it falls by
+at most 10 % on every lattice, contact gas and many-particle trap. The gain comes from the
+time per step. A displacement of a cycle costs 3 to 5 times a window move on the contact gas
+and the lattices, where cycles are long and every bead has neighbours, and 1 to 2 times in the
+small traps, so shifting attempts to the window moves saves up to 38 % of the time per step.
+Equal weights (k = 1, scanned but not tabulated) cost 1.4 to 4.1 times as much as M/4 in the
+energy on the contact gases and lattices with the canonical set.
 
-(ii) The level of the plateau is set by the system, not by M: about 1.5 for the harmonic
-systems, 2 for the contact gas and 5 for the lattice.
+(ii) Where `Displace` carries the decorrelation, heavier weights lose in steps. In the small
+traps at M = 10 the energy cost rises from 171 to 251 (one particle) and from 521 to 674 (two)
+between k = M/4 and 4M; the free gas of four particles loses in the exchange fraction from
+k = M/2 on.
 
-(iii) At M = 10 the two smallest systems lose from k = 8 on. Their windows are two beads
-long, so a window move changes one bead and many of them do less than one displacement.
+(iii) M/2 gains on every lattice, contact gas and many-particle trap except the two rows at
+M = 64 and M = 40 that are within their errors of one, and loses at most 8 % (free gas,
+exchange). M gains a further factor of 1.0 to 1.3 on most of those rows but loses up to 17 %
+on the free gas and 11 % in the smallest trap, and the canonical set relaxes the occupation of
+a deep lattice in about twice the steps it needs at M/2 (ADR 0048). The rule is max(1, M/2).
 
-The rule max(1, M/4) follows from (i) and (iii): it is the largest of the tested forms that
-loses in no row. A constant weight of 8 or more loses at M = 10, and a constant of 4 or less
-gives up a factor of two on the lattice. The rule is not optimal everywhere: on the lattice
-at M = 25 it gives a gain of about 3 where 5 is available. The table does not show that the
-best weight grows with M, and no cost argument is claimed for the rule: the default window
-is itself M/4 beads, so the cost of a window move relative to a displacement does not depend
-on M.
-
-For the worm set, on the trap with a harmonic pair interaction (N = 4, β = 4), four seeds
-of 1.5 s each:
-
-| M | energy: k = 2 | 4 | 8 | 16 | 32 | 64 | exchange fraction: k = 2 | 4 | 8 | 16 | 32 | 64 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 8 | 1.05 | 1.11 | 1.17 | 1.12 | 1.14 | 1.18 | 0.98 | 1.12 | 1.14 | 1.28 | 1.29 | 1.26 |
-| 16 | 1.13 | 1.24 | 1.23 | 1.38 | 1.40 | 1.47 | 1.24 | 1.40 | 1.39 | 1.60 | 1.52 | 1.59 |
-| 32 | 1.23 | 1.27 | 1.66 | 1.52 | 1.60 | 1.74 | 1.26 | 1.46 | 1.60 | 1.60 | 1.71 | 1.75 |
-| 64 | 1.30 | 1.43 | 1.53 | 1.51 | 1.75 | 1.61 | 1.18 | 1.53 | 1.53 | 1.83 | 1.71 | 1.48 |
-| 128 | 1.30 | 1.46 | 1.63 | 1.69 | 1.83 | 1.88 | 1.35 | 1.53 | 1.51 | 1.52 | 1.95 | 1.92 |
-
-The relative errors are 2 to 20 %. The picture is that of the harmonic systems with the
-canonical set: no entry loses, and the gain levels off between 1.5 and 1.9 from k ≈ 8 on. At
-its own k = M/4 the rule gains between 1.0 (M = 8) and 1.9 (M = 128) in both observables.
-The scan is of one system and varies the worm moves together, so separate weights per worm
-move are not resolved.
+Separate weights per worm move were scanned on the worm rows above, each move at half and
+twice the previous rule max(1, M/4) with the others at that rule. In steps, twice the weight
+of `Swap` lowers the exchange cost by 1.07 to 1.24 and raises the energy cost by 1.0 to 1.19
+on every row; twice the weight of `Reshape` does the reverse (energy 1.10 to 1.24, exchange
+0.82 to 0.86 times). Half the weight of `AdvanceRecede` lowers both costs in steps by 1.04 to
+1.14 and raises the time per step by 8 to 22 %, since it is the cheapest move. Twice the
+weight of `OpenClose` changes either cost by at most 8 %, and half of it raises the exchange
+cost by up to 1.25. No move gains in both observables at a fixed time, so all window moves of
+the worm set share one weight.
 
 The move sizes (the `Displace` step and the `Reshape` window) and the sector weight of
 `OpenClose` (§12.4) adapt only inside `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
