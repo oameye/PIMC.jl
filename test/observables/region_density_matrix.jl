@@ -11,7 +11,6 @@ using PIMC: observe!
 using LinearAlgebra: Symmetric, dot, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 """The upper triangle of the symmetric matrix `A` in column-major order."""
 upper(A) = [A[k, l] for l in axes(A, 2) for k in 1:l]
@@ -138,9 +137,8 @@ end
     build(seed) = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, Cells(nbins)),), seeds(base))
-    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), capacity)
-    P = [exp(β * μ * n) * Z[n + 1] for n in 0:capacity]
-    P ./= sum(P)
+    Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z, capacity)
+    P = grand_canonical_weights(Z, β, μ)
     N = sum(P[n + 1] * n for n in 0:capacity)
     exact = sum(P[n + 1] * n .* region_matrix_reference(y -> 0.0, β, M, L, λ, n, 1, cells(L, nbins)) for n in 1:capacity) ./ N
     compare_matrix("free ring, grand-canonical, μ = $μ", x, exact)

@@ -19,21 +19,12 @@
 # the head-tail displacement is taken in. On a head cycle of k particles c_q(g) is the Fourier
 # transform of the finite-M density matrix of the open chain, ρ(h, t; (kM - g)τ) with the
 # potential on its beads, averaged over k. test/moves/worm_head_tail.jl samples them.
+#
+# The references use `canonical_partition_functions` and `free_cycle` of references.jl, which
+# the including file loads.
 using LinearAlgebra: I, dot, tr
 using SpecialFunctions: erf
-
-"""
-Canonical partition functions `Z[n + 1] = Z_n` of n = 0..N ideal particles from the
-closed-cycle weights `z(k)`: Z_n = (1/n) Σ_{k=1}^n z_k Z_{n-k}, Z_0 = 1.
-"""
-function canonical_partition_functions(z, N)
-    Z = zeros(N + 1)
-    Z[1] = 1.0
-    for n in 1:N
-        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
-    end
-    return Z
-end
+include(joinpath(@__DIR__, "replicas.jl"))
 
 """
 Weights `W[g, k] = W_k(g) Z_{N-k} / Z_N` of the G configurations of `N` ideal particles with
@@ -115,19 +106,18 @@ function ring_trap_head_tail(β, M, L, d, N; mbar, n = 240, harmonics = 2)
     return head_tail_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, (ℓ, q) -> cosine[ℓ, q], N; mbar, M, harmonics)
 end
 
-# Free particles on the torus: a closed cycle sums the momenta 2πm/L, an open chain of
+# Free particles on the torus: a closed cycle sums the momenta 2πm/L (`free_cycle`), an open chain of
 # image-summed links integrates to the volume whatever its length, and its end-to-end
 # displacement is distributed as ρ_T(ℓτ), whose Fourier coefficient is e^{-λℓτ(2πq/L)²}.
-free_closed_cycle(k, β, L, λ; mmax = 200) = sum(exp(-k * β * λ * (2π * m / L)^2) for m in (-mmax):mmax)
 free_cosine(ℓ, q, τ, L, λ) = exp(-λ * ℓ * τ * (2π * q / L)^2)
 
 function free_sector_probability(β, M, L, λ, d, N; kwargs...)
-    return sector_probability(k -> free_closed_cycle(k, β, L, λ)^d, ℓ -> L^d, N; λ, τ = β / M, d, M, kwargs...)
+    return sector_probability(k -> free_cycle(k, β, L, λ).z^d, ℓ -> L^d, N; λ, τ = β / M, d, M, kwargs...)
 end
 
 function free_head_tail(β, M, L, λ, d, N; mbar, harmonics = 2)
     τ = β / M
-    z(k) = free_closed_cycle(k, β, L, λ)^d
+    z(k) = free_cycle(k, β, L, λ).z^d
     return head_tail_reference(z, ℓ -> L^d, (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ), N; mbar, M, harmonics)
 end
 
@@ -227,7 +217,7 @@ end
 """Green's function of free bosons on the torus, as `ring_trap_greens_function`."""
 function free_greens_function(β, M, L, λ, d, N; mbar, nmax = 0)
     τ = β / M
-    z(k) = free_closed_cycle(k, β, L, λ)^d
+    z(k) = free_cycle(k, β, L, λ).z^d
     return greens_function_reference(z, ℓ -> L^d, N; mbar, M, volume = L^d, d, nmax, cosine = (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ))
 end
 
@@ -240,7 +230,7 @@ of a bin is a sum of error functions over the images.
 """
 function free_ring_density_matrix(β, M, L, λ, N; nbins, rmax, images = 6)
     τ = β / M
-    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), N)
+    Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z, N)
     Δ = rmax / nbins
     return map(1:nbins) do i
         a, b = (i - 1) * Δ, i * Δ
@@ -372,7 +362,7 @@ integrand is smooth, so the sum converges as the square of the steps.
 """
 function free_torus_density_matrix(β, M, L, λ, N; nbins, rmax, nr = 200, nθ = 720, images = 6)
     τ = β / M
-    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ)^2, N)
+    Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z^2, N)
     ρ1(u, t) = sum(exp(-(u + m * L)^2 / (4λ * t)) for m in (-images):images) / sqrt(4π * λ * t)
     Δ = rmax / nbins
     return map(1:nbins) do i
@@ -421,8 +411,8 @@ function g_fraction(build, moves; replicas = 24, samples = 40_000)
         end
         count / samples
     end
-    m = sum(means) / replicas
-    return m, sqrt(sum(abs2, means .- m) / (replicas - 1) / replicas)
+    μ, σ = replica_estimates(reshape(means, :, 1))
+    return only(μ), only(σ)
 end
 
 # One-body density matrix between regions (RegionDensityMatrix, docs/derivations.md §12.7).

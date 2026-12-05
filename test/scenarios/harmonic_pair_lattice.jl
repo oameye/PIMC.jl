@@ -10,22 +10,11 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
-
-"""V(x) = -depth cos²(πx/a): wells of the given depth at the multiples of the period `a`."""
-struct CosineLattice <: PIMC.AbstractPotential
-    depth::Float64
-    period::Float64
-end
-
-PIMC.potential(V::CosineLattice, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.period)^2
-# x·∇V with dV/dx = (π depth/a) sin(2πx/a)
-PIMC.virial(V::CosineLattice, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.period * sinpi(2 * x[1] / V.period)
-PIMC.check_dimension(::CosineLattice, dim::Int) =
-    dim == 1 ? nothing : throw(ArgumentError("CosineLattice is one-dimensional, got dim = $dim"))
+include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 
 const LATTICE = CosineLattice(6.0, 1.0)
 const κ, β, M, L, λ = 4.0, 1.0, 10, 4.0, 0.5
-const GRID = 48
+const GRID = 32
 exact_pair(; bosons, n = GRID) =
     pair_on_ring(x -> PIMC.potential(LATTICE, [x]), r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
 const EXACT = (distinguishable = exact_pair(; bosons = false), bosons = exact_pair(; bosons = true))
@@ -37,11 +26,12 @@ const EXACT = (distinguishable = exact_pair(; bosons = false), bosons = exact_pa
 end
 
 # The minimum-image separation has a kink at half the ring, where the pair weight is
-# exp(-βκL²/8) = 3·10⁻⁴, so the grid sums converge only to second order there. On the grid
-# used the remaining error is about 10⁻⁴ in ⟨r²⟩, a twentieth of its statistical error below.
+# exp(-βκL²/8) = 3·10⁻⁴, so the grid sums converge only to second order there, and
+# `pair_on_ring` extrapolates them in h². Grids of 32 and 40 points then agree to 3·10⁻⁷, far
+# below the statistical errors.
 @testset "Reference converges in the grid" begin
     for bosons in (false, true)
-        coarse, fine = exact_pair(; bosons, n = 40), bosons ? EXACT.bosons : EXACT.distinguishable
+        coarse, fine = exact_pair(; bosons, n = 24), bosons ? EXACT.bosons : EXACT.distinguishable
         @test coarse.energy ≈ fine.energy atol = 5.0e-5
         @test coarse.r2 ≈ fine.r2 atol = 1.0e-4
         @test coarse.exchange ≈ fine.exchange atol = 5.0e-5

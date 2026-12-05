@@ -1,5 +1,7 @@
 # Pair potentials defined through the public extension interface, and exact references for
-# `PairPotentialInteraction`, none of which evaluates the package's squaring.
+# `PairPotentialInteraction`, none of which evaluates the package's squaring. The references
+# use `richardson`, `relative_chain` and `mode_energy` of references.jl, which the including
+# file loads.
 using PIMC, LinearAlgebra
 using SpecialFunctions: besselix
 
@@ -89,8 +91,7 @@ function hard_core_trap_levels(a; dim, n, R = 12.0)
         r = [a + i * h for i in 1:m]
         return eigvals(SymTridiagonal(2 / h^2 .+ r .^ 2 ./ 4 .+ (dim - 1) * (dim - 3) ./ (4 .* r .^ 2), fill(-1 / h^2, m - 1)))[1:4]
     end
-    coarse, fine = levels(n), levels(2n + 1)   # h halves exactly
-    return (4fine .- coarse) ./ 3
+    return richardson(levels(2n + 1), levels(n))   # h halves exactly
 end
 
 """
@@ -109,8 +110,7 @@ The kernel has a kink at the core, so the radial sums are extrapolated in h² fr
 radii.
 """
 function swave_transfer_levels(U, τ; dim, a, R, n, ny)
-    coarse, fine = swave_levels(U, τ, dim, a, R, n, ny), swave_levels(U, τ, dim, a, R, 2n, ny)
-    return (4fine .- coarse) ./ 3
+    return richardson(swave_levels(U, τ, dim, a, R, 2n, ny), swave_levels(U, τ, dim, a, R, n, ny))
 end
 
 function swave_levels(U, τ, dim, a, R, n, ny)
@@ -195,29 +195,16 @@ grid sums are extrapolated in h² from n and 2n - 1 points.
 """
 function trapped_pair_transfer(prepare, β, M; n, X, bosons::Bool)
     λ = 0.5
-    τ, ϵ = β / M, 1.0e-4 * β / M
-    tables = Dict(t => prepare(t) for t in (τ - ϵ, τ, τ + ϵ))
-    function lnz(t, m)
-        U = tables[t]
-        x = range(-X, X; length = m)
-        h = step(x)
+    tables = Dict(β / M => prepare(β / M))
+    function kernel(t, x)
+        U = get!(() -> prepare(t), tables, t)
         σ = 2λ * t
-        K = [
-            h * exp(-t * (xi^2 + xj^2) / 8 - (xi - xj)^2 / (4σ) + PIMC.pair_action(U, xi^2, xj^2, (xi - xj)^2, t, λ)) / sqrt(4π * σ)
+        return [
+            step(x) * exp(-t * (xi^2 + xj^2) / 8 - (xi - xj)^2 / (4σ) + PIMC.pair_action(U, xi^2, xj^2, (xi - xj)^2, t, λ)) / sqrt(4π * σ)
                 for xi in x, xj in x
         ]
-        P = K^M
-        Z1 = sum(P[i, i] for i in 1:m)
-        Zx = bosons ? sum(P[i, m + 1 - i] for i in 1:m) : 0.0
-        return (; total = log(Z1 + Zx), exchange = Zx / (Z1 + Zx))
     end
-    function at(m)
-        relative = -(lnz(τ + ϵ, m).total - lnz(τ - ϵ, m).total) / (2ϵ * M)
-        return (; energy = relative, exchange = lnz(τ, m).exchange)
-    end
-    coarse, fine = at(n), at(2n - 1)
-    rel = map((a, b) -> (4b - a) / 3, coarse, fine)
-    return (; energy = rel.energy + mode_energy(periodic(M), τ, 1.0, M), exchange = rel.exchange)
+    return relative_chain(kernel, β, M; n, X, bosons)
 end
 
 """
@@ -250,8 +237,7 @@ function trapped_pair_transfer_3d(prepare, β, M; a, R, n, ny, lmax)
             bosons = -(hi.bosons - lo.bosons) / (2ϵ * M), exchange = lnz(τ, m).exchange,
         )
     end
-    coarse, fine = at(n), at(2n)
-    rel = map((c, f) -> (4f - c) / 3, coarse, fine)
+    rel = map(richardson, at(2n), at(n))
     centre = 3 * mode_energy(periodic(M), τ, 1.0, M)
     return (; distinguishable = rel.distinguishable + centre, bosons = rel.bosons + centre, exchange = rel.exchange)
 end

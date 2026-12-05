@@ -12,17 +12,15 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))
 
 const β, M, L, λ = 1.0, 20, 4.0, 0.5
 
 @testset "Bethe ansatz: the free and the hard-core limits" begin
     # g → 0: ideal bosons on the ring, from the cycle sums of references.jl
-    ks = [2π * m / L for m in -60:60]
-    z(k) = sum(exp(-k * β * λ * q^2) for q in ks)
-    ε(k) = k * sum(λ * q^2 * exp(-k * β * λ * q^2) for q in ks) / z(k)
-    @test ring_pair_energy(1.0e-9, β, L) ≈ ideal_bosons(z, ε, 2)[1] rtol = 1.0e-6
-    # g = Inf: two fermions with antiperiodic momenta, Z = (z(β)² - z(2β))/2
-    @test ring_pair_energy(Inf, β, L) ≈ tonks_ring_energy(2, β, L) rtol = 1.0e-10
+    @test ring_pair_energy(1.0e-9, β, L) ≈ free_bosons(β, L, λ, 1, 2)[1] rtol = 1.0e-6
+    # g = Inf: two fermions with antiperiodic momenta, rods of length 0 (test/helpers/hard_rods.jl)
+    @test ring_pair_energy(Inf, β, L) ≈ hard_rod_pair_energy(0.0, β, L) rtol = 1.0e-10
 end
 
 @testset "Two bosons on a ring, g = $g, $name moves" for g in (2.0, Inf), (name, build, seed) in
@@ -49,7 +47,7 @@ end
 @testset "Two hard-core bosons on a small hot ring, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 64), ("worm", worm_moves, 65))
     βh, Mh, Lh = 1.0, 4, 4.0
-    exact = tonks_ring_energy(2, βh, Lh)
+    exact = hard_rod_pair_energy(0.0, βh, Lh)
     s = System(NoPotential(), HardRodInteraction(0); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
     E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 16_000_000)
     @info "two hard-core bosons on a small hot ring, $name moves" exact energy = estimate(E)

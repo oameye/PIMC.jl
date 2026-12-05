@@ -14,16 +14,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
-
-"""V(x) = -depth cos²(πx/a): wells of the given depth at the multiples of the period `a`."""
-struct CosineLattice <: PIMC.AbstractPotential
-    depth::Float64
-    period::Float64
-end
-
-PIMC.potential(V::CosineLattice, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.period)^2
-PIMC.check_dimension(::CosineLattice, dim::Int) =
-    dim == 1 ? nothing : throw(ArgumentError("CosineLattice is one-dimensional, got dim = $dim"))
+include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 
 const L, λ, β, NBINS = 2.0, 0.5, 1.0, 8
 const CASES = (

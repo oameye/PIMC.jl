@@ -1,85 +1,171 @@
-# Exact finite-M reference for any potential on the torus, by the transfer matrix on a grid.
+# Exact finite-M references on the torus by the transfer matrix on a grid, for one particle
+# in any potential with either action, and for two particles on a ring.
 #
-# The sampled weight of one closed path is Π_j ρ_T(x_j, x_{j+1}; τ) exp(-τ V(x_j)) with ρ_T
+# The sampled weight of one closed path is Π_j ρ_T(x_j, x_{j+1}; τ) exp(-τ W_τ(x_j)) with ρ_T
 # the free propagator on the torus, the Gaussian summed over the periodic images of the
-# link, so
+# link (docs/derivations.md §1), and W_τ the potential term of the action: V for `Primitive`,
+# V + (τ²λ/12)|∇V|² for `TakahashiImada` (§17). Hence
 #
-#     Z_M = Tr T^M,   T(x, y) = e^{-τV(x)/2} ρ_T(x, y; τ) e^{-τV(y)/2}.
+#     Z_M = Tr T^M,   T(x, y) = e^{-τW_τ(x)/2} ρ_T(x, y; τ) e^{-τW_τ(y)/2}.
 #
 # On a regular grid of n points per coordinate the integrals over the beads become sums. The
 # integrand is smooth and periodic, so the sums converge faster than any power of the spacing
-# h once h is below the width √(2λτ) of a link; `transfer_matrix` is exact to rounding there.
+# h once h is below the width √(2λτ) of a link.
 #
 # The energy is the one `ThermodynamicEnergy` measures, -∂ ln Z/∂β at fixed M:
 #
 #     E = -(1/M) ∂_τ ln Z_M = -Tr(T^{M-1} ∂_τT)/Tr T^M,
-#     ∂_τT = -(V T + T V)/2 + e^{-τV/2} (∂_τρ_T) e^{-τV/2},
+#     ∂_τT = -(E T + T E)/2 + e^{-τW/2} (∂_τρ_T) e^{-τW/2},   E = ∂(τW_τ)/∂τ on the diagonal,
 #     ∂_τρ_T(Δ) = Σₙ ρ₀(Δ + nL) (-1/2τ + (Δ + nL)²/4λτ²) per coordinate,
 #
-# so the kinetic term of a link is its squared length averaged over the images, as in the
-# estimator. When a link cannot reach half the box only the nearest image contributes. The
-# sum is exact for a coarse link as well: the free particle then has the energy of the
+# with ∂(τW_τ)/∂τ = V for the primitive action and V + (τ²λ/4)|∇V|² for Takahashi-Imada. The
+# kinetic term of a link is its squared length averaged over the images, as in the estimator,
+# so the sum is exact for a coarse link as well: the free particle then has the energy of the
 # momentum sum for every M, which a nearest-image link would miss.
 #
-# The density of the beads is n(x) = T^M(x, x)/Z_M. T, ∂_τT and T^{M-1} are symmetric, so the
-# two traces are the Frobenius products Σ (T^{M-1})ᵢⱼ Tᵢⱼ and Σ (T^{M-1})ᵢⱼ (∂_τT)ᵢⱼ, and
-# T^M(xᵢ, xᵢ) is the product of column i of T^{M-1} with column i of T.
+# The bead density is n(x) = T^M(x, x)/Z_M. T, ∂_τT and T^{M-1} are symmetric, so each trace
+# is a Frobenius product and each diagonal element of T^M a column product.
 #
-# The coordinates need not be those of one particle in d dimensions: two distinguishable
-# particles on a ring are one point (x₁, x₂) of a two-dimensional torus whose potential is
-# V(x₁) + V(x₂) + U(x₁ - x₂), since the primitive pair action is -τ U per slice.
-using LinearAlgebra: Diagonal, dot, kron
-include(joinpath(@__DIR__, "torus_links.jl"))
+# A closed path of k particles in one permutation cycle is a ring of kM beads with the same
+# time step, so ideal bosons follow from z_k = Tr T^{kM} and its energy, k times the energy of
+# `transfer_matrix` at kM beads (`ideal_bosons` in references.jl).
+#
+# The coordinates need not be those of one particle: two particles on a ring are one point
+# (x₁, x₂) of a two-dimensional torus whose potential is V(x₁) + V(x₂) + U(x₁ - x₂), since
+# the primitive pair action is -τ U per slice (`pair_on_ring`).
+#
+# The functions here use `grand_canonical_weights` and `canonical_partition_functions` of
+# references.jl, which the including file loads.
+using PIMC: Primitive, TakahashiImada, potential, potential_and_gradient!
+using LinearAlgebra: Diagonal, dot, kron, mul!, transpose!
 
-# T, ∂_τT and T^{M-1} on the grid, with the grid axis.
-function transfer_operators(V, L, λ, τ, M; n, dim)
+"""Cell-centred grid of `n` points on [-L/2, L/2)."""
+grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
+
+"""
+    link_sum(f, L, λ, τ, n) -> Matrix
+
+One coordinate of the link on the grid of `n` points: entry (i, j) is the sum over the
+periodic images of ρ₀(X; τ) f(X) times the grid spacing, with X = x_j - x_i + image·L the
+displacement of the link from x_i to x_j. Images beyond `reach` have a weight below the
+smallest Float64.
+"""
+function link_sum(f, L, λ, τ, n)
+    x = grid_axis(L, n)
+    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)
+    K = zeros(n, n)
+    for j in 1:n, i in 1:n, image in (-reach):reach
+        X = x[j] - x[i] + image * L
+        K[i, j] += exp(-X^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x) * f(X)
+    end
+    return K
+end
+
+# ρ_T times the grid spacing, and its τ derivative.
+link_matrices(L, λ, τ, n) = (link_sum(X -> 1.0, L, λ, τ, n), link_sum(X -> -1 / 2τ + X^2 / (4λ * τ^2), L, λ, τ, n))
+
+"""
+    transfer_power(T, k, d, p) -> T^p
+
+The power `p ≥ 1` of the transfer matrix `T` = Diagonal(d) K Diagonal(d), with K = k for one
+coordinate and K = kron(k, k) for two, where `k` is the symmetric link of one coordinate.
+For two coordinates on n points each, T is n² × n², and a dense product costs O(n⁶); T^p is
+built instead by p - 1 products with T, each applying k to one coordinate at a time, O(n⁵).
+T^p is symmetric, so a product may return its transpose.
+"""
+function transfer_power(T, k, d, p)
+    p >= 1 || throw(ArgumentError("p must be at least 1"))
+    n = size(k, 1)
+    size(T, 1) == n && return T^p              # one coordinate: small and dense
+    P, Y = copy(T), similar(T)
+    for _ in 2:p
+        Y .= d .* P
+        mul!(reshape(P, n, :), k, reshape(Y, n, :))     # (1 ⊗ k) D P on the first coordinate
+        transpose!(Y, P)
+        mul!(reshape(P, :, n), reshape(Y, :, n), k)     # transposed, (k ⊗ 1) on the second
+        P .*= d'                                        # (D K D P)ᵀ = (T P)ᵀ
+    end
+    return P
+end
+
+# The potential `V`, a package potential or a function of the coordinate vector, at x.
+potential_at(V::PIMC.AbstractPotential, x) = potential(V, x)
+potential_at(V, x) = V(x)
+
+# W_τ(x) and ∂(τW_τ)/∂τ at one point. Takahashi-Imada needs the gradient of a package potential.
+bead_terms(::Primitive, V, x, τ, λ) = (v = potential_at(V, x); (v, v))
+function bead_terms(::TakahashiImada, V::PIMC.AbstractPotential, x, τ, λ)
+    g = zeros(length(x))
+    v = potential_and_gradient!(g, V, x)
+    G = sum(abs2, g)
+    return v + τ^2 * λ / 12 * G, v + τ^2 * λ / 4 * G
+end
+
+# The grid axis, T, ∂_τT, T^{M-1} and the link of one coordinate, in `dim` ∈ (1, 2)
+# coordinates, for the bead terms `terms(x) = (W_τ(x), ∂(τW_τ)/∂τ)`.
+function transfer_operators(terms, L, λ, τ, M; n, dim)
     x = grid_axis(L, n)
     k, dk = link_matrices(L, λ, τ, n)
     if dim == 1
         K, dK = k, dk
-        v = [V([a]) for a in x]
+        points = [[a] for a in x]
     elseif dim == 2
         # column-major: the first coordinate runs fastest, as in `kron(second, first)`
         K, dK = kron(k, k), kron(dk, k) + kron(k, dk)
-        v = [V([a, b]) for b in x for a in x]
+        points = [[a, b] for b in x for a in x]
     else
         throw(ArgumentError("dim must be 1 or 2"))
     end
-    D = Diagonal(exp.(-τ / 2 .* v))
-    T = D * K * D
-    dT = D * dK * D - (Diagonal(v) * T + T * Diagonal(v)) / 2
-    return x, T, dT, transfer_power(T, k, D.diag, M - 1)
+    bead = map(terms, points)
+    w, e = first.(bead), last.(bead)
+    d = exp.(-τ / 2 .* w)
+    T = d .* K .* d'
+    dT = d .* dK .* d' .- (e .* T .+ T .* e') ./ 2
+    return x, T, dT, transfer_power(T, k, d, M - 1)
 end
 
 """
-    transfer_matrix(V, L, λ, τ, M; n, dim) -> (; energy, axis, density)
+    transfer_matrix(V, L, λ, τ, M; n, dim, action = Primitive()) -> (; lnz, energy, axis, density)
 
-Exact energy and bead density of one closed path of `M` beads on the torus of side `L` in
-`dim` ∈ (1, 2) coordinates, for the potential `V(x::Vector{Float64})` and the primitive
-action with time step `τ`. `density` is normalised to integrate to one and is indexed
-`density[i₁, i₂]` on `axis`; `n` is the number of grid points per coordinate.
+ln Z_M, the exact energy and the bead density of one closed path of `M` beads on the torus of
+side `L` in `dim` ∈ (1, 2) coordinates, for the potential `V` (a package potential, or a
+function of the coordinate vector for the primitive action) and the action `action` with
+time step `τ`. `density` integrates to one and is indexed `density[i₁, i₂]` on `axis`; `n`
+is the number of grid points per coordinate.
 """
-function transfer_matrix(V, L, λ, τ, M; n, dim)
-    x, T, dT, P = transfer_operators(V, L, λ, τ, M; n, dim)
+function transfer_matrix(V, L, λ, τ, M; n, dim, action = Primitive())
+    x, T, dT, P = transfer_operators(p -> bead_terms(action, V, p, τ, λ), L, λ, τ, M; n, dim)
     Z = dot(P, T)
     density = [dot(view(P, :, i), view(T, :, i)) for i in axes(T, 2)] ./ (Z * step(x)^dim)
-    return (; energy = -dot(P, dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
+    return (; lnz = log(Z), energy = -dot(P, dT) / Z, axis = x, density = dim == 1 ? density : reshape(density, n, n))
 end
+
+"""Minimum-image representative of a coordinate difference on a ring of length `L`."""
+ring_separation(r, L) = r - L * round(r / L)
 
 """
     pair_on_ring(V, U, L, λ, τ, M; n, bosons) -> (; energy, r2, exchange)
 
-Two particles on a ring of length `L` in the one-body potential `V(x)` with the pair
-potential `U(r)` of their minimum-image separation, in the primitive action: exact energy,
-mean square separation and probability of the exchanged permutation. The pair is one point
-(x₁, x₂) of a two-dimensional torus with the potential V(x₁) + V(x₂) + U(x₁ - x₂). For
-bosons the path may also close onto the swapped point, which adds Tr(S T^M) with S the
-exchange of the two coordinates; S commutes with T because that potential is symmetric.
+Two particles on a ring of length `L`, each in the potential `V(x)` of its wrapped
+coordinate, with the pair potential `U(r)` of their minimum-image separation in the
+primitive action: exact energy, mean square separation per slice and probability of the
+exchanged permutation. The pair is one point (x₁, x₂) of a two-dimensional torus with the
+potential V(x₁) + V(x₂) + U(x₁ - x₂). For bosons the path may also close onto the swapped
+point, which adds Tr(S T^M) with S the exchange of the two coordinates; S commutes with T
+because that potential is symmetric. U of the minimum image has a cusp at r = L/2, through
+which the grid sums converge as h² only; the result is extrapolated in h² from grids of `n`
+and `3n/2` points per coordinate (for κr²/2 on L = 2 at τ = 1/4, n = 32 is then within 1e-7).
 """
 function pair_on_ring(V, U, L, λ, τ, M; n, bosons::Bool)
-    separation(x) = (r = x[1] - x[2]; r - L * round(r / L))
-    x, T, dT, P = transfer_operators(x -> V(x[1]) + V(x[2]) + U(separation(x)), L, λ, τ, M; n, dim = 2)
-    rr = [separation((a, b))^2 for b in x for a in x]
+    iseven(n) || throw(ArgumentError("n must be even"))
+    coarse, fine = pair_on_grid(V, U, L, λ, τ, M, n, bosons), pair_on_grid(V, U, L, λ, τ, M, 3n ÷ 2, bosons)
+    return map((a, b) -> (9b - 4a) / 5, coarse, fine)
+end
+
+function pair_on_grid(V, U, L, λ, τ, M, n, bosons)
+    potential(p) = V(p[1]) + V(p[2]) + U(ring_separation(p[1] - p[2], L))
+    x, T, dT, P = transfer_operators(p -> (v = potential(p); (v, v)), L, λ, τ, M; n, dim = 2)
+    rr = [ring_separation(a - b, L)^2 for b in x for a in x]
     swap = vec(permutedims(reshape(1:(n^2), n, n)))          # index of (x₂, x₁)
     S = bosons ? view(P, swap, :) : zero(P)                  # S T^{M-1}
     Z1, ZS = dot(P, T), dot(S, T)
@@ -133,23 +219,11 @@ is its integral over the ring.
 function winding_ladder(V, L, λ, β, M, N; n)
     τ = β / M
     x = grid_axis(L, n)
-    reach = ceil(Int, 0.5 + sqrt(2800 * λ * τ) / L)       # as in `link_matrices`
-    K0, K1, K2 = zeros(n, n), zeros(n, n), zeros(n, n)
-    for j in 1:n, i in 1:n, image in (-reach):reach
-        X = x[j] - x[i] + image * L                        # the link from x[i] to x[j]
-        ρ = exp(-X^2 / (4λ * τ)) / sqrt(4π * λ * τ) * step(x)
-        K0[i, j] += ρ
-        K1[i, j] += ρ * X
-        K2[i, j] += ρ * X^2
-    end
+    K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
     D = Diagonal(exp.(-τ / 2 .* V.(x)))
     T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
     P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
-    Z = zeros(N + 1)                                       # Z[m + 1] = Z_m
-    Z[1] = 1.0
-    for m in 1:N
-        Z[m + 1] = sum(sum(P[k * M + 1][i, i] for i in 1:n) * Z[m - k + 1] for k in 1:m) / m
-    end
+    Z = canonical_partition_functions(k -> sum(P[k * M + 1][i, i] for i in 1:n), N)
     function G(k)
         others = sum(P[a + 1] * T1 * P[k * M - 1 - a] for a in 0:(k * M - 2))
         return [dot(view(T1, i, :), view(others, :, i)) + dot(view(T2, i, :), view(P[k * M], :, i)) for i in 1:n]

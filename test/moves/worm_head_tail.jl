@@ -39,8 +39,9 @@ function head_tail_sample(build, moves; mbar, L, replicas = 24, samples = 40_000
         Ps[:, r] = counts ./ sum(counts)
         cs[:, :, r] = sums ./ counts
     end
-    meanerr(v) = (m = sum(v) / length(v); (m, sqrt(sum(abs2, v .- m) / (length(v) - 1) / length(v))))
-    return [meanerr(Ps[g, :]) for g in 1:mbar], [meanerr(cs[g, q, :]) for g in 1:mbar, q in 1:harmonics]
+    P, σP = replica_estimates(permutedims(Ps))
+    c, σc = replica_estimates(permutedims(reshape(cs, :, replicas)))
+    return collect(zip(P, σP)), reshape(collect(zip(c, σc)), mbar, harmonics)
 end
 
 # The file makes 90 comparisons, each with an error from 24 replicas, so a deviation follows

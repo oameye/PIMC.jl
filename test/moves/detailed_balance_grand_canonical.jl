@@ -106,10 +106,7 @@ end
 # holds at every M.
 @testset "Free bosons on a ring" begin
     β, M, d, μ, λ, capacity, L = 1.0, 8, 1, 0.0, 0.5, 8, 3.0
-    q2(m) = λ * (2π * m / L)^2
-    z(k) = sum(exp(-k * β * q2(m)) for m in -200:200)^d
-    ε(k) = d * sum(k * q2(m) * exp(-k * β * q2(m)) for m in -200:200) / z(k)^(1 / d)
-    Z, E = ideal_boson_ladder(z, ε, capacity)
+    Z, E = ideal_boson_ladder(k -> free_cycle(k, β, L, λ).z^d, k -> d * free_cycle(k, β, L, λ).energy, capacity)
     exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
     build(seed) = System(NoPotential(); N = 1, M, β, L, dim = d, λ, seed, ensemble = GrandCanonical(μ; capacity))
     compare(grand_canonical_run(build(73)), exact)
@@ -161,10 +158,7 @@ end
     end
     @testset "Free bosons on a ring" begin
         β, M, d, μ, λ, capacity, L = 1.0, 8, 1, 0.0, 0.5, 8, 3.0
-        q2(m) = λ * (2π * m / L)^2
-        z(k) = sum(exp(-k * β * q2(m)) for m in -200:200)^d
-        ε(k) = d * sum(k * q2(m) * exp(-k * β * q2(m)) for m in -200:200) / z(k)^(1 / d)
-        Z, E = ideal_boson_ladder(z, ε, capacity)
+        Z, E = ideal_boson_ladder(k -> free_cycle(k, β, L, λ).z^d, k -> d * free_cycle(k, β, L, λ).energy, capacity)
         exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
         build(seed) = System(NoPotential(); N = 1, M, β, L, dim = d, λ, seed, ensemble = GrandCanonical(μ; capacity))
         s = build(83)
