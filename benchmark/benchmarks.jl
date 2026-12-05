@@ -16,10 +16,29 @@ include("scaling.jl")
 include("kernels.jl")
 include("setup.jl")
 
+# The workload after 2·10⁴ thermalisation steps, run on to a closed configuration with the
+# particle number it was built with. A grand-canonical workload then starts at a fixed N
+# rather than at whatever N its chain reached, so that a change of the random-draw order
+# does not change the size of the system the Moves, Sweeps and Observables groups time.
+# Built once per workload and shared by those groups, each of which times copies of it.
+function benchmark_start(build)
+    s, moves, observables = build()
+    N = nparticles(s)
+    thermalise!(s, moves; steps = 20_000)
+    to_sector!(s, moves, Sector.Z)
+    for _ in 1:100_000
+        nparticles(s) == N && return s, moves, observables
+        measure!(s, moves, (); steps = 10)
+        to_sector!(s, moves, Sector.Z)
+    end
+    return error("$(nameof(build)) did not return to N = $N")
+end
+
 const SUITE = BenchmarkGroup()
-benchmark_moves!(SUITE)
-benchmark_sweeps!(SUITE)
-benchmark_observables!(SUITE)
+const STARTS = map(benchmark_start, WORKLOADS)
+benchmark_moves!(SUITE, STARTS)
+benchmark_sweeps!(SUITE, STARTS)
+benchmark_observables!(SUITE, STARTS)
 benchmark_scaling!(SUITE)
 benchmark_kernels!(SUITE)
 benchmark_setup!(SUITE)
