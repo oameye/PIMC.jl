@@ -3,7 +3,8 @@ name: Benchmark tracking
 # point in benchmark/data.js on the gh-pages branch, served as a chart per benchmark at
 # https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with their own base
 # by Benchmark.yml instead, so stacked PRs and API changes stay comparable. Only this
-# workflow runs the Efficiency group (benchmark/run.jl adds it).
+# workflow runs the Efficiency group (benchmark/run.jl adds it). Each point carries the CPU
+# model of its runner in the extra field, shown with the point on the chart.
 # Report only: an alert comments on the commit and never fails the run.
 #
 # A push starts one run for its newest commit only, and a merged stack is one push of
@@ -68,7 +69,7 @@ jobs:
         uses: benchmark-action/github-action-benchmark@v1
         with:
           name: PIMC.jl benchmarks
-          tool: julia
+          tool: customSmallerIsBetter
           output-file-path: benchmark/output.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           ref: ${{ matrix.commit }}

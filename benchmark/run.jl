@@ -2,10 +2,13 @@
 # every benchmark, and save the minimum estimates. Without an argument the results go to
 # benchmark/results/ under the time and commit of the run, and the table also shows the ratio
 # to the previous saved run, so local changes are compared run to run. With an output path
-# (the benchmark tracker) only that file is written.
+# (the benchmark tracker) only that file is written, as the custom format of
+# github-action-benchmark: the time of each benchmark with the CPU model of the machine in its
+# extra field, so that a step on the dashboard can be told from a change of runner.
 # Usage: julia --project=benchmark benchmark/run.jl [output.json]
-using BenchmarkTools: BenchmarkTools, allocs, leaves, memory, prettymemory, prettytime, ratio, tune!
+using BenchmarkTools: BenchmarkTools, allocs, gctime, leaves, memory, prettymemory, prettytime, ratio, tune!
 using Dates: format, now
+using JSON: JSON
 
 include(joinpath(@__DIR__, "benchmarks.jl"))
 include(joinpath(@__DIR__, "efficiency.jl"))
@@ -42,6 +45,16 @@ function report(estimates, previous)
     return nothing
 end
 
+# The entries of the benchmark history: name category/scenario/parameter, the minimum time in
+# ns, and the memory, allocations and CPU model of the run.
+function history_entries(estimates)
+    cpu = Sys.cpu_info()[1].model
+    return map(sort(collect(leaves(estimates)); by = first)) do (path, est)
+        extra = "gctime=$(gctime(est))\nmemory=$(memory(est))\nallocs=$(allocs(est))\ncpu=$cpu"
+        Dict("name" => join(path, "/"), "value" => BenchmarkTools.time(est), "unit" => "ns", "extra" => extra)
+    end
+end
+
 tune!(SUITE)
 estimates = minimum(BenchmarkTools.run(SUITE; verbose = false))
 if isempty(ARGS)
@@ -51,6 +64,7 @@ if isempty(ARGS)
     mkpath(RESULTS)
     BenchmarkTools.save(joinpath(RESULTS, format(now(), "yyyy-mm-dd_HHMMSS") * "_" * commit * ".json"), estimates)
 else
+    println("cpu: ", Sys.cpu_info()[1].model)
     report(estimates, nothing)
-    BenchmarkTools.save(ARGS[1], estimates)
+    write(ARGS[1], JSON.json(history_entries(estimates)))
 end
