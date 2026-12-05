@@ -133,8 +133,10 @@ or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), 
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
 √(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
 pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) at least 8√(2λτ), so
-that the images its pair links leave out weigh below e⁻⁸ per link. `L` must be a whole
-multiple of the
+that the images its pair links leave out weigh below e⁻⁸ per link. For
+[`HardRodInteraction`](@ref)`(a)` the same bound holds for L - 2a, the free length of a pair
+beside its core, where the image of the far face weighs below e⁻¹⁶ per link. `L` must be a
+whole multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
@@ -506,7 +508,14 @@ function place_paths!(s::System, extent::Float64)
                 levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
             core && has_forbidden_link(s, loop, p) || break
-            (ordered || attempt == PLACEMENT_ATTEMPTS) && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
+            if ordered
+                # neighbours at the spacing of the ordered start touch a core: its length is
+                # what the core takes from the free length of a pair, 0 for points
+                a = (s.L - pair_free_length(s.interaction, s.L)) / 2
+                rods = a > 0 ? "; rods of length $a fit only at a larger spacing, N a < 2 initial_extent" : ""
+                throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N = $(2extent / nparticles(s)), initial_extent = $extent, without a pair link of zero weight$rods"))
+            end
+            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end

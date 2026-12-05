@@ -31,10 +31,18 @@ end
 end
 
 # Ten rods of length 0.5 fill a ring of 5, and the ordered start at spacing L/N touches every
-# core; nine fit. A start compressed into a smaller extent does not fit either.
+# core; nine fit. A start compressed into a smaller extent does not fit either. The error
+# names the rod length and the extent of the start.
 @testset "the rods must fit in the box" begin
     U = HardRodInteraction(0.5)
     @test_throws ArgumentError System(NoPotential(), U; N = 10, M = 8, β = 1.0, L = 5.0, λ, dim = 1, seed = 1)
+    message = try
+        System(NoPotential(), U; N = 10, M = 8, β = 1.0, L = 5.0, λ, dim = 1, seed = 1)
+        ""
+    catch e
+        e.msg
+    end
+    @test occursin("rods of length 0.5", message) && occursin("initial_extent = 2.5", message)
     @test_throws ArgumentError System(NoPotential(), U; N = 11, M = 8, β = 1.0, L = 5.0, λ, dim = 1, seed = 1)
     @test System(NoPotential(), U; N = 9, M = 8, β = 1.0, L = 5.0, λ, dim = 1, seed = 1) isa System
     @test_throws ArgumentError System(NoPotential(), U; N = 9, M = 8, β = 1.0, L = 5.0, λ, dim = 1, seed = 1, initial_extent = 2.0)
