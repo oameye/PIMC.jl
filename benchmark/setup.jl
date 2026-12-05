@@ -1,9 +1,16 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
 using PIMC: prepare_interaction
 
+# The workloads whose build time is that of a table timed below or of another workload:
+# contact_N8_M20 and hardcore_N16_M20 build a contact table of ngrid = 32, helium_N4_M20 the
+# pair potential table of dim=3, and takahashi_worm_contact_N4_M8 the table of
+# worm_contact_N4_M12.
+const SETUP_TIMED_AS_TABLE = (contact_N8_M20, hardcore_N16_M20, helium_N4_M20, takahashi_worm_contact_N4_M8)
+
 # Setup / <step> / <case>: one-off costs before sampling starts, which dominate short runs.
 function benchmark_setup!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
+        build in SETUP_TIMED_AS_TABLE && continue
         SUITE["Setup"]["System"][string(name)] = @benchmarkable $build() seconds = 1
     end
     for ngrid in (32, 128)
