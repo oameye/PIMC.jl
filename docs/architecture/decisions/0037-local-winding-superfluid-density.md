@@ -1,6 +1,6 @@
 # 0037: The local superfluid density of the periodic box is the profile of `WindingSuperfluidFraction`
 
-Status: accepted; the construction of the profile amended by ADR 0062
+Status: accepted; the construction of the profile amended by ADR 0063
 
 ## Context
 
