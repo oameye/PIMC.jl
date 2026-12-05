@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-`estimate` of a `BinningAccumulator` (and of a `RatioAccumulator`) reports the largest naive standard error over level 1 and the levels that hold at least 32 blocks (derivations §16, ADR 0024). PR #102 read a mean squared pull of 0.56 to 0.60 in the combined pull test (ADR 0036) as errors about 29 % too large and attributed it to the maximum. ADR 0042, proposed in the open PR #118 and not merged, replaced the levels by batch means over 32 to 63 blocks and found the errors 2 to 5 % smaller and every pull variance higher. A plateau estimate over the levels had not been tried. A smaller calibrated error would give every exact comparison more power and make a stopping rule (`Until`, ADR 0029) stop earlier.
+`estimate` of a `BinningAccumulator` (and of a `RatioAccumulator`) reports the largest naive standard error over level 1 and the levels that hold at least 32 blocks (derivations §16, ADR 0024). PR #102 read a mean squared pull of 0.56 to 0.60 in the combined pull test (ADR 0036) as errors about 29 % too large and attributed it to the maximum. ADR 0042 (#118) measured batch means over 32 to 63 blocks in place of the levels, found the errors 2 to 5 % smaller and every pull variance higher, and kept the levels for scalars. A plateau estimate over the levels had not been tried. A smaller calibrated error would give every exact comparison more power and make a stopping rule (`Until`, ADR 0029) stop earlier.
 
 Adoption rule: calibration, read as the distance of the pull variance from 1. A candidate must bring the pull variance at least as close to 1 as the maximum does, within noise, in the regime where the tests and the stopping rules operate (a few hundred effective samples, and the stop of `Until` at a 10 % target, near its floor of 200), and runs with few effective samples must report no smaller an error than they do now, so that n_eff keeps separating them (ADR 0024). Errors that are too small weigh more than errors that are too large: the first fail correct results and let a stopping rule stop early, the second only cost power.
 
@@ -89,7 +89,7 @@ Not adopted:
 - **The 1/b (Richardson) extrapolation of the plateau.** It is the best calibrated at n_eff ≈ 420 on AR(1) (it raises the error there), but its error is noisier, and the stop selects on that noise: 1.18 at the 10 % stop.
 - **The maximum over levels with at least 64 or 128 blocks.** Too small an error at every run length below 1000 R, and unconverged runs report n_eff above the ADR 0024 band.
 - **The level of largest lower bound.** Calibrated within noise of the maximum, but only 1 to 4 % shorter stopping runs and 0.4 to 1 % smaller errors on the physical chains (up to 1.6 % on AR(1)).
-- **Batch means** for scalars: measured in ADR 0042 (open PR #118), worse calibrated than the maximum.
+- **Batch means** for scalars: measured in ADR 0042 (#118), worse calibrated than the maximum.
 
 ## Consequences
 

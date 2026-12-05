@@ -128,7 +128,7 @@ end
     )
     for (V, parameters, nbins) in cases
         s = System(V; parameters..., seed = 7)
-        window = max(2, s.M ÷ 2)
+        window = max(2, nslices(s) ÷ 2)
         moves = (Displace(0.5), Reshape(window), Permute(window))
         Δ, dim = parameters.L / nbins, get(parameters, :dim, 2)
         wound = 0

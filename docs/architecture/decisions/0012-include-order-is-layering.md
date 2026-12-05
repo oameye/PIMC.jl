@@ -20,7 +20,7 @@ direction. It is a review rule; no gate checks it.
 
 A new move touches `moves.jl` (and the `Workspace` in `system.jl` if it needs scratch
 buffers, ADR 0006) and a new measurement `observables.jl`; neither touches the other. A name belongs to the file declaring it with `function f end`, otherwise to the first
-file defining it; a method of a declared function in an earlier file is reported, so a stub
-cannot smuggle a later dependency in. Qualified uses (`PIMC.f`), macros and definitions
-inside top-level conditionals count. Local variables, arguments and field names are not
-uses, so shadowing a later name locally is allowed.
+file defining it. Review rejects a method of a declared function placed in an earlier file,
+since such a stub would smuggle a later dependency in, and counts qualified uses (`PIMC.f`),
+macros and definitions inside top-level conditionals as uses. Local variables, arguments and
+field names are not uses, so shadowing a later name locally is allowed.
