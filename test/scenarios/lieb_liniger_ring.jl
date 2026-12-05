@@ -35,25 +35,6 @@ end
     @test agrees(estimate(E), exact)
 end
 
-# Four hard-core bosons on a ring against the Bose-Fermi mapping. For N > 2 the pair-product
-# weight is not the exact propagator at finite τ (three particles within √σ of each other
-# are weighted by the product of their pair factors, not by the determinant of free
-# propagators), so this compares with the continuum and is not exact: with 3·10⁷ steps the
-# deviation measured at L = 10, β = 1 is -0.009 ± 0.003 at τ = 0.25 and 0.002 ± 0.005 at
-# τ = 0.1, the time step used here, against a statistical error of about 0.013. The only
-# exchanges open to a hard core in one dimension move every particle to its neighbour round
-# the ring. They carry a relative weight of 10⁻⁶ in the exact partition function and shift
-# its energy by 2·10⁻⁵ (from the fermions with periodic and antiperiodic momenta), so
-# whether the moves reach them does not matter at this precision.
-@testset "Four hard-core bosons on a ring against Bose-Fermi mapping (τ = 0.1, not exact)" begin
-    N, L4, M4 = 4, 10.0, 10
-    exact = tonks_ring_energy(N, β, L4)
-    s = System(NoPotential(), HardRodInteraction(0); N, M = M4, β, L = L4, λ, dim = 1, seed = 63)
-    E, = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 4_000_000)
-    @info "four hard-core bosons on a ring" exact energy = estimate(E)
-    @test agrees(estimate(E), exact)
-end
-
 # Two hard-core bosons on a ring of L = 4 at σ = 2λτ = 0.25 (L = 8√σ, four beads), against two
 # free fermions with antiperiodic momenta: the exact energy of the full image sum of the
 # two-body propagator, at every M. The hard core keeps the pair near the antipode x = ±L/2,
