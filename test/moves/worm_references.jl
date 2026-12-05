@@ -25,7 +25,7 @@ end
 @testset "The transfer matrix without a potential reproduces the free torus" begin
     τ, L, λ, links = 0.25, 2.5, 0.5, 8
     closed, open, cosine = coordinate_chains(x -> 0.0, τ, L, λ, links; n = 120)
-    @test all(closed[ℓ] ≈ free_closed_cycle(ℓ, τ, L, λ) for ℓ in 1:links)
+    @test all(closed[ℓ] ≈ free_cycle(ℓ, τ, L, λ).z for ℓ in 1:links)
     @test all(open[ℓ] ≈ L for ℓ in 1:links)
     @test all(isapprox(cosine[ℓ, q], free_cosine(ℓ, q, τ, L, λ); atol = 1.0e-9) for ℓ in 1:links, q in 1:2)
 end

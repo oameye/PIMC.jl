@@ -67,8 +67,9 @@ cases = Dict{Type, Function}(
     Displace => function ()
         κ = 2.0
         s = trap(2; interaction = HarmonicInteraction(κ), seed = 22)
-        E, G = dominated_run(s, (Displace(1.0; weight = 9), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s)))
+        E, Ev, G = dominated_run(s, (Displace(1.0; weight = 9), Reshape(5)), (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s)))
         @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
+        @test agrees(estimate(Ev), exact_energy_2(β, M, 2; κ, bosons = false))
         @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
         # in both sectors beside the worm moves: the open worldline moves with its cycle, and
         # only its present beads (one particle, P(G)) and links (two particles without Swap,
@@ -124,9 +125,10 @@ cases = Dict{Type, Function}(
     Permute => function ()
         for (κ, seed) in ((0.0, 23), (2.0, 24))
             s = trap(2; interaction = HarmonicInteraction(κ), seed)
-            E, C = dominated_run(s, (Permute(5; weight = 4), Reshape(5)), (ThermodynamicEnergy(s), PermutationCycles(s)))
+            E, Ev, C = dominated_run(s, (Permute(5; weight = 4), Reshape(5)), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s)))
             @test agrees(estimate(C), exchange_probability(β, M, 2, κ))
             @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = true))
+            @test agrees(estimate(Ev), exact_energy_2(β, M, 2; κ, bosons = true))
         end
         return
     end,

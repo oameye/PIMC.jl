@@ -18,8 +18,8 @@ particles in cycles of each length 1..capacity, the exchange fraction and the wi
 superfluid fraction, each a ratio of averages over P(n); and the two averages of per-sample
 ratios that the estimators must not return. Free links are exact at any M.
 """
-function free_ring_grand_canonical(β, L, λ, μ, capacity; mmax = 200)
-    z(k) = sum(exp(-k * β * λ * (2π * m / L)^2) for m in (-mmax):mmax)
+function free_ring_grand_canonical(β, L, λ, μ, capacity)
+    z(k) = free_cycle(k, β, L, λ).z
     Z, _ = ideal_boson_ladder(z, k -> 0.0, capacity)
     P = grand_canonical_weights(Z, β, μ)
     N = sum(n * P[n + 1] for n in 0:capacity)

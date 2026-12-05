@@ -4,22 +4,17 @@
 using PIMC, Test
 using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial,
     interaction_range, has_virial, prepare_interaction, is_exact_propagator
+include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 potentials = [
     NoPotential(), HarmonicTrap(1.3),
     (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (lattice_angles(1), lattice_angles(25), lattice_angles(65)))...,
     OpticalLattice(2.0, [2π * k / 3 for k in 0:2]; scale = 0.5),   # no beam at -k: the full sum
 ]
-# Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
-# The dimension each one is prepared for is the first it accepts.
-specified = [
-    NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), HardRodInteraction(0), HardRodInteraction(0.4),
-    InverseSquareInteraction(1.5), PairPotentialInteraction(AzizPotential(); rmax = 4.0, ngrid = 40, nangle = 16, nsquare = 6),
-    PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 24, nangle = 12, nsquare = 6),
-]
-dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 :
-    U isa PairPotentialInteraction{HardCorePotential} ? 3 : 2
-interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
+# Interactions as specified (`INTERACTIONS` of the shared workloads), and as a system with
+# τ = 0.1, λ = 0.5 evaluates them in each of their dimensions.
+specified = first.(INTERACTIONS)
+interactions = [(prepare_interaction(U, dim, 0.1, 0.5), dim) for (U, dim) in INTERACTIONS]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
@@ -37,7 +32,7 @@ covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances
 @testset "Every package potential and interaction is covered" begin
     @test !isempty(package_types(PIMC.AbstractPotential))
     @test package_types(PIMC.AbstractPotential) == covered(potentials)
-    @test package_types(PIMC.AbstractInteraction) == covered(specified) ∪ covered(interactions)
+    @test package_types(PIMC.AbstractInteraction) == covered(specified) ∪ covered(first.(interactions))
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
@@ -70,7 +65,7 @@ end
     end
 end
 
-@testset "Interaction contract: $(nameof(typeof(U)))" for U in interactions
+@testset "Interaction contract: $(nameof(typeof(U))), dim = $dim" for (U, dim) in interactions
     τ, λ = 0.1, 0.5
     R = interaction_range(U)
     @test R > 0
@@ -99,7 +94,7 @@ end
     # the derivative matches a finite difference in τ, for interactions not fixed to one τ
     h = 1.0e-6
     τ_free = try
-        prepare_interaction(U, dimension(U), τ - h, λ) === U && prepare_interaction(U, dimension(U), τ + h, λ) === U
+        prepare_interaction(U, dim, τ - h, λ) === U && prepare_interaction(U, dim, τ + h, λ) === U
     catch
         false
     end

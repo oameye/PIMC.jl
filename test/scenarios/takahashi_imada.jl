@@ -7,7 +7,7 @@ using PIMC, Test
 using PIMC: potential, virial, potential_and_gradient!, hessian!
 using SpecialFunctions: erf
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "action_transfer_matrix.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 @testset "The exact energy converges as τ⁴" begin
@@ -19,9 +19,15 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
     @test fourth(8) < primitive(64)
 end
 
-@testset "Harmonic trap, one particle, $dim dimensions" for (dim, β, M, seed) in ((2, 4.0, 8, 51), (3, 2.0, 4, 52))
+# The runs are long enough that the estimates lie far from the primitive energy: over 17 seeds
+# on the cluster the separation was 12.8 ± 1.2 (thermodynamic) and 10.3 ± 1.1 (virial)
+# errors in two dimensions, 14.3 ± 0.9 and 9.4 ± 1.0 in three, the smallest 7.5. A
+# Takahashi-Imada estimate that fell back to the primitive action would pass a check of four
+# errors with probability 6·10⁻⁵, and the correct one fails it with a probability below 10⁻⁷.
+@testset "Harmonic trap, one particle, $dim dimensions" for (dim, β, M, steps, seed) in
+    ((2, 4.0, 8, 1_200_000, 51), (3, 2.0, 4, 2_400_000, 52))
     s = System(HarmonicTrap(1.0); N = 1, M, β, L = 200.0, dim, action = TakahashiImada(), seed)
-    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)))
+    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps)
     exact = dim * ti_mode_energy(periodic(M), β / M, M)
     @info "Takahashi-Imada, N=1, dim=$dim" exact energy = estimate(E) virial = estimate(Ev) primitive = exact_energy_1(β, M, dim)
     @test agrees(estimate(E), exact)
@@ -86,7 +92,7 @@ lattice() = OpticalLattice(-20.0, lattice_angles(1); scale = 0.5)
     # differ by 10⁻¹³ (M = 8 on 32 points), 2·10⁻¹² (M = 16 on 40) and 9·10⁻⁹ (M = 32 on 48),
     # against an energy difference E₁₆ - E₃₂ of 7·10⁻⁶ for the fourth-order action.
     β, L, λ = 0.8, 2.0, 0.05
-    energies(action) = [action_transfer_matrix(lattice(), action, L, λ, β / M, M; n, dim = 2).energy for (M, n) in ((8, 32), (16, 40), (32, 48))]
+    energies(action) = [transfer_matrix(lattice(), L, λ, β / M, M; n, dim = 2, action).energy for (M, n) in ((8, 32), (16, 40), (32, 48))]
     order(E) = log2((E[1] - E[2]) / (E[2] - E[3]))
     @test order(energies(Primitive())) ≈ 2 atol = 0.1
     @test order(energies(TakahashiImada())) ≈ 4 atol = 0.25
@@ -97,8 +103,8 @@ end
     # on 32 points per coordinate both energies lie within 4·10⁻¹³ of those on 40 for M = 4, 8
     β, L, λ = 0.8, 2.0, 0.05
     other = action isa Primitive ? TakahashiImada() : Primitive()
-    exact = action_transfer_matrix(lattice(), action, L, λ, β / M, M; n = 32, dim = 2).energy
-    wrong = action_transfer_matrix(lattice(), other, L, λ, β / M, M; n = 32, dim = 2).energy
+    exact = transfer_matrix(lattice(), L, λ, β / M, M; n = 32, dim = 2, action).energy
+    wrong = transfer_matrix(lattice(), L, λ, β / M, M; n = 32, dim = 2, action = other).energy
     s = System(lattice(); N = 1, M, β, L, λ, action, seed)
     (E,) = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
     @info "Optical lattice, one particle" action M exact other = wrong energy = estimate(E)
@@ -110,8 +116,8 @@ end
     # five periods of the lattice; the half side is six cloud sizes of the trap (0.81)
     β, M, L, λ = 2.0, 4, 10.0, 0.5
     V = TrappedLattice(HarmonicTrap(1.0), OpticalLattice(-2.0, lattice_angles(1); scale = 0.5))
-    exact = action_transfer_matrix(V, TakahashiImada(), L, λ, β / M, M; n = 50, dim = 2).energy
-    wrong = action_transfer_matrix(V, Primitive(), L, λ, β / M, M; n = 50, dim = 2).energy
+    exact = transfer_matrix(V, L, λ, β / M, M; n = 50, dim = 2, action = TakahashiImada()).energy
+    wrong = transfer_matrix(V, L, λ, β / M, M; n = 50, dim = 2, action = Primitive()).energy
     s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed = 59)
     E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 1_000_000)
     @info "Trapped lattice, Takahashi-Imada" exact primitive = wrong energy = estimate(E) virial = estimate(Ev)
@@ -186,7 +192,7 @@ end
     # to 10⁻⁸).
     β, M, L, λ, k = 16.0, 8, 3.4, 0.5, 40.0
     τ = β / M
-    ring(action, beads) = action_transfer_matrix(HarmonicTrap(k), action, L, λ, τ, beads; n = 128, dim = 1)
+    ring(action, beads) = transfer_matrix(HarmonicTrap(k), L, λ, τ, beads; n = 128, dim = 1, action)
     reference(action) = ideal_bosons(c -> exp(ring(action, c * M).lnz), c -> c * ring(action, c * M).energy, N)
     exact, fractions = reference(TakahashiImada())
     primitive, _ = reference(Primitive())
