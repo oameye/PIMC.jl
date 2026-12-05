@@ -170,16 +170,16 @@ end
 
 """
 Cached pair action of the `m` present links of the chain starting at particle `p0`, slice
-`j0`, against every particle. A pair with an absent link holds zero in the cache, so the
-sum reads every entry of the contiguous column without testing which links are present; the
-zeros leave it bit for bit the sum over the present pairs. The moves that read it propose no
-new beads and list no near particles, and a read of the cache costs less than the distance
-test that would list them.
+`j0`, against every particle, 1 ≤ m ≤ M so that the links lie on distinct slices. A pair with
+an absent link holds zero in the cache, so the sum reads every entry of the contiguous column
+without testing which links are present; the zeros leave it bit for bit the sum over the
+present pairs. The moves that read it propose no new beads and list no near particles, and a
+read of the cache costs less than the distance test that would list them.
 """
 function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     checkbounds(s.r, :, j0, p0)
-    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
+    1 <= m <= s.M || throw(ArgumentError("a chain of links needs 1 ≤ m ≤ M of them"))
     total = 0.0
     # bounds: the checks above; chain_bead stays in 1:N × 1:M and q ∈ 1:N
     @inbounds for i in 1:m
@@ -1145,11 +1145,12 @@ function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     else
         a, σ = worldline_start(s, false)
     end
-    j0 = at_head ? σ - 1 : σ   # first removed link
+    p0, j0 = chain_bead(s, a, at_head ? σ - 1 : σ)   # first removed link
     logratio = -s.β * ensemble.μ + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
-        cached_window_action(s, a, j0, s.M)
+        cached_window_action(s, p0, j0, s.M)
     metropolis(s.rng, logratio) || return false
     excise_worldline!(s, a, σ)
+    at_head && clear_links!(s, s.worm.head, s.worm.slice, 1)   # the link out of the new head
     return true
 end
 

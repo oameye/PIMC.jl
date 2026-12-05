@@ -872,7 +872,9 @@ become the beads at chain positions σ..σ + M - 1, one per slice. Particle `a` 
 before slice σ and takes the first M - σ + 1 new ones; q takes the remaining σ - 1 new ones
 and, from slice σ on, the beads, links, pair actions and successor that `a` had there, and `a`
 links to q. A worm head among the beads that move to q moves with them; slice and gap stay.
-The caller commits the pair action of the M new links (`commit_pairs!`).
+Every other pair action of q starts at zero, as for an inserted worldline, and so do those of
+the new links of `a`: the caller commits the pairs it evaluated for the M new links
+(`commit_pairs!`), and every pair it did not list is an exact zero.
 """
 function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Float64}, pot::AbstractVector{Float64})
     q = nparticles(s) + 1
@@ -900,11 +902,16 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
         end
     end
     if interacting(s.interaction)
-        # the links of `a` from slice σ on change their label to q with their beads
-        @inbounds for j in σ:s.M, x in 1:(q - 1) # bounds: see above
-            x == a && continue
-            s.pairs[x, q, j] = s.pairs[x, a, j]
-            s.pairs[q, x, j] = s.pairs[a, x, j]
+        # the links of `a` from slice σ on change their label to q with their beads, and the new
+        # links of `a` there start at zero; every other link of q is new and starts at zero
+        @inbounds for j in 1:s.M, x in 1:(q - 1) # bounds: see above
+            moved = j >= σ && x != a
+            s.pairs[x, q, j] = moved ? s.pairs[x, a, j] : 0.0
+            s.pairs[q, x, j] = moved ? s.pairs[a, x, j] : 0.0
+            if moved
+                s.pairs[x, a, j] = 0.0
+                s.pairs[a, x, j] = 0.0
+            end
         end
     end
     s.next[q] = s.next[a]

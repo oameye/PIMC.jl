@@ -103,7 +103,12 @@ and N are limited by the remaining worm moves, as τ_int(E) ≈ τ_int(N) shows.
   the golden files only the grand-canonical ones, `grand_canonical_N2_M10` and
   `grand_canonical_lattice_N2_M8`, are re-recorded.
 - `bridge_a`, `old_a` and `pot_a` of the workspace hold M + 1 columns, the walk of a whole
-  worldline with its starting bead, and `commit_pairs!` accepts chains of M links.
+  worldline with its starting bead, and `commit_pairs!` and `cached_window_action` accept
+  chains of M links.
+- The near lists of ADR 0043 write only the pairs a move evaluated, so every other pair of a
+  link must hold its exact zero already. The splice starts the new particle at zero, as Insert
+  does, and zeroes the new links of the particle it splices into; the recede at the head
+  clears the link out of the new head, as the recede by part of a worldline does.
 - `test/moves/detailed_balance_grand_canonical.jl` tests the step dominating its chain against
   the exact finite-M references, and `test/moves/grand_canonical.jl` checks every cache after
   every step.
