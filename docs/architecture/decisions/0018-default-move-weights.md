@@ -13,7 +13,7 @@ The gain of weighting every window move by k, measured as the energy error squar
 - `canonical_moves` and `worm_moves` give every window move the weight max(1, M/4) and `Displace` the weight 1.
 - The rule is empirical: it is the largest tested form that loses efficiency in no measured system. It is not derived from a cost balance. The default window is M/4 beads, so the cost of a window move relative to a displacement does not depend on M.
 - A move built by hand keeps weight 1 unless given one.
-- `benchmark/move_weights.jl` reproduces the scan. The benchmark group `Efficiency` tracks the time for the canonical default set to bring the energy to 1 %.
+- `benchmark/move_weights.jl` reproduced the scan; ADR 0048 deletes it with the rule. The benchmark group `Efficiency` tracks the time for the canonical default set to bring the energy to 1 %.
 
 Considered and not adopted:
 
