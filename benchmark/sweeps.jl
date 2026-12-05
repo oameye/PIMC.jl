@@ -4,8 +4,8 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # the end-to-end throughput of a production run. Every sample starts from a copy of the same
 # configuration, moves, measurements and generator, so it runs the same trajectory.
 function benchmark_sweeps!(SUITE::BenchmarkGroup, starts)
-    for (name, start) in pairs(starts)
-        SUITE["Sweeps"]["Moves and observables"][string(name)] =
+    for (name, start) in starts
+        SUITE["Sweeps"]["Moves and observables"][name] =
             @benchmarkable measure!(x[1], x[2], x[3]; steps = 1_000) setup = (x = deepcopy($start)) evals = 1 seconds = 1
     end
     return SUITE

@@ -5,12 +5,12 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # 1000. Every sample starts from a copy of the same configuration, moves and generator, so it
 # runs the same trajectory and the minimum time is a property of the code alone.
 function benchmark_moves!(SUITE::BenchmarkGroup, starts)
-    for (name, (s, moves, _)) in pairs(starts)
+    for (name, (s, moves, _)) in starts
         for move in moves
             start = deepcopy(s)
             to_sector!(start, deepcopy(moves), lone_sector(move))
             alone = (move,)
-            SUITE["Moves"][string(nameof(typeof(move)))][string(name)] =
+            SUITE["Moves"][string(nameof(typeof(move)))][name] =
                 @benchmarkable measure!(x, mv, (); steps = 1_000) setup = (x = deepcopy($start); mv = deepcopy($alone)) evals = 1 seconds = 1
         end
     end

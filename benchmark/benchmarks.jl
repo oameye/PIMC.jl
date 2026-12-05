@@ -20,7 +20,9 @@ include("setup.jl")
 # particle number it was built with. A grand-canonical workload then starts at a fixed N
 # rather than at whatever N its chain reached, so that a change of the random-draw order
 # does not change the size of the system the Moves, Sweeps and Observables groups time.
-# Built once per workload and shared by those groups, each of which times copies of it.
+# Built once per workload and shared by those groups, each of which times copies of it. The
+# starts are a vector of name => start: a map over the named tuple of workloads would infer
+# one tuple of 23 different system types at once, which takes gigabytes.
 function benchmark_start(build)
     s, moves, observables = build()
     N = nparticles(s)
@@ -35,7 +37,7 @@ function benchmark_start(build)
 end
 
 const SUITE = BenchmarkGroup()
-const STARTS = map(benchmark_start, WORKLOADS)
+const STARTS = [string(name) => benchmark_start(build) for (name, build) in pairs(WORKLOADS)]
 benchmark_moves!(SUITE, STARTS)
 benchmark_sweeps!(SUITE, STARTS)
 benchmark_observables!(SUITE, STARTS)

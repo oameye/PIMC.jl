@@ -22,16 +22,16 @@ scenario(::GreensFunction{MomentumGrid}) = "GreensFunction, momentum grid"
 # once from that start. Each benchmark times one fixed configuration, whatever the order in
 # which the suite runs, so the minimum time is a property of the code alone.
 function benchmark_observables!(SUITE::BenchmarkGroup, starts)
-    for (name, start) in pairs(starts)
+    for (name, start) in starts
         closed, moves, observables = deepcopy(start)
         open_worm = deepcopy(closed)
         any(timed_on_open_worm, observables) && to_sector!(open_worm, moves, Sector.G)
         for o in observables
             if !samples_open_worm_only(o)
-                SUITE["Observables"][scenario(o)][string(name)] = @benchmarkable observe!($o, $closed) seconds = 1
+                SUITE["Observables"][scenario(o)][name] = @benchmarkable observe!($o, $closed) seconds = 1
             end
             if timed_on_open_worm(o)
-                SUITE["Observables"][string(scenario(o), " on an open worm")][string(name)] =
+                SUITE["Observables"][string(scenario(o), " on an open worm")][name] =
                     @benchmarkable observe!($o, $open_worm) seconds = 1
             end
         end
