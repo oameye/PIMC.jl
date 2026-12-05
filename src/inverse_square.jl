@@ -88,15 +88,8 @@ const INVERSE_GAMMA_CHEBYSHEV = (
     -3.9466113257658343e-19,
 )
 
-"""1/Γ(1 + x) for 0 ≤ x ≤ 1, by Clenshaw's recurrence."""
-function inverse_gamma1(x::Float64)
-    t = 2x - 1
-    b1, b2 = 0.0, 0.0
-    for k in length(INVERSE_GAMMA_CHEBYSHEV):-1:2
-        b1, b2 = muladd(2t, b1, -b2) + INVERSE_GAMMA_CHEBYSHEV[k], b1
-    end
-    return muladd(t, b1, -b2) + INVERSE_GAMMA_CHEBYSHEV[1]
-end
+"""1/Γ(1 + x) for 0 ≤ x ≤ 1."""
+inverse_gamma1(x::Float64) = clenshaw(INVERSE_GAMMA_CHEBYSHEV, 2x - 1)
 
 # Debye polynomials u_k(p) = p^k Σ_j a_kj p^{2j}, j = 0..k, for k = 1..15, from the recurrence
 # u_{k+1} = p²(1 - p²) u_k′/2 + (1/8) ∫₀^p (1 - 5t²) u_k dt in rational arithmetic; the k + 1

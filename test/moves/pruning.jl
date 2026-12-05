@@ -23,14 +23,15 @@ grand_canonical(U; seed) = System(
     NoPotential(), U; N = 12, M = 16, β = 2.0, L = 8.0, λ = 0.5, seed, ensemble = GrandCanonical(0.5; capacity = 40),
 )
 
-# The chain after `steps` steps, each followed by a check of the cached pair actions, the
-# zeros of out-of-range pairs and absent links included.
+# The chain after `steps` steps, with a check of the cached pair actions, the zeros of
+# out-of-range pairs and absent links included, after every 100. A stale cache that changes
+# the chain between checks also breaks the bit-identical comparison of the two chains.
 function chain(build, U, moves; seed, steps)
     s = build(U; seed)
     energy = ThermodynamicEnergy(s)
     thermalise!(s, moves; steps = steps ÷ 4)
-    for _ in 1:steps
-        measure!(s, moves, (energy,); steps = 1, every = 1)
+    for _ in 1:(steps ÷ 100)
+        measure!(s, moves, (energy,); steps = 100, every = 1)
         PIMC.check_invariants(s)
     end
     return (;
@@ -70,8 +71,8 @@ end
         moves = (Displace(1.0; weight = 4), Reshape(6), Permute(6))
         cycles = PermutationCycles(s)
         thermalise!(s, moves; steps = 2_000)
-        for _ in 1:3_000
-            measure!(s, moves, (cycles,); steps = 1, every = 1)
+        for _ in 1:30
+            measure!(s, moves, (cycles,); steps = 100, every = 1)
             PIMC.check_invariants(s)
         end
         lengths, fractions = distribution(cycles)

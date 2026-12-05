@@ -120,11 +120,10 @@ result to several systems shares one immutable setup product between chains.
 """
 prepare_interaction(U::AbstractInteraction, ::Int, ::Float64, ::Float64) = U
 
-# The length of the ring on which the relative coordinate of a pair moves freely along one
-# box side: L for point particles, L - 2a between the two faces of a one-dimensional core of
-# length a. The image of the far face is one the reading of a pair link leaves out, so
-# `System` applies the bound of an exact propagator to this length (`check_pair_box`).
-pair_free_length(::AbstractInteraction, L::Float64) = L
+# The closest approach of the relative coordinate of a pair, inside which every link has zero
+# weight: the radius of a hard core, as for a pair potential (`core_radius`), and 0 for point
+# particles.
+core_radius(::AbstractInteraction) = 0.0
 
 """
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
@@ -323,6 +322,37 @@ function ContactInteraction(g0::Real; rmax::Real, ngrid::Integer = 200, rtol::Re
     return ContactInteraction(Float64(g0), Float64(rmax), Int(ngrid), Float64(rtol))
 end
 
+# The grid shared by the tabulated pair propagators: the time step τ and kinetic scale λ the
+# table was built for, σ = 2λτ, and the radial grid from the core radius a in steps Δr up to
+# the last radius rlast. A link with an end inside the core has zero weight, and one with an
+# end beyond rlast is free; both tests run on squared distances. The pair actions read the
+# table at its own σ, which `prepare_interaction` checks against that of the system.
+struct PairTableGrid
+    τ::Float64
+    λ::Float64
+    σ::Float64
+    a::Float64       # core radius; the radial grid starts here
+    Δr::Float64      # radial step
+    a2::Float64      # a²
+    rmax2::Float64   # rlast²
+    function PairTableGrid(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64)
+        return new(τ, λ, 2λ * τ, a, Δr, a^2, rlast^2)
+    end
+end
+
+# A table serves the τ and λ it was built for alone, so preparing it again checks them.
+function check_table_step(name::String, g::PairTableGrid, τ::Float64, λ::Float64)
+    isapprox(τ, g.τ; rtol = 1.0e-12) && isapprox(λ, g.λ; rtol = 1.0e-12) || throw(
+        ArgumentError("$name was tabulated for τ = $(g.τ), λ = $(g.λ); the system has τ = $τ, λ = $λ"),
+    )
+    return nothing
+end
+
+# The hard core comes first in every pair action of a table: a bead inside the core of
+# another makes every link it ends or starts impossible, whatever the other end.
+@inline inside_core(g::PairTableGrid, rr, rr′) = rr < g.a2 || rr′ < g.a2
+@inline beyond_table(g::PairTableGrid, rr, rr′) = rr > g.rmax2 || rr′ > g.rmax2
+
 """
     ContactPropagator
 
@@ -332,19 +362,14 @@ once to share the table between systems with the same τ and λ; preparing it ag
 that they match.
 """
 struct ContactPropagator <: AbstractInteraction
-    a::Float64
-    τ::Float64
-    λ::Float64
-    Δr::Float64      # grid step; the grid starts at a
-    a2::Float64      # a², hard-core test on squared distances
-    rmax2::Float64   # squared outer edge of the table
+    grid::PairTableGrid
     R::Matrix{Float64}      # T/ρ₀ at |r - r′| = r + r′
     dRdσ::Matrix{Float64}   # ∂R/∂σ at fixed r, r′
-    function ContactPropagator(a, τ, λ, Δr, a2, rmax2, R::Matrix{Float64}, dRdσ::Matrix{Float64})
+    function ContactPropagator(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64, R::Matrix{Float64}, dRdσ::Matrix{Float64})
         n = size(R, 1)
         n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
-        return new(a, τ, λ, Δr, a2, rmax2, R, dRdσ)
+        return new(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ)
     end
 end
 
@@ -371,8 +396,7 @@ function prepare_interaction(U::ContactInteraction, dim::Int, τ::Float64, λ::F
         R[i, j], dRdσ[i, j] = through_origin_ratio(U.g0, σ, rs[i], rs[j], U.rtol)
         R[j, i], dRdσ[j, i] = R[i, j], dRdσ[i, j]
     end
-    rlast = a + (U.ngrid - 1) * step(rs)
-    return ContactPropagator(a, τ, λ, step(rs), a^2, rlast^2, R, dRdσ)
+    return ContactPropagator(τ, λ, a, step(rs), a + (U.ngrid - 1) * step(rs), R, dRdσ)
 end
 
 # R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii. The quadrature resolves T to
@@ -454,23 +478,22 @@ end
 
 function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == 2 || throw(ArgumentError("ContactPropagator needs dim = 2, got $dim"))
-    isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
-        ArgumentError("ContactPropagator was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
-    )
+    check_table_step("ContactPropagator", U.grid, τ, λ)
     return U
 end
 
 is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
-interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
+interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
+core_radius(U::ContactPropagator) = U.grid.a
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
 # position (fx, fy) in it; callers guarantee a ≤ r1, r2 ≤ rmax. The energy estimator reads
 # both tables at one point, so the cell is located once.
 @inline function table_cell(U::ContactPropagator, r1::Float64, r2::Float64)
     ngrid = size(U.R, 1)
-    x = (r1 - U.a) / U.Δr + 1
-    y = (r2 - U.a) / U.Δr + 1
+    x = (r1 - U.grid.a) / U.grid.Δr + 1
+    y = (r2 - U.grid.a) / U.grid.Δr + 1
     i = clamp(floor(Int, x), 1, ngrid - 1)
     j = clamp(floor(Int, y), 1, ngrid - 1)
     return i, j, x - i, y - j
@@ -485,30 +508,28 @@ end
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end
 
-# Both tests run on squared distances. The hard core comes first: a bead inside the core of
-# another must make every link it ends or starts impossible, whatever the other end.
 function pair_action(U::ContactPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return -Inf
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    inside_core(U.grid, rr, rr′) && return -Inf
+    beyond_table(U.grid, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    σ = 2λ * τ
+    σ = U.grid.σ
     # T/ρ₀ = R exp(-((r + r′)² - dd)/(4σ)); the exponent is ≤ 0 because dd ≤ (r + r′)²
     ratio = interpolate_table(U.R, table_cell(U, r, r′)) * exp(-((r + r′)^2 - dd) / (4σ))
     return ratio > -1 ? log1p(ratio) : -Inf
 end
 
 function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return 0.0
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    inside_core(U.grid, rr, rr′) && return 0.0
+    beyond_table(U.grid, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    σ = 2λ * τ
+    σ = U.grid.σ
     gap = (r + r′)^2 - dd
     E = exp(-gap / (4σ))
     cell = table_cell(U, r, r′)
     R = interpolate_table(U.R, cell)
     dR = interpolate_table(U.dRdσ, cell)
     dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
-    return 2λ * dratio / (1 + R * E)        # ∂σ/∂τ = 2λ
+    return 2U.grid.λ * dratio / (1 + R * E)   # ∂σ/∂τ = 2λ
 end
 
 """
@@ -572,15 +593,17 @@ const ERFCX_CHEBYSHEV = (
     1.3339842035161424e-17, -3.9341241670662625e-18, 1.1512071975709041e-18,
 )
 
-"""√π erfcx(z) = √π exp(z²) erfc(z) for 0 ≤ z ≤ 8, by Clenshaw's recurrence."""
-function scaled_erfcx(z::Float64)
-    t = (z - 4) / 4
+# The Chebyshev series Σₖ cₖ Tₖ(t), the first coefficient halved, by Clenshaw's recurrence.
+function clenshaw(coefficients::NTuple{N, Float64}, t::Float64) where {N}
     b1, b2 = 0.0, 0.0
-    for k in length(ERFCX_CHEBYSHEV):-1:2
-        b1, b2 = muladd(2t, b1, -b2) + ERFCX_CHEBYSHEV[k], b1
+    for k in N:-1:2
+        b1, b2 = muladd(2t, b1, -b2) + coefficients[k], b1
     end
-    return muladd(t, b1, -b2) + ERFCX_CHEBYSHEV[1]
+    return muladd(t, b1, -b2) + coefficients[1]
 end
+
+"""√π erfcx(z) = √π exp(z²) erfc(z) for 0 ≤ z ≤ 8."""
+scaled_erfcx(z::Float64) = clenshaw(ERFCX_CHEBYSHEV, (z - 4) / 4)
 
 # Above this argument `reflection_terms` sums the asymptotic series; below, the closed form
 # loses up to 1.5·10⁻¹³ of h and 10⁻¹¹ of h′ to cancellation (9.6·10⁻¹² at z = 7.97), and
@@ -609,14 +632,9 @@ function reflection_terms(z::Float64)
     return (1 - h) / z, h, h′
 end
 
-# The exponent a = (|x||x′| + x x′)/(2σ) of E = e⁻ᵃ: |x||x′|/σ when the relative link stays on
-# one side of contact, 0 when it crosses. 2x x′ = |x|² + |x′|² - |x - x′|², so the side is
-# read from the squared lengths exactly, without the rounding of (|x| + |x′|)² - dd.
-@inline contact_exponent(rr, rr′, dd, σ) = rr + rr′ > dd ? sqrt(rr * rr′) / σ : 0.0
-
 function pair_action(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
-    a = contact_exponent(rr, rr′, dd, σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, _ = reflection_terms(w + u)
@@ -628,7 +646,7 @@ end
 
 function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
-    a = contact_exponent(rr, rr′, dd, σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, h′ = reflection_terms(w + u)
@@ -688,11 +706,14 @@ function prepare_interaction(U::HardRodInteraction, dim::Int, ::Float64, ::Float
 end
 
 is_exact_propagator(::HardRodInteraction) = true
-pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
+core_radius(U::HardRodInteraction) = U.a
 
 # b = (|x| - a)(|x′| - a)/σ for a link on one side of contact with both ends outside the
-# core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. The side is read from the squared lengths, as in
-# `contact_exponent`. At a = 0 it is |x||x′|/σ.
+# core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. At a = 0 it is |x||x′|/σ when the link stays on one
+# side and 0 when it crosses, (|x||x′| + x x′)/(2σ), the exponent of the probability e⁻ᵇ that
+# the free link touches contact (`LiebLinigerInteraction`). 2x x′ = |x|² + |x′|² - |x - x′|²,
+# so the side is read from the squared lengths exactly, without the rounding of
+# (|x| + |x′|)² - dd.
 @inline function rod_exponent(a::Float64, rr, rr′, dd, σ)
     rr + rr′ > dd || return 0.0
     gap, gap′ = sqrt(rr) - a, sqrt(rr′) - a
@@ -700,18 +721,23 @@ pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
     return a == 0 ? sqrt(rr * rr′) / σ : gap * gap′ / σ
 end
 
-# ln(1 - e⁻ᵇ), -Inf for a link of zero weight (b = 0). Enters the acceptance of every move
-# through the change of the summed pair action, exp(ΔS_pair).
-function pair_action(U::HardRodInteraction, rr, rr′, dd, τ, λ)
-    b = rod_exponent(U.a, rr, rr′, dd, 2λ * τ)
-    return log(-expm1(-b))
-end
+# The image factor W = 1 - e⁻ᵇ of a flat hard wall, for a link whose ends lie at distances
+# d and d′ from it, b = d d′/σ (`rod_exponent`, and the hard core of a
+# `PairPotentialPropagator`): ln W, -Inf for a link of zero weight (b = 0).
+@inline wall_log_weight(b::Float64) = log(-expm1(-b))
 
-# ∂τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b), with ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ. A link of zero
-# weight is never sampled; its derivative is returned as 0.
+# σ ∂ ln W/∂σ = -b/(eᵇ - 1), since b ∝ 1/σ; -1 in the limit b → 0 at the wall.
+@inline wall_log_derivative(b::Float64) = b > 0 ? -b / expm1(b) : -1.0
+
+# ln(1 - e⁻ᵇ). Enters the acceptance of every move through the change of the summed pair
+# action, exp(ΔS_pair).
+pair_action(U::HardRodInteraction, rr, rr′, dd, τ, λ) = wall_log_weight(rod_exponent(U.a, rr, rr′, dd, 2λ * τ))
+
+# ∂τ ln(1 - e⁻ᵇ) = (2λ/σ) σ ∂σ ln(1 - e⁻ᵇ), with ∂σ/∂τ = 2λ. A link of zero weight is never
+# sampled; its derivative is returned as 0.
 function pair_action_derivative(U::HardRodInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
     b = rod_exponent(U.a, rr, rr′, dd, σ)
     b > 0 || return 0.0
-    return -2λ * (b / σ) / expm1(b)
+    return 2λ / σ * wall_log_derivative(b)
 end

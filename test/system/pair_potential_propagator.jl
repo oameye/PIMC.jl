@@ -5,6 +5,7 @@
 # the hard core in two and three dimensions against a trap spectrum; the range and the
 # boundary checks (docs/derivations.md §20).
 using PIMC, Test, Random
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
 
 const λ, τ = 0.5, 0.1

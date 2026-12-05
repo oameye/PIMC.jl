@@ -62,6 +62,22 @@ end
 # 3 Σ |q|² over the relative modes q, so ⟨r²⟩ per pair is their Σ ⟨|q|²⟩.
 twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
 
+# The permutation classes of three particles: (number of permutations, twist angles of the two
+# relative modes, fractions of the particles in cycles of length 1, 2 and 3).
+const THREE_BOSON_CLASSES = (
+    (1, (0.0, 0.0), [1.0, 0.0, 0.0]), (3, (0.0, Float64(π)), [1 / 3, 2 / 3, 0.0]), (2, (2π / 3, -2π / 3), [0.0, 0.0, 1.0]),
+)
+
+"""ln z of the two relative modes of three particles in `d` dimensions, for each class of `THREE_BOSON_CLASSES`."""
+three_boson_lnz(β, M, d; κ) = [d * sum(mode_lnz(twisted(M, φ), β / M, sqrt(1 + 3κ)) for φ in φs) for (_, φs, _) in THREE_BOSON_CLASSES]
+
+"""Probability of each class of `THREE_BOSON_CLASSES` for three bosons."""
+function three_boson_weights(β, M, d; κ)
+    lnz = three_boson_lnz(β, M, d; κ)
+    w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(THREE_BOSON_CLASSES, lnz)]
+    return w ./ sum(w)
+end
+
 """
 Exact finite-M canonical partition functions `Z[n + 1]` of n = 0..3 bosons in the trap with
 pair potential κ r²/2. In orthonormal Jacobi coordinates the Jacobian is one and a mode's
@@ -72,10 +88,9 @@ At κ = 0 it equals the ideal-boson recursion.
 function harmonic_boson_ladder(β, M, d; κ)
     τ = β / M
     centre = d * mode_lnz(periodic(M), τ, 1.0)
-    pair, triple = relative_ω(κ), sqrt(1 + 3κ)
+    pair = relative_ω(κ)
     Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, pair)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, pair))) / 2
-    classes = ((1, (0.0, 0.0)), (3, (0.0, Float64(π))), (2, (2π / 3, -2π / 3)))
-    Z3 = sum(n * exp(centre + d * sum(mode_lnz(twisted(M, φ), τ, triple) for φ in φs)) for (n, φs) in classes) / 6
+    Z3 = sum(n * exp(centre + l) for ((n, _, _), l) in zip(THREE_BOSON_CLASSES, three_boson_lnz(β, M, d; κ))) / 6
     return [1.0, exp(centre), Z2, Z3]
 end
 
@@ -86,12 +101,8 @@ The fourth value holds the fractions of particles in permutation cycles of lengt
 """
 function exact_3bosons(β, M, d; κ)
     τ, ω = β / M, sqrt(1 + 3κ)
-    # (number of permutations, twist angles of the two relative modes, fractions of the
-    # particles in cycles of length 1, 2 and 3)
-    classes = ((1, (0.0, 0.0), [1.0, 0.0, 0.0]), (3, (0.0, Float64(π)), [1 / 3, 2 / 3, 0.0]), (2, (2π / 3, -2π / 3), [0.0, 0.0, 1.0]))
-    lnz = [d * sum(mode_lnz(twisted(M, φ), τ, ω) for φ in φs) for (_, φs, _) in classes]
-    w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(classes, lnz)]
-    w ./= sum(w)
+    classes = THREE_BOSON_CLASSES
+    w = three_boson_weights(β, M, d; κ)
     E = d * mode_energy(periodic(M), τ, 1.0, M) +
         sum(wi * d * sum(mode_energy(twisted(M, φ), τ, ω, M) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
     r2 = sum(wi * d * sum(mode_x2(twisted(M, φ), τ, ω, M, 1.0) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
@@ -104,6 +115,19 @@ end
 # ε_k = -∂ ln z_k/∂β at fixed M. The canonical partition function follows from the recursion
 # Z_n = (1/n) Σ_{k=1}^n z_k Z_{n-k}, Z_0 = 1, and the fraction of particles in cycles of
 # length k is z_k Z_{N-k}/(N Z_N).
+
+"""
+Canonical partition functions `Z[n + 1] = Z_n` of n = 0..N ideal particles from the
+closed-cycle weights `z(k)`: Z_n = (1/n) Σ_{k=1}^n z_k Z_{n-k}, Z_0 = 1.
+"""
+function canonical_partition_functions(z, N)
+    Z = zeros(N + 1)
+    Z[1] = 1.0
+    for n in 1:N
+        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
+    end
+    return Z
+end
 
 """
 Exact energy and cycle-length fractions of `N` ideal bosons from the cycle partition
@@ -120,10 +144,8 @@ Canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..N ide
 from the cycle partition functions `z(k)` and cycle energies `ε(k)`, by the recursion above.
 """
 function ideal_boson_ladder(z, ε, N)
-    Z, D = zeros(N + 1), zeros(N + 1)      # Z[n + 1] = Z_n, D[n + 1] = -∂Z_n/∂β
-    Z[1] = 1.0
+    Z, D = canonical_partition_functions(z, N), zeros(N + 1)      # D[n + 1] = -∂Z_n/∂β
     for n in 1:N
-        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
         D[n + 1] = sum(z(k) * (ε(k) * Z[n - k + 1] + D[n - k + 1]) for k in 1:n) / n
     end
     return Z, D ./ Z
@@ -160,15 +182,22 @@ function trapped_bosons(β, M, d, N)
 end
 
 """
-Ideal bosons on the torus of side L in d dimensions. Free links are sampled exactly for any
-M, and paths that wind around the box are included, so z_k is the sum over the momenta
-2πm/L and does not depend on M.
+    free_cycle(k, β, L, λ; twist = 0.0, mmax = 200) -> (; z, energy)
+
+One coordinate of a free cycle of `k` particles on a ring of length `L`: the momentum sum
+z_k = Σ_m e^{-kβλq²} over q = (2πm + twist)/L, and its energy ε_k = -∂ ln z_k/∂β =
+k Σ λq² e^{-kβλq²}/z_k. Free links are sampled exactly for any M, and paths that wind
+around the ring are included, so neither depends on M.
 """
+function free_cycle(k, β, L, λ; twist = 0.0, mmax = 200)
+    q2 = [λ * ((2π * m + twist) / L)^2 for m in (-mmax):mmax]
+    z = sum(exp(-k * β * e) for e in q2)
+    return (; z, energy = k * sum(e * exp(-k * β * e) for e in q2) / z)
+end
+
+"""Ideal bosons on the torus of side L in d dimensions (`free_cycle`)."""
 function free_bosons(β, L, λ, d, N; mmax = 200)
-    q2(m) = λ * (2π * m / L)^2
-    z1(k) = sum(exp(-k * β * q2(m)) for m in (-mmax):mmax)
-    e1(k) = sum(k * q2(m) * exp(-k * β * q2(m)) for m in (-mmax):mmax) / z1(k)
-    return ideal_bosons(k -> z1(k)^d, k -> d * e1(k), N)
+    return ideal_bosons(k -> free_cycle(k, β, L, λ; mmax).z^d, k -> d * free_cycle(k, β, L, λ; mmax).energy, N)
 end
 
 """
@@ -179,15 +208,8 @@ coordinate. A twist φ of the boundary condition along one coordinate shifts its
 characteristic function of W; it is inverted on 2 wmax + 1 angles.
 """
 function free_boson_winding(β, L, λ, d, N; wmax = 12, mmax = 200)
-    z1(k, φ) = sum(exp(-k * β * λ * ((2π * m + φ) / L)^2) for m in (-mmax):mmax)
-    function Z(φ)
-        Zn = zeros(N + 1)
-        Zn[1] = 1.0
-        for n in 1:N
-            Zn[n + 1] = sum(z1(k, φ) * z1(k, 0.0)^(d - 1) * Zn[n - k + 1] for k in 1:n) / n
-        end
-        return Zn[N + 1]
-    end
+    z1(k, φ) = free_cycle(k, β, L, λ; twist = φ, mmax).z
+    Z(φ) = canonical_partition_functions(k -> z1(k, φ) * z1(k, 0.0)^(d - 1), N)[N + 1]
     K = 2 * wmax + 1
     χ = [Z(2π * j / K) / Z(0.0) for j in 0:(K - 1)]
     P = [sum(χ[j + 1] * cos(2π * j * W / K) for j in 0:(K - 1)) / K for W in (-wmax):wmax]
@@ -212,10 +234,8 @@ function trapped_bosons_rotation(β, M, d, N)
     axial(k) = d == 3 ? exp(mode_lnz(periodic(k * M), τ, 1.0)) : 1.0
     z(k) = plane(k) * axial(k)
     curvature(k) = 2 * (k * β)^2 * plane(k) * z(k)
-    Z, D = zeros(N + 1), zeros(N + 1)      # Z[n + 1] = Z_n(0), D[n + 1] = Z_n''(0)
-    Z[1] = 1.0
+    Z, D = canonical_partition_functions(z, N), zeros(N + 1)      # D[n + 1] = Z_n''(0)
     for n in 1:N
-        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
         D[n + 1] = sum(curvature(k) * Z[n - k + 1] + z(k) * D[n - k + 1] for k in 1:n) / n
     end
     I = D[N + 1] / (β * Z[N + 1])
@@ -247,4 +267,32 @@ function ti_pair_r2(β, M, d)
     b = d * mode_lnz(antiperiodic(M), τ, ω)
     p = 1 / (1 + exp(a - b))
     return ti_scale(τ)^2 * d * ((1 - p) * mode_x2(periodic(M), τ, ω, M, 0.5) + p * mode_x2(antiperiodic(M), τ, ω, M, 0.5))
+end
+
+"""Richardson extrapolation in h² from a grid of spacing h (`coarse`) and h/2 (`fine`)."""
+richardson(fine, coarse) = @. (4fine - coarse) / 3
+
+"""
+    relative_chain(kernel, β, M; n, X, bosons) -> (; energy, exchange)
+
+Exact finite-M energy and exchange probability of two particles in `HarmonicTrap(1.0)` with
+λ = 1/2 in one dimension, when the weight factorises into the centre of mass, a ring polymer
+of frequency 1 (`mode_energy`), and the relative coordinate x = x₁ - x₂, whose chain has the
+transfer matrix `kernel(τ, x)` on the grid `x` of `n` points of [-X, X] (odd `n`, so that
+contact is a node). The exchange closes the relative chain onto -x:
+Z = Tr K^M + Tr(P K^M). The energy is -∂ ln Z/∂β at fixed M, by a central difference in τ.
+The kernel has kinks, so the grid sums are extrapolated in h² from n and 2n - 1 points.
+"""
+function relative_chain(kernel, β, M; n, X, bosons::Bool)
+    isodd(n) || throw(ArgumentError("n must be odd, so that contact is a grid point"))
+    τ, ϵ = β / M, 1.0e-4 * β / M
+    function lnz(t, m)
+        P = kernel(t, range(-X, X; length = m))^M
+        Z1 = sum(P[i, i] for i in 1:m)
+        Zx = bosons ? sum(P[i, m + 1 - i] for i in 1:m) : 0.0
+        return (; total = log(Z1 + Zx), exchange = Zx / (Z1 + Zx))
+    end
+    at(m) = (; energy = -(lnz(τ + ϵ, m).total - lnz(τ - ϵ, m).total) / (2ϵ * M), exchange = lnz(τ, m).exchange)
+    relative = map(richardson, at(2n - 1), at(n))
+    return (; energy = relative.energy + mode_energy(periodic(M), τ, 1.0, M), relative.exchange)
 end

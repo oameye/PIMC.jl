@@ -145,22 +145,16 @@ function estimate(acc::RatioAccumulator)
     ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
     b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
     R = ā / b̄
-    variance = level -> linearised_variance(acc, level, R) / b̄^2
+    variance = level -> combined_variance(acc, level, 1.0, -R) / b̄^2
     err, effective_samples = blocked_error(variance, acc.numerator.counts)
     return (; mean = R, error = err, effective_samples)
 end
 
 """
-Variance of the block means of a - R b at `level`, from the block variances of a, b and
-a + b: Var(a) - 2R Cov(a, b) + R² Var(b), with Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2.
-Clamped at zero, which rounding can undershoot when a - R b barely fluctuates.
-"""
-linearised_variance(acc::RatioAccumulator, level::Int, R::Float64) = combined_variance(acc, level, 1.0, -R)
-
-"""
 Variance of the block means of ca·a + cb·b at `level`, from the block variances of a, b and
-a + b: ca² Var(a) + 2 ca cb Cov(a, b) + cb² Var(b), with Cov(a, b) as in
-`linearised_variance`, clamped at zero.
+a + b: ca² Var(a) + 2 ca cb Cov(a, b) + cb² Var(b), with
+Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2. Clamped at zero, which rounding can undershoot
+when ca·a + cb·b barely fluctuates.
 """
 function combined_variance(acc::RatioAccumulator, level::Int, ca::Float64, cb::Float64)
     va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)

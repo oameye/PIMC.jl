@@ -7,7 +7,6 @@ using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "action_transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const λ = 1 / π^2
@@ -17,7 +16,7 @@ const CASES = (
     (name = "ring lattice", V = OpticalLattice(-6.0, lattice_angles(25)), period = 5.0, L = 5.0, β = 1.0, M = 8, grid = 40, nbins = 10),
 )
 
-reference(c) = transfer_matrix(x -> PIMC.potential(c.V, x), c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
+reference(c) = transfer_matrix(c.V, c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 2)
 const EXACT = map(reference, CASES)
 
 # Density histograms of independent chains, one per seed.
@@ -84,7 +83,7 @@ end
 # the energy by 0.027 and 0.024, scaling its log ratio by 0.9 by 0.039 and 0.037, so the
 # lengths put either shift at five errors or more.
 const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
-const DEEP_EXACT = action_transfer_matrix(DEEP.V, Primitive(), DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
+const DEEP_EXACT = transfer_matrix(DEEP.V, DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
 const DEEP_MOVES = (
     ("canonical", 800_000, () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
     ("worm", 1_200_000, () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),

@@ -10,7 +10,7 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 
 const β, M, λ, X = 1.0, 10, 0.5, 10.0
-exact(g; bosons, n = 201) = trapped_pair(g, β, M; λ, n, X, bosons)
+exact(g; bosons, n = 201) = trapped_pair(g, β, M; n, X, bosons)
 
 # The relative grid has a kink at contact, on a node, and ends at |x| = 10, where the relative
 # density is below e⁻²⁰. The reference needs to be exact only to well below the statistical

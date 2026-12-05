@@ -11,7 +11,7 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 
 """
 Replica matrix of the G-sector estimators of the chains `build(seed)` with the moves
@@ -106,21 +106,12 @@ end
     compare_errors("free torus, d = $d, $name, N = $N, m̄ = $mbar", x, G)
 end
 
-"""V(x) = -depth cos²(πx/L): one well on the ring of side L, a periodic potential that does not confine."""
-struct CosineRing <: PIMC.AbstractPotential
-    depth::Float64
-    L::Float64
-end
-PIMC.potential(V::CosineRing, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.L)^2
-PIMC.virial(V::CosineRing, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.L * sinpi(2 * x[1] / V.L)
-PIMC.check_dimension(::CosineRing, dim::Int) = dim == 1 ? nothing : throw(ArgumentError("CosineRing is one-dimensional"))
-
 # In a periodic potential G(gτ) falls with g, by a quarter per time step here, so the
 # condensate fraction is tested at the gap of one link and not only through the volume.
 @testset "Green's function and condensate fraction of $N bosons in a periodic well" for (N, base) in ((1, 30_000), (3, 31_000))
     β, M, L, λ, depth = 1.0, 4, 2.5, 0.5, 2.0
     @test close_ratio_bound(; L, λ, τ = β / M, d = 1, sector_weight = 0.3, mbar = M - 1, vmax = depth) < 100
-    build(seed) = System(CosineRing(depth, L); N, M, β, L, λ, dim = 1, seed)
+    build(seed) = System(CosineLattice(depth, L); N, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = estimator_replicas(build, moves, seeds(base); nmax = 2, condensate = true)
     closed, open, moments = coordinate_chains(y -> -depth * cospi(y / L)^2, β / M, L, λ, N * M)
@@ -153,7 +144,7 @@ PIMC.check_dimension(::CosineSlab, dim::Int) = dim == 2 ? nothing : throw(Argume
     x = estimator_replicas(build, moves, seeds(base); nmax = 2, momenta = MomentumGrid())
     closed, open, moments = coordinate_chains(y -> -depth * cospi(y / L)^2, τ, L, λ, N * M)
     G = greens_function_reference(
-        k -> closed[k * M] * free_closed_cycle(k, β, L, λ), ℓ -> open[ℓ] * L, N; mbar = M - 1, M, volume = L^2, d = 2, nmax = 2,
+        k -> closed[k * M] * free_cycle(k, β, L, λ).z, ℓ -> open[ℓ] * L, N; mbar = M - 1, M, volume = L^2, d = 2, nmax = 2,
         cosines = ((ℓ, q) -> moments[ℓ, q], (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ)), rows = momentum_grid_reference(2, 2),
     )
     image = reshape(G, 5, 5, :)
@@ -187,7 +178,7 @@ end
 # the transfer matrix of the open chain, whose ends feel the well.
 @testset "One-body density matrix of $N bosons in a periodic well" for (N, base) in ((1, 36_000), (3, 37_000))
     β, M, L, λ, depth, nbins = 1.0, 4, 2.5, 0.5, 2.0, 10
-    build(seed) = System(CosineRing(depth, L); N, M, β, L, λ, dim = 1, seed)
+    build(seed) = System(CosineLattice(depth, L); N, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = estimator_replicas(build, moves, seeds(base); nbins)
     exact = chain_density_matrix(y -> -depth * cospi(y / L)^2, β, M, L, λ, N; nbins)
@@ -205,7 +196,7 @@ end
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     x = estimator_replicas(build, moves, seeds(46_000); nbins)
     coarse, fine = (pair_density_matrix(y -> 0.0, r -> κ * r^2 / 2, β, M, L, λ; nbins, n) for n in (20, 40))
-    compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], (4 .* fine .- coarse) ./ 3)
+    compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], richardson(fine, coarse))
 end
 
 # In two dimensions and with three bosons there is no exact interacting G(k, gτ) or n(r) at

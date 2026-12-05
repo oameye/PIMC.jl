@@ -8,8 +8,8 @@
 # On the free ring Close is bounded (§12.5), so the spread of independent replicas is an
 # error bar.
 using PIMC, Test
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 # At μ = 0 P(n) is close to uniform on 0..4; at μ = -1 it falls by about e per particle, so
 # the weights of the canonical terms, and the share of empty configurations, change.
@@ -26,9 +26,8 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
         vcat(vec(distribution(G).mean), estimate(f).mean, distribution(n).mean)
     end
 
-    Z = canonical_partition_functions(k -> free_closed_cycle(k, β, L, λ), capacity)
-    P = [exp(β * μ * k) * Z[k + 1] for k in 0:capacity]
-    P ./= sum(P)
+    Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z, capacity)
+    P = grand_canonical_weights(Z, β, μ)
     N = sum(P[k + 1] * k for k in 0:capacity)
     G = sum(P[k + 1] * vec(free_greens_function(β, M, L, λ, 1, k; mbar, nmax = 2)) for k in 1:capacity)
     n = sum(P[k + 1] * k * free_ring_density_matrix(β, M, L, λ, k; nbins, rmax = L / 2) for k in 1:capacity) / N

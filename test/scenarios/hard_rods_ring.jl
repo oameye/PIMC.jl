@@ -10,7 +10,6 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))
 
 const β, λ = 1.0, 0.5
@@ -19,8 +18,14 @@ const β, λ = 1.0, 0.5
     for (a, L) in ((0.0, 4.0), (0.5, 4.0), (1.0, 5.0))
         @test hard_rod_ring_energy(2, a, β, L; window = 30) ≈ hard_rod_pair_energy(a, β, L) rtol = 1.0e-12
     end
-    @test hard_rod_ring_energy(2, 0.0, β, 4.0; window = 30) ≈ tonks_ring_energy(2, β, 4.0) rtol = 1.0e-12
-    @test hard_rod_ring_energy(4, 0.0, β, 10.0; window = 30) ≈ tonks_ring_energy(4, β, 10.0) rtol = 1.0e-12
+    # hard points (a = 0) are free fermions, with periodic momenta for odd N and antiperiodic
+    # for even N, through the cycle recursion with the sign (-1)^(k+1) of a fermion cycle of k
+    function fermions(N, L)
+        cycle(k) = free_cycle(k, β, L, λ; twist = iseven(N) ? π : 0.0)
+        return first(ideal_bosons(k -> (-1)^(k + 1) * cycle(k).z, k -> cycle(k).energy, N))
+    end
+    @test hard_rod_ring_energy(2, 0.0, β, 4.0; window = 30) ≈ fermions(2, 4.0) rtol = 1.0e-12
+    @test hard_rod_ring_energy(4, 0.0, β, 10.0; window = 30) ≈ fermions(4, 10.0) rtol = 1.0e-12
     @test hard_rod_ring_energy(4, 1.0, β, 10.0; window = 25) ≈ hard_rod_ring_energy(4, 1.0, β, 10.0; window = 35) rtol = 1.0e-12
 end
 
@@ -60,7 +65,7 @@ end
 @testset "Four hard rods on a ring against the Tonks mapping (τ = 0.1, not exact)" begin
     N, a, L, M = 4, 1.0, 10.0, 10
     exact = hard_rod_ring_energy(N, a, β, L; window = 25)
-    untwisted = tonks_ring_energy(N, β, L - N * a)
+    untwisted = hard_rod_ring_energy(N, 0.0, β, L - N * a; window = 25)
     s = System(NoPotential(), HardRodInteraction(a); N, M, β, L, λ, dim = 1, seed = 85)
     E, = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 10_000_000)
     @info "four hard rods on a ring" exact untwisted energy = estimate(E)

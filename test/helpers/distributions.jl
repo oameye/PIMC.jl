@@ -49,11 +49,7 @@ of length k.
 """
 function trapped_boson_cycles(β, M, d, N; ω = 1.0)
     z(k) = exp(d * mode_lnz(periodic(k * M), β / M, ω))
-    Z = zeros(N + 1)
-    Z[1] = 1.0
-    for n in 1:N
-        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
-    end
+    Z = canonical_partition_functions(z, N)
     return log(Z[N + 1]), [z(k) * Z[N - k + 1] / (N * Z[N + 1]) for k in 1:N]
 end
 
@@ -86,13 +82,8 @@ function trapped_pair_mixture(β, M, n; κ)
         return [(1 - p, mode_x2(periodic(M), τ, ω, M, 0.5)), (p, mode_x2(antiperiodic(M), τ, ω, M, 0.5))]
     end
     n == 3 || throw(ArgumentError("n must be 2 or 3"))
-    ω = sqrt(1 + 3κ)
-    v(φ) = mode_x2(twisted(M, φ), τ, ω, M, 1.0)
-    # (number of permutations, twist angles of the two relative modes)
-    classes = ((1, (0.0, 0.0)), (3, (0.0, Float64(π))), (2, (2π / 3, -2π / 3)))
-    lnz = [sum(mode_lnz(twisted(M, φ), τ, ω) for φ in φs) for (_, φs) in classes]
-    w = [k * exp(l - maximum(lnz)) for ((k, _), l) in zip(classes, lnz)]
-    w ./= sum(w)
+    v(φ) = mode_x2(twisted(M, φ), τ, sqrt(1 + 3κ), M, 1.0)
+    w = three_boson_weights(β, M, 1; κ)    # the classes of `THREE_BOSON_CLASSES`
     return [
         (w[1], 2v(0.0)),
         (w[2] / 3, 2v(π)), (2w[2] / 3, (v(π) + 3v(0.0)) / 2),
@@ -123,11 +114,7 @@ function free_boson_pair_density(Δ, β, L, λ, N)
     d = length(Δ)
     ρ(x, k) = prod(ring_kernel(xi, k, β, L, λ) for xi in x)
     z(k) = ring_kernel(0.0, k, β, L, λ)^d
-    Z = zeros(N + 1)
-    Z[1] = 1.0
-    for n in 1:N
-        Z[n + 1] = sum(z(k) * Z[n - k + 1] for k in 1:n) / n
-    end
+    Z = canonical_partition_functions(z, N)
     total = sum((z(k1) * z(k2) + ρ(Δ, k1) * ρ(Δ, k2)) * Z[N - k1 - k2 + 1] for k1 in 1:(N - 1) for k2 in 1:(N - k1))
     return total / (N * (N - 1) * Z[N + 1] * L^d)
 end

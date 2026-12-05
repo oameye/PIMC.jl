@@ -7,7 +7,7 @@
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "ring_transfer.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 
 const L, λ, M = 2.0, 0.5, 4
 
@@ -51,7 +51,7 @@ end
     E, Ev = results
     # the pair reference is a dense n² × n² matrix, so its cost grows as n⁶: at n = 32 the
     # energy is converged to 2·10⁻⁸ (0.70016948 against 0.70016950 at n = 48)
-    exact = N == 1 ? (; energy = particle_on_ring(V, L, λ, β / M, M; n = 64)) :
+    exact = N == 1 ? transfer_matrix(x -> V(x[1]), L, λ, β / M, M; n = 64, dim = 1) :
         pair_on_ring(V, r -> κ * r^2 / 2, L, λ, β / M, M; n = 32, bosons)
     @info "trapped, coarse links, $name" exact thermodynamic = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact.energy)
