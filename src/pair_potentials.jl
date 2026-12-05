@@ -174,10 +174,7 @@ is_exact_propagator(::PairPotentialPropagator) = true
 # below L/2.
 interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.grid.a > 0 ? Inf : U.rmax
 potential_range(U::PairPotentialPropagator) = U.rmax
-# On the line a core of radius a takes 2a from the ring of the relative coordinate, as rods
-# of length a do (`check_pair_box`). In two and three dimensions the measured bias at L = 8√σ
-# does not grow with the core, so the bound on L alone holds there (docs/derivations.md §20).
-pair_free_length(U::PairPotentialPropagator, L::Float64) = U.dim == 1 ? L - 2U.grid.a : L
+core_radius(U::PairPotentialPropagator) = U.grid.a
 
 function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == U.dim || throw(ArgumentError("PairPotentialPropagator was tabulated for dim = $(U.dim); the system has dim = $dim"))

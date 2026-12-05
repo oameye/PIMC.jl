@@ -120,11 +120,10 @@ result to several systems shares one immutable setup product between chains.
 """
 prepare_interaction(U::AbstractInteraction, ::Int, ::Float64, ::Float64) = U
 
-# The length of the ring on which the relative coordinate of a pair moves freely along one
-# box side: L for point particles, L - 2a between the two faces of a one-dimensional core of
-# length a. The image of the far face is one the reading of a pair link leaves out, so
-# `System` applies the bound of an exact propagator to this length (`check_pair_box`).
-pair_free_length(::AbstractInteraction, L::Float64) = L
+# The closest approach of the relative coordinate of a pair, inside which every link has zero
+# weight: the radius of a hard core, as for a pair potential (`core_radius`), and 0 for point
+# particles.
+core_radius(::AbstractInteraction) = 0.0
 
 """
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
@@ -486,6 +485,7 @@ end
 is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
+core_radius(U::ContactPropagator) = U.grid.a
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
 # position (fx, fy) in it; callers guarantee a ≤ r1, r2 ≤ rmax. The energy estimator reads
@@ -706,7 +706,7 @@ function prepare_interaction(U::HardRodInteraction, dim::Int, ::Float64, ::Float
 end
 
 is_exact_propagator(::HardRodInteraction) = true
-pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
+core_radius(U::HardRodInteraction) = U.a
 
 # b = (|x| - a)(|x′| - a)/σ for a link on one side of contact with both ends outside the
 # core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. At a = 0 it is |x||x′|/σ when the link stays on one

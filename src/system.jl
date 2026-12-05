@@ -228,13 +228,16 @@ end
 # 2·10⁻⁵ of the energy (docs/derivations.md §18, §20).
 const PAIR_PROPAGATOR_BOX = 8
 
-# An exact propagator needs a box of side at least PAIR_PROPAGATOR_BOX √σ, and as much free
-# length beside a core (`pair_free_length`).
-function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
+# An exact propagator needs a box of side at least PAIR_PROPAGATOR_BOX √σ. On the line a core
+# of radius a takes 2a from the ring on which the relative coordinate of a pair moves, and the
+# image of the far face of the core is one the reading of a pair link leaves out, so the free
+# length L - 2a needs the same bound. In two and three dimensions the measured bias at L = 8√σ
+# does not grow with the core, so the bound on L alone holds there (docs/derivations.md §20).
+function check_pair_box(U::AbstractInteraction, dim::Int, L::Float64, τ::Float64, λ::Float64)
     interacting(U) && is_exact_propagator(U) || return nothing
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
     L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
-    Lfree = pair_free_length(U, L)
+    Lfree = dim == 1 ? L - 2core_radius(U) : L
     Lfree >= Lmin || throw(ArgumentError("the free length $Lfree that the box leaves a pair beside its core is too small at τ = $τ: it must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the image of the far face of the core weighs below e⁻¹⁶ per link"))
     return nothing
 end
@@ -263,7 +266,7 @@ function System(
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
-    check_pair_box(U, Float64(L), step, Float64(λ))
+    check_pair_box(U, Int(dim), Float64(L), step, Float64(λ))
     # A finite range describes a pair through its minimum image, which is unique only below L/2.
     reach = potential_range(U)
     isfinite(reach) && 2reach >= L &&
@@ -510,9 +513,9 @@ function place_paths!(s::System, extent::Float64)
             end
             core && has_forbidden_link(s, loop, p) || break
             if ordered
-                # neighbours at the spacing of the ordered start touch a core: its length is
-                # what the core takes from the free length of a pair, 0 for points
-                a = (s.L - pair_free_length(s.interaction, s.L)) / 2
+                # neighbours at the spacing of the ordered start touch a core: the length of a
+                # rod, 0 for points
+                a = core_radius(s.interaction)
                 rods = a > 0 ? "; rods of length $a fit only at a larger spacing, N a < 2 initial_extent" : ""
                 throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N, initial_extent = $extent, without a pair link of zero weight$rods"))
             end
