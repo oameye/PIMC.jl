@@ -513,7 +513,7 @@ function place_paths!(s::System, extent::Float64)
                 # what the core takes from the free length of a pair, 0 for points
                 a = (s.L - pair_free_length(s.interaction, s.L)) / 2
                 rods = a > 0 ? "; rods of length $a fit only at a larger spacing, N a < 2 initial_extent" : ""
-                throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N = $(2extent / nparticles(s)), initial_extent = $extent, without a pair link of zero weight$rods"))
+                throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N, initial_extent = $extent, without a pair link of zero weight$rods"))
             end
             attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
