@@ -195,6 +195,9 @@ end
     @test_throws ArgumentError PairPotentialInteraction(V; rmax = 2.0, nsquare = -1)
     @test_throws ArgumentError PairPotentialInteraction(V; rmax = 2.0, nsquare = 21)
     @test_throws ArgumentError PairPotentialInteraction(HardCorePotential(1.0); rmax = 1.0)
+    @test_throws ArgumentError HardCorePotential(0.0)
+    @test_throws ArgumentError HardCorePotential(Inf)
+    @test PIMC.core_radius(HardCorePotential(0.5)) == 0.5 && PIMC.pair_potential(HardCorePotential(0.5), 0.7) == 0.0
     spec = PairPotentialInteraction(V; rmax = 2.0, ngrid = 20)
     @test_throws ArgumentError PIMC.prepare_interaction(spec, 4, τ, λ)
     @test_throws ArgumentError PIMC.prepare_interaction(spec, 2, -τ, λ)

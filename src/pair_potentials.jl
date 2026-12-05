@@ -67,6 +67,25 @@ function pair_potential(::AzizPotential, r::Float64)
 end
 
 """
+    HardCorePotential(a)
+
+A hard core: V(r) = ∞ for r < a and 0 beyond, with a > 0 the closest distance of two
+particles. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
+three dimensions, whose s-wave scattering length is a, hard disks in two and hard rods of
+length a in one (where [`HardRodInteraction`](@ref) has the exact closed form).
+"""
+struct HardCorePotential <: AbstractPairPotential
+    a::Float64
+    function HardCorePotential(a::Real)
+        0 < a < Inf || throw(ArgumentError("the core diameter a must be positive and finite, got $a"))
+        return new(Float64(a))
+    end
+end
+
+pair_potential(::HardCorePotential, ::Float64) = 0.0
+core_radius(V::HardCorePotential) = V.a
+
+"""
     PairPotentialInteraction(V; rmax, ngrid = 100, nangle = 32, nsquare = 10)
 
 Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)), in
