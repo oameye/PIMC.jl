@@ -2538,6 +2538,17 @@ expansion, up to about 700 in magnitude near underflow, carries a rounding error
 10⁻¹⁶ of itself: the relative error is within 4·10⁻¹⁴ down to e⁻⁵⁰/√(2πz) and within
 2.5·10⁻¹³ down to underflow.
 
+The squared pair table (§20) also needs the slope z d/dz[√z Ĩ_ν]/√z = (1/2 + ν - z) Ĩ_ν +
+z Ĩ_{ν+1}, from the same four regions (`scaled_besseli_slope`). The recurrence form cancels to
+(ν² + 1/4)/(2z) of its terms at large z, so the slope is the term-by-term derivative where an
+expansion applies: Σ_k (-1)^k (-k) a_k(ν) z^{-k}/√(2πz) for Hankel's, and for Debye's, since
+z d/dz of its exponent is ν²/(s + z), z d/dz ln √(z/s) = p²/2 and z dp/dz = -p (z/s)²,
+Ĩ_ν (p²/2 + ν²/(s + z)) - (z/s)² P Σ_k p d/dp[u_k(p)]/ν^k with P the prefactor
+exp(ν²/(s + z) + ν ln(z/(ν + s)))/√(2πs). In the power series
+and Miller's region, z ≤ 40, the recurrence form loses at most a factor of order 40, with
+Ĩ_{ν+1} = Ĩ_ν f_{n+1}/f_n from the recurrence. Measured against the power series in 512-bit
+arithmetic for 0 ≤ ν ≤ 70 and 10⁻⁴ ≤ z ≤ 10⁴, the slope is within 10⁻¹⁴ of 1/√(2πz).
+
 **Periodic box.** The pair link is read against the nearest image of contact (§1, §18), and
 the other images of contact are left out. For a contact interaction those carry a weight
 below exp(-L²/(8σ)); for g/r² they also carry the tail g/|r - nL|², which is not small. The
@@ -2603,9 +2614,8 @@ the squaring is
 
 since (r - c)² + (c - r′)² = (r - r′)²/2 + 2(c - m̄)², and its derivative D = σ ∂R/∂σ follows
 from the product rule with ∂/∂σ of the Gaussian, D′ = Σ w G [D R + R D + R R (c - m̄)²/(2σ)]
-(the new time is 2σ, and σ′ ∂/∂σ′ = σ ∂/∂σ). φ comes from the Hankel series
-φ = Σₖ (-1)ᵏ aₖ(ν) z⁻ᵏ for z ≥ 30 + ν², where its terms fall below 10⁻¹⁷ before they grow,
-and from `besselix` below. Channels are kept while φ_ν(zmax) ≥ 10⁻¹⁷ φ_{ν₀}(zmax),
+(the new time is 2σ, and σ′ ∂/∂σ′ = σ ∂/∂σ). φ = √(2πz) Ĩ_ν and z φ′ come from the
+Bessel function of §19 and its slope, both to 10⁻¹⁴ of φ's scale 1. Channels are kept while φ_ν(zmax) ≥ 10⁻¹⁷ φ_{ν₀}(zmax),
 zmax = rmax²/(2σ): 70 channels for helium at τ = 0.025 K⁻¹ and rmax = 6 Å.
 
 In one dimension the relative coordinate is squared on the line [-X, X] without a core, and

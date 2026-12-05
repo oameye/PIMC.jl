@@ -5,7 +5,7 @@
 # arithmetic, the closed form of the Calogero pair at α = 2, the one-dimensional hard core,
 # and a central difference in τ for the derivative (docs/derivations.md §19).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, scaled_besseli
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, scaled_besseli, scaled_besseli_slope
 using SpecialFunctions: gamma
 using LinearAlgebra: Symmetric, SymTridiagonal, eigen, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -70,6 +70,23 @@ series_besseli(ν, z) = setprecision(() -> Float64(big_scaled_besseli(ν, z)), B
     end
     @test relative < 5.0e-14
     @test scale < 2.0e-15
+end
+
+# The slope (1/2 + ν - z) Ĩ_ν + z Ĩ_{ν+1} of the free radial propagator, on both sides of the
+# region boundaries and up to z = 10⁴, where the recurrence form would lose a factor of z.
+@testset "slope of √z e⁻ᶻ I_ν(z) against its power series" begin
+    νs = (0.0, 0.3, 0.5, 1.0, 3.5, 7.2, 14.0, 14.5, 14.99, 15.0, 15.5, 23.0, 35.5, 60.0)
+    zs = (1.0e-4, 0.01, 0.5, 3.0, 15.0, 39.9, 40.1, 100.0, 1000.0, 1.0e4)
+    scale = 0.0
+    for ν in νs, z in zs
+        exact = setprecision(BigFloat, PRECISION) do
+            Float64((0.5 + big(ν) - z) * big_scaled_besseli(ν, z) + z * big_scaled_besseli(ν + 1, z))
+        end
+        I, slope = scaled_besseli_slope(ν, z)
+        @test I === scaled_besseli(ν, z)
+        scale = max(scale, abs(slope - exact) * sqrt(2π * z))
+    end
+    @test scale < 1.0e-14
 end
 
 # The power series below z = 10⁻⁴ down to the smallest subnormal z, where Miller's recurrence

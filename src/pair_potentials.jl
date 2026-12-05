@@ -295,47 +295,25 @@ function start_factors(U::PairPotentialInteraction, st::SquaringStage, line::Boo
     return B, dB
 end
 
-# φ(z) = √(2πz) e⁻ᶻ I_ν(z) and z φ′(z), the scaled modified Bessel function of the free
-# radial propagator, and its logarithmic derivative times φ. Above HANKEL_ONSET + ν² from
-# the asymptotic series φ = Σₖ (-1)ᵏ aₖ(ν) z⁻ᵏ, which ends for half-integer ν and is exact
-# to rounding there for the other orders (derivations §20); below it from `besselix`, where
-# the cancellation in z φ′ costs at most a factor of order HANKEL_ONSET + ν² in accuracy.
-const HANKEL_ONSET = 30.0
-
-function scaled_bessel(ν::Float64, z::Float64)
-    if z >= HANKEL_ONSET + ν^2
-        μ = 4ν^2
-        term, φ, zφ′ = 1.0, 1.0, 0.0
-        for k in 1:80
-            term *= -(μ - (2k - 1)^2) / (8k * z)
-            φ += term
-            zφ′ -= k * term
-            abs(term) < 1.0e-17 && break
-        end
-        return φ, zφ′
-    end
-    z == 0 && return 0.0, 0.0   # ν ≥ 0 here: φ vanishes as √z
-    s = sqrt(2π * z)
-    i0, i1 = besselix(ν, z), besselix(ν + 1, z)
-    return s * i0, s * ((0.5 + ν - z) * i0 + z * i1)
-end
-
 # The free radial propagator of channel n in `dim` = 2 or 3 dimensions, scaled by
-# exp((r - r′)²/(4σ)), and σ times its σ-derivative: R⁰ = φ(z)/√(4πσ) with z = r r′/(2σ) and
-# ν = n + (dim - 2)/2.
+# exp((r - r′)²/(4σ)), and σ times its σ-derivative: R⁰ = φ(z)/√(4πσ) with z = r r′/(2σ),
+# ν = n + (dim - 2)/2 and φ = √(2πz) e⁻ᶻ I_ν(z), and σ ∂R⁰/∂σ = -R⁰/2 - z φ′/√(4πσ), with
+# φ and z φ′ from `scaled_besseli_slope`.
 function free_radial(dim::Int, n::Int, r::Float64, r′::Float64, σ::Float64)
-    c = 1 / sqrt(4π * σ)
-    φ, zφ′ = scaled_bessel(n + (dim - 2) / 2, r * r′ / (2σ))
-    R = c * φ
-    return R, -R / 2 - c * zφ′
+    z = r * r′ / (2σ)
+    z == 0 && return 0.0, 0.0   # ν ≥ 0 here: φ vanishes as √z
+    I, slope = scaled_besseli_slope(n + (dim - 2) / 2, z)
+    c = sqrt(2π * z) / sqrt(4π * σ)
+    R = c * I
+    return R, -R / 2 - c * slope
 end
 
 # Number of channels beyond the lowest that carry weight at z = zmax.
 function channel_count(dim::Int, zmax::Float64)
     ν0 = (dim - 2) / 2
-    lowest = first(scaled_bessel(ν0, zmax))
+    lowest = scaled_besseli(ν0, zmax)
     n = 0
-    while first(scaled_bessel(n + 1 + ν0, zmax)) >= CHANNEL_CUTOFF * lowest
+    while scaled_besseli(n + 1 + ν0, zmax) >= CHANNEL_CUTOFF * lowest
         n += 1
     end
     return n

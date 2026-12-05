@@ -133,7 +133,20 @@ and z > 0, from Base alone. Measured against the power series in 512-bit arithme
 ν < 15; for ν ≥ 15 the rounding of the exponent of Debye's expansion grows with its magnitude,
 to 4·10⁻¹⁴ relative down to e⁻⁵⁰/√(2πz) and 2.5·10⁻¹³ down to underflow.
 """
-function scaled_besseli(ν::Float64, z::Float64)
+scaled_besseli(ν::Float64, z::Float64) = first(scaled_besseli_slope(ν, z))
+
+"""
+    scaled_besseli_slope(ν, z) -> (Ĩ, slope)
+
+Ĩ = e⁻ᶻ I_ν(z), equal to [`scaled_besseli`](@ref PIMC.scaled_besseli)`(ν, z)`, and its slope
+z d/dz[√z Ĩ]/√z = (1/2 + ν - z) Ĩ_ν(z) + z Ĩ_{ν+1}(z), for ν ≥ 0 and z > 0, from Base alone:
+with φ = √(2πz) Ĩ, the pair (φ, z φ′) is √(2πz) times it. Where Debye's and Hankel's
+expansions apply (ν ≥ 15 or z > 40) the slope is their term-by-term derivative, since the
+recurrence form cancels to (ν² + 1/4)/(2z) of its terms at large z. Measured against the power
+series in 512-bit arithmetic for 0 ≤ ν ≤ 70 and 10⁻⁴ ≤ z ≤ 10⁴, the slope is within
+10⁻¹⁴ of 1/√(2πz).
+"""
+@inline function scaled_besseli_slope(ν::Float64, z::Float64)
     ν >= DEBYE_ONSET && return debye_besseli(ν, z)
     z > MILLER_LIMIT && return hankel_besseli(ν, z)
     z < SERIES_LIMIT && return power_series_besseli(ν, z)
@@ -145,24 +158,32 @@ end
 # of the sum. There Miller's recurrence, whose values grow by 2(k + m)/z per order, loses
 # accuracy (6·10⁻¹⁴ relative at z = 10⁻¹²) and overflows near z = 10⁻⁶⁰. With n = ⌊ν⌋ and
 # m = ν - n, 1/Γ(1 + ν) = 1/(Γ(1 + m) Π_{j ≤ n} (m + j)); (z/2)^ν is formed as z^ν 2^{-ν},
-# since z/2 rounds to zero at the smallest subnormal z.
-function power_series_besseli(ν::Float64, z::Float64)
+# since z/2 rounds to zero at the smallest subnormal z. With q = (z/2)²/(ν + 1), the slope is
+# (1/2 + ν - z) Ĩ_ν plus 2q times the leading term.
+@inline function power_series_besseli(ν::Float64, z::Float64)
     n = floor(Int, ν)
     m = ν - n
     inverse_gamma = inverse_gamma1(m)
     for j in 1:n
         inverse_gamma /= m + j
     end
-    return exp(-z) * z^ν * exp2(-ν) * inverse_gamma * (1 + (z / 2)^2 / (ν + 1))
+    q = (z / 2)^2 / (ν + 1)
+    leading = exp(-z) * z^ν * exp2(-ν) * inverse_gamma
+    I = leading * (1 + q)
+    return I, (0.5 + ν - z) * I + 2q * leading
 end
 
 # Debye's uniform expansion for large ν: with s = √(ν² + z²) and p = ν/s,
-# e⁻ᶻ I_ν(z) = exp(ν²/(s + z) + ν ln(z/(ν + s))) Σ_k u_k(p)/ν^k / √(2πs).
-function debye_besseli(ν::Float64, z::Float64)
+# e⁻ᶻ I_ν(z) = exp(ν²/(s + z) + ν ln(z/(ν + s))) Σ_k u_k(p)/ν^k / √(2πs). The exponent has
+# z d/dz = ν²/(s + z), √(z/s) has z d/dz ln = p²/2, and z dp/dz = -p(1 - p²) with
+# 1 - p² = (z/s)², so with u_k = p^k Σ_j a_kj p^{2j} the slope is Ĩ_ν (p²/2 + ν²/(s + z))
+# minus the prefactor times (z/s)² Σ_k p^k (k Σ_j a_kj p^{2j} + 2 Σ_j j a_kj p^{2j})/ν^k.
+@inline function debye_besseli(ν::Float64, z::Float64)
     s = sqrt(ν^2 + z^2)
     p = ν / s
     p2 = p^2
     series, pk, νk = 1.0, 1.0, 1.0
+    dseries = 0.0                   # Σ_k p d/dp [u_k(p)]/ν^k
     last = 0                        # index of the last coefficient of u_{k-1}
     for k in 1:DEBYE_TERMS
         pk *= p
@@ -172,32 +193,39 @@ function debye_besseli(ν::Float64, z::Float64)
         # is below 6·10⁻¹⁸, under half an ulp of the series (≥ 0.99), adding them would not
         # change it
         DEBYE_COEFFICIENTS[last + 1] * pk < 6.0e-18 * νk && break
-        poly = 0.0
+        poly, dpoly = 0.0, 0.0      # Σ_j a_kj p^{2j} and Σ_j 2j a_kj p^{2j}
         for j in (last + k + 1):-1:(last + 1)
             poly = muladd(poly, p2, DEBYE_COEFFICIENTS[j])
+            dpoly = muladd(dpoly, p2, 2(j - last - 1) * DEBYE_COEFFICIENTS[j])
         end
         last += k + 1
         series += pk * poly / νk
+        dseries += pk * muladd(k, poly, dpoly) / νk
     end
-    return exp(ν^2 / (s + z) + ν * log(z / (ν + s))) / sqrt(2π * s) * series
+    prefactor = exp(ν^2 / (s + z) + ν * log(z / (ν + s))) / sqrt(2π * s)
+    I = prefactor * series
+    return I, I * (p2 / 2 + ν^2 / (s + z)) - prefactor * (z / s)^2 * dseries
 end
 
 # Hankel's expansion for large z: e⁻ᶻ I_ν(z) = Σ_k (-1)^k a_k(ν) z^{-k} / √(2πz) with
 # a_k = Π_{j ≤ k} (4ν² - (2j - 1)²)/(8j). The terms may grow up to k ≈ ν; past it the sum
 # stops at the first term below 10⁻¹⁷ of the sum or where the terms grow again. The omitted
-# exponentially small part is below e⁻⁸⁰ for z > 40.
-function hankel_besseli(ν::Float64, z::Float64)
+# exponentially small part is below e⁻⁸⁰ for z > 40. The slope is
+# Σ_k (-1)^k (-k) a_k z^{-k}/√(2πz), summed over the same terms.
+@inline function hankel_besseli(ν::Float64, z::Float64)
     μ = 4ν^2
-    term, series = 1.0, 1.0
+    term, series, slope = 1.0, 1.0, 0.0
     for k in 1:500
         next = -term * (μ - (2k - 1)^2) / (8k * z)
         past = k > ν + 1
         past && abs(next) > abs(term) && break
         term = next
         series += term
+        slope -= k * term
         past && abs(term) < 1.0e-17 * abs(series) && break
     end
-    return series / sqrt(2π * z)
+    scale = sqrt(2π * z)
+    return series / scale, slope / scale
 end
 
 # Miller's backward recurrence f_{k-1} = f_{k+1} + 2(k + m)/z f_k over the orders k + m,
@@ -205,8 +233,9 @@ end
 # Σ_k b_k I_{k+m}(z) = eᶻ (z/2)^m/Γ(1 + m), b₀ = 1, b_k = 2(k + m) Γ(k + 2m)/(k! Γ(1 + 2m)),
 # the Gegenbauer expansion of eᶻ, whose terms are all positive. The coefficients
 # c_k = Γ(k + 2m)/(k! Γ(1 + 2m)) are carried down relative to c_K and fixed by c₁ = 1 at the
-# end; the values are rescaled before they overflow.
-function miller_besseli(ν::Float64, z::Float64)
+# end; the values are rescaled before they overflow. The slope takes Ĩ_{ν+1} = Ĩ_ν f_{n+1}/f_n;
+# its terms cancel by at most a factor of order z ≤ 40 here.
+@inline function miller_besseli(ν::Float64, z::Float64)
     n = floor(Int, ν)
     m = ν - n
     K = n + ceil(Int, z) + MILLER_MARGIN
@@ -214,19 +243,20 @@ function miller_besseli(ν::Float64, z::Float64)
     c = 1.0                         # c_k/c_K
     f, f′ = 1.0, 0.0                # f_k and f_{k+1}, from k = K
     upper = 2(K + m) * f            # Σ_{k ≥ 1} 2(k + m) f_k c_k/c_K
-    fn = 0.0
+    fn, ratio = 0.0, 0.0            # f_n and f_{n+1}/f_n
     for k in K:-1:2
         f, f′ = muladd(twoz * (k + m), f, f′), f   # f is now f_{k-1}
         c *= k / (k - 1 + 2m)
         upper = muladd(2(k - 1 + m) * c, f, upper)
-        k - 1 == n && (fn = f)
+        k - 1 == n && (fn = f; ratio = f′ / f)
         if f > 1.0e250
             f, f′, upper, fn = f * 1.0e-250, f′ * 1.0e-250, upper * 1.0e-250, fn * 1.0e-250
         end
     end
     f0 = muladd(twoz * (1 + m), f, f′)
-    n == 0 && (fn = f0)
-    return fn / (f0 + upper / c) * (z / 2)^m * inverse_gamma1(m)
+    n == 0 && (fn = f0; ratio = f / f0)
+    I = fn / (f0 + upper / c) * (z / 2)^m * inverse_gamma1(m)
+    return I, (0.5 + ν - z + z * ratio) * I
 end
 
 # z = |r||r′|/(2σ) and z(1 - c) = (|r - r′|² - (|r| - |r′|)²)/(4σ) ≥ 0 of a link, c = r̂·r̂′.
