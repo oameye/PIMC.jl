@@ -90,36 +90,37 @@ end
 """
 False-failure bound of a suite whose comparisons are the `records`, with calibrated errors
 and whatever the correlations: the normal tail beyond `nσ` of every converged comparison,
-and the two tests of [`test_recorded_pulls`](@ref), the χ² test one-sided and the mean
+and the two tests of [`test_recorded_pulls`](@ref), the χ² test and the mean, both
 two-sided at `z` normal deviations. Comparisons without a converged error have heavier
 tails and are counted apart.
 """
-false_failure_bound(records; z = 3.72) = sum((erfc(r.nσ / √2) for r in records if r.converged); init = 0.0) + 1.5 * erfc(z / √2)
+false_failure_bound(records; z = 3.72) = sum((erfc(r.nσ / √2) for r in records if r.converged); init = 0.0) + 2 * erfc(z / √2)
 
 """
     test_recorded_pulls(dir)
 
 The combined test over the pulls that [`agrees`](@ref) recorded in `dir`, one pull per test
-set ([`independent_pulls`](@ref)). Their mean squared pull must lie below the upper end of
-the [`variance_interval`](@ref), which detects errors that are too small overall, and their
-mean must be [`unbiased`](@ref), which detects a common bias too weak for any single
-comparison. Errors that are too large only cost power: the blocked error is the largest over
-the binning levels and overstates the true one on long runs, so the lower end is not tested.
-Two test sets with the same pull ran the same chain, against the rule that one test set reads
-one chain.
+set ([`independent_pulls`](@ref)). Their mean squared pull must lie in the
+[`variance_interval`](@ref): its upper end detects errors that are too small overall, its
+lower end errors that are too large overall, which hide a bias from every comparison. The
+blocked error, the largest over the binning levels, overstates the true one on the long runs
+of the suite by about 5 % (a mean square of 0.91 over shifted seeds), well inside the
+interval's tolerance. Their mean must be [`unbiased`](@ref), which detects a common bias too
+weak for any single comparison. Two test sets with the same pull ran the same chain, against
+the rule that one test set reads one chain.
 """
 function test_recorded_pulls(dir)
     records = recorded_pulls(dir)
     chains = independent_pulls(records)
     z = [r.pull for r in chains]
     return Test.@testset "Pulls of the comparisons with exact values, all files together" begin
-        @info "Combined pulls" comparisons = length(records) without_converged_error = count(r -> !r.converged, records) independent = length(z) mean = isempty(z) ? 0.0 : pull_mean(z) variance = isempty(z) ? 0.0 : pull_variance(z) variance_bound = last(variance_interval(max(length(z), 1))) false_failure_bound = false_failure_bound(records)
+        @info "Combined pulls" comparisons = length(records) without_converged_error = count(r -> !r.converged, records) independent = length(z) mean = isempty(z) ? 0.0 : pull_mean(z) variance = isempty(z) ? 0.0 : pull_variance(z) interval = variance_interval(max(length(z), 1)) false_failure_bound = false_failure_bound(records)
         println("Independent pulls, largest first:")
         for r in sort(chains; by = r -> -abs(r.pull))
             println(rpad(round(r.pull; digits = 3), 8), r.file, ": ", r.description)
         end
         if !isempty(z)
-            Test.@test pull_variance(z) < last(variance_interval(length(z)))
+            Test.@test calibrated(z)
             Test.@test unbiased(z)
             Test.@test allunique(z)
         end
