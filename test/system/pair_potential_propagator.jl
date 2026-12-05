@@ -142,7 +142,7 @@ end
 @testset "Repulsion, hard core and range" begin
     U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.0, ngrid = 40), 3, τ, λ)
     @test PIMC.interaction_range(U) == 2.0
-    @test PIMC.is_pair_propagator(U)
+    @test PIMC.is_exact_propagator(U)
     @test PIMC.pair_action(U, 0.0, 0.0, 0.0, τ, λ) == -Inf
     @test PIMC.pair_action(U, 0.4^2, 1.0, 0.5, τ, λ) == -Inf
     @test PIMC.pair_action(U, 2.1^2, 0.6^2, 1.0, τ, λ) == 0.0
@@ -154,6 +154,23 @@ end
     @test PIMC.prepare_interaction(U, 3, τ, λ) === U
     @test_throws ArgumentError PIMC.prepare_interaction(U, 2, τ, λ)
     @test_throws ArgumentError PIMC.prepare_interaction(U, 3, 2τ, λ)
+end
+
+# Free closed paths of a degenerate gas are wider than the spacing and overlap a core of
+# comparable size with certainty; straight worldlines at random points place it.
+@testset "A dense degenerate hard-sphere gas starts, N = $N, na³ = 0.1, β = $β" for (N, β, M) in ((64, 1.0, 10), (128, 4.0, 40))
+    a = 0.5
+    U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(a); rmax = 1.5, ngrid = 24, nangle = 12, nsquare = 6), 3, τ, λ)
+    s = System(NoPotential(), U; N, M, β, L = (N * a^3 / 0.1)^(1 / 3), λ, dim = 3, seed = 1)
+    @test PIMC.check_invariants(s)
+    thermalise!(s, canonical_moves(s); steps = 200)
+    @test PIMC.check_invariants(s)
+end
+
+@testset "A start of zero weight throws" begin
+    # eight spheres of diameter 2 do not fit in an extent of half a diameter
+    big = PairPotentialInteraction(HardCorePotential(2.0); rmax = 3.0, ngrid = 12, nangle = 8, nsquare = 4)
+    @test_throws ArgumentError System(NoPotential(), big; N = 8, M = 8, β = 1.0, L = 16.0, λ, dim = 3, seed = 1, initial_extent = 0.5)
 end
 
 # A physical check that does not compare with the package's own action: two hard spheres
@@ -195,6 +212,9 @@ end
     @test_throws ArgumentError PairPotentialInteraction(V; rmax = 2.0, nsquare = -1)
     @test_throws ArgumentError PairPotentialInteraction(V; rmax = 2.0, nsquare = 21)
     @test_throws ArgumentError PairPotentialInteraction(HardCorePotential(1.0); rmax = 1.0)
+    @test_throws ArgumentError HardCorePotential(0.0)
+    @test_throws ArgumentError HardCorePotential(Inf)
+    @test PIMC.core_radius(HardCorePotential(0.5)) == 0.5 && PIMC.pair_potential(HardCorePotential(0.5), 0.7) == 0.0
     spec = PairPotentialInteraction(V; rmax = 2.0, ngrid = 20)
     @test_throws ArgumentError PIMC.prepare_interaction(spec, 4, τ, λ)
     @test_throws ArgumentError PIMC.prepare_interaction(spec, 2, -τ, λ)
@@ -214,4 +234,8 @@ end
     # and the error names the length the core takes, as for rods
     crowded = @test_throws ArgumentError System(NoPotential(), core(0.5, 1.0); N = 8, M = 10, β = 1.0, L = 3.6, dim = 1, λ, seed = 1)
     @test occursin("rods of length 0.5", sprint(showerror, crowded.value))
+    # in three dimensions the bound is on L alone: L - 2a = 1.6 is below 8√σ, and L just
+    # above it is accepted
+    @test_throws ArgumentError System(NoPotential(), core(0.5, 1.2); N = 2, M = 10, β = 1.0, L = 2.5, dim = 3, λ, seed = 1)
+    @test System(NoPotential(), core(0.5, 1.2); N = 2, M = 10, β = 1.0, L = 2.6, dim = 3, λ, seed = 1) isa System
 end

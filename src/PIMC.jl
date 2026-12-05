@@ -22,7 +22,7 @@ export System, nparticles, nslices, positions, permutation, timestep, rng_seed, 
 export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction
-export AzizPotential, PairPotentialInteraction
+export AzizPotential, HardCorePotential, PairPotentialInteraction
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
@@ -37,7 +37,7 @@ export estimate, distribution
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
 public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
-public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, is_pair_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli
+public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 

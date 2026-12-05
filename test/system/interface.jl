@@ -3,7 +3,7 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial,
-    interaction_range, has_virial, prepare_interaction, is_exact_propagator, is_pair_propagator
+    interaction_range, has_virial, prepare_interaction, is_exact_propagator
 
 potentials = [
     NoPotential(), HarmonicTrap(1.3),
@@ -15,8 +15,10 @@ potentials = [
 specified = [
     NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), HardRodInteraction(0), HardRodInteraction(0.4),
     InverseSquareInteraction(1.5), PairPotentialInteraction(AzizPotential(); rmax = 4.0, ngrid = 40, nangle = 16, nsquare = 6),
+    PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 24, nangle = 12, nsquare = 6),
 ]
-dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 : 2
+dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 :
+    U isa PairPotentialInteraction{HardCorePotential} ? 3 : 2
 interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
@@ -88,8 +90,7 @@ end
     @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
     # an exact propagator is a function of one relative path, read as one by link_geometry,
     # and such a pair action is symmetric under reversing the path
-    U isa NoInteraction || !is_exact_propagator(U) || @test is_pair_propagator(U)
-    if is_pair_propagator(U)
+    if is_exact_propagator(U)
         for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.04, 0.9, 1.2), (0.01, 0.02, 0.05))
             @test pair_action(U, rr, rr′, dd, τ, λ) ≈ pair_action(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
             @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ pair_action_derivative(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13

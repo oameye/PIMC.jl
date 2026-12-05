@@ -9,13 +9,6 @@ struct HarmonicPairPotential <: PIMC.AbstractPairPotential
 end
 PIMC.pair_potential(V::HarmonicPairPotential, r::Float64) = V.κ * r^2 / 2
 
-"""Hard core of radius `a` and no potential outside it: hard rods in one dimension, hard spheres in three."""
-struct HardCorePotential <: PIMC.AbstractPairPotential
-    a::Float64
-end
-PIMC.pair_potential(::HardCorePotential, ::Float64) = 0.0
-PIMC.core_radius(V::HardCorePotential) = V.a
-
 """Soft Gaussian repulsion g exp(-r²/(2s²))."""
 struct GaussianPairPotential <: PIMC.AbstractPairPotential
     g::Float64

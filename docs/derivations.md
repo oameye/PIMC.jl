@@ -83,7 +83,7 @@ depends on the kind of pair action.
   U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
   image a link takes does not enter it. The exact finite-M reference is the transfer matrix
   with image-summed links and U of the minimum-image separation.
-- A pair propagator (`is_pair_propagator`: `ContactInteraction`, `LiebLinigerInteraction`)
+- An exact pair propagator (`is_exact_propagator`, such as `ContactInteraction`)
   is ρ_rel/ρ₀_rel of one path of the relative coordinate. For two particles p and q with
   minimum-image links Δ_p and Δ_q, the weight of one time step on the torus is, per
   coordinate,
@@ -2650,9 +2650,7 @@ propagator in every dimension: in two dimensions the bias there is 4·10⁻⁶ o
 rmax = 1.9√σ and (1.2 ± 0.6)·10⁻⁵ with the range up to the antipode. Below 6√σ the
 two-dimensional bias is no longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one
 dimension relative to the smaller energy). Three-dimensional pair propagators (§19, §20)
-keep the same bound, which is measured in one and two dimensions only; those with a range
-below L/2 would gain a further factor of order √σ/L by the same count, which a measurement
-in three dimensions has to confirm.
+keep the same bound, measured with a core in two and three dimensions in §20.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
@@ -2993,13 +2991,61 @@ nangle 64, or K = 13) changes the levels by below 10⁻⁶. Two hard disks of th
 two dimensions, against -u″ + (r²/4 - 1/(4r²))u = E u, lie below by 8.9·10⁻⁴ and 1.9·10⁻³ at
 τ = 0.1 and by 2.2·10⁻⁴ and 4.7·10⁻⁴ at τ = 0.05, and the extrapolation is within 3·10⁻⁶.
 
+**Range of a hard core.** For a hard core the range costs more than the grid. A link from
+r′ near the core to r beyond rmax keeps about the flat-wall factor
+1 - exp(-(r - a)(r′ - a)/σ), which the lookup sets to 1, so rmax = a + c√σ needs c well above
+the length of a link. Measured on hard spheres (λ = 1/2, σ = 1) by the excluded volume of a
+link, V_ex = ∫d³r ⟨1 - e^u⟩ over free relative links r → r′ (30.7 σ^{3/2} at a = √σ, against
+the core volume 4.19), the table at the defaults falls short of a table with
+rmax = a + 9√σ, ngrid 301, nangle 64, K = 12 by 0.2 % to 1.1 % of V_ex at c = 4 and by
+0.02 % to 0.1 % at c = 5, for a/√σ from 3 down to 0.25. That reference moves by at most
+3.4·10⁻⁶ of V_ex at ngrid 451, nangle 96, K = 13 and by 8·10⁻⁸ at rmax = a + 11√σ. At c = 7
+the cut is below the grid error, and the defaults (ngrid 100, nangle 32) give
+∫d³r ⟨|Δe^u|⟩ = 7.4·10⁻⁵, 4.2·10⁻⁵, 1.7·10⁻⁵, 2.4·10⁻⁶ and 1.7·10⁻⁶ of V_ex at a/√σ = 0.25,
+0.5, 1, 2 and 3; ngrid 48, nangle 16 gives 1.1·10⁻³ at 0.25 and 3.5·10⁻⁵ at 3. For two
+bosons in the unit trap (β = 1, M = 10, σ = 0.1) the energy at c = 7 and the defaults lies
+within 2.4·10⁻⁶ of that reference (at most 1.2·10⁻⁵ of the interaction energy) for a/√σ from
+0.25 to 3, and the exchange probability within 10⁻⁶.
+
+**Initial configuration.** Free closed paths of a degenerate gas are wider than the spacing
+and overlap a core of comparable size with certainty: 128 hard spheres at na³ = 0.1 and β = 4
+(λ = 1/2, M = 40) found no placement in 10⁴ draws per worldline. With a core in two and three
+dimensions `System` therefore starts every worldline straight at a uniform random point and
+redraws one that has a link of zero weight against those placed before it. Straight
+worldlines overlap only where their points lie within the core, so the start places any
+density that random sequential addition reaches (tested at na³ = 0.1 for N = 64 and 128).
+In one dimension the ordered start of §18 is kept. The start is the initial state of the
+chain, not a move, so it enters no acceptance; the moves relax the straight worldlines
+during thermalisation.
+
 **Cost.** Construction is dominated by the last squarings of every channel at the table
 step: about 0.3 s for the helium workload (ngrid 40, nangle 16, K = 8), 0.5 s for the harmonic
 tables of the tests, 1.1 s for helium at the defaults with rmax = 6 Å, on one core. It runs once
 per `System` and can be shared by preparing the interaction once
 (`PairPotentialPropagator`).
 
-**Box.** `System` requires L ≥ 8√σ of every pair propagator (§18) and rmax below L/2.
+**Box.** `System` requires L ≥ 8√σ of every pair propagator (§18) and rmax below L/2. On the
+line a core forbids crossing at any length, so the far face of its image is left out and the
+free length L - 2a must also reach 8√σ (§18). In two and three dimensions the range is
+rmax < L/2, so a link sees one image of the core, the one its reading holds, and the bound on
+L alone suffices whatever the core. Measured as in §18 (two bosons, β = 1, M = 4, σ = 0.25,
+free paths on the torus reweighted to the sampled weight and to the weight with every image
+of both links, 4·10⁶ samples, ngrid 40, nangle 16, rmax = a + 4√σ or 0.48 L where smaller),
+the sampled energy minus the reference, relative to the energy:
+
+| a/√σ | d | L = 6√σ | L = 8√σ | L = 10√σ |
+|------|---|---------|---------|----------|
+| 0.25 | 3 | (5.0 ± 0.1)·10⁻⁴ | (2.5 ± 0.9)·10⁻⁶ | (1.3 ± 0.6)·10⁻⁸ |
+| 1    | 3 | (1.28 ± 0.04)·10⁻³ | (3.5 ± 3.4)·10⁻⁶ | (1 ± 25)·10⁻⁸ |
+| 2    | 3 | (8.5 ± 0.6)·10⁻⁴ | (-6.6 ± 4.4)·10⁻⁶ | (2.9 ± 2.4)·10⁻⁸ |
+| 3    | 3 |  | (-2.1 ± 3.3)·10⁻⁶ | (-2.7 ± 3.6)·10⁻⁸ |
+| 0.25 | 2 | (1.50 ± 0.06)·10⁻³ | (2.2 ± 0.6)·10⁻⁵ | |
+| 1    | 2 | (8.6 ± 1.0)·10⁻⁴ | (6.7 ± 10.8)·10⁻⁶ | |
+| 2    | 2 | (2.4 ± 1.4)·10⁻⁴ | (-1.9 ± 1.0)·10⁻⁵ | |
+| 3    | 2 |  | (1.3 ± 9.7)·10⁻⁶ | (-3.7 ± 5.1)·10⁻⁸ |
+
+At fixed L the bias does not grow with the core, down to L - 2a = 2√σ at a/√σ = 3 and
+L = 8√σ, and at L = 2a + 8√σ it is below 10⁻¹² in three dimensions for a/√σ = 2 and 3.
 
 **Validated by** `test/system/pair_potential_propagator.jl`: the harmonic pair against the
 Mehler kernel and the inverse-square pair against its Bessel propagator in one to three
@@ -3011,7 +3057,8 @@ image solution, crossing links -Inf beyond the table and range Inf; the derivati
 against a central difference of tables in τ in one to three dimensions; a purely repulsive
 core lowers every link; the HFDHE2 potential at its minimum and zero; the s-wave spectrum
 of two hard disks and of two hard spheres in a trap extrapolated in τ; boundary checks,
-nsquare among them.
+nsquare among them, and a three-dimensional box below the free length L - 2a accepted; dense
+hard-sphere gases at na³ = 0.1 that start.
 `test/scenarios/pair_potential_pair.jl`: two bosons in a one-dimensional trap with a soft
 Gaussian pair potential (canonical and worm moves, and `Displace`, `Reshape` and `Permute`
 each dominating) and with hard rods, energy and exchange against the exact finite-M

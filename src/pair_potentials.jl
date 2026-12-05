@@ -67,6 +67,29 @@ function pair_potential(::AzizPotential, r::Float64)
 end
 
 """
+    HardCorePotential(a)
+
+A hard core: V(r) = ∞ for r < a and 0 beyond, with a > 0 the closest distance of two
+particles. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
+three dimensions, whose s-wave scattering length is a, hard disks in two and hard rods of
+length a in one (where [`HardRodInteraction`](@ref) has the exact closed form). A link with
+an end beyond `rmax` is free, which for a core leaves out the reflection of links that reach
+it from there: take rmax = a + 7√σ, σ = 2λτ, where the default grid gives the excluded volume
+of a link within 10⁻⁴ for a ≥ √σ/4; at a + 4√σ it falls short by up to 1 %
+(`docs/derivations.md` §20).
+"""
+struct HardCorePotential <: AbstractPairPotential
+    a::Float64
+    function HardCorePotential(a::Real)
+        0 < a < Inf || throw(ArgumentError("the core diameter a must be positive and finite, got $a"))
+        return new(Float64(a))
+    end
+end
+
+pair_potential(::HardCorePotential, ::Float64) = 0.0
+core_radius(V::HardCorePotential) = V.a
+
+"""
     PairPotentialInteraction(V; rmax, ngrid = 100, nangle = 32, nsquare = 10)
 
 Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)), in
@@ -96,7 +119,7 @@ negligible; tail corrections are not applied. Links with an end inside a hard co
 zero weight. A link whose weight ρ/ρ₀ is below e⁻²⁵ (a deep overlap of a soft core) reads
 u = -25 and ∂u/∂τ = 0.
 
-It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), so a
+It is an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), so a
 [`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
 core of radius a also a free length L - 2a ≥ 8√σ beside it, as for hard rods of length a.
 """
@@ -157,8 +180,8 @@ is_exact_propagator(::PairPotentialPropagator) = true
 interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.a > 0 ? Inf : U.rmax
 potential_range(U::PairPotentialPropagator) = U.rmax
 # On the line a core of radius a takes 2a from the ring of the relative coordinate, as rods
-# of length a do (`check_pair_box`). In two and three dimensions the box bound is not
-# measured with a core and stays that of point particles.
+# of length a do (`check_pair_box`). In two and three dimensions the measured bias at L = 8√σ
+# does not grow with the core, so the bound on L alone holds there (docs/derivations.md §20).
 pair_free_length(U::PairPotentialPropagator, L::Float64) = U.dim == 1 ? L - 2U.a : L
 
 function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)

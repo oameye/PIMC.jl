@@ -131,8 +131,8 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
-√(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
-pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) at least 8√(2λτ), so
+√(4πλβ), so that the periodic images of a free path over β are summed completely, and for an
+exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) at least 8√(2λτ), so
 that the images its pair links leave out weigh below e⁻⁸ per link. For
 [`HardRodInteraction`](@ref)`(a)` the same bound holds for L - 2a, the free length of a pair
 beside its core, where the image of the far face weighs below e⁻¹⁶ per link. `L` must be a
@@ -142,10 +142,11 @@ bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
-[-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
-inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing
-([`HardRodInteraction`](@ref)), the worldlines instead start
-straight, each at one point, in order at spacing 2 initial_extent/N. A start that keeps a
+[-initial_extent, initial_extent)^dim. An interaction with a core (a pair link of zero
+weight, such as a bead inside a hard sphere) instead starts every worldline straight, at one
+uniform random point, and redraws a worldline that has a pair link of zero weight. In one
+dimension, when the interaction forbids crossing ([`HardRodInteraction`](@ref)), the straight
+worldlines start in order at spacing 2 initial_extent/N. A start that keeps a
 pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
 `ArgumentError`. By
 default `initial_extent` is three thermal cloud sizes of the potential
@@ -222,18 +223,15 @@ end
 # reading of a link leaves out (`link_geometry`) weigh below exp(-L²/(8σ)) = e⁻⁸ per link
 # there. The energy of two hard-core bosons on a ring is 1.4·10⁻⁴ low at 8√σ, 0.019 at 6√σ
 # and 0.49 at 4√σ. That of two contact bosons in two dimensions is 6 to 20 times closer
-# from 6√σ on, which would lower their bound by about √σ only, so one bound serves both
-# measured dimensions, one and two (docs/derivations.md §18).
+# from 6√σ on, which would lower their bound by about √σ only, so one bound serves every
+# dimension; with a core of any size in two and three dimensions the bias at 8√σ is at most
+# 2·10⁻⁵ of the energy (docs/derivations.md §18, §20).
 const PAIR_PROPAGATOR_BOX = 8
 
-# An interaction declared exact is a pair propagator, and a pair propagator needs a box of
-# side at least PAIR_PROPAGATOR_BOX √σ, and as much free length beside a core
-# (`pair_free_length`).
+# An exact propagator needs a box of side at least PAIR_PROPAGATOR_BOX √σ, and as much free
+# length beside a core (`pair_free_length`).
 function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
-    interacting(U) || return nothing
-    is_exact_propagator(U) && !is_pair_propagator(U) &&
-        throw(ArgumentError("an interaction with is_exact_propagator is a pair propagator, but is_pair_propagator is false: its links would be read per slice"))
-    is_pair_propagator(U) || return nothing
+    interacting(U) && is_exact_propagator(U) || return nothing
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
     L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
     Lfree = pair_free_length(U, L)
@@ -490,8 +488,11 @@ end
 # throws if one has a pair link of zero weight. In one dimension, when the pair action gives
 # a link through contact zero weight, every worldline is straight at one point, in order
 # along the line, which no link of another crosses at any density, where free paths of a
-# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise a
-# free closed path from a uniform random point in the extent is redrawn until it fits.
+# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise, with
+# a core, every worldline is straight at a uniform random point in the extent, redrawn until
+# it fits: free paths of a degenerate gas are wider than the spacing and overlap a core of
+# comparable size with certainty, straight ones only where their points do (docs/derivations.md
+# §20). Without a core every worldline is a free closed path from a uniform random point.
 function place_paths!(s::System, extent::Float64)
     ordered = forbids_crossing(s)
     core = has_core(s)
@@ -505,7 +506,7 @@ function place_paths!(s::System, extent::Float64)
                     loop[d, 1] = extent * (2 * rand(s.rng) - 1)
                     loop[d, s.M + 1] = loop[d, 1]
                 end
-                levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
+                core ? (loop .= view(loop, :, 1)) : levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
             core && has_forbidden_link(s, loop, p) || break
             if ordered

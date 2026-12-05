@@ -100,29 +100,24 @@ end
     @test System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
 end
 
-# User interactions that forward the one-dimensional hard core: one declares only that it is
-# exact, the other contradicts itself by also declaring that it is not a pair propagator.
+# A user interaction that forwards the one-dimensional hard core and declares only that it is
+# exact.
 struct ExactOnly <: PIMC.AbstractInteraction end
-struct ExactNotPair <: PIMC.AbstractInteraction end
-const UserHardCore = Union{ExactOnly, ExactNotPair}
 const hard_core = HardRodInteraction(0)
-PIMC.pair_action(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
-PIMC.pair_action_derivative(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
-PIMC.is_exact_propagator(::UserHardCore) = true
-PIMC.is_pair_propagator(::ExactNotPair) = false
+PIMC.pair_action(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
+PIMC.pair_action_derivative(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
+PIMC.is_exact_propagator(::ExactOnly) = true
 
-@testset "An exact propagator is read as a pair propagator" begin
-    @test PIMC.is_pair_propagator(ExactOnly())
+@testset "An exact propagator is read as one relative path" begin
     # two particles moving apart past the antipode never meet: the same reading as the
     # package's own hard core, whose per-slice reading would cross contact
     L, o = 1.0, [0.0]
     a, a′, b, b′ = [0.1], [0.4], o, [-0.3]
     @test PIMC.link_geometry(ExactOnly(), a, a′, b, b′, zeros(1), L) == PIMC.link_geometry(hard_core, a, a′, b, b′, zeros(1), L)
     @test System(NoPotential(), ExactOnly(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1) isa System
-    @test_throws ArgumentError System(NoPotential(), ExactNotPair(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1)
 end
 
-# A user interaction with a finite core that is not a pair propagator: its links are read per
+# A user interaction with a finite core that is not an exact propagator: its links are read per
 # slice, the plain reading of `link_geometry`, and a link ending inside the core has zero
 # weight. It forbids crossing in one dimension, since the link from √σ to -√σ ends inside the
 # core, so the worldlines start ordered. Ten rods of length 0.5 do not fit on a ring of 4, so
@@ -136,7 +131,7 @@ PIMC.pair_action_derivative(::UserCore, rr, rr′, dd, τ, λ) = 0.0
 
 @testset "A core read per slice: a start of zero weight throws" begin
     U = UserCore(0.5)
-    @test !PIMC.is_pair_propagator(U)
+    @test !PIMC.is_exact_propagator(U)
     @test_throws ArgumentError System(NoPotential(), U; N = 10, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
     s = System(NoPotential(), U; N = 7, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
     @test PIMC.check_invariants(s)
