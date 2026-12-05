@@ -2996,14 +2996,16 @@ r′ near the core to r beyond rmax keeps about the flat-wall factor
 1 - exp(-(r - a)(r′ - a)/σ), which the lookup sets to 1, so rmax = a + c√σ needs c well above
 the length of a link. Measured on hard spheres (λ = 1/2, σ = 1) by the excluded volume of a
 link, V_ex = ∫d³r ⟨1 - e^u⟩ over free relative links r → r′ (30.7 σ^{3/2} at a = √σ, against
-the core volume 4.19), the table falls short of a table with rmax = a + 9√σ, ngrid 301,
-nangle 64, K = 12 by 0.2 % to 1.1 % of V_ex at c = 4 and 0.02 % to 0.1 % at c = 5, for a/√σ
-from 3 down to 0.25 (at the defaults). At c = 7 the cut is below the grid error, and the defaults (ngrid 100,
-nangle 32) give ∫d³r ⟨|Δe^u|⟩ = 7.4·10⁻⁵, 4.2·10⁻⁵, 1.7·10⁻⁵, 2.4·10⁻⁶ and 1.7·10⁻⁶ of V_ex at
-a/√σ = 0.25, 0.5, 1, 2 and 3; ngrid 48, nangle 16 gives 1.1·10⁻³ at 0.25 and 3.5·10⁻⁵ at 3.
-For two bosons in the unit trap (β = 1, M = 10, σ = 0.1) the energy at c = 7 and the defaults
-lies within 2.4·10⁻⁶ of that reference (10⁻⁵ of the interaction energy) for a/√σ from 0.5
-to 2, and the exchange probability within 10⁻⁶.
+the core volume 4.19), the table at the defaults falls short of a table with
+rmax = a + 9√σ, ngrid 301, nangle 64, K = 12 by 0.2 % to 1.1 % of V_ex at c = 4 and by
+0.02 % to 0.1 % at c = 5, for a/√σ from 3 down to 0.25. That reference moves by at most
+3.4·10⁻⁶ of V_ex at ngrid 451, nangle 96, K = 13 and by 8·10⁻⁸ at rmax = a + 11√σ. At c = 7
+the cut is below the grid error, and the defaults (ngrid 100, nangle 32) give
+∫d³r ⟨|Δe^u|⟩ = 7.4·10⁻⁵, 4.2·10⁻⁵, 1.7·10⁻⁵, 2.4·10⁻⁶ and 1.7·10⁻⁶ of V_ex at a/√σ = 0.25,
+0.5, 1, 2 and 3; ngrid 48, nangle 16 gives 1.1·10⁻³ at 0.25 and 3.5·10⁻⁵ at 3. For two
+bosons in the unit trap (β = 1, M = 10, σ = 0.1) the energy at c = 7 and the defaults lies
+within 2.4·10⁻⁶ of that reference (at most 1.2·10⁻⁵ of the interaction energy) for a/√σ from
+0.25 to 3, and the exchange probability within 10⁻⁶.
 
 **Initial configuration.** Free closed paths of a degenerate gas are wider than the spacing
 and overlap a core of comparable size with certainty: 128 hard spheres at na³ = 0.1 and β = 4
@@ -3055,7 +3057,8 @@ image solution, crossing links -Inf beyond the table and range Inf; the derivati
 against a central difference of tables in τ in one to three dimensions; a purely repulsive
 core lowers every link; the HFDHE2 potential at its minimum and zero; the s-wave spectrum
 of two hard disks and of two hard spheres in a trap extrapolated in τ; boundary checks,
-nsquare among them.
+nsquare among them, and a three-dimensional box below the free length L - 2a accepted; dense
+hard-sphere gases at na³ = 0.1 that start.
 `test/scenarios/pair_potential_pair.jl`: two bosons in a one-dimensional trap with a soft
 Gaussian pair potential (canonical and worm moves, and `Displace`, `Reshape` and `Permute`
 each dominating) and with hard rods, energy and exchange against the exact finite-M

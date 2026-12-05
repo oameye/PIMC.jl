@@ -131,7 +131,7 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
-√(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
+√(4πλβ), so that the periodic images of a free path over β are summed completely, and for an
 exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) at least 8√(2λτ), so
 that the images its pair links leave out weigh below e⁻⁸ per link. For
 [`HardRodInteraction`](@ref)`(a)` the same bound holds for L - 2a, the free length of a pair
