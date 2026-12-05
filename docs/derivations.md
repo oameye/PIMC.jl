@@ -1177,9 +1177,8 @@ estimator built with another `OpenClose` than the one it runs with.
   G_M(x, y; t) = G_M(y, x; t), so the integrand is odd under x ↔ y. The cosine has the period L
   along every axis, so the displacement needs no choice of image. The estimator averages f
   over the shell of the vectors n of equal |n|, which contains -n with n, and reports one value
-  per shell; k = 0 is the uniform mode a₀ = L^{-d/2} ∫ ψ. Per sample it costs one complex
-  exponential e^{2πim(h_a - t_a)/L} per axis a and per m = -n_max..n_max, and one product
-  over the axes per vector n. The data that the k = 0 sums and the n(r) histogram hold do not
+  per shell; k = 0 is the uniform mode a₀ = L^{-d/2} ∫ ψ. At k ≠ 0 f is averaged over regrown
+  ends as below. The data that the k = 0 sums and the n(r) histogram hold do not
   give G at k ≠ 0: the former keep no displacement, and the latter only the radial distance
   at g = 1, binned. G(k, t) is therefore one accumulator over the shells, of which the uniform
   mode is the first row.
@@ -1212,17 +1211,20 @@ estimator built with another `OpenClose` than the one it runs with.
   τ → 0. For free bosons on the ring n(r) = (L/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, whose
   shell integrals are sums of error functions over the images.
 
-**End regrowth of n(r).** At a G sample with gap 1 let h be the head, h⁻ the bead before it,
-t the tail and t⁺ the bead after it. The head has one present link, h⁻ → h, and the tail one,
-t → t⁺, and the absent link h → t couples them to nothing. Given every other bead, the extended
-weight of §12 is therefore a product, and h and t are independent with the densities
+**End regrowth.** At a G sample with gap g let h be the head, h⁻ the bead before it, t the
+tail and t⁺ the bead after it. The head has one present link, h⁻ → h on slice j_h - 1, and the
+tail one, t → t⁺ on slice j_h + g (mod M); the g absent links between them couple the two ends
+to nothing. The pair action couples links of one slice only, and the two present links share a
+slice only at g = M - 1. Hence, unless g = M - 1 and either a pair interaction is present or
+the open chain is the one link t → h (a head cycle of one particle, h⁻ = t), the extended weight
+of §12 given every other bead is a product, and h and t are independent with the densities
 
     π_h(x) ∝ ρ_T(h⁻, x; τ) w_h(x),    w_h(x) = e^{-τV(x)} Π_q e^{u(h⁻ → x, link of q)} ,
     π_t(x) ∝ ρ_T(x, t⁺; τ) w_t(x),    w_t(x) = e^{-τV(x)} Π_q e^{u(x → t⁺, link of q)} ,
 
 with the pair action u against the present link of every other particle q on the same slice,
-and V the effective potential W under `TakahashiImada`. A `System` has M ≥ 3, so the open chain
-has at least two links and h⁻ and t⁺ are not the ends themselves.
+and V the effective potential W under `TakahashiImada`. At g = 1 a `System` has M ≥ 3, so the
+condition always holds there.
 
 The estimator replaces f(h, t) by its average over K + 1 candidates of each end. Candidate 0 is
 the stored end, x₀ = h; candidates 1..K are drawn from ρ_T(h⁻, ·; τ), a free Gaussian step of
@@ -1238,11 +1240,36 @@ the same holds for the tail with weights b_j. The two ends are independent given
     f̃ = Σ_{i,j} a_i b_j f(x_i, y_j)
 
 has the expectation of f(h, t) in the G sector for every K, and replaces f in the estimator
-of n(r) without a change of normalisation. The weights lie in [0, 1], so f̃ is bounded by the
+without a change of normalisation. The weights lie in [0, 1], so f̃ is bounded by the
 largest value of f, whatever the potential or a hard core; an importance weight
 w(x_i)/w(h) relative to the stored end alone would be unbounded where w(h) is small. K = 0 is
-the histogram of the stored ends. Each sample costs 2K Gaussian steps in d dimensions, 2(K + 1)
-evaluations of V and of N - 1 pair actions, and (K + 1)² distances.
+the stored ends. Where the condition fails the estimator keeps the stored ends: whether it
+holds depends on g, the slices, the permutation and the interaction, all of which the
+expectation conditions on, so the mixture stays unbiased. Each regrowth costs 2K Gaussian
+steps in d dimensions and 2(K + 1) evaluations of V and of N - 1 pair actions.
+
+**Which estimators gain.** f̃ is the conditional expectation of f over the ends, so it lowers
+the variance by the part that the ends alone carry, and not at all where f does not depend
+on them.
+
+- **n(r)** at g = 1: f̃ bins all (K + 1)² head-tail distances with the weights a_i b_j.
+- **G(k, gτ)** at k ≠ 0 and every gap: f = cos(k·(h - t)), and
+
+      f̃ = Σ_{i,j} a_i b_j cos(k·(x_i - y_j)) = Re[(Σ_i a_i e^{ik·x_i}) (Σ_j b_j e^{ik·y_j})^*] ,
+
+  so the cost is linear in K per momentum vector: one complex exponential per axis and
+  candidate, n_max products for the other harmonics, and one product over the axes per
+  candidate and vector. One set of candidates serves every shell of the sample.
+- **G(0, gτ) and `CondensateFraction`**: f = [g = g′]/L^d depends on the configuration only
+  through the sector and the gap, so f̃ = f (Σ_i a_i)(Σ_j b_j) = f: the regrowth is the
+  identity. The free propagator ρ₀(h, t; gτ) over the gap does not enter f, because the gap
+  links are absent from the extended weight; it enters only the acceptance of Close. A
+  regrown end therefore changes no factor of the uniform-mode estimator, and with n_max = 0
+  `GreensFunction` reads neither the ends nor the plane waves, nor does `CondensateFraction`.
+  With n_max > 0 the uniform mode is computed with the other shells from the candidates, and
+  (Σ_i a_i)(Σ_j b_j) is one up to rounding: it equals the n_max = 0 value to 10⁻¹² relative,
+  and to the bit at K = 0. Measured, the variance ratio of G(0, gτ) with and without
+  regrowth is one within the scatter of the replicas.
 
 Measured on the systems of the n(r) tests (24 replicas of 400 000 steps, every fifth sampled,
 d = 1 and d = 2, N = 3 free bosons, L = 2.5, β = 1, M = 4), the variance per bin falls by 7.6
@@ -1263,11 +1290,37 @@ M = 4, 16 and 64, at 1.15, 1.02 and 1.006 times the run time; no bin gains less 
 draws take the generator of the system, so measuring n(r) with K > 0 changes the random
 numbers the moves see after it, not the distribution they sample.
 
+For G(k, gτ) at |n| ≤ 2, measured with 200 replicas of 2·10⁶ steps (every fifth sampled) per
+system and the run time of alternated single-threaded runs, K = 4 divides the variance of
+the k ≠ 0 values by 10 to 18 on average over the shells and gaps of three bosons in the trap
+on the torus of §12.5 (M = 6), free on the ring and on the square torus, in the periodic well
+and with the contact interaction (M = 4), at 1.14 to 1.29 times the run time: the efficiency
+at fixed error grows by 9 to 15 on average, and by at least 1.45 at every regrown value. The
+gain grows with |k| (up to 42 at |n| = 2), because the phase of a high harmonic is decorrelated
+by one link, and falls with the length of the open chain, whose end links carry a smaller
+part of the displacement. With `worm_moves` on the free ring and square torus (N = 3, every
+replica run at K = 0, 1, 2, 4 and 8), the mean efficiency over the k ≠ 0 values at K = 4 is
+10 on both at M = 4, 4.0 and 3.0 at M = 16, and 1.36 and 1.28 at M = 64, at 1.11 to 1.43 times
+the run time. Pooled over the gaps, at M = 64 it is 1.06 and 0.98 at |n| = 1 and 1.63 and 1.58
+at |n| = 2: on a long chain the regrowth breaks even at the lowest shell and wins above it.
+There K = 1 or 2 gains up to a tenth more at |n| = 1 and less at |n| = 2, and K = 8 less at
+|n| = 1. K = 16 divides the variance by 64 to 176 on average over the regrown values of the
+M = 4 and 6 systems, but costs 1.5 to 2.2 times the run time and loses at |n| = 1 on the
+longer chain (efficiency 0.87 at M = 16), so K = 4 is the default of both estimators. With a
+pair interaction the gap M - 1 is not regrown and pays the run time alone. With the harmonic
+attraction of the tests (κ = 10, 400 replicas) the gain is 9.5 on average, and regrown and
+stored ends agree within 1.0 errors on every value.
+
+The draws of G(k ≠ 0, t) take the generator of the system as those of n(r) do. A bias check
+over 1002 replicas of 400 000 steps at K = 4, one boson in the periodic well below and three
+free bosons on the square torus, |n| ≤ 2 and every gap, found every value within 1.6 errors of
+the exact finite-M one, with relative deviations below 3.4·10⁻³.
+
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
 
-**Validated by** `test/observables/worm_estimators.jl`: G(k, gτ) at every gap and at the
-shells |n| ≤ 2 for one, two and
+**Validated by** `test/observables/worm_estimators.jl`, every G(k, gτ) and n(r) with the end
+regrowth at K = 4: G(k, gτ) at every gap and at the shells |n| ≤ 2 for one, two and
 three bosons in the unit trap on the torus of §12.5 (β = 3, M = 6, L = 3, d = 2) with
 m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(k, gτ) and the
 condensate fraction of one and three free bosons on the torus of §12.5 in two dimensions,
@@ -1281,14 +1334,17 @@ the bins are annuli and the corners of the cell are left out, and of one and thr
 the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), and
 of two bosons on the ring with a strong harmonic attraction against the transfer matrix of
 the pair (`pair_density_matrix`, where dropping the pair weights shifts n(r) by up to 26
-errors), all with the end regrowth at K = 4; the regrown n(r) of three bosons on the square
-torus against the histogram of the stored ends with a strong harmonic attraction and with a
-contact interaction, over independent replicas; and G(k, gτ) of one and three
+errors); the regrown G(k, gτ) and n(r) of three bosons on the square torus against the stored
+ends with a strong harmonic attraction (where dropping the pair weights shifts G(k, τ) at
+|n| = 1 by 44 errors) and with a contact interaction, over independent replicas; and G(k, gτ)
+of one and three
 bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
 in-chain errors of the condensate fraction and of G(k, gτ) (one point per replica, chosen by
-its index) are compared with the exact values through their mean square pull.
+its index) are compared with the exact values through their mean square pull. Uniform
+candidate weights in place of the potential weights fail the trap and periodic-well tests of
+G(k, gτ) by up to 42 errors.
 
 ### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
 
@@ -1433,7 +1489,7 @@ contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
 grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
 checks every cache with `check_invariants` while N runs through 0..capacity, with each
 interaction and both actions. `test/observables/worm_estimators_grand_canonical.jl` compares
-G(gτ), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
+G(k, gτ) at |n| ≤ 2 (regrown at k ≠ 0), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
 μ = -1, where P(n) is near uniform and falls by about e per particle) with the
 averages over P(n) of the canonical references of §12.7.
 

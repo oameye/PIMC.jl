@@ -12,16 +12,29 @@ using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, 
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
+# The read-out `f(o)`, or nothing when it refuses with an `ArgumentError` the samples taken so
+# far: fewer than two, or none in the sector of its denominator. A short chain on a system
+# that rarely closes its worm meets that refusal, which is the contract and not a failure.
+function read_out(f, o)
+    try
+        return f(o)
+    catch e
+        e isa ArgumentError || rethrow()
+        return nothing
+    end
+end
+
 # Every public call on a system with its moves and observables.
 function exercise(s, moves, observables; steps = 2_000)
     thermalise!(s, moves; steps)
     measure!(s, moves, observables; steps, every = 5)
     measure!(s, moves, (); steps = 10)
-    measure!(s, moves, observables, Until(o -> estimate(first(o)).effective_samples > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
+    # the rule reads the move counters, which exist whatever the samples of the observables
+    measure!(s, moves, observables, Until(o -> attempts(first(moves)) > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
     for o in observables
         observe!(o, s)
-        hasmethod(estimate, Tuple{typeof(o)}) && estimate(o)
-        hasmethod(distribution, Tuple{typeof(o)}) && distribution(o)
+        hasmethod(estimate, Tuple{typeof(o)}) && read_out(estimate, o)
+        hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
     end
     for m in moves
         move_size(m), acceptance_rate(m), attempts(m)
@@ -52,7 +65,7 @@ function accepted_observables(s, moves)
         s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s; nbins = 8),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
-        s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
+        s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0), s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
         s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
     )
