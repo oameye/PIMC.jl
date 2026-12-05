@@ -9,7 +9,7 @@ struct Unpruned <: PIMC.AbstractInteraction
 end
 pair_action(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
 pair_action_derivative(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action_derivative(w.U, rr, rr′, dd, τ, λ)
-PIMC.is_pair_propagator(w::Unpruned) = PIMC.is_pair_propagator(w.U)
+PIMC.is_exact_propagator(w::Unpruned) = PIMC.is_exact_propagator(w.U)
 
 canonical_moves() = (Displace(1.0), Reshape(6), Permute(6))
 worm_moves() = (Displace(1.0), Reshape(6), OpenClose(8), AdvanceRecede(4), Swap(6))

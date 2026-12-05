@@ -9,7 +9,7 @@ using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_nume
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator,
-    is_pair_propagator, pair_potential, core_radius
+    pair_potential, core_radius
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -149,7 +149,7 @@ for U in (
     )
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
-    interaction_range(U), is_exact_propagator(U), is_pair_propagator(U)
+    interaction_range(U), is_exact_propagator(U)
     link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)
     link_geometry(U, [0.1, 0.0], [0.4, 0.0], [0.0, 0.0], [-0.3, 0.0], zeros(2), 1.0)   # moving apart past the antipode
 end
@@ -172,7 +172,7 @@ for (U, dim) in (
     )
     prepared = prepare_interaction(U, dim, 0.1, 0.5)
     prepare_interaction(prepared, dim, 0.1, 0.5)
-    interaction_range(U), is_exact_propagator(U), is_pair_propagator(U), has_virial(U)
+    interaction_range(U), is_exact_propagator(U), has_virial(U)
 end
 
 bridge = zeros(2, 9)

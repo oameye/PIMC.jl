@@ -3,7 +3,7 @@
 # of the core (test/helpers/lieb_liniger.jl), the strong-coupling contact interaction for
 # rods of length 0, and a central difference in τ for the derivative (docs/derivations.md §18).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator, is_pair_propagator
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 
 const λ, τ = 0.5, 0.1
@@ -20,7 +20,7 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 8.0)
     @test prepare_interaction(U, 1, τ, λ) === U
     @test interaction_range(U) == Inf
-    @test is_exact_propagator(U) && is_pair_propagator(U)
+    @test is_exact_propagator(U)
 end
 
 # At σ = 2λτ = 0.25 the pair propagator needs 8√σ = 4 of free length L - 2a beside the core.

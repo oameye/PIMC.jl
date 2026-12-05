@@ -115,7 +115,7 @@ negligible; tail corrections are not applied. Links with an end inside a hard co
 zero weight. A link whose weight ρ/ρ₀ is below e⁻²⁵ (a deep overlap of a soft core) reads
 u = -25 and ∂u/∂τ = 0.
 
-It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), so a
+It is an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), so a
 [`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
 core of radius a also a free length L - 2a ≥ 8√σ beside it, as for hard rods of length a.
 """

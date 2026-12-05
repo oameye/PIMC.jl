@@ -5,7 +5,7 @@
 # arithmetic, the closed form of the Calogero pair at α = 2, the one-dimensional hard core,
 # and a central difference in τ for the derivative (docs/derivations.md §19).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, is_pair_propagator, scaled_besseli
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, scaled_besseli
 using SpecialFunctions: gamma
 using LinearAlgebra: Symmetric, SymTridiagonal, eigen, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -18,14 +18,14 @@ const λ = 0.5
         @test_throws ArgumentError InverseSquareInteraction(g)
     end
     U = InverseSquareInteraction(1.0)
-    @test is_exact_propagator(U) && is_pair_propagator(U)
+    @test is_exact_propagator(U)
     for dim in 1:3
         P = prepare_interaction(U, dim, 0.1, λ)
         @test P isa PIMC.InverseSquarePropagator
         @test prepare_interaction(P, dim, 0.2, λ) === P
         @test_throws ArgumentError prepare_interaction(P, dim == 3 ? 1 : dim + 1, 0.1, λ)
         @test interaction_range(P) == Inf
-        @test is_exact_propagator(P) && is_pair_propagator(P)
+        @test is_exact_propagator(P)
     end
     @test_throws ArgumentError prepare_interaction(U, 4, 0.1, λ)
     # γ = g/(2λ) must be finite: its orders would make the partial waves NaN

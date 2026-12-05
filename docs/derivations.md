@@ -83,7 +83,7 @@ depends on the kind of pair action.
   U(minimum image of r) and treats the pair exactly as the primitive action treats V: the
   image a link takes does not enter it. The exact finite-M reference is the transfer matrix
   with image-summed links and U of the minimum-image separation.
-- A pair propagator (`is_pair_propagator`: `ContactInteraction`, `LiebLinigerInteraction`)
+- An exact pair propagator (`is_exact_propagator`, such as `ContactInteraction`)
   is ρ_rel/ρ₀_rel of one path of the relative coordinate. For two particles p and q with
   minimum-image links Δ_p and Δ_q, the weight of one time step on the torus is, per
   coordinate,

@@ -132,7 +132,7 @@ or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), 
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
 √(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
-pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) at least 8√(2λτ), so
+exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) at least 8√(2λτ), so
 that the images its pair links leave out weigh below e⁻⁸ per link. For
 [`HardRodInteraction`](@ref)`(a)` the same bound holds for L - 2a, the free length of a pair
 beside its core, where the image of the far face weighs below e⁻¹⁶ per link. `L` must be a
@@ -227,14 +227,10 @@ end
 # measured dimensions, one and two (docs/derivations.md §18).
 const PAIR_PROPAGATOR_BOX = 8
 
-# An interaction declared exact is a pair propagator, and a pair propagator needs a box of
-# side at least PAIR_PROPAGATOR_BOX √σ, and as much free length beside a core
-# (`pair_free_length`).
+# An exact propagator needs a box of side at least PAIR_PROPAGATOR_BOX √σ, and as much free
+# length beside a core (`pair_free_length`).
 function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
-    interacting(U) || return nothing
-    is_exact_propagator(U) && !is_pair_propagator(U) &&
-        throw(ArgumentError("an interaction with is_exact_propagator is a pair propagator, but is_pair_propagator is false: its links would be read per slice"))
-    is_pair_propagator(U) || return nothing
+    interacting(U) && is_exact_propagator(U) || return nothing
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
     L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
     Lfree = pair_free_length(U, L)

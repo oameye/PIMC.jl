@@ -3,7 +3,7 @@
 # central difference in τ for the derivative, and the closed form in 512-bit arithmetic where
 # double precision cancels (docs/derivations.md §18).
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator, is_pair_propagator
+using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
 using SpecialFunctions: erfcx
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
@@ -23,7 +23,7 @@ link(x, x′) = (x^2, x′^2, (x - x′)^2)
     U = LiebLinigerInteraction(2.0)
     @test prepare_interaction(U, 1, τ, λ) === U
     @test interaction_range(U) == Inf
-    @test is_exact_propagator(U) && is_pair_propagator(U)
+    @test is_exact_propagator(U)
     # a box below 8√σ is refused: at σ = 2λτ = 0.25, L = 4 is the smallest accepted
     @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 2.0, λ, dim = 1)
     @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 3.99, λ, dim = 1)

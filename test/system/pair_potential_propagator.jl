@@ -142,7 +142,7 @@ end
 @testset "Repulsion, hard core and range" begin
     U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.0, ngrid = 40), 3, τ, λ)
     @test PIMC.interaction_range(U) == 2.0
-    @test PIMC.is_pair_propagator(U)
+    @test PIMC.is_exact_propagator(U)
     @test PIMC.pair_action(U, 0.0, 0.0, 0.0, τ, λ) == -Inf
     @test PIMC.pair_action(U, 0.4^2, 1.0, 0.5, τ, λ) == -Inf
     @test PIMC.pair_action(U, 2.1^2, 0.6^2, 1.0, τ, λ) == 0.0
