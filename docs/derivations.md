@@ -2694,3 +2694,134 @@ four beads, under the canonical and the worm moves; four rods of length 1 on a r
 against the twisted mapping at τ = 0.1, a continuum comparison whose pair-product error was
 measured offline (-0.022 ± 0.003 at τ = 0.25, 0.003 ± 0.005 at τ = 0.1, -0.007 ± 0.004 at τ = 0.05), and which resolves the 0.081 by which hard points on L - N a
 without the twist lie lower.
+
+## 19. Inverse-square pair propagator (`InverseSquareInteraction`)
+
+**Partial waves.** Two particles with kinetic scale λ interacting by V(r) = g/r², g > 0,
+have the relative Hamiltonian H = -D∇² + g/r², D = 2λ, in d = 1, 2 or 3 dimensions. With
+μ = (d - 2)/2 and R(r) = r^{-(d-1)/2} φ(r) the radial equation of partial wave ℓ reads
+-D[φ″ - ((ℓ + μ)² - 1/4 + γ)/r² φ] = Eφ, γ = g/D = g/(2λ): the inverse-square potential adds
+to the centrifugal term, so wave ℓ is the free radial problem with the Bessel order ℓ + μ
+raised to νℓ = √((ℓ + μ)² + γ). For γ > 0 the propagator is built from the solution regular
+at contact, I_ν with ν > 0: the Friedrichs extension, the limit of the potential cut off at
+small r, which the Feynman-Kac weight of a repulsive potential describes. The free relative propagator, σ = Dτ = 2λτ, expands with the Gegenbauer addition theorem,
+z = |r||r′|/(2σ), c = r̂·r̂′:
+
+    ρ₀(r, r′) = (4πσ)^{-d/2} e^{-(r² + r′²)/(4σ)} e^{zc},
+    e^{zc} = Γ(μ)(z/2)^{-μ} Σ_ℓ (ℓ + μ) C_ℓ^μ(c) I_{ℓ+μ}(z),
+
+and ρ is the same sum with I_{ℓ+μ} replaced by I_{νℓ}. The ratio is a function of z and c
+alone:
+
+    ρ/ρ₀ = Γ(μ)(z/2)^{-μ} e^{-zc} Σ_ℓ (ℓ + μ) C_ℓ^μ(c) I_{νℓ}(z).
+
+In two dimensions (μ → 0) this is e^{-zc}[I_{ν₀} + 2Σ_{m≥1} T_m(c) I_{νm}], in three
+√(π/(2z)) e^{-zc} Σ_ℓ (2ℓ + 1) P_ℓ(c) I_{νℓ}. In one dimension (μ = -1/2) the two waves are
+even and odd, e^{zc} = √(πz/2)(I_{-1/2} + c I_{1/2}) with c = sign(x x′), and both get the
+order ν = √(1/4 + γ): ρ/ρ₀ = √(πz/2) I_ν(z) e^{-z}(1 + c), which is √(2πz) e^{-z} I_ν(z) on
+one side of contact and 0 across it. The particles cannot cross for any g > 0. At γ → 0 it
+is 1 - e^{-2z} = 1 - exp(-|x||x′|/σ), the hard core of §18, and not the free propagator: the
+even wave jumps from order -1/2 to 1/2. With g = 2λ α(α - 1) this is the Calogero model,
+ν = α - 1/2. These are the known propagators of the inverse-square potential (e.g. Khandekar
+and Lawande, Phys. Rep. 137, 115 (1986)) in the package's units.
+
+Written with Ĩ_ν = e⁻ᶻ I_ν, every term carries e^{z(1 - c)}, and ρ/ρ₀ depends on the link
+through z = √(rr rr′)/(2σ) and z(1 - c) = (dd - (|r| - |r′|)²)/(4σ), both read from the squared
+lengths. The repulsion holds 0 ≤ ρ/ρ₀ ≤ 1 (Feynman-Kac, V ≥ 0), and the propagator vanishes
+at contact as z^{ν₀ - μ}, so the pair action is `-Inf` there in every dimension.
+
+**Derivative.** With c fixed and z ∝ 1/τ, ∂_τ u = -(z/τ) ∂_z(ρ/ρ₀)/(ρ/ρ₀), and from
+I′_ν = I_{ν+1} + (ν/z) I_ν, ∂_z[(z/2)^{-μ} e^{z(1 - c)} Ĩ_ν] = (z/2)^{-μ} e^{z(1 - c)}
+[Ĩ_{ν+1} + ((ν - μ)/z - c) Ĩ_ν], term by term.
+
+**Summation.** No closed form exists in two and three dimensions: the orders νℓ are not
+equally spaced, so neither a recurrence in ℓ nor a generating function sums them. The sum is
+evaluated directly. |C_ℓ^μ(c)| ≤ C_ℓ^μ(1) for μ ≥ 0, so wℓ Ĩ_{νℓ} bounds each term (wℓ the
+degeneracy weight), and Ĩ_ν ≈ e^{-ν²/(2z)}/√(2πz) for ν² ≪ z² falls faster than wℓ grows once
+ℓ + μ > √z. The sum stops at the first term past that point whose bound is at most 10⁻¹⁷ of
+the summed bounds, about 9√z terms for large z. At a fixed z, Ĩ_ν(z) underflows to zero at a
+finite ν, so the sum also ends where the bounds are subnormal and 10⁻¹⁷ of their sum rounds
+to zero, as for a strong coupling near contact (γ = 10⁴ and z = 0.05, where
+Ĩ_{ν₀} = 6·10⁻³¹⁹); where every bound is zero the ratio is zero, a link of zero weight. At
+z = 245 a pair link costs 12 μs, at z ≈ 10 about 3 μs, against 0.1 μs in one dimension.
+
+**Accuracy.** For c < 0 the terms alternate and their sum cancels: the summed bounds are
+e^{z(1 - c)} times the result's scale, so ρ/ρ₀ carries an absolute error of about
+ε e^{z(1 - c)}, ε the relative accuracy of the terms. Since dd ≥ 2(|r||r′| - r·r′),
+z(1 - c) ≤ dd/(4σ), and the error of ρ = ρ₀ (ρ/ρ₀) is at most ε (4πσ)^{-d/2}
+e^{-(|r| - |r′|)²/(4σ)}: about 10⁻¹⁵ of the free peak on any link. Where the rounding exceeds
+the true ratio, the evaluated one may fall to zero or below, and the link gets zero weight
+(its true weight is below that error); a ratio rounded above 1 is set to 1, and its
+τ-derivative to 0, the derivative of the action as evaluated. The same
+deterministic function serves every move in both directions, so detailed balance holds
+exactly for the evaluated weight. A link through contact between separations of 9.5√σ and
+8.9√σ on opposite sides (z = 42, c = -1) is such a link; its free weight is e⁻⁸⁴ of the peak.
+
+**Modified Bessel function.** Ĩ_ν(z) for ν ≥ 0, z > 0 is computed from Base alone, in four
+regions chosen against the power series in 512-bit arithmetic:
+
+- ν ≥ 15: Debye's uniform expansion, Ĩ_ν(z) = exp(ν²/(s + z) + ν ln(z/(ν + s)))
+  Σ_{k≤15} u_k(p)/ν^k /√(2πs), s = √(ν² + z²), p = ν/s, with the polynomials u_k from their
+  recurrence in rational arithmetic; the first omitted term, max_p |u₁₆|/15¹⁶ = 7·10⁻¹⁶, and
+  less beyond;
+- ν < 15, z > 40: Hankel's expansion Σ_k (-1)^k a_k(ν) z^{-k}/√(2πz), summed past its largest
+  term (at most e^{ν²/(2z)} < 17 times the result) until the terms fall below 10⁻¹⁷;
+- ν < 15, z < 10⁻⁴: the first two terms of the power series,
+  (z/2)^ν e⁻ᶻ [1 + (z/2)²/(ν + 1)]/Γ(1 + ν), whose omitted terms are below 2·10⁻¹⁸ of the sum.
+  There the values of Miller's recurrence grow by 2(k + m)/z per order: it loses accuracy
+  (6·10⁻¹⁴ relative at z = 10⁻¹²) and overflows near z = 10⁻⁶⁰;
+- ν < 15, 10⁻⁴ ≤ z ≤ 40: Miller's backward recurrence over the orders k + m, m = ν - ⌊ν⌋, from
+  k = ⌊ν⌋ + ⌈z⌉ + 20, normalised by the Gegenbauer expansion of eᶻ at c = 1,
+  Σ_k b_k I_{k+m}(z) = eᶻ (z/2)^m/Γ(1 + m), b₀ = 1, b_k = 2(k + m) Γ(k + 2m)/(k! Γ(1 + 2m)),
+  whose terms are all positive. 1/Γ(1 + m) on [0, 1] is a Chebyshev series of 17 terms.
+
+Measured over 0 ≤ ν ≤ 1000 and z from the smallest subnormal number to 1000, every value is
+within 5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀, which is the error that enters the propagator.
+Below ν = 15 the relative error is within 10⁻¹⁴. From ν = 15 on, the exponent of the Debye
+expansion, up to about 700 in magnitude near underflow, carries a rounding error of a few
+10⁻¹⁶ of itself: the relative error is within 4·10⁻¹⁴ down to e⁻⁵⁰/√(2πz) and within
+2.5·10⁻¹³ down to underflow.
+
+**Periodic box.** The pair link is read against the nearest image of contact (§1, §18), and
+the other images of contact are left out. For a contact interaction those carry a weight
+below exp(-L²/(8σ)); for g/r² they also carry the tail g/|r - nL|², which is not small. The
+sampled interaction is therefore g/r² of the minimum-image separation, not its periodic sum
+(in one dimension the sum is the Sutherland potential g(π/L)²/sin²(πx/L)). The tests use a
+trap, where the box does not enter, so the reading of a link past the antipode in two and
+three dimensions has no exact test with this interaction (ADR 0059).
+
+**Exact finite-M reference.** In a harmonic trap V = r²/2 at λ = 1/2 the weight of two
+particles factorises into a centre-of-mass ring polymer and a relative chain with kernel
+e^{-τr²/8} ρ(r, r′) e^{-τr′²/8} (§11). In wave ℓ its radial part is a Gaussian times
+I_{νℓ}(rr′/(2τ)), and such kernels compose by Weber's integral
+∫₀^∞ e^{-pt²} I_ν(at) I_ν(bt) t dt = e^{(a² + b²)/(4p)} I_ν(ab/(2p))/(2p) exactly as the
+Gaussian kernels of one dimension do. The eigenvalues are t^{2n + νℓ + 1}, t = e^{-η},
+cosh η = 1 + τ²/2, those of the one-dimensional primitive oscillator, t^{n + 1/2}, at the
+orders ±1/2 (its even and odd states), and the prefactor, independent of ν, is 1 (Mehler's
+formula). Hence Zℓ = t^{M(νℓ + 1)}/(1 - t^{2M}), the identity weighs Σ deg Zℓ, the exchange
+Σ (-1)^ℓ deg Zℓ, and the energy is -∂ ln Z/∂β at fixed M. The only time-step error left is
+the trap's, and it is part of the reference. In one dimension N Calogero particles in the trap
+have E = ω(N/2 + α N(N - 1)/2 + Σⱼ j nⱼ) (the excitations of N free bosons with quanta jω,
+j = 1..N); for N > 2 the pair product is not exact at finite τ.
+
+**Validated by** `test/system/inverse_square.jl`: Ĩ_ν against the power series in 512-bit
+arithmetic on both sides of every region boundary (5·10⁻¹⁴ relative, 2·10⁻¹⁵ of the scale),
+and down to the smallest subnormal z and up to ν = 1000 (the bounds above); the partial waves
+ℓ ≤ 2 of the pair action, projected out by Gauss-Legendre quadrature of the package's own
+`pair_action` over angle and radius, against the eigenvalues t^{2n + νℓ + 1} to 10⁻¹⁰ in one,
+two and three dimensions, at γ from 0.05 to 20 and τ from 0.05 to 0.2 (to 10⁻¹⁴ on finer
+grids); the sum in two and three dimensions at γ = 1 against the same sum in 512-bit
+arithmetic on links of every direction up to z = 125, within 10⁻¹⁴ of the free peak (the
+ratio is at most 0.996 wherever that tolerance is below 1, so the clamp to 1 hides no excess
+of the sum beyond it on all but the longest backward links); the action strictly negative and
+strictly falling with g on links where the evaluation error is below 10⁻⁶, and `-Inf` at
+contact; the one-dimensional crossing link of zero weight, the closed form
+1 + e⁻²ᶻ - (1 - e⁻²ᶻ)/z of the Calogero pair at α = 2 (ν = 3/2), and the hard core at γ → 0;
+at γ = 10⁴ near contact, the sum of subnormal waves against the 512-bit sum, a link where
+every wave underflows at zero weight, and the placement of 32 particles; the derivative
+against a central difference in τ. `test/scenarios/inverse_square_pair.jl`: two particles
+in a trap at β = 1, M = 4 against the exact finite-M energy and exchange, in one dimension at
+α = 2 (canonical and worm moves, exchange exactly 0), in two and three at γ = 1 (canonical
+moves, and the worm moves in two); three Calogero particles at α = 2, M = 32 against the
+continuum, where the sampled energy at M = 8 lies 0.015 ± 0.005 below it (2·10⁷ steps), of
+which the trap's primitive action accounts for about 0.01 (0.0065 for the pair).

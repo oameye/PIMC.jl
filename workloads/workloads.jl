@@ -172,10 +172,24 @@ function hard_rods_N4_M16(; seed::Integer = 1234)
     return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s), WindingNumber(s))
 end
 
+# The inverse-square interaction: Calogero particles in a one-dimensional trap, which cannot
+# cross, with the worm moves, and a three-dimensional trapped gas, whose pair action sums
+# partial waves of both signs, with the canonical moves.
+function calogero_N4_M16(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), InverseSquareInteraction(2.0); N = 4, M = 16, β = 1.0, L = 16.0, λ = 0.5, dim = 1, seed, initial_extent = 2.0)
+    moves = (Displace(0.5), Reshape(5), OpenClose(6; sector_weight = 0.1), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+function inverse_square_N3_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), InverseSquareInteraction(1.0); N = 3, M = 8, β = 1.0, L = 12.0, λ = 0.5, dim = 3, seed, initial_extent = 1.5)
+    return s, (Displace(0.5), Reshape(4), Permute(4)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
-    grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16,
+    grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
 )
 
 """A workload after `steps` thermalisation steps."""
