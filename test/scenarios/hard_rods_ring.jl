@@ -16,7 +16,7 @@ const β, λ = 1.0, 0.5
 
 @testset "The references agree: Bethe ansatz, centre of mass and relative coordinate, hard points" begin
     for (a, L) in ((0.0, 4.0), (0.5, 4.0), (1.0, 5.0))
-        @test hard_rod_ring_energy(2, a, β, L; window = 30) ≈ hard_rod_pair_energy(a, β, L) rtol = 1.0e-12
+        @test hard_rod_ring_energy(2, a, β, L; window = 30) ≈ hard_rod_pair(a, β, L).energy rtol = 1.0e-12
     end
     # hard points (a = 0) are free fermions, with periodic momenta for odd N and antiperiodic
     # for even N, through the cycle recursion with the sign (-1)^(k+1) of a fermion cycle of k
@@ -35,7 +35,7 @@ end
 @testset "Two hard rods on a ring, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 81), ("worm", worm_moves, 82))
     a, L, M = 0.5, 4.0, 20
-    exact = hard_rod_pair_energy(a, β, L)
+    exact = hard_rod_pair(a, β, L).energy
     s = System(NoPotential(), HardRodInteraction(a); N = 2, M, β, L, λ, dim = 1, seed)
     E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
     @info "two hard rods on a ring, $name moves" exact energy = estimate(E)
@@ -50,7 +50,7 @@ end
 @testset "Two hard rods on a small hot ring, $name moves" for (name, build, seed) in
     (("canonical", canonical_moves, 83), ("worm", worm_moves, 84))
     a, L, M = 0.5, 5.0, 4
-    exact = hard_rod_pair_energy(a, β, L)
+    exact = hard_rod_pair(a, β, L).energy
     s = System(NoPotential(), HardRodInteraction(a); N = 2, M, β, L, λ, dim = 1, seed)
     E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 8_000_000)
     @info "two hard rods on a small hot ring, $name moves" exact energy = estimate(E)
