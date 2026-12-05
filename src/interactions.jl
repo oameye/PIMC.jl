@@ -700,18 +700,23 @@ pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
     return a == 0 ? sqrt(rr * rr′) / σ : gap * gap′ / σ
 end
 
-# ln(1 - e⁻ᵇ), -Inf for a link of zero weight (b = 0). Enters the acceptance of every move
-# through the change of the summed pair action, exp(ΔS_pair).
-function pair_action(U::HardRodInteraction, rr, rr′, dd, τ, λ)
-    b = rod_exponent(U.a, rr, rr′, dd, 2λ * τ)
-    return log(-expm1(-b))
-end
+# The image factor W = 1 - e⁻ᵇ of a flat hard wall, for a link whose ends lie at distances
+# d and d′ from it, b = d d′/σ (`rod_exponent`, and the hard core of a
+# `PairPotentialPropagator`): ln W, -Inf for a link of zero weight (b = 0).
+@inline wall_log_weight(b::Float64) = log(-expm1(-b))
 
-# ∂τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b), with ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ. A link of zero
-# weight is never sampled; its derivative is returned as 0.
+# σ ∂ ln W/∂σ = -b/(eᵇ - 1), since b ∝ 1/σ; -1 in the limit b → 0 at the wall.
+@inline wall_log_derivative(b::Float64) = b > 0 ? -b / expm1(b) : -1.0
+
+# ln(1 - e⁻ᵇ). Enters the acceptance of every move through the change of the summed pair
+# action, exp(ΔS_pair).
+pair_action(U::HardRodInteraction, rr, rr′, dd, τ, λ) = wall_log_weight(rod_exponent(U.a, rr, rr′, dd, 2λ * τ))
+
+# ∂τ ln(1 - e⁻ᵇ) = (2λ/σ) σ ∂σ ln(1 - e⁻ᵇ), with ∂σ/∂τ = 2λ. A link of zero weight is never
+# sampled; its derivative is returned as 0.
 function pair_action_derivative(U::HardRodInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
     b = rod_exponent(U.a, rr, rr′, dd, σ)
     b > 0 || return 0.0
-    return -2λ * (b / σ) / expm1(b)
+    return 2λ / σ * wall_log_derivative(b)
 end

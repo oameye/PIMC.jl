@@ -372,14 +372,11 @@ function angular_weight(dim::Int, n::Int, x::Float64)
 end
 
 # Image factor of a hard wall at a for a link from r to r′: W = 1 - exp(-(r - a)(r′ - a)/σ),
-# and σ ∂ ln W/∂σ.
+# and σ ∂ ln W/∂σ (`wall_log_derivative`).
 @inline function wall_factor(a::Float64, r::Float64, r′::Float64, σ::Float64)
     x = (r - a) * (r′ - a) / σ
     return -expm1(-x), wall_log_derivative(x)
 end
-
-# σ ∂ ln W/∂σ = -x/(eˣ - 1) for W = 1 - e⁻ˣ, x ∝ 1/σ; -1 in the limit x → 0 at the wall.
-@inline wall_log_derivative(x::Float64) = x > 0 ? -x / expm1(x) : -1.0
 
 # The propagator of one channel at the start σ₀ = σ/2^K of the squaring, in the band
 # storage of `squaring_step!`: the free propagator times the factors B = exp(-τ₀V/2) of both
@@ -687,7 +684,7 @@ function pair_action(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
     v = interpolate_link(U.action, U, r, r′, rr, rr′, dd)
     U.a > 0 || return v
     σ = 2U.λ * U.τ
-    return v + log(-expm1(-(r - U.a) * (r′ - U.a) / σ))
+    return v + wall_log_weight((r - U.a) * (r′ - U.a) / σ)
 end
 
 function pair_action_derivative(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
