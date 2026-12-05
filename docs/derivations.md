@@ -2644,10 +2644,10 @@ the two-dimensional data would place the bound near 7√σ for the accuracy of o
 propagator in every dimension: in two dimensions the bias there is 4·10⁻⁶ of the energy at
 rmax = 1.9√σ and (1.2 ± 0.6)·10⁻⁵ with the range up to the antipode. Below 6√σ the
 two-dimensional bias is no longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one
-dimension relative to the smaller energy). Three-dimensional pair propagators (§19) keep the
-same bound, which is measured in one and two dimensions only; with a range below L/2 they
-would gain a further factor of order √σ/L by the same count, which a measurement in three
-dimensions has to confirm.
+dimension relative to the smaller energy). Three-dimensional pair propagators (§19, §20)
+keep the same bound, which is measured in one and two dimensions only; those with a range
+below L/2 would gain a further factor of order √σ/L by the same count, which a measurement
+in three dimensions has to confirm.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
@@ -2942,8 +2942,11 @@ accuracy of the squaring, except where an entry crosses the angle cutoff.
 from the squared distances: tricubic Lagrange interpolation on (η, r, r′), plus ln W for a
 core. In one dimension η selects the side node or the crossing node exactly. An end inside
 the core gives -Inf; in one dimension with a core a crossing link gives -Inf at any length,
-so the range is Inf there (as for `LiebLinigerInteraction`, §18). A link with an end beyond
-rmax is free, so rmax is the range of the interaction (ADR 0004). That differs from the pair
+so the range is Inf there and pairs are not pruned (as for `HardRodInteraction`, §18). The
+potential still ends at rmax, which `System` requires below L/2 in every dimension, and on
+the line the core of radius a takes 2a from the ring of the relative coordinate, so the box
+needs L - 2a ≥ 8√σ as for rods of length a (§18). A link with an end beyond rmax is
+otherwise free, so rmax is the range of the interaction (ADR 0004). That differs from the pair
 action of the cut V, which the table holds, by the paths of such a link that reach inside
 rmax: at most about τ|V(rmax)| next to rmax, falling over √σ beyond it (helium at
 rmax = 3.5 Å and τ = 0.025 K⁻¹: 0.088 at r = r′ = 3.52 Å and 0.010 at 4 Å, against

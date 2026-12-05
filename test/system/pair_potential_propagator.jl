@@ -3,7 +3,7 @@
 # one in one to three dimensions, and the image solution of hard rods in one; the table as
 # the pair action of V cut off at rmax; the derivative table against a difference of tables;
 # the hard core in two and three dimensions against a trap spectrum; the range and the
-# boundary checks (docs/derivations.md §19).
+# boundary checks (docs/derivations.md §20).
 using PIMC, Test, Random
 include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
 
@@ -202,4 +202,16 @@ end
     # the range must lie below half the box, and the box must hold a pair propagator
     @test_throws ArgumentError System(NoPotential(), spec; N = 2, M = 10, β = 1.0, L = 3.9, dim = 1, λ)
     @test_throws ArgumentError System(NoPotential(), PairPotentialInteraction(V; rmax = 0.5, ngrid = 20); N = 2, M = 3, β = 3.0, L = 7.9, dim = 1, λ)
+    # On the line a core forbids crossing, so its pairs are not pruned, but the potential
+    # still ends at rmax below L/2, and the core takes 2a from the free length of a pair, which
+    # must reach 8√σ = 2.53 at τ = 0.1: the first box fails only the range (L - 2a = 3.3), the
+    # second only the free length (L - 2a = 2.0, rmax < L/2), the third neither.
+    core(a, rmax) = PairPotentialInteraction(HardCorePotential(a); rmax, ngrid = 20)
+    @test_throws ArgumentError System(NoPotential(), core(0.3, 2.0); N = 2, M = 10, β = 1.0, L = 3.9, dim = 1, λ, seed = 1)
+    @test_throws ArgumentError System(NoPotential(), core(0.5, 1.0); N = 2, M = 10, β = 1.0, L = 3.0, dim = 1, λ, seed = 1)
+    @test System(NoPotential(), core(0.5, 1.0); N = 2, M = 10, β = 1.0, L = 3.6, dim = 1, λ, seed = 1) isa System
+    # eight cores of radius 0.5 do not fit in order at the spacing 0.45 of the default extent,
+    # and the error names the length the core takes, as for rods
+    crowded = @test_throws ArgumentError System(NoPotential(), core(0.5, 1.0); N = 8, M = 10, β = 1.0, L = 3.6, dim = 1, λ, seed = 1)
+    @test occursin("rods of length 0.5", sprint(showerror, crowded.value))
 end

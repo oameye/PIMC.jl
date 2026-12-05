@@ -79,6 +79,12 @@ unique; [`System`](@ref) throws an `ArgumentError` otherwise.
 """
 interaction_range(::AbstractInteraction) = Inf
 
+# The separation beyond which the pair potential vanishes, which `System` requires below L/2
+# so that the minimum image of a pair inside it is unique. It is the interaction range,
+# unless that range is infinite only because a one-dimensional core forbids crossing at any
+# separation.
+potential_range(U::AbstractInteraction) = interaction_range(U)
+
 """
     has_virial(U::AbstractInteraction) -> Bool
 

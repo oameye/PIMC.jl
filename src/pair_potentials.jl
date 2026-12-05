@@ -80,7 +80,7 @@ In two and three dimensions the propagator is expanded in partial waves (cosines
 angle in two, Legendre polynomials in three); in one it is squared on the line, or on the
 half-line beyond a hard core. Each propagator is squared `nsquare` times (at most 20) from
 the primitive approximation at τ/2^nsquare, with the free radial propagator exact and, for
-a hard core, the image factor of a flat wall (`docs/derivations.md` §19). The error of the
+a hard core, the image factor of a flat wall (`docs/derivations.md` §20). The error of the
 squaring falls by a factor 4 per squaring. The table holds u and ∂u/∂τ on `ngrid` radii
 from the core radius to `rmax` and `nangle` values of sin(θ/2), with θ the angle between
 the two ends of the link, and interpolates them by cubic Lagrange polynomials. The radial
@@ -89,14 +89,16 @@ resolve the scale on which V varies.
 
 The table is the pair action of V cut off at `rmax` (V = 0 beyond it), and `rmax`, which
 [`System`](@ref) requires below L/2, is the range of the interaction: a link with an end
-beyond it is free. That differs from the pair action of the cut V by the paths of such a
+beyond it is free, except that in one dimension a link across a hard core has zero weight
+at any length, so pairs are not pruned there. That differs from the pair action of the cut V by the paths of such a
 link that reach inside `rmax`, by at most about τ|V(rmax)|, so `rmax` must lie where V is
 negligible; tail corrections are not applied. Links with an end inside a hard core have
 zero weight. A link whose weight ρ/ρ₀ is below e⁻²⁵ (a deep overlap of a soft core) reads
 u = -25 and ∂u/∂τ = 0.
 
 It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), so a
-[`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ.
+[`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
+core of radius a also a free length L - 2a ≥ 8√σ beside it, as for hard rods of length a.
 """
 struct PairPotentialInteraction{P <: AbstractPairPotential} <: AbstractInteraction
     potential::P
@@ -150,8 +152,14 @@ end
 is_exact_propagator(::PairPotentialInteraction) = true
 is_exact_propagator(::PairPotentialPropagator) = true
 # A one-dimensional hard core forbids crossing at any length, so pairs are not pruned there
-# (as for `LiebLinigerInteraction`).
+# (as for `HardRodInteraction`); the potential still ends at rmax, which `System` requires
+# below L/2.
 interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.a > 0 ? Inf : U.rmax
+potential_range(U::PairPotentialPropagator) = U.rmax
+# On the line a core of radius a takes 2a from the ring of the relative coordinate, as rods
+# of length a do (`check_pair_box`). In two and three dimensions the box bound is not
+# measured with a core and stays that of point particles.
+pair_free_length(U::PairPotentialPropagator, L::Float64) = U.dim == 1 ? L - 2U.a : L
 
 function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == U.dim || throw(ArgumentError("PairPotentialPropagator was tabulated for dim = $(U.dim); the system has dim = $dim"))
@@ -171,7 +179,7 @@ function prepare_interaction(U::PairPotentialInteraction, dim::Int, τ::Float64,
 end
 
 # ---------------------------------------------------------------------------------------
-# Construction by matrix squaring (docs/derivations.md §19)
+# Construction by matrix squaring (docs/derivations.md §20)
 
 # Squaring grids keep at most SQUARING_STEP √σₖ between radii at time σₖ, where the
 # trapezoidal sum of the Gaussian integrand of one squaring is exact to exp(-2π²/0.25) for
@@ -202,7 +210,7 @@ const ACTION_FLOOR = -25.0
 const MAX_NSQUARE = 20
 
 # Corrections to the trapezoidal weights of the first radii, for an integrand c E(c) with E
-# even: exact for odd polynomials up to degree 15 (Euler-Maclaurin, derivations §19). Only
+# even: exact for odd polynomials up to degree 15 (Euler-Maclaurin, derivations §20). Only
 # the two-dimensional channels without a core have such an integrand at the origin.
 const ODD_END_CORRECTION = (
     14334414125131 / 91462481510400, -949437300568649 / 16005934264320000, 13043845962023 / 592812380160000,
@@ -245,7 +253,7 @@ end
 # 9·10⁻⁴ next to it, against 4·10⁻⁶), and 0 beyond. At the core radius, and at the origin in
 # two and three dimensions, V is not read: the start vanishes there through the wall factor
 # or the free radial propagator, whatever V is. At contact on the line V(0) is read and may
-# be Inf, an impenetrable contact (derivations §19).
+# be Inf, an impenetrable contact (derivations §20).
 function start_factors(U::PairPotentialInteraction, st::SquaringStage, line::Bool, λ::Float64)
     a = core_radius(U.potential)
     τ0 = st.σ / (2λ)
@@ -277,7 +285,7 @@ end
 # φ(z) = √(2πz) e⁻ᶻ I_ν(z) and z φ′(z), the scaled modified Bessel function of the free
 # radial propagator, and its logarithmic derivative times φ. Above HANKEL_ONSET + ν² from
 # the asymptotic series φ = Σₖ (-1)ᵏ aₖ(ν) z⁻ᵏ, which ends for half-integer ν and is exact
-# to rounding there for the other orders (derivations §19); below it from `besselix`, where
+# to rounding there for the other orders (derivations §20); below it from `besselix`, where
 # the cancellation in z φ′ costs at most a factor of order HANKEL_ONSET + ν² in accuracy.
 const HANKEL_ONSET = 30.0
 
@@ -379,7 +387,7 @@ end
 # m-th of the old ones. With the midpoint m̄ = (r + r′)/2,
 #   R′(r, r′) = Σ_c w_c R(r, c) R(c, r′) exp(-(c - m̄)²/(2σ)),
 #   D′(r, r′) = Σ_c w_c exp(-(c - m̄)²/(2σ)) [D R + R D + R R (c - m̄)²/(2σ)],
-# where σ is the old time and the new one is 2σ (derivations §19).
+# where σ is the old time and the new one is 2σ (derivations §20).
 function squaring_step!(
         Rn::Matrix{Float64}, Dn::Matrix{Float64}, new::SquaringStage,
         R::Matrix{Float64}, D::Matrix{Float64}, old::SquaringStage, w::Vector{Float64},
@@ -422,7 +430,7 @@ end
 # flat (the image solution ρ₀W is odd in c - a, so a product of two is even); at the origin
 # in three dimensions for a V even in r. A curved core in two and three dimensions, or a V
 # with V′(0) ≠ 0 at the origin, keeps the evenness to a finite order only, and the error is
-# algebraic (derivations §19). Two-dimensional channels at the origin have an odd integrand
+# algebraic (derivations §20). Two-dimensional channels at the origin have an odd integrand
 # and get the end correction.
 function radial_weights(st::SquaringStage, dim::Int, a::Float64)
     w = fill(st.h, st.n)
@@ -458,7 +466,7 @@ function ratio_entry(F::Float64, σdF::Float64, W::Float64, dlnW::Float64, σ::F
 end
 
 # The tables of v = ln(ρ/(ρ₀ W)) and ∂v/∂τ on (sin(θ/2), r, r′) for a System of dimension
-# `dim`, σ = 2λτ (derivations §19).
+# `dim`, σ = 2λτ (derivations §20).
 function squared_pair_action(U::PairPotentialInteraction, dim::Int, σ::Float64, λ::Float64)
     a = core_radius(U.potential)
     ngrid = U.ngrid
@@ -643,7 +651,7 @@ end
 end
 
 # The value enters every move's acceptance as the pair factor exp(Σ_links Δu) of the ratio of
-# new to old weights (docs/derivations.md §19): the tabulated u is a fixed function of the
+# new to old weights (docs/derivations.md §20): the tabulated u is a fixed function of the
 # link, so each move keeps the detailed balance it has for any pair action, and -Inf rejects.
 # Tests on squared distances. The hard core comes first: a bead inside the core of another
 # makes every link it ends or starts impossible, whatever the other end.

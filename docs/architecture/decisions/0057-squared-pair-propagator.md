@@ -104,6 +104,6 @@ that is allocation-free and resolved at compile time.
 
 Any isotropic pair potential, including a hard core, gets an exact-propagator pair action
 with a one-method subtype. Construction costs 0.3 to 1.1 s per system for the cases measured and the lookup about
-60 ns per link. The squaring and its numerics are derived in `docs/derivations.md` §19 and
+60 ns per link. The squaring and its numerics are derived in `docs/derivations.md` §20 and
 tested against exact propagators, a trap spectrum and the exact finite-M transfer matrices
 of sampled pairs in one and three dimensions.
