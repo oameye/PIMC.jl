@@ -73,7 +73,7 @@ end
 # smaller, and the primitive transfer matrix is converged on the grid of 60 points, where
 # the Takahashi-Imada one at M = 20 is not. The chains are independent and of equal length,
 # so their mean has the error of the root sum of squares of their errors over their number,
-# about 0.0018 for the canonical and 0.0021 for the worm set at 8 chains of 3·10⁶ steps.
+# about 0.0019 for the canonical and 0.0024 for the worm set at 8 chains of 3·10⁶ steps.
 const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
 const DEEP_EXACT = action_transfer_matrix(DEEP.V, Primitive(), DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
 

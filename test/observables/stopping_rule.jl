@@ -104,16 +104,19 @@ end
 
 coverage(p) = count(x -> abs(x) < 1, p) / length(p)
 
-# The stop is tested against a control: the same 4000 chains measured for 3000 steps, the
-# median stopping point, so that what the comparison sees is the stopping rule and not the
-# calibration of the blocked error itself. Measured: the stop leaves the pull variance at
-# 1.07 (1.08 in the control) and moves the mean pull from -0.01 to +0.05. With a floor of 100
-# effective samples instead of 200 the variance is 1.29 and the mean pull 0.17.
+# The stop is tested against a control: the same 4000 chains measured for 3000 steps, near
+# the median stopping point of 3300, so that what the comparison sees is the stopping rule and
+# not the calibration of the blocked error itself. Measured: the stop leaves the pull variance
+# at 1.15 (1.18 in the control) and moves the mean pull from -0.03 to +0.02. The control lies
+# above one because at 3000 steps, about 200 effective samples, the blocked error misses part
+# of the slow centre-of-mass mode that Displace carries (ADR 0048 (ii)); at 3·10⁴ steps its
+# pull variance is 0.98. With a floor of 100 effective samples instead of 200 the variance is
+# 1.40 and the mean pull 0.15.
 #
 # Bounds: a pull variance over 4000 seeds has a relative standard error of √(2/4000) = 0.022,
 # the ratio of two of them 0.032 at most, so 1.1 is three of those; the difference of the two
 # mean pulls has a standard error of 0.023 at most, and 0.1 is what remains of a tenth of an
-# error after the measured 0.06. The absolute checks stay as a coarse guard.
+# error after the measured 0.05. The absolute checks stay as a coarse guard.
 @testset "The error at the stop is not biased low when 200 effective samples are required" begin
     p, effective = stopped(1:4000; floor = 200, chunk = 100, min_steps = 1_000)
     control = fixed_length(1:4000; steps = 3_000)
