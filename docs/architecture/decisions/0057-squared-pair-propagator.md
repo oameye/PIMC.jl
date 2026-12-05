@@ -52,8 +52,9 @@ that is allocation-free and resolved at compile time.
   first radius, extrapolated from the next four, is the floor where one of them is.
 - **Grid and interpolation.** A uniform radial grid from the core radius to rmax, uniform in
   η = sin(θ/2), with tricubic Lagrange interpolation. The grid does not depend on τ.
-  Beyond rmax a link is free. Accuracy at the defaults: helium at τ = 0.025
-  K⁻¹ to 10⁻³ in u at worst, 5·10⁻⁵ rms; the harmonic pair to 10⁻⁶. The defaults favour
+  Beyond rmax a link is free. Accuracy at the defaults: helium at τ = 0.025 K⁻¹ to
+  6·10⁻⁴ in u at worst and 9·10⁻⁵ rms up to t = 10, and to 0.16 next to the angle cutoff
+  (1.4·10⁻⁵ of the free weight there); the harmonic pair to 10⁻⁶. The defaults favour
   accuracy over construction time (about 1 s), which is paid once per system.
 - **Construction stays on Base and SpecialFunctions** (`besselix`, already a dependency).
   The squaring is a hand-written banded product rather than a dense BLAS product.

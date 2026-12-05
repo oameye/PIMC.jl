@@ -2966,8 +2966,10 @@ ln(1 - e^{-(r - a)(r′ - a)/σ}) to 10⁻¹², since the wall start is exact th
 (a = 0.5, τ = 0.1) against a table of ngrid 200, nangle 48, K = 12: action error 3.5·10⁻⁴
 where the weight exceeds 10⁻³ (1.9·10⁻⁶ of the free peak in ρ) at the defaults, 4.6·10⁻⁵ at
 ngrid 150, nangle 48. Helium (HFDHE2, τ = 0.025 K⁻¹, rmax = 6 Å) against ngrid 300,
-nangle 48, K = 12: maximum error 10⁻³ and rms 4.8·10⁻⁵ at the defaults, 3.7·10⁻⁴ and
-1.8·10⁻⁵ at nangle 32. Rounding in the cancelling partial-wave sum leaves an absolute error
+nangle 48, K = 12, on links with r, r′ in [1.5, 6] Å and u > -10: maximum error 5.8·10⁻⁴
+and rms 9·10⁻⁵ up to t = 10 at the defaults (5.4·10⁻³ and 3·10⁻⁴ at nangle 16). Towards
+the angle cutoff the error grows, since u varies fastest with the angle there: 3·10⁻³ up to
+t = 15 and 0.16 between 17.5 and 20, which is 1.4·10⁻⁵ of the free weight e⁻ᵗ. Rounding in the cancelling partial-wave sum leaves an absolute error
 of ρ/ρ₀ of up to 3·10⁻⁵ near the angle cutoff (measured as the change of the helium table
 under a reassociated sum), so u itself is resolved only where ρ/ρ₀ is well above that:
 to 7·10⁻⁵ where u > -5 and to 2·10⁻³ where u > -10. The sums run in a fixed order, so the
