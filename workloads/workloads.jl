@@ -58,17 +58,19 @@ function worm_N4_M16(; seed::Integer = 1234)
     return s, moves, (
             ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves),
             OneBodyDensityMatrix(s, moves; nbins = 16, rmax = 4.0),
+            RegionDensityMatrix(s, moves, [Shell([-1.5, 0.0]; rmax = 1.0), Shell([1.5, 0.0]; rmax = 1.0), Shell([0.0, 0.0]; rmin = 2.6, rmax = 3.5)]),
         )
 end
 
 # Free bosons on a torus with the worm moves: every G-sector estimator applies, the
-# condensate fraction and the Green's function at non-zero momenta included.
+# condensate fraction, the Green's function at non-zero momenta and the density matrix on a
+# grid of cells included.
 function worm_free_N4_M8(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 8, β = 0.5, L = 3.0, dim = 2, seed)
     moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves; nmax = 2), OneBodyDensityMatrix(s, moves; nbins = 16),
-            CondensateFraction(s, moves),
+            CondensateFraction(s, moves), RegionDensityMatrix(s, moves, Cells(6)),
         )
 end
 
@@ -125,6 +127,7 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
     return s, moves, (
             ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0),
             PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+            RegionDensityMatrix(s, moves, Cells(8)),
         )
 end
 

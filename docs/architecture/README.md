@@ -20,7 +20,7 @@ each under the file that defines it. Both are review rules.
 | `system.jl` | the configuration and every write to it; `positions` and `permutation` are read-only views | `System`, `nparticles`, `nslices`, `timestep`, `rng_seed`, `positions`, `permutation`, `check_invariants`, `Sector`, `sector`, `worm_head`, `worm_tail`, `worm_gap` |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact | none |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) | `AbstractMove`, `Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`, `canonical_moves`, `worm_moves`, `move_size`, `sector_weight`, `acceptance_rate`, `attempts` |
-| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `WindingSuperfluidFraction`, `RotationalSuperfluidFraction`, `GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`, `distribution`, `observe!` |
+| `observables.jl` | estimators, and the check that an observable fits a system | `ThermodynamicEnergy`, `VirialEnergy`, `Density`, `PairDistance`, `PermutationCycles`, `WindingNumber`, `WindingSuperfluidFraction`, `RotationalSuperfluidFraction`, `GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`, `RegionDensityMatrix`, `Cells`, `Shell`, `natural_orbital`, `distribution`, `observe!` |
 | `run.jl` | the driver: move selection, observation schedule, argument validation | `thermalise!`, `measure!`, `Until`, `to_sector!` |
 
 ```

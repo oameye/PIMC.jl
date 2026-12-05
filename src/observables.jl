@@ -1536,6 +1536,262 @@ function distribution(o::OneBodyDensityMatrix)
 end
 
 """
+    Cells(nbins)
+
+The regular grid of `nbins` cells per axis over the box, the `nbins^dim` regions of a
+[`RegionDensityMatrix`](@ref) that resolve the one-body density matrix ρ(x, x′) in position.
+Cell k is bin k of a [`Density`](@ref) with the same `nbins`, in column-major order. Throws an
+`ArgumentError` unless `nbins` ≥ 1; the `RegionDensityMatrix` checks that the grid fits its
+memory bound.
+"""
+struct Cells
+    nbins::Int
+    function Cells(nbins::Integer)
+        nbins >= 1 || throw(ArgumentError("a grid of cells needs nbins ≥ 1, got $nbins"))
+        return new(Int(nbins))
+    end
+end
+
+"""
+    Shell(centre; rmax, rmin = 0)
+
+The spherical shell rmin ≤ |x - centre| < rmax of minimum-image distances around `centre`, a
+region of a [`RegionDensityMatrix`](@ref): a ball for `rmin = 0`, an annulus such as a ring of
+a lattice in two dimensions, a pair of intervals in one. Its dimension is that of `centre`.
+Throws an `ArgumentError` unless 0 ≤ `rmin` < `rmax` and `centre` is not empty and finite;
+the `RegionDensityMatrix` checks that the shell fits the box. Two shells are equal when their
+centres and radii are.
+"""
+struct Shell
+    centre::Vector{Float64}
+    rmin::Float64
+    rmax::Float64
+    function Shell(centre::AbstractVector{<:Real}; rmax::Real, rmin::Real = 0.0)
+        isempty(centre) && throw(ArgumentError("the centre of a shell needs at least one coordinate"))
+        all(isfinite, centre) || throw(ArgumentError("every coordinate of the centre of a shell must be finite"))
+        0 <= rmin < rmax || throw(ArgumentError("a shell needs 0 ≤ rmin < rmax, got rmin = $rmin, rmax = $rmax"))
+        return new(collect(Float64, centre), Float64(rmin), Float64(rmax))
+    end
+end
+
+# Shells are values: two with the same centre and radii are the same region.
+Base.:(==)(a::Shell, b::Shell) = a.centre == b.centre && a.rmin == b.rmin && a.rmax == b.rmax
+Base.hash(a::Shell, h::UInt) = hash(a.rmax, hash(a.rmin, hash(a.centre, hash(Shell, h))))
+
+"""
+    RegionDensityMatrix(s, moves)
+    RegionDensityMatrix(s, moves, regions)
+
+One-body density matrix between disjoint regions A_k of the box, in the orthonormal basis of
+their indicator functions φ_k = 1_{A_k}/√|A_k|, per particle:
+
+    ρ_kl/⟨N⟩ = ⟨∫_{A_k} ∫_{A_l} G(x, y; τ) dx dy⟩ / (√(|A_k| |A_l|) ⟨N⟩),
+
+with G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ the Green's function of [`GreensFunction`](@ref) at one
+time step. `regions` is either a grid of [`Cells`](@ref) over the box, which resolves
+ρ(x, x′) in position (its average over a pair of cells is ρ_kl/√(|A_k| |A_l|)), or a vector
+of disjoint [`Shell`](@ref)s, such as the sites and the rings of a lattice. The element of two
+regions measures their phase coherence: ρ_kl/√(ρ_kk ρ_ll) lies in [-1, 1] and vanishes for
+regions without a common phase. The largest eigenvalue of the matrix is the Penrose-Onsager
+condensate fraction within the span of the regions, which [`natural_orbital`](@ref) reads
+with its error and its orbital. It is a lower bound of the largest eigenvalue of the
+one-step matrix G_M/⟨N⟩ itself, approached as the cells shrink, but not of the
+Penrose-Onsager fraction: at finite τ the one-step matrix carries the bias of order τ stated
+below, which in a trap is positive and lifts the eigenvalue above one at τ = 0.5
+(docs/architecture/decisions/0044-region-density-matrix.md), and only as τ → 0 does it
+become the fraction within the span. It applies in a trap or a lattice, where the uniform mode of
+[`CondensateFraction`](@ref) is not the condensate; on a torus without a potential both are
+the occupation of the zero-momentum mode per particle.
+
+It is estimated from the head and the tail of worms with a gap of one link, as
+[`OneBodyDensityMatrix`](@ref), normalised against the Z sector through the constant C of the
+[`OpenClose`](@ref) among `moves` and by the particle number of the closed samples
+(docs/derivations.md §12.7), so in the grand-canonical ensemble ρ_kl/⟨N⟩ is the ratio of the
+ensemble averages Σₙ P(n) ρₙ,kl / Σₙ P(n) n. The head and the tail carry the full bead weight
+e^{-τV} and are read as stored, also under [`TakahashiImada`](@ref), with the bias of order τ
+against the equal-time continuum matrix that `OneBodyDensityMatrix` states. A sample adds to
+the element of the regions of its head and its tail, symmetrised, because the path-integral
+G is symmetric in x and y.
+
+The matrix holds K(K + 1)/2 points for K regions, 512 bytes each for the error analysis of
+`HistogramAccumulator`. The default grid keeps it at no more than 10⁴ points, about 5 MB:
+140 cells in one dimension, 11 per axis in two, 5 in three. An explicit grid or set of
+shells is used as given up to 10⁶ points, 512 MB, about 1413 regions: `Cells(37)` in two
+dimensions; more throw an `ArgumentError`. Throws an `ArgumentError` unless every shell has the dimension of
+`s`, has rmax ≤ L/2, so that it does not overlap its own image, and is disjoint from the
+others. `moves` must be the tuple the estimator is measured with. `distribution(ρ)` returns
+the matrix with its errors.
+"""
+struct RegionDensityMatrix{R}
+    worm::OpenClose
+    dim::Int
+    L::Float64
+    regions::R                     # Cells or Vector{Shell}
+    scale::Vector{Float64}         # K: 1/√|A_k|, the normalisation of the indicator functions
+    matrix::HistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
+end
+
+"""Default cells per axis of `RegionDensityMatrix`: the most for which K(K + 1)/2 ≤ 10⁴, K = nbins^dim."""
+function default_cell_count(dim::Int)
+    nbins = 1
+    while (nbins + 1)^dim * ((nbins + 1)^dim + 1) ÷ 2 <= 10_000
+        nbins += 1
+    end
+    return nbins
+end
+
+RegionDensityMatrix(s::System, moves::Tuple) = RegionDensityMatrix(s, moves, Cells(default_cell_count(s.dim)))
+RegionDensityMatrix(s::System, moves::Tuple, regions::Cells) = region_density_matrix(s, moves, regions)
+RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}) = region_density_matrix(s, moves, collect(Shell, regions))
+
+function region_density_matrix(s::System, moves::Tuple, regions)
+    check_regions(regions, s)
+    K = region_count(regions, s.dim)
+    K * (K + 1) ÷ 2 <= MAX_POINTS ||
+        throw(ArgumentError("$K regions make a matrix of $(K * (K + 1) ÷ 2) points, beyond the $MAX_POINTS a histogram holds"))
+    scale = [1 / sqrt(region_volume(regions, k, s.dim, s.L)) for k in 1:K]
+    return RegionDensityMatrix(worm_move(moves), s.dim, s.L, regions, scale, HistogramAccumulator(K * (K + 1) ÷ 2))
+end
+
+region_count(c::Cells, dim::Int) = grid_points(c.nbins, dim)
+region_count(shells::Vector{Shell}, ::Int) = length(shells)
+
+region_volume(c::Cells, ::Int, dim::Int, L::Float64) = (L / c.nbins)^dim
+region_volume(shells::Vector{Shell}, k::Int, dim::Int, ::Float64) = unit_ball_volume(dim) * (shells[k].rmax^dim - shells[k].rmin^dim)
+
+check_regions(::Cells, ::System) = nothing
+
+"""
+Throw an `ArgumentError` unless the shells are a non-empty set of disjoint regions of the box
+of `s`: of its dimension, each within the minimum-image cell of its centre (rmax ≤ L/2), and
+each pair either apart (centres at least the sum of their outer radii apart) or one inside
+the hole of the other.
+"""
+function check_regions(shells::Vector{Shell}, s::System)
+    isempty(shells) && throw(ArgumentError("a RegionDensityMatrix needs at least one region"))
+    for (k, a) in enumerate(shells)
+        length(a.centre) == s.dim || throw(ArgumentError("shell $k has $(length(a.centre)) coordinates, the system $(s.dim)"))
+        a.rmax <= s.L / 2 || throw(ArgumentError("shell $k has rmax = $(a.rmax) beyond L/2 = $(s.L / 2), where it would overlap its own image"))
+        for l in 1:(k - 1)
+            b = shells[l]
+            d = sqrt(squared_distance(a.centre, b.centre, s.L))
+            d >= a.rmax + b.rmax || d + a.rmax <= b.rmin || d + b.rmax <= a.rmin ||
+                throw(ArgumentError("shells $l and $k overlap; the regions must be disjoint"))
+        end
+    end
+    return nothing
+end
+
+"""
+Region of the bead in column `p` of the positions `x` of one slice: its cell, or the shell
+that holds it, and 0 when no shell does.
+"""
+region_of(c::Cells, x::AbstractMatrix{Float64}, p::Int, L::Float64) = box_bin(x, p, L, c.nbins)
+function region_of(shells::Vector{Shell}, x::AbstractMatrix{Float64}, p::Int, L::Float64)
+    bead = view(x, :, p)
+    for k in eachindex(shells)
+        r² = squared_distance(bead, shells[k].centre, L)
+        shells[k].rmin^2 <= r² < shells[k].rmax^2 && return k
+    end
+    return 0
+end
+
+observes(::RegionDensityMatrix, ::Sector.T) = true
+
+function check_observable(o::RegionDensityMatrix, s::System)
+    o.dim == s.dim && o.L == s.L || throw(ArgumentError("RegionDensityMatrix was built for a different box or dimension"))
+    return nothing
+end
+
+function check_observable(o::RegionDensityMatrix, s::System, moves::Tuple)
+    check_observable(o, s)
+    return check_worm(o.worm, s, moves)
+end
+
+"""Index of element (k, l), k ≤ l, of a symmetric matrix packed by its upper triangle in column-major order."""
+packed_index(k::Int, l::Int) = k + l * (l - 1) ÷ 2
+
+# A worm of one link with its head in region k and its tail in region l adds
+# [φ_k(h) φ_l(t) + φ_l(h) φ_k(t)]/2 to element (k, l), the symmetrised product of the indicator
+# functions, so a pair of distinct regions takes half the weight. The region indexes `scale`
+# and the matrix bounds-checked: `observe!` is public and may be called with another system.
+function observe!(o::RegionDensityMatrix, s::System)
+    if !worm_open(s)
+        add_denominator!(o.matrix, 1, Float64(nparticles(s)))
+    elseif worm_gap(s) == 1
+        h, t = worm_head(s), worm_tail(s)
+        k = region_of(o.regions, view(s.r, :, h.slice, :), h.particle, o.L)
+        l = region_of(o.regions, view(s.r, :, t.slice, :), t.particle, o.L)
+        if k > 0 && l > 0
+            weight = worm_sample_weight(o.worm, s) * o.scale[k] * o.scale[l]
+            add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? weight : weight / 2)
+        end
+    end
+    end_sample!(o.matrix)
+    return nothing
+end
+
+"""The symmetric K × K matrix of the vector `v` packed by `packed_index`."""
+function unpacked(v::AbstractVector{Float64}, K::Int)
+    A = zeros(K, K)
+    for l in 1:K, k in 1:l
+        A[k, l] = A[l, k] = v[packed_index(k, l)]
+    end
+    return A
+end
+
+region_axis(c::Cells, L::Float64) = box_bin_centres(L, c.nbins)
+region_axis(shells::Vector{Shell}, ::Float64) = [Shell(a.centre; a.rmin, a.rmax) for a in shells]
+
+"""
+    distribution(ρ::RegionDensityMatrix) -> (; axis, mean, error)
+
+The one-body density matrix per particle ρ_kl/⟨N⟩ between the regions, in the orthonormal
+basis of their indicator functions, as a symmetric K × K matrix, with the error of each
+element, a ratio of the G-sector sum to the particle number summed over the closed samples.
+`axis` holds the cell centres along each coordinate for [`Cells`](@ref), cell k being bin k
+of [`Density`](@ref), and a copy of the vector of [`Shell`](@ref)s otherwise. Throws an
+`ArgumentError` before the first sample of a closed configuration with particles.
+"""
+function distribution(o::RegionDensityMatrix)
+    mean, error = estimate(o.matrix)
+    K = length(o.scale)
+    return (; axis = region_axis(o.regions, o.L), mean = unpacked(mean, K), error = unpacked(error, K))
+end
+
+"""
+    natural_orbital(ρ::RegionDensityMatrix) -> (; fraction, error, orbital)
+
+The largest eigenvalue of the matrix ρ_kl/⟨N⟩ of `distribution(ρ)`, with its standard error,
+and the natural orbital that it occupies, the unit eigenvector in the basis of the normalised
+indicator functions, signed to a positive sum. The eigenvalue is per particle, not divided by
+the trace of the matrix. It is the Penrose-Onsager condensate fraction within the span of the
+regions only as τ → 0: at finite τ it is that of the one-step matrix G_M/⟨N⟩, with the bias
+of order τ that [`RegionDensityMatrix`](@ref) states, neither a lower nor an upper bound of
+the fraction, and in a trap it can exceed one. For ideal bosons on a torus without a
+potential it is the occupation of the zero-momentum mode at every τ. The fraction and its error come from the
+delete-one-block jackknife over the 32 to 63 blocks that the error analysis of the run keeps
+(docs/derivations.md §16), which also removes the bias of order 1/n by which the largest
+eigenvalue of a noisy matrix exceeds that of its mean. The error is calibrated once a block
+is much longer than the autocorrelation time and the largest eigenvalue is separated from the
+next by more than its error. Without a condensate, when several eigenvalues are equal within
+their errors (an insulator with one orbital per site), the largest is the maximum of nearly
+equal values, which is not a smooth function of the matrix, and neither the bias correction
+nor the error holds; the fraction then only says that no orbital is macroscopically
+occupied. The orbital is that of the matrix of all samples. Throws an `ArgumentError` before
+two complete blocks, before the first sample of a closed configuration with particles, and
+when every closed sample with particles lies in one block, so that leaving it out leaves no
+normalisation.
+"""
+function natural_orbital(o::RegionDensityMatrix)
+    K = length(o.scale)
+    fraction, error = jackknife(ratios -> last(eigvals(Symmetric(unpacked(ratios, K)))), o.matrix)
+    orbital = eigen(Symmetric(unpacked(estimate(o.matrix).mean, K))).vectors[:, K]
+    sum(orbital) < 0 && (orbital .*= -1)
+    return (; fraction, error, orbital)
+end
+
+"""
     CondensateFraction(s, moves)
 
 Condensate fraction of a system in a periodic box, the occupation of the zero-momentum mode
@@ -1557,7 +1813,9 @@ its ends, so it has no end regrowth: averaging over regrown ends, as `OneBodyDen
 and `GreensFunction` at k ≠ 0 do, would return the same value (docs/derivations.md §12.7).
 
 A confined system has no zero-momentum mode, and the constructor throws an `ArgumentError`
-for a confining potential ([`is_confining`](@ref PIMC.is_confining)). `moves` must be the
+for a confining potential ([`is_confining`](@ref PIMC.is_confining)); its condensate fraction
+is the Penrose-Onsager fraction of [`natural_orbital`](@ref) of a
+[`RegionDensityMatrix`](@ref). `moves` must be the
 tuple the estimator is measured with. `estimate(f)` returns the fraction, a ratio of two
 averages over the samples of both sectors, with its autocorrelation-corrected error.
 """

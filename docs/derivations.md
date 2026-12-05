@@ -1243,6 +1243,56 @@ estimator built with another `OpenClose` than the one it runs with.
   when r_max ≤ L/2, which the constructor requires. In units of the density n(0) → 1 as
   τ → 0. For free bosons on the ring n(r) = (L/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, whose
   shell integrals are sums of error functions over the images.
+- **`RegionDensityMatrix`**: the density matrix projected on K disjoint regions A_k (the cells
+  of a grid, or shells such as the sites and rings of a lattice), in the orthonormal basis of
+  their normalised indicator functions φ_k = 1_{A_k}/√|A_k|. For k ≤ l,
+  f = [g = 1] [φ_k(h) φ_l(t) + φ_l(h) φ_k(t)]/2 with b = N, which gives
+
+      ρ_kl/⟨N⟩ = ∫∫ φ_k(x) G_M(x, y; τ) φ_l(y) dx dy / ⟨N⟩.
+
+  The symmetrisation is exact and lowers the variance of the off-diagonal elements: G_M is
+  symmetric in x and y, because the extended weight is invariant under the reversal of
+  imaginary time, which swaps head and tail (the links ρ_T and the pair action of a link are
+  symmetric in its ends, and both ends carry e^{-τV}); for ideal particles
+  e^{-τV} (e^{-τK} e^{-τV})^ℓ is a symmetric operator. A worm whose ends lie in regions k ≠ l
+  therefore adds half its weight to element (k, l) of the packed upper triangle, and one with
+  both ends in region k its full weight to (k, k); an end outside every region adds nothing.
+  The matrix is positive semidefinite in expectation, its elements are ratios with the
+  shared denominator of `OneBodyDensityMatrix`, and the off-diagonal element of two regions
+  measures their phase coherence, |ρ_kl| ≤ √(ρ_kk ρ_ll) by Cauchy-Schwarz.
+
+  Its largest eigenvalue λ₀ is that of the one-step matrix G_M/⟨N⟩ within the span of the
+  regions. By the Rayleigh-Ritz principle it is at most the largest eigenvalue of the full
+  G_M/⟨N⟩ and converges to it from below as the cells shrink; as τ → 0 it becomes the
+  Penrose-Onsager condensate fraction within the span. At finite τ it is not a bound of that
+  fraction: the end weights and the propagation over one step bias G_M at order τ. On a torus
+  without a potential G_M depends on x - y only, so the matrix of a grid of cells commutes with
+  the translations of the grid, the uniform vector is an eigenvector with eigenvalue G(τ)/N,
+  the condensate fraction of `CondensateFraction`, and no other exceeds it, since the
+  zero-momentum mode is the most occupied; for ideal bosons it is ⟨n₀⟩/⟨N⟩ at every τ. In a
+  trap the bias is positive: for one particle in the harmonic trap of the tests on a ring of
+  side 3 at β = 3, six cells, λ₀ = 1.0267, 1.0083, 1.0014, 0.9985 at τ = 0.5, 0.25, 0.125,
+  0.0625, above one at the coarsest step, while the ground-state population, 0.9976, bounds
+  the τ → 0 limit within the span from above.
+  The trace of the matrix over a complete grid tends to (1/N) ∫ G_M(x, x; τ) dx as the cells
+  shrink, which also exceeds one at order τ, by the same mechanism as n(0) above. Dividing λ₀
+  by it bounds the quotient by one and, in that trap, cuts the bias about sevenfold (0.9937 to
+  0.9975), but on the free torus, where λ₀ has no bias, the trace still exceeds one (1.0275 at
+  τ = 0.25 for three bosons and five cells) and the quotient falls 0.026 below the exact
+  occupation. `natural_orbital` therefore reports λ₀ per particle; the tests compare it with
+  the exact finite-M matrix and its eigenvalue.
+
+  λ₀ is a nonlinear function of the elements, so its error is not that of one ratio. The
+  largest eigenvalue of a noisy symmetric matrix exceeds that of its mean by
+  Σ_{j≠0} ⟨|δρ_{0j}|²⟩/(λ₀ - λ_j) to second order, a bias of order 1/n. `natural_orbital`
+  takes the delete-one-block jackknife over the k complete blocks of §16: with θ the largest
+  eigenvalue of the ratios of all k blocks and θ₍ₗ₎ that with block l left out,
+
+      λ₀ ≈ k θ - (k - 1) θ̄,    error² = (k - 1)/k Σ_l (θ₍ₗ₎ - θ̄)²,
+
+  θ̄ the mean of the θ₍ₗ₎. The correction removes the bias of order 1/n, and for a linear
+  function the error equals the batch-means error of §16 to first order. The k
+  eigendecompositions cost O(k K³) once per reading, nothing per sample.
 
 **End regrowth.** At a G sample with gap g let h be the head, h⁻ the bead before it, t the
 tail and t⁺ the bead after it. The head has one present link, h⁻ → h on slice j_h - 1, and the
@@ -1378,6 +1428,16 @@ in-chain errors of the condensate fraction and of G(k, gτ) (one point per repli
 its index) are compared with the exact values through their mean square pull. Uniform
 candidate weights in place of the potential weights fail the trap and periodic-well tests of
 G(k, gτ) by up to 42 errors.
+`test/observables/region_density_matrix.jl` compares `RegionDensityMatrix` with the exact
+finite-M matrix of ideal bosons, Σ_k Z_{N-k}/Z_N times the Kronecker power of the projected
+open chain of kM - 1 links (`region_matrix_reference`), and its largest eigenvalue with the
+jackknife fraction of every replica: cells in the trap on the ring and on the torus of §12.5
+(N = 1, 2, 3 in one dimension, N = 3 in two), where the Penrose-Onsager fraction lies 0.03 to
+0.08 above G(τ)/N; cells on the free ring and torus, where it equals `CondensateFraction` chain
+by chain and the natural orbital is uniform; three shells in a periodic double well, the two
+wells and a shell around one of them (N = 1, 3); and cells on the free ring in the
+grand-canonical ensemble (μ = 0, -1). The projected reference on the uniform vector reproduces
+G(τ)/N of `GreensFunction` to rounding.
 
 ### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
 
@@ -2120,6 +2180,15 @@ Validated by `test/observables/distribution_errors.jl`: over AR(1) series with e
 probabilities and conditional means, and over chains with exact finite-M densities, cycle
 fractions, Green's functions and one-body density matrices, one pull per replica, the pulls
 are calibrated, while the error of independent samples is far too small.
+
+**A function of several points (jackknife).** The largest eigenvalue of `RegionDensityMatrix`
+(§12.7) is a nonlinear function f(R) of all points. Its error comes from the same k complete
+blocks by the delete-one-block jackknife: θ₍ₗ₎ = f(R₍ₗ₎) with R₍ₗ₎ the ratios of the other
+k - 1 blocks, error² = (k - 1)/k Σ_l (θ₍ₗ₎ - θ̄)², and the bias-corrected estimate
+k f(R) - (k - 1) θ̄. The samples of the block being filled are left out, so that every block
+deleted is of the same length. For f = Rᵢ the error agrees with the batch-means error above to
+first order. Validated by the mean square pull of the jackknife errors of 24 replicas in
+`test/observables/region_density_matrix.jl`, 0.6 to 1.6 over the ten cases.
 
 ## 17. Fourth-order action (`TakahashiImada`)
 

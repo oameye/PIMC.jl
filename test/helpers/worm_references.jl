@@ -412,3 +412,52 @@ function g_fraction(build, moves; replicas = 24, samples = 40_000)
     m = sum(means) / replicas
     return m, sqrt(sum(abs2, means .- m) / (replicas - 1) / replicas)
 end
+
+# One-body density matrix between regions (RegionDensityMatrix, docs/derivations.md §12.7).
+# For ideal bosons G_M(x, y; τ) = Σ_k ρ_{kM-1}(x, y) Z_{N-k}/Z_N, with ρ_ℓ the open chain of ℓ
+# links between fixed ends, e^{-τV(x)} ⟨x| (e^{-τK} e^{-τV})^ℓ |y⟩. With a potential that is a
+# sum over the coordinates and regions that are products of regions of one coordinate (the
+# cells of a grid), the matrix element between regions is the product over the coordinates of
+# the projections of the one-coordinate chain, so the matrix is a Kronecker power.
+
+"""
+Indicator functions of the regions of one coordinate on the grid `x` of midpoints of spacing
+`dx`, normalised to unit norm on the grid: column a is 1_{A_a}(x_i)/√|A_a|, with |A_a| the grid
+length of the region. `member(xi, a)` says whether midpoint `xi` lies in region a of `K`.
+"""
+function region_projector(member, x, dx, K)
+    U = [member(xi, a) ? 1.0 : 0.0 for xi in x, a in 1:K]
+    return U ./ sqrt.(dx .* sum(U; dims = 1))
+end
+
+"""
+The cells of `nbins` per coordinate on [-L/2, L/2), as `region_projector` regions: midpoint
+xi lies in cell a when a = ⌊(xi + L/2)/(L/nbins)⌋ + 1.
+"""
+cell_member(L, nbins) = (xi, a) -> floor(Int, (xi + L / 2) / (L / nbins)) + 1 == a
+
+"""
+One-body density matrix per particle ρ_kl/N of `N` ideal bosons (λ given) in `d` dimensions
+between the regions of `projector(x, dx)` along each coordinate, on the ring [-L/2, L/2) with
+the potential `V` of one coordinate, at the time step τ = β/M: Σ_k Z_{N-k}/Z_N times the d-th
+Kronecker power of Uᵀ ρ_{kM-1} U, over N. The chains come from the transfer matrix of
+`coordinate_chains` on `n` midpoints, whose boundaries should hold those of the regions.
+"""
+function region_matrix_reference(V, β, M, L, λ, N, d, projector; n = 240, images = 6)
+    τ = β / M
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    e = exp.(-τ .* V.(x))
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    T = [ρ(x[i] - x[j]) * e[j] * dx for i in 1:n, j in 1:n]
+    U = projector(x, dx)
+    powers = [T]
+    for ℓ in 2:(N * M)
+        push!(powers, powers[end] * T)
+    end
+    Z = canonical_partition_functions(k -> tr(powers[k * M])^d, N)
+    return sum(1:N) do k
+        B = U' * ((dx .* e) .* powers[k * M - 1]) * U
+        Z[N - k + 1] / Z[N + 1] .* reduce(kron, fill(B, d)) ./ N
+    end
+end

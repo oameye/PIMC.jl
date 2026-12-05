@@ -334,3 +334,43 @@ end
 
 """Number of points of the histogram."""
 npoints(acc::HistogramAccumulator) = size(acc.numerators, 1)
+
+"""
+Delete-one-block jackknife of a scalar function `f(R)` of the vector R of point ratios
+⟨aᵢ⟩/⟨bᵢ⟩ of `acc`, over its k complete blocks (samples of the block being filled are left
+out). With θ = f(R) of all k blocks and θ₍ₗ₎ = f(R₍ₗ₎) of the k - 1 others, returns
+`(; mean, error)` with the bias-corrected mean k θ - (k - 1) θ̄ and the error
+√((k - 1)/k Σₗ (θ₍ₗ₎ - θ̄)²), θ̄ the mean of the θ₍ₗ₎. For a ratio f = Rᵢ it is the error of
+`estimate` to first order; for a nonlinear f, such as the largest eigenvalue of a matrix of
+points, it also removes the bias of order 1/n of f(R). A point whose denominator is zero
+enters R as zero. Throws an `ArgumentError` before two complete blocks, when a shared
+denominator sums to zero, and when it sums to zero once one block is left out.
+"""
+function jackknife(f::F, acc::HistogramAccumulator) where {F}
+    k = acc.complete
+    k >= 2 || throw(ArgumentError("the jackknife needs two complete blocks, have $k"))
+    A, B = view(acc.numerators, :, 1:k), view(acc.denominators, :, 1:k)
+    a, b = vec(sum(A; dims = 2)), vec(sum(B; dims = 2))
+    size(B, 1) == 1 && b[1] == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
+    R = similar(a)
+    θ = f(block_ratios!(R, a, b))
+    leftout = zeros(k)
+    for l in 1:k
+        rest = b .- view(B, :, l)
+        size(B, 1) == 1 && rest[1] == 0 &&
+            throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
+        leftout[l] = f(block_ratios!(R, a .- view(A, :, l), rest))
+    end
+    θ̄ = sum(leftout) / k
+    return (; mean = k * θ - (k - 1) * θ̄, error = sqrt((k - 1) / k * sum(abs2, leftout .- θ̄)))
+end
+
+"""Fill `R` with the ratios aᵢ/b_j, j = 1 for a shared denominator and i otherwise, and 0 where b_j = 0."""
+function block_ratios!(R::Vector{Float64}, a::Vector{Float64}, b::Vector{Float64})
+    shared = length(b) == 1
+    for i in eachindex(R, a)
+        d = b[shared ? 1 : i]
+        R[i] = d == 0 ? 0.0 : a[i] / d
+    end
+    return R
+end
