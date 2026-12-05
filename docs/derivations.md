@@ -1058,7 +1058,7 @@ free torus of side 4 at M = 16 has R_max ~ 5·10²⁵, where the bound guarantee
 **Validated by** `test/moves/worm_normalisation.jl` (the G-sector fraction of one to three
 particles, bosons and distinguishable, in the trap on the torus and free, at sector weights
 0.05 to 1), `test/helpers/stationarity.jl`, and `test/moves/worm_references.jl`, which checks
-the references of `test/helpers/worm_references.jl`. `test/scenarios/thesis_worm_energies.jl`
+the references of `test/helpers/worm_references.jl`. `examples/thesis_worm_energies.jl`
 runs the thesis benchmark of §12.4.
 
 ### 12.6 Head-to-tail distribution
@@ -1321,7 +1321,7 @@ and n(r), with the end regrowth at K = 4, of one to three bosons in the trap on 
 of the grid), with pair interactions and under `TakahashiImada`, against
 `test/helpers/worm_references.jl` over 24 replicas. Dropping the pair weights shifts n(r) by
 up to 26 errors and G(k, τ) by 44; uniform candidate weights fail G(k, gτ) by up to 42.
-`test/observables/region_density_matrix.jl` compares `RegionDensityMatrix` and its largest
+`test/observables/region_density_matrix_cells.jl` and `region_density_matrix_shells.jl` compare `RegionDensityMatrix` and its largest
 eigenvalue with the exact finite-M matrix of ideal bosons (`region_matrix_reference`) on cells
 and shells, canonical and grand canonical; on the free ring and torus the eigenvalue equals
 `CondensateFraction` chain by chain.
@@ -2014,7 +2014,7 @@ k - 1 blocks, error² = (k - 1)/k Σ_l (θ₍ₗ₎ - θ̄)², and the bias-corr
 k f(R) - (k - 1) θ̄. The samples of the block being filled are left out, so that every block
 deleted is of the same length. For f = Rᵢ the error agrees with the batch-means error above to
 first order. Validated by the mean square pull of the jackknife errors of 24 replicas in
-`test/observables/region_density_matrix.jl`, 0.6 to 1.6 over the ten cases.
+`test/observables/region_density_matrix_cells.jl` and `region_density_matrix_shells.jl`, 0.6 to 1.6 per case.
 
 ## 17. Fourth-order action (`TakahashiImada`)
 
@@ -2257,7 +2257,7 @@ the term (τ²λ/4)G - (τ²λ/12)G of the estimator.
 
 **Fourth order beyond the trap.** For one particle in an optical lattice, which is not
 Gaussian, the exact finite-M energy is the transfer matrix on a grid
-(`test/helpers/action_transfer_matrix.jl`): Z_M = Tr T^M with T = D K D, K the torus propagator of
+(`test/helpers/transfer_matrix.jl`): Z_M = Tr T^M with T = D K D, K the torus propagator of
 one step and D = exp(-τW_τ/2) on the diagonal, and E = -Tr(T^{M-1} ∂_τT)/Tr T^M with
 ∂_τ(τW_τ) on the diagonal of ∂_τT. For the square lattice of depth 20 and period 2 in the
 box L = 2 (one period), β = 0.8, λ = 0.05, with the grid converged to 10⁻⁸ or better:
