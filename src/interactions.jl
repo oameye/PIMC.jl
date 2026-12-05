@@ -572,15 +572,17 @@ const ERFCX_CHEBYSHEV = (
     1.3339842035161424e-17, -3.9341241670662625e-18, 1.1512071975709041e-18,
 )
 
-"""√π erfcx(z) = √π exp(z²) erfc(z) for 0 ≤ z ≤ 8, by Clenshaw's recurrence."""
-function scaled_erfcx(z::Float64)
-    t = (z - 4) / 4
+# The Chebyshev series Σₖ cₖ Tₖ(t), the first coefficient halved, by Clenshaw's recurrence.
+function clenshaw(coefficients::NTuple{N, Float64}, t::Float64) where {N}
     b1, b2 = 0.0, 0.0
-    for k in length(ERFCX_CHEBYSHEV):-1:2
-        b1, b2 = muladd(2t, b1, -b2) + ERFCX_CHEBYSHEV[k], b1
+    for k in N:-1:2
+        b1, b2 = muladd(2t, b1, -b2) + coefficients[k], b1
     end
-    return muladd(t, b1, -b2) + ERFCX_CHEBYSHEV[1]
+    return muladd(t, b1, -b2) + coefficients[1]
 end
+
+"""√π erfcx(z) = √π exp(z²) erfc(z) for 0 ≤ z ≤ 8."""
+scaled_erfcx(z::Float64) = clenshaw(ERFCX_CHEBYSHEV, (z - 4) / 4)
 
 # Above this argument `reflection_terms` sums the asymptotic series; below, the closed form
 # loses up to 1.5·10⁻¹³ of h and 10⁻¹¹ of h′ to cancellation (9.6·10⁻¹² at z = 7.97), and
