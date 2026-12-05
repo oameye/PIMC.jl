@@ -20,40 +20,64 @@
     return beyond_range(s, gap)
 end
 
+"""
+Bound on the change of the torus distance between two beads that one common shift of at most
+`step` per coordinate moves. `wrap(x + δ, L)` with |x| ≤ L/2 and |δ| ≤ step rounds each
+coordinate by at most 1.5 units in the last place of L + step: half a unit for x + δ, half for
+the period L k it subtracts (|L k| ≤ L + step, and the difference is then exact), half for
+the period it may add back. The separation of two shifted beads changes by at most 3√dim of
+them. The bound holds for every step `Displace` accepts, also before `tune!` clamps it to L/2.
+"""
+shift_rounding(s::System, step::Float64) = 4 * sqrt(s.dim) * eps(s.L + step)
+
 """Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
 window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =
     max_distance(view(window, :, 1:(m + 1)), centre, s.L)
 
-# The windows a move marks: one (a regrown gap), an old and a new one (Reshape, Swap), or
-# two of each (Permute). The radius is computed after the check that pairs are pruned at
-# all, so a system without a finite range does not measure its windows.
+# The windows a move marks: one (a regrown gap, or the links a worm removes), an old and a
+# new one (Reshape, Swap), or two of each (Permute). A system that does not prune keeps the
+# identity list and sets its length to N. The radius is computed after that check, so such a
+# system does not measure its windows.
 function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64})
-    pruned(s) || return nothing
+    pruned(s) || return mark_all!(s)
     return mark_within!(s, centre, window_radius(s, centre, m, a))
 end
 function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64}, b::Matrix{Float64})
-    pruned(s) || return nothing
+    pruned(s) || return mark_all!(s)
     return mark_within!(s, centre, max(window_radius(s, centre, m, a), window_radius(s, centre, m, b)))
 end
 function mark_near!(
         s::System, centre::AbstractVector{Float64}, m::Int,
         a::Matrix{Float64}, b::Matrix{Float64}, c::Matrix{Float64}, d::Matrix{Float64},
     )
-    pruned(s) || return nothing
+    pruned(s) || return mark_all!(s)
     R = max(window_radius(s, centre, m, a), window_radius(s, centre, m, b), window_radius(s, centre, m, c), window_radius(s, centre, m, d))
     return mark_within!(s, centre, R)
 end
 
+"""Every particle is near: `work.near` holds the identity when pairs are not pruned."""
+function mark_all!(s::System)
+    s.work.nnear[] = nparticles(s)
+    return nothing
+end
+
 """
-Mark in `s.work.near` which particles may interact with a window of beads that lies within
-distance `R` of `centre`, old and new positions included.
+List in `s.work.near`, in ascending order, the particles that may interact with a window of
+beads that lies within distance `R` of `centre`, old and new positions included. Every pair
+action that a move reads or writes for a particle outside the list is an exact zero, so the
+moves sum over the list and `commit_pairs!` writes it alone: the sums keep the order and the
+nonzero terms of a scan over all particles, and are bit-identical to it.
 """
 function mark_within!(s::System, centre::AbstractVector{Float64}, R::Float64)
     jc = centre_slice(s)
-    # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M, System shape invariant
+    n = 0
+    # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M and n ≤ q, System shape invariant
     @inbounds for q in 1:nparticles(s)
         gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
-        s.work.near[q] = !beyond_range(s, gap)
+        beyond_range(s, gap) && continue
+        n += 1
+        s.work.near[n] = q
     end
+    s.work.nnear[] = n
     return nothing
 end

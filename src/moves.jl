@@ -115,26 +115,29 @@ end
 
 """
 Pair action of a proposed link (a on slice j → a′ on slice j+1), which is window link `i`
-of trial layer `slot`, against every particle except `skip1` and `skip2`, whose own links on
-slice j are left out, except particles that `mark_near!` has found out of range of the moved
-window, and except links that are absent in the G sector (`link_present`). Every term is
-also stored in `pair_trial[q, i, slot]`, and a skipped particle
-gets zero there, for `commit_pairs!` to store once the proposal is accepted. A term of `-Inf`
-(a hard-core overlap, or a link the pair propagator gives zero weight) makes the proposal
-impossible whatever the other terms are, so the sum stops there and returns `-Inf`; the
-trial layer is then incomplete, which is harmless because a proposal of weight zero is
-never committed.
+of trial layer `slot`, against the particles that `mark_near!` listed as near the moved
+window, except `skip1` and `skip2`, whose own links on slice j are left out, and except
+links that are absent in the G sector (`link_present`). Every term of a listed particle q is
+also stored in `pair_trial[q, i, slot]`, and a skipped one gets zero there, for
+`commit_pairs!` to store once the proposal is accepted; a particle off the list has an exact
+zero action and keeps its stale entry, which nothing reads. A term of `-Inf` (a hard-core
+overlap, or a link the pair propagator gives zero weight) makes the proposal impossible
+whatever the other terms are, so the sum stops there and returns `-Inf`; the trial layer is
+then incomplete, which is harmless because a proposal of weight zero is never committed.
 """
 function pair_sum_trial!(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, j::Int, skip1::Int, skip2::Int,
         i::Int, slot::Int,
     )
     total = 0.0
-    trial = s.work.pair_trial
+    trial, near = s.work.pair_trial, s.work.near
     checkbounds(s.r, :, j, :)
     checkbounds(trial, :, i, slot)
-    @inbounds for q in 1:nparticles(s) # bounds: the two checks above, q ∈ 1:N, System shape invariant
-        if q == skip1 || q == skip2 || !s.work.near[q] || !link_present(s, q, j)
+    checkbounds(near, 1:s.work.nnear[])
+    # bounds: the three checks above; the near list holds particles of 1:N (mark_near!)
+    @inbounds for k in 1:s.work.nnear[]
+        q = near[k]
+        if q == skip1 || q == skip2 || !link_present(s, q, j)
             trial[q, i, slot] = 0.0
             continue
         end
@@ -148,27 +151,43 @@ function pair_sum_trial!(
 end
 
 """
-Pair action of the present link leaving bead j of particle p against every particle except
-`skip`, read from the cache. Pairs beyond the interaction range hold an exact zero, so no
-pruning is needed; links that are absent in the G sector are left out.
+Pair action of the present link leaving bead j of particle p against the particles that
+`mark_near!` listed for a window containing it, except `skip`, read from the cache; links
+that are absent in the G sector are left out. Every other entry is an exact zero.
 """
 function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
     total = 0.0
+    near = s.work.near
     checkbounds(s.pairs, :, p, j)
-    @inbounds for q in 1:nparticles(s) # bounds: the check above and q ∈ 1:N
+    checkbounds(near, 1:s.work.nnear[])
+    @inbounds for k in 1:s.work.nnear[] # bounds: the checks above, and the near list holds particles of 1:N
+        q = near[k]
         (q == p || q == skip || !link_present(s, q, j)) && continue
         total += s.pairs[q, p, j]
     end
     return total
 end
 
-"""Cached pair action of the `m` present links of the chain starting at particle `p0`, slice `j0`."""
+"""
+Cached pair action of the `m` present links of the chain starting at particle `p0`, slice
+`j0`, against every particle. A pair with an absent link holds zero in the cache, so the
+sum reads every entry of the contiguous column without testing which links are present; the
+zeros leave it bit for bit the sum over the present pairs. The moves that read it propose no
+new beads and list no near particles, and a read of the cache costs less than the distance
+test that would list them.
+"""
 function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
+    checkbounds(s.r, :, j0, p0)
+    1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
     total = 0.0
-    for i in 1:m
+    # bounds: the checks above; chain_bead stays in 1:N × 1:M and q ∈ 1:N
+    @inbounds for i in 1:m
         p, j = chain_bead(s, p0, j0 + i - 1)
-        total += cached_pair_sum(s, p, j, 0)
+        for q in 1:nparticles(s)
+            q == p && continue
+            total += s.pairs[q, p, j]
+        end
     end
     return total
 end
@@ -206,18 +225,20 @@ function propose_bridge!(
 end
 
 """
-Stable normalisation of the first `n` log weights, one per present particle: returns
-(max, Σₖ exp(lw[k] - max)) over k ∈ 1:n, so that ln Σₖ exp(lw[k]) = max + ln(total). The
-buffer holds one entry per stored worldline, and those of absent particles are stale.
+Stable normalisation of the first `n` log weights, one per present particle: replaces each
+lw[k], k ∈ 1:n, by its relative weight exp(lw[k] - max) and returns (max, Σₖ exp(lw[k] - max)),
+so that ln Σₖ exp(lw[k]) = max + ln(total). The buffer holds one entry per stored worldline,
+and those of absent particles are stale.
 """
-function shifted_total(lw::Vector{Float64}, n::Int)
+function normalise_weights!(lw::Vector{Float64}, n::Int)
     maxw = -Inf
     for k in 1:n
         maxw = max(maxw, lw[k])
     end
     total = 0.0
     for k in 1:n
-        total += exp(lw[k] - maxw)
+        lw[k] = exp(lw[k] - maxw)
+        total += lw[k]
     end
     return maxw, total
 end
@@ -328,20 +349,22 @@ function attempt!(move::Displace, s::System)
     end
     if interacting(s.interaction)
         δ = sqrt(sum(abs2, w.shift))
-        @inbounds for c in 1:ncycle # bounds: see above
+        # bounds: see above. Each column c of partners (N × N) receives distinct particles other
+        # than its member p: here each q ∉ cycle at most once, below each other member at most
+        # once, so npartners[c] ≤ N - 1 and every write lies inside the column.
+        @inbounds for c in 1:ncycle
             p = w.cycle[c]
             # the cycle was collected along the permutation, so bead 1 of its successor
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
+            w.npartners[c] = 0
             for q in 1:nparticles(s)
-                w.incycle[q] && continue   # the links within the cycle follow below
-                if apart(s, p, q, δ)
-                    # out of range before and after
-                    for j in 1:s.M
-                        w.pair_trial[q, j, c] = 0.0
-                    end
-                    continue
-                end
+                # a member of the cycle is shifted too and is evaluated in the loop below; a
+                # particle out of range before and after has exact-zero pair actions, and
+                # commit_worldline_pairs! leaves its entry as it is
+                (w.incycle[q] || apart(s, p, q, δ)) && continue
+                w.npartners[c] += 1
+                w.partners[w.npartners[c], c] = q
                 for j in 1:s.M
                     j′, cj′ = j < s.M ? (j + 1, c) : (1, c′)
                     q′, _ = successor(s, q, j)
@@ -349,9 +372,11 @@ function attempt!(move::Displace, s::System)
                     # action equals the one recomputed from the stored positions
                     a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                     u = pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
-                    w.pair_trial[q, j, c] = u
-                    # a pair term has weight only when both links are present
-                    link_present(s, p, j) && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
+                    # a pair term has weight only when both links are present; the cache
+                    # holds zero for a pair with an absent link
+                    present = link_present(s, p, j) && link_present(s, q, j)
+                    w.pair_trial[q, j, c] = present ? u : 0.0
+                    present && (logratio += u - s.pairs[q, p, j])
                 end
                 # weight zero: the remaining links cannot change it
                 logratio == -Inf && @goto evaluated
@@ -359,21 +384,33 @@ function attempt!(move::Displace, s::System)
         end
         # Links between members c < e of the cycle, both shifted: the separations equal the old
         # ones up to rounding, Δu_{pq,j} = u(shifted) - u(cached), which is zero except where
-        # rounding crosses a step of u. Not pruned, because a pair within the range bound
-        # can sit at the edge of the range. Each term goes to both members' trial layers, so
-        # that commit_worldline_pairs! stores exactly what the acceptance used.
-        @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle # bounds: see above
+        # rounding crosses a step of u. A pair within the range bound can sit at the edge of
+        # the range and is evaluated. A pair apart by more than the rounding of the shift
+        # (`shift_rounding`) is out of range before and after, with an exact zero in the
+        # cache and in the action, and is skipped. Each evaluated term goes to both members'
+        # trial layers and both members list each other as partners, so that
+        # commit_worldline_pairs! stores exactly what the acceptance used.
+        ε = shift_rounding(s, move.step)
+        # bounds: see above; each pair (c, e) is visited once, so the partner counts stay ≤ N - 1
+        @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
             p, q = w.cycle[c], w.cycle[e]
+            apart(s, p, q, ε) && continue
             c′, e′ = c + 1, e == ncycle ? 1 : e + 1
+            w.npartners[c] += 1
+            w.partners[w.npartners[c], c] = q
+            w.npartners[e] += 1
+            w.partners[w.npartners[e], e] = p
             for j in 1:s.M
                 j′, cj′, ej′ = j < s.M ? (j + 1, c, e) : (1, c′, e′)
                 u = pair_link(
                     s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
                     view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
                 )
-                w.pair_trial[q, j, c] = u
-                w.pair_trial[p, j, e] = u
-                link_present(s, p, j) && link_present(s, q, j) && (logratio += u - s.pairs[q, p, j])
+                # the cache holds zero for a pair with an absent link
+                present = link_present(s, p, j) && link_present(s, q, j)
+                w.pair_trial[q, j, c] = present ? u : 0.0
+                w.pair_trial[p, j, e] = present ? u : 0.0
+                present && (logratio += u - s.pairs[q, p, j])
             end
             logratio == -Inf && @goto evaluated
         end
@@ -382,7 +419,10 @@ function attempt!(move::Displace, s::System)
     @label evaluated
     accepted = metropolis(rng, logratio)
     if accepted
-        @inbounds for c in 1:ncycle # bounds: see above
+        # bounds: see above. Each column c of partners (N × N) receives distinct particles other
+        # than its member p: here each q ∉ cycle at most once, below each other member at most
+        # once, so npartners[c] ≤ N - 1 and every write lies inside the column.
+        @inbounds for c in 1:ncycle
             p = w.cycle[c]
             move_worldline!(s, p, view(w.moved_cycle, :, :, c), view(w.pot_cycle, :, c))
             commit_worldline_pairs!(s, p, c)
@@ -526,12 +566,12 @@ function attempt!(move::Permute, s::System)
         w.logweights[k] = free_log_propagator(s, x1, chain_end(s, k, jm), t) +
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
-    maxw, total = shifted_total(w.logweights, nparticles(s))
+    maxw, total = normalise_weights!(w.logweights, nparticles(s))
     u = rand(rng) * total
     n2 = nparticles(s)
     acc = 0.0
     for k in 1:nparticles(s)
-        acc += exp(w.logweights[k] - maxw)
+        acc += w.logweights[k]
         if u <= acc
             n2 = k
             break
@@ -546,7 +586,7 @@ function attempt!(move::Permute, s::System)
         Ek = k == n1 ? E2 : (k == n2 ? E1 : chain_end(s, k, jm))
         w.logweights[k] = free_log_propagator(s, x1, Ek, t) + free_log_propagator(s, view(s.r, :, j0, k), E2, t)
     end
-    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
+    maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     oldA, oldB = gather_chain!(w.old_a, s, n1, j0, m), gather_chain!(w.old_b, s, n2, j0, m)
@@ -827,6 +867,7 @@ function open_worm!(move::OpenClose, s::System)
         cached_window_action(s, p, j, g)
     metropolis(rng, logratio) || return false
     set_worm!(s, p, j, g, mbar)
+    clear_links!(s, p, j, g)
     return true
 end
 
@@ -976,6 +1017,7 @@ function recede_worm!(s::System, k::Int)
     logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p′, j′, g + k)
+    clear_links!(s, p′, j′, k)
     return true
 end
 
@@ -1011,6 +1053,7 @@ function recede_tail!(s::System, k::Int)
     logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, p, j, g + k)
+    clear_links!(s, pt, jt, k)
     return true
 end
 
@@ -1051,12 +1094,12 @@ function attempt!(move::Swap, s::System)
     for k in 1:nparticles(s)
         w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
     end
-    maxw, total = shifted_total(w.logweights, nparticles(s))
+    maxw, total = normalise_weights!(w.logweights, nparticles(s))
     u = rand(rng) * total
     d = 0
     acc = 0.0
     for k in 1:nparticles(s)
-        acc += exp(w.logweights[k] - maxw)
+        acc += w.logweights[k]
         if u <= acc && k != p
             d = k
             break
@@ -1070,7 +1113,7 @@ function attempt!(move::Swap, s::System)
     for k in 1:nparticles(s)
         w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
     end
-    maxw′, total′ = shifted_total(w.logweights, nparticles(s))
+    maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
     logΣ′ = maxw′ + log(total′)
 
     old = gather_chain!(w.old_a, s, d, j, m)
@@ -1092,6 +1135,7 @@ function attempt!(move::Swap, s::System)
     exchange_tails!(s, p, d, j + 1)
     write_chain!(s, new, w.pot_a, p, j, m)
     set_worm!(s, d, j, g)
+    clear_links!(s, d, j, 1)   # the link out of the new head
     # the proposal saw the head's tail as particle p and the window as particle d
     commit_pairs!(s, p, j, m, 1, p, d, j + 1)
     return true

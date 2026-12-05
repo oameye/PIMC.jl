@@ -86,7 +86,7 @@ problem data stays runtime data, model choices are types, one writer per piece o
 - The random-draw order of every canonical chain is unchanged; the new workload
   `grand_canonical_N2_M10` has its own golden files.
 - Every loop over particles runs over 1..N; buffers of capacity length hold stale entries
-  beyond N, so a reduction over a whole buffer is a bug. `shifted_total` (Permute, Swap) now
+  beyond N, so a reduction over a whole buffer is a bug. `normalise_weights!` (Permute, Swap) now
   takes N for this reason.
 - Not covered: the superfluid fraction from the winding and the pair and cycle statistics in
   the grand-canonical ensemble, which need averages over the ensemble instead of per
