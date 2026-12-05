@@ -19,9 +19,15 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
     @test fourth(8) < primitive(64)
 end
 
-@testset "Harmonic trap, one particle, $dim dimensions" for (dim, β, M, seed) in ((2, 4.0, 8, 51), (3, 2.0, 4, 52))
+# The runs are long enough that the estimates lie far from the primitive energy: over 17 seeds
+# on the cluster the separation was 12.8 ± 1.2 (thermodynamic) and 10.3 ± 1.1 (virial)
+# errors in two dimensions, 14.3 ± 0.9 and 9.4 ± 1.0 in three, the smallest 7.5. A
+# Takahashi-Imada estimate that fell back to the primitive action would pass a check of four
+# errors with probability 6·10⁻⁵, and the correct one fails it with a probability below 10⁻⁷.
+@testset "Harmonic trap, one particle, $dim dimensions" for (dim, β, M, steps, seed) in
+    ((2, 4.0, 8, 1_200_000, 51), (3, 2.0, 4, 2_400_000, 52))
     s = System(HarmonicTrap(1.0); N = 1, M, β, L = 200.0, dim, action = TakahashiImada(), seed)
-    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)))
+    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps)
     exact = dim * ti_mode_energy(periodic(M), β / M, M)
     @info "Takahashi-Imada, N=1, dim=$dim" exact energy = estimate(E) virial = estimate(Ev) primitive = exact_energy_1(β, M, dim)
     @test agrees(estimate(E), exact)
