@@ -188,11 +188,13 @@ end
 
 # Helium in three dimensions, in kelvin and ångström, with the pair action of the Aziz
 # potential squared and tabulated when the system is built (a coarse table, so that the
-# setup stays short): partial-wave tables, the tricubic lookup and pruning at the range.
+# setup stays short): partial-wave tables, the tricubic lookup and pruning at the range,
+# under the canonical moves and the worm moves together, so that every move reads the table.
 function helium_N4_M20(; seed::Integer = 1234)
     U = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 40, nangle = 16, nsquare = 8)
     s = System(NoPotential(), U; N = 4, M = 20, β = 0.5, L = 7.2, dim = 3, λ = 6.0596, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
+    moves = (Displace(0.5), Reshape(5), Permute(5), OpenClose(6; sector_weight = 0.1), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
 end
 
 const WORKLOADS = (;
