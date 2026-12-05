@@ -70,7 +70,7 @@ include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
     @test_throws ArgumentError HistogramAccumulator(10^6 + 1)
     s = System(NoPotential(); N = 1, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 1)
     @test_throws ArgumentError Density(s; nbins = 101)
-    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 101)
+    @test_throws ArgumentError WindingSuperfluidFraction(s, Cells(101))
     @test_throws ArgumentError Density(s; nbins = typemax(Int) ÷ 2)
 end
 

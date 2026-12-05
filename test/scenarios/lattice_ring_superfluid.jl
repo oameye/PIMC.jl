@@ -44,7 +44,7 @@ end
     reference = exact(c)
     rows = replicas(1:32) do seed
         s = System(c.lattice; c.N, c.M, β, L, λ, dim = 1, seed)
-        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 200_000)
+        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 200_000)
         vcat(distribution(f).mean, estimate(f).mean)
     end
     @info "lattice ring, N = $(c.N), M = $(c.M), local superfluid fraction" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
@@ -101,7 +101,7 @@ end
     rows = replicas(1:24) do seed
         s = System(GRAND.lattice; N = 1, GRAND.M, GRAND.β, L, λ, dim = 1, seed, ensemble = GrandCanonical(GRAND.μ; GRAND.capacity))
         moves = (Displace(0.5), Reshape(8), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(8))
-        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s; nbins = NBINS),); thermalisation = 10_000, steps = 300_000)
+        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 300_000)
         vcat(distribution(f).mean, estimate(f).mean)
     end
     profile, fraction = per_sample_average(reference)

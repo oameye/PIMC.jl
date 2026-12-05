@@ -62,7 +62,7 @@ end
     rows = replicas(60_000 .+ (1:24)) do seed
         s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         moves = ring_moves(M)
-        C, F = PermutationCycles(s), WindingSuperfluidFraction(s; nbins)
+        C, F = PermutationCycles(s), WindingSuperfluidFraction(s, Cells(nbins))
         thermalise!(s, moves; steps = 20_000)
         measure!(s, moves, (C, F); steps = 300_000, every = 5)
         vcat(distribution(C).mean, distribution(F).mean)
@@ -105,7 +105,7 @@ end
     gc = System(NoPotential(); N = 0, M = 4, β = 1.0, L = 2.5, dim = 1, seed = 1, ensemble = GrandCanonical(0.0; capacity = 4))
     # N equals the capacity of gc, so the sizes fit and only the ensemble differs
     canonical = System(NoPotential(); N = 4, M = 4, β = 1.0, L = 2.5, dim = 1, seed = 1)
-    for build in (PairDistance, PermutationCycles, WindingSuperfluidFraction, s -> WindingSuperfluidFraction(s; nbins = 4))
+    for build in (PairDistance, PermutationCycles, WindingSuperfluidFraction, s -> WindingSuperfluidFraction(s, Cells(4)))
         @test_throws ArgumentError measure!(gc, ring_moves(4), (build(canonical),); steps = 10)
         @test_throws ArgumentError measure!(canonical, canonical_moves(canonical), (build(gc),); steps = 10)
     end

@@ -304,6 +304,30 @@ function box_bin_centres(L::Float64, nbins::Int)
 end
 
 """
+    Cells(nbins)
+
+The regular grid of `nbins` cells per axis over the box, `nbins^dim` cells in all: the
+regions of a [`RegionDensityMatrix`](@ref) that resolve the one-body density matrix ρ(x, x′)
+in position, and the grid of the local profile of a [`WindingSuperfluidFraction`](@ref). Cell
+k is bin k of a [`Density`](@ref) with the same `nbins`, in column-major order. Throws an
+`ArgumentError` unless `nbins` ≥ 1; the observable checks that the grid fits its memory
+bound.
+"""
+struct Cells
+    nbins::Int
+    function Cells(nbins::Integer)
+        nbins >= 1 || throw(ArgumentError("a grid of cells needs nbins ≥ 1, got $nbins"))
+        return new(Int(nbins))
+    end
+end
+
+"""Centres of the `nbins` bins of a distance from 0 to `rmax`."""
+function radial_bin_centres(rmax::Float64, nbins::Int)
+    Δ = rmax / nbins
+    return range(Δ / 2; step = Δ, length = nbins)
+end
+
+"""
     distribution(o) -> (; axis, mean, error)
 
 The histogram or profile an observable has accumulated: the axis of its points (bin
@@ -400,9 +424,7 @@ corners of the box. Throws an `ArgumentError` when no pair was ever closer than 
 """
 function distribution(g::PairDistance)
     mean, error = estimate(g.profile)
-    nbins = npoints(g.profile)
-    Δ = g.rmax / nbins
-    return (; axis = range(Δ / 2; step = Δ, length = nbins), mean, error)
+    return (; axis = radial_bin_centres(g.rmax, npoints(g.profile)), mean, error)
 end
 
 """
@@ -675,7 +697,7 @@ end
 
 """
     WindingSuperfluidFraction(s)
-    WindingSuperfluidFraction(s; nbins)
+    WindingSuperfluidFraction(s, cells::Cells)
 
 Superfluid fraction of a system in a periodic box from the winding-number estimator of
 Pollock and Ceperley, ρ_s/ρ = L²⟨W²⟩/(2dλβN) with W the winding number of the paths
@@ -699,9 +721,10 @@ temperature, also for ideal bosons. In the [`GrandCanonical`](@ref) ensemble it 
 of ensemble averages L²⟨W²⟩/(2dλβ⟨N⟩), the superfluid density over the mean density.
 
 `WindingSuperfluidFraction(s)` accumulates the global fraction only, and `distribution` has
-no method for it (a `MethodError`). `WindingSuperfluidFraction(s; nbins)` also accumulates
-the local superfluid fraction ρ_s(r)/ρ(r) on the regular grid of `nbins` per coordinate
-over the box that [`Density`](@ref) uses, which `distribution(f)` returns. Its error analysis
+no method for it (a `MethodError`). `WindingSuperfluidFraction(s, Cells(nbins))` also
+accumulates the local superfluid fraction ρ_s(r)/ρ(r) on the regular grid of
+[`Cells`](@ref), `nbins` per coordinate over the box, the grid of `Density(s; nbins)`, which
+`distribution(f)` returns. Its error analysis
 keeps 64 block histograms of the local weight and 64 of the density, 1024 bytes per point of
 the `nbins^dim` grid: `nbins = 21` in three dimensions takes 9.5 MB, `nbins = 100` 1 GB, and a
 grid of more than 10⁶ points throws an `ArgumentError`. The local
@@ -734,7 +757,7 @@ sink of `mean_square_winding` it keeps nothing.
 struct GlobalWinding end
 
 """
-What `WindingSuperfluidFraction(s; nbins)` accumulates besides the global estimate: the
+What `WindingSuperfluidFraction(s, Cells(nbins))` accumulates besides the global estimate: the
 histograms of the local superfluid weight and of the bead density on the grid of `Density`,
 and the moments and bins of every link of the current sample, so that the image sums of a
 link are evaluated once for the global and the local estimate.
@@ -749,24 +772,21 @@ struct LocalWinding
     bin::Vector{Int}              # capacity M: the bin of the first bead of each link
 end
 
-function LocalWinding(s::System, nbins::Integer)
-    bins, links = grid_points(nbins, s.dim), capacity(s) * s.M
+function LocalWinding(s::System, cells::Cells)
+    bins, links = grid_points(cells.nbins, s.dim), capacity(s) * s.M
     return LocalWinding(
-        Int(nbins), s.L, HistogramAccumulator(bins; denominators = bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
+        cells.nbins, s.L, HistogramAccumulator(bins; denominators = bins), zeros(s.dim), zeros(s.dim, links), zeros(links), zeros(Int, links),
     )
 end
 
-# The keywords select the type of what is accumulated, which the compiler resolves: none
-# gives the global fraction, `nbins` the local fraction as well.
-function WindingSuperfluidFraction(s::System; kwargs...)
-    f = WindingSuperfluidFraction(zeros(s.dim), winding_profile(s, values(kwargs)), per_particle_accumulator(s.ensemble))
+WindingSuperfluidFraction(s::System) = winding_superfluid_fraction(s, GlobalWinding())
+WindingSuperfluidFraction(s::System, cells::Cells) = winding_superfluid_fraction(s, LocalWinding(s, cells))
+
+function winding_superfluid_fraction(s::System, profile)
+    f = WindingSuperfluidFraction(zeros(s.dim), profile, per_particle_accumulator(s.ensemble))
     check_observable(f, s)
     return f
 end
-winding_profile(::System, ::@NamedTuple{}) = GlobalWinding()
-winding_profile(s::System, k::@NamedTuple{nbins::T}) where {T <: Integer} = LocalWinding(s, k.nbins)
-winding_profile(::System, k::NamedTuple) =
-    throw(ArgumentError("WindingSuperfluidFraction takes the keyword nbins::Integer only, got $(keys(k))"))
 
 function check_observable(f::WindingSuperfluidFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
@@ -862,7 +882,7 @@ estimate(f::WindingSuperfluidFraction) = estimate(f.acc)
 """
     distribution(f::WindingSuperfluidFraction) -> (; axis, mean, error)
 
-For `WindingSuperfluidFraction(s; nbins)`: bin centres along each coordinate (the same for
+For `WindingSuperfluidFraction(s, Cells(nbins))`: bin centres along each coordinate (the same for
 every dimension) and the local superfluid fraction ρ_s(r)/ρ(r) on the `nbins^dim` grid as a
 vector in column-major order, as for [`Density`](@ref), with the error of each bin, that of
 the ratio of its superfluid weight to its density; zero in a bin no bead has reached.
@@ -977,9 +997,7 @@ reached.
 """
 function distribution(f::RotationalSuperfluidFraction)
     mean, error = estimate(f.profile)
-    nbins = npoints(f.profile)
-    width = f.rmax / nbins
-    return (; axis = range(width / 2; step = width, length = nbins), mean, error)
+    return (; axis = radial_bin_centres(f.rmax, npoints(f.profile)), mean, error)
 end
 
 """
@@ -1075,17 +1093,9 @@ function observe!(k::Compressibility, s::System)
     return nothing
 end
 
-function estimate(k::Compressibility)
-    acc = k.moments
-    n = length(acc)
-    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    a, b = acc.numerator.total / n, acc.denominator.total / n   # ⟨N²⟩ and ⟨N⟩
-    b != 0 || throw(ArgumentError("the mean particle number is zero"))
-    κ = k.βV * (a - b^2) / b^2
-    ca, cb = k.βV / b^2, -2 * k.βV * a / b^3          # ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩
-    err, effective_samples = blocked_error(level -> combined_variance(acc, level, ca, cb), acc.numerator.counts)
-    return (; mean = κ, error = err, effective_samples)
-end
+# a = ⟨N²⟩ and b = ⟨N⟩; the coefficients are ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩.
+estimate(k::Compressibility) =
+    delta_method((a, b) -> (k.βV * (a - b^2) / b^2, k.βV / b^2, -2 * k.βV * a / b^3, 1.0), k.moments)
 
 # G-sector estimators (docs/derivations.md §12.7). They take a sample at every scheduled step
 # in either sector: a closed configuration adds one to their count of Z samples, an open one
@@ -1093,18 +1103,29 @@ end
 # ratio of the two is normalised against the Z sector, whatever the sector weight.
 
 """
+The G-sector estimators: its subtypes, built with the moves whose [`OpenClose`](@ref) defines
+the G sector and held in their field `worm`. Internal, as the rest of the G-sector interface
+(docs/architecture/decisions/0040-no-public-g-sector-interface.md).
+"""
+abstract type GSectorEstimator end
+
+"""
 Whether observable `o` takes the samples that [`measure!`](@ref) schedules in `sector`. An
-observable of closed configurations takes those of `Sector.Z` only; the G-sector estimators
-([`GreensFunction`](@ref), [`OneBodyDensityMatrix`](@ref), [`CondensateFraction`](@ref))
-take both.
+observable of closed configurations takes those of `Sector.Z` only; the G-sector estimators,
+the subtypes of `GSectorEstimator`, take both.
 """
 observes(o, sector::Sector.T) = sector == Sector.Z
+observes(::GSectorEstimator, ::Sector.T) = true
 
 """
 Throw an `ArgumentError` unless observable `o` fits `s` and the moves it is measured with.
 Only the G-sector estimators depend on the moves.
 """
 check_observable(o, s::System, ::Tuple) = check_observable(o, s)
+function check_observable(o::GSectorEstimator, s::System, moves::Tuple)
+    check_observable(o, s)
+    return check_worm(o.worm, s, moves)
+end
 
 """The [`OpenClose`](@ref) of a move tuple, which defines the G sector; throws when it holds none."""
 worm_move(::Tuple{}) = throw(ArgumentError("a G-sector estimator needs the moves to hold an OpenClose, which defines the G sector"))
@@ -1244,7 +1265,7 @@ tuple the estimator is measured with, and `measure!` throws an `ArgumentError` o
 `distribution(G)` returns the momentum axis and the times gτ as its axes, and G(k, gτ) with
 its errors as matrices, one row per shell or grid vector and one column per time.
 """
-struct GreensFunction{S <: AbstractMomenta}   # S records what the rows of `distribution` are; no field holds it
+struct GreensFunction{S <: AbstractMomenta} <: GSectorEstimator   # S records what the rows of `distribution` are; no field holds it
     worm::OpenClose
     τ::Float64
     L::Float64
@@ -1320,18 +1341,11 @@ end
 """Component `a` of the vector of the cube |n_a| ≤ `nmax` at the 0-based `index`, the first component fastest."""
 cube_component(index::Int, a::Int, nmax::Int) = mod(div(index, (2nmax + 1)^(a - 1)), 2nmax + 1) - nmax
 
-observes(::GreensFunction, ::Sector.T) = true
-
 function check_observable(o::GreensFunction, s::System)
     o.τ == s.τ && o.L == s.L && size(o.vectors, 1) == s.dim &&
         npoints(o.profile) == length(o.multiplicity) * largest_gap(o.worm, s) ||
         throw(ArgumentError("GreensFunction was built for a different time step, box, dimension or largest gap"))
     return nothing
-end
-
-function check_observable(o::GreensFunction, s::System, moves::Tuple)
-    check_observable(o, s)
-    return check_worm(o.worm, s, moves)
 end
 
 # The gap indexes the profile bounds-checked: `observe!` is public and may be called with a
@@ -1470,7 +1484,7 @@ largest ball that the minimum-image cell holds, `nbins` ≥ 1, and `regrowths` �
 must be the tuple the estimator is measured with. `distribution(n)` returns the bin centres
 and n(r) with its error.
 """
-struct OneBodyDensityMatrix
+struct OneBodyDensityMatrix <: GSectorEstimator
     worm::OpenClose
     dim::Int
     L::Float64
@@ -1486,16 +1500,9 @@ function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax
     return OneBodyDensityMatrix(worm_move(moves), s.dim, s.L, Float64(rmax), EndCandidates(s.dim, Int(regrowths)), HistogramAccumulator(Int(nbins)))
 end
 
-observes(::OneBodyDensityMatrix, ::Sector.T) = true
-
 function check_observable(o::OneBodyDensityMatrix, s::System)
     o.dim == s.dim && o.L == s.L || throw(ArgumentError("OneBodyDensityMatrix was built for a different box or dimension"))
     return nothing
-end
-
-function check_observable(o::OneBodyDensityMatrix, s::System, moves::Tuple)
-    check_observable(o, s)
-    return check_worm(o.worm, s, moves)
 end
 
 function observe!(o::OneBodyDensityMatrix, s::System)
@@ -1593,26 +1600,7 @@ first sample of a closed configuration with particles, which the normalisation n
 """
 function distribution(o::OneBodyDensityMatrix)
     mean, error = estimate(o.profile)
-    nbins = npoints(o.profile)
-    Δ = o.rmax / nbins
-    return (; axis = range(Δ / 2; step = Δ, length = nbins), mean, error)
-end
-
-"""
-    Cells(nbins)
-
-The regular grid of `nbins` cells per axis over the box, the `nbins^dim` regions of a
-[`RegionDensityMatrix`](@ref) that resolve the one-body density matrix ρ(x, x′) in position.
-Cell k is bin k of a [`Density`](@ref) with the same `nbins`, in column-major order. Throws an
-`ArgumentError` unless `nbins` ≥ 1; the `RegionDensityMatrix` checks that the grid fits its
-memory bound.
-"""
-struct Cells
-    nbins::Int
-    function Cells(nbins::Integer)
-        nbins >= 1 || throw(ArgumentError("a grid of cells needs nbins ≥ 1, got $nbins"))
-        return new(Int(nbins))
-    end
+    return (; axis = radial_bin_centres(o.rmax, npoints(o.profile)), mean, error)
 end
 
 """
@@ -1685,7 +1673,7 @@ dimensions; more throw an `ArgumentError`. Throws an `ArgumentError` unless ever
 others. `moves` must be the tuple the estimator is measured with. `distribution(ρ)` returns
 the matrix with its errors.
 """
-struct RegionDensityMatrix{R}
+struct RegionDensityMatrix{R} <: GSectorEstimator
     worm::OpenClose
     dim::Int
     L::Float64
@@ -1759,16 +1747,9 @@ function region_of(shells::Vector{Shell}, x::AbstractMatrix{Float64}, p::Int, L:
     return 0
 end
 
-observes(::RegionDensityMatrix, ::Sector.T) = true
-
 function check_observable(o::RegionDensityMatrix, s::System)
     o.dim == s.dim && o.L == s.L || throw(ArgumentError("RegionDensityMatrix was built for a different box or dimension"))
     return nothing
-end
-
-function check_observable(o::RegionDensityMatrix, s::System, moves::Tuple)
-    check_observable(o, s)
-    return check_worm(o.worm, s, moves)
 end
 
 """Index of element (k, l), k ≤ l, of a symmetric matrix packed by its upper triangle in column-major order."""
@@ -1882,7 +1863,7 @@ is the Penrose-Onsager fraction of [`natural_orbital`](@ref) of a
 tuple the estimator is measured with. `estimate(f)` returns the fraction, a ratio of two
 averages over the samples of both sectors, with its autocorrelation-corrected error.
 """
-struct CondensateFraction
+struct CondensateFraction <: GSectorEstimator
     worm::OpenClose
     acc::RatioAccumulator
 end
@@ -1893,16 +1874,9 @@ function CondensateFraction(s::System, moves::Tuple)
     return f
 end
 
-observes(::CondensateFraction, ::Sector.T) = true
-
 function check_observable(::CondensateFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("a condensate fraction needs the zero-momentum mode of a periodic box (confining is true)"))
     return nothing
-end
-
-function check_observable(f::CondensateFraction, s::System, moves::Tuple)
-    check_observable(f, s)
-    return check_worm(f.worm, s, moves)
 end
 
 function observe!(f::CondensateFraction, s::System)

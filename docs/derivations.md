@@ -1090,10 +1090,10 @@ against the free closed forms.
 **Validated by** `test/moves/worm_head_tail.jl`: P(g | G) and c_q(g) of one to three bosons
 in the trap and free on the torus of §12.5, against the exact values over 24 replicas.
 
-### 12.7 G-sector estimators (`GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`)
+### 12.7 G-sector estimators
 
 The ratio of the G and Z sectors is the Green's function, once the constant C is divided
-out. We first derive the relation and then the three estimators.
+out. We first derive the relation and then the estimators.
 
 **The ratio of the sectors.** Write G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ for 0 < t < β, with
 ψ†(y, t) = e^{tH} ψ†(y) e^{-tH}: a particle is removed at x at time 0 and restored at y at
@@ -1780,7 +1780,7 @@ because E[X_m X_l] = ⟨X_m⟩⟨X_l⟩ for m ≠ l, and Σ_m ⟨X_ma⟩ = L μ_
 for every bead to the density of the same bin. Summed over the links the first is
 Σ_a (L²μ_a² + Σ_l Var(X_la))/(2dλβ) = L² E[W² | X]/(2dλβ), N times the global sample, and
 the second is N; this holds in every configuration, to rounding, since Σ_l ⟨X_la⟩ is L μ_a
-up to the rounding of the minimum-image sum. `WindingSuperfluidFraction(s; nbins)`
+up to the rounding of the minimum-image sum. `WindingSuperfluidFraction(s, Cells(nbins))`
 accumulates both, with the global sample taken from the same sums in the same order as
 `WindingSuperfluidFraction(s)`, and `distribution` returns their ratio,
 ρ_s(r)/ρ(r), on the grid of `Density`: the local fraction weighted by the density and
