@@ -106,8 +106,9 @@ end
 # The grand-canonical ensemble on every combination that `System` accepts, with the worm moves,
 # which it needs.
 for V in potentials, U in interactions, action in (Primitive(), TakahashiImada())
+    dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
     s = try
-        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
+        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
     catch e
         e isa ArgumentError || rethrow()
         continue
