@@ -217,8 +217,8 @@ k = M/2 on.
 (iii) M/2 gains on every lattice, contact gas and many-particle trap except the two rows at
 M = 64 and M = 40 that are within their errors of one, and loses at most 8 % (free gas,
 exchange). M gains a further factor of 1.0 to 1.3 on most of those rows but loses up to 17 %
-on the free gas and 11 % in the smallest trap, and it roughly doubles the steps the canonical set
-needs to relax the occupation of a deep lattice (ADR 0048). The rule is max(1, M/2).
+on the free gas and 11 % in the smallest trap, and the canonical set relaxes the occupation of
+a deep lattice in about twice the steps it needs at M/2 (ADR 0048). The rule is max(1, M/2).
 
 Separate weights per worm move were scanned on the worm rows above, each move at half and
 twice the previous rule max(1, M/4) with the others at that rule. In steps, twice the weight

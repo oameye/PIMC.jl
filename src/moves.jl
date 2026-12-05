@@ -1344,7 +1344,7 @@ more than 10⁸ steps to remove all defects (doubly occupied sites and atoms bet
 chain that has removed them does not create the thermal defects of equilibrium either, so
 even its energy is biased: E/N lies 0.004 to 0.008 below the worm value there. For those 31
 bosons [`worm_moves`](@ref) relax the occupation with an autocorrelation time of about 10⁵
-steps; they do not move a single particle between such wells either (0 to 2 hops in 4·10⁶
+steps; they do not move a single particle between such wells either (0 to 6 hops in 4·10⁶
 steps). See docs/architecture/decisions/0053-canonical-moves-deep-lattice.md.
 """
 function canonical_moves(s::System)
