@@ -64,7 +64,7 @@ function accepted_observables(s, moves)
     builders = (
         ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
         Density, PairDistance, ParticleNumber, Compressibility, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
-        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s; nbins = 8),
+        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s, Cells(8)),
         s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
         s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
         s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0),

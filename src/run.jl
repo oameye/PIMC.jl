@@ -117,10 +117,10 @@ tuple or a named tuple, so results can be read by name; each must have been buil
 system of the same shape as `s`. Pass `()` to advance the chain without observing.
 
 Observables of closed configurations take their samples in the Z sector only: while a worm
-is open ([`sector`](@ref)) their scheduled sample is skipped. The G-sector estimators
-([`GreensFunction`](@ref), [`OneBodyDensityMatrix`](@ref), [`CondensateFraction`](@ref))
-take every scheduled sample, in both sectors, and must have been built with `moves`. Moves
-that do not act in the current sector
+is open ([`sector`](@ref)) their scheduled sample is skipped. The G-sector estimators, those
+whose constructor takes the moves, such as [`GreensFunction`](@ref), take every scheduled
+sample, in both sectors, and must have been built with `moves`. Moves that do not act in the
+current sector
 ([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref) in the Z
 sector) leave the configuration unchanged and are not counted as attempts.
 [`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) act in both. If no move acts

@@ -19,7 +19,7 @@ function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
     return s, (Displace(0.5), Reshape(10), Permute(10)), (
-            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 32),
+            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s, Cells(32)),
         )
 end
 
@@ -96,7 +96,7 @@ function takahashi_lattice_N16_M25(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
     moves = (Displace(0.5), Reshape(5), Permute(5))
-    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s; nbins = 32))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s, Cells(32)))
 end
 
 # The production system of the thesis (arXiv:2406.03959, Ch. 5): contact-interacting bosons
@@ -168,7 +168,7 @@ function grand_canonical_lattice_N2_M8(; seed::Integer = 1234)
     moves = (Displace(0.5), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), ParticleNumber(s), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s),
-            WindingSuperfluidFraction(s; nbins = 16),
+            WindingSuperfluidFraction(s, Cells(16)),
         )
 end
 

@@ -139,15 +139,26 @@ size is σ²/error², with σ² the sample variance of the linearised series, so
 it means for a single series: n_eff well above 200 for a calibrated error, and 0 when the
 error is 0.
 """
-function estimate(acc::RatioAccumulator)
+estimate(acc::RatioAccumulator) = delta_method((ā, b̄) -> (ā / b̄, 1.0, -ā / b̄, b̄), acc)
+
+"""
+    delta_method(g, acc::RatioAccumulator) -> (; mean, error, effective_samples)
+
+Estimate of a function of the means ⟨a⟩ and ⟨b⟩ of the two series, to first order in their
+errors. `g(ā, b̄)` returns `(value, ca, cb, d)`: the value of the function at the means and
+the linearised series (ca·a + cb·b)/d, whose blocked error ([`BinningAccumulator`](@ref)) is
+the error of the value. Throws an `ArgumentError` with fewer than two samples or when ⟨b⟩ is
+zero.
+"""
+function delta_method(g::G, acc::RatioAccumulator) where {G}
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
     ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
     b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
-    R = ā / b̄
-    variance = level -> combined_variance(acc, level, 1.0, -R) / b̄^2
+    value, ca, cb, d = g(ā, b̄)
+    variance = level -> combined_variance(acc, level, ca, cb) / d^2
     err, effective_samples = blocked_error(variance, acc.numerator.counts)
-    return (; mean = R, error = err, effective_samples)
+    return (; mean = value, error = err, effective_samples)
 end
 
 """

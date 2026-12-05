@@ -114,7 +114,7 @@ end
     fraction = L^2 * W² / (2 * dim * λ * β * N)
     rows = replicas(1:32) do seed
         s = System(NoPotential(); N, M, β, L, λ, dim, seed)
-        (f,) = sample!(s, canonical_moves(s), (WindingSuperfluidFraction(s; nbins),); thermalisation = 10_000, steps = 200_000)
+        (f,) = sample!(s, canonical_moves(s), (WindingSuperfluidFraction(s, Cells(nbins)),); thermalisation = 10_000, steps = 200_000)
         distribution(f).mean
     end
     @info "free bosons, N = $N, M = $M, local superfluid fraction" fraction sampled = first(replica_estimates(rows)) largest_deviation(rows, fraction)

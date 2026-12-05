@@ -134,7 +134,7 @@ end
         wound = 0
         for _ in 1:30
             thermalise!(s, moves; steps = 200)
-            f, d = WindingSuperfluidFraction(s; nbins), Density(s; nbins)
+            f, d = WindingSuperfluidFraction(s, Cells(nbins)), Density(s; nbins)
             foreach(_ -> (observe!(f, s); observe!(d, s)), 1:2)   # `estimate` needs two samples
             local_fraction, density = distribution(f).mean, distribution(d).mean
             global_fraction = estimate(f).mean
@@ -148,7 +148,7 @@ end
 
 @testset "WindingSuperfluidFraction: one bin is the global fraction; the grid is that of Density" begin
     s = System(NoPotential(); N = 3, M = 4, β = 1.0, L = 2.0, dim = 2, seed = 8)
-    one, grid, density = WindingSuperfluidFraction(s; nbins = 1), WindingSuperfluidFraction(s; nbins = 5), Density(s; nbins = 5)
+    one, grid, density = WindingSuperfluidFraction(s, Cells(1)), WindingSuperfluidFraction(s, Cells(5)), Density(s; nbins = 5)
     @test_throws ArgumentError distribution(one)
     measure!(s, (Displace(0.5), Reshape(3), Permute(2)), (one, grid, density); steps = 20_000)
     axis, fraction = distribution(one)
@@ -157,19 +157,17 @@ end
     @test estimate(grid) == estimate(one)
     @test distribution(grid).axis == distribution(density).axis
     @test length(distribution(grid).mean) == 25
-    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 0)
-    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4, wmax = 2)
-    @test_throws ArgumentError WindingSuperfluidFraction(s; nbins = 4.0)
+    @test_throws ArgumentError WindingSuperfluidFraction(s, Cells(0))
     @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 3.0, dim = 2, seed = 8), (Reshape(3),), (grid,); steps = 10)
     @test_throws ArgumentError measure!(System(NoPotential(); N = 3, M = 4, β = 1.0, L = 2.0, dim = 3, seed = 8), (Reshape(3),), (grid,); steps = 10)
 end
 
 # The global form accumulates no profile and has no `distribution`; the two forms take the
 # same global samples, bit for bit, from the same configurations.
-@testset "WindingSuperfluidFraction without nbins is the global fraction alone" begin
+@testset "WindingSuperfluidFraction without Cells is the global fraction alone" begin
     for M in (64, 4)                            # nearest image only, and links with images
         s = System(NoPotential(); N = 3, M, β = 1.0, L = 2.0, dim = 2, seed = 9)
-        plain, profiled = WindingSuperfluidFraction(s), WindingSuperfluidFraction(s; nbins = 4)
+        plain, profiled = WindingSuperfluidFraction(s), WindingSuperfluidFraction(s, Cells(4))
         @test !hasmethod(distribution, Tuple{typeof(plain)})
         @test_throws MethodError distribution(plain)
         window = max(2, M ÷ 2)
