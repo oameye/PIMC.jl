@@ -1,6 +1,6 @@
 # 0053: The canonical moves are exact but not ergodic in practice on deep lattices
 
-Status: accepted
+Status: accepted; the move sets of the guard amended by ADR 0048
 
 ## Context
 
@@ -62,7 +62,7 @@ At V₀ = 6 (n = 25, 2·10⁷ steps, two chains each) all three sets agree (E/N 
 ## Decision
 
 - `canonical_moves` keeps its composition and sizes, and its docstring states the limitation: in a lattice whose wells are deep against the temperature it is exact but not ergodic in practice, since it does not change the occupation of the wells within a run, and even a relaxed chain misses the thermal defects. It recommends no move set in general: it states that `worm_moves` relaxed the occupation of the 31-atom thesis system with τ of about 10⁵ steps, and that they do not move a single particle between deep wells either (0 to 2 hops in 4·10⁶ steps).
-- The one-particle scenario test gains the deep ring lattice at low temperature (V₀ = 10, β = 5, L = 5, N = 1) at M = 20 with the primitive action, whose energy both sets must reproduce from the transfer matrix (grid of 60 points, computed once). Each set runs 8 independent chains (seeds 1 to 8) of 3·10⁶ steps after 2·10⁴ of thermalisation, measured every 20 steps; the error of their mean is 0.0018 for the canonical and 0.0022 for the worm set, and the guard costs about 11 s on one thread (next section). It guards the correctness half of this record and not ergodicity: the density is not compared, since neither set moves the particle between the two sites within the run.
+- The one-particle scenario test gains the deep ring lattice at low temperature (V₀ = 10, β = 5, L = 5, N = 1) at M = 20 with the primitive action, whose energy both sets must reproduce from the transfer matrix (grid of 60 points, computed once). Each set runs 8 independent chains (seeds 1 to 8) of 3·10⁶ steps after 2·10⁴ of thermalisation, measured every 20 steps; the error of their mean is 0.0018 for the canonical and 0.0022 for the worm set, and the guard costs about 11 s on one thread (next section). It guards the correctness half of this record and not ergodicity: the density is not compared, since neither set moves the particle between the two sites within the run. ADR 0048 replaces the default sets of the guard by sets in which `Displace` makes half of the attempts, with chains of 6·10⁵ steps.
 
 ## The guard
 
@@ -93,7 +93,7 @@ The `Displace` rows at M = 20 were measured again for ADR 0048, with the window 
 
 The adopted guard sees the weakest mutation at 9.5 errors with the canonical set (error 0.00176 on its seeds), where the former guard saw it at 2.7 at five times the cost. With the worm set (error 0.00219) it sees the scaled ratio at 1.7 errors and the omitted bead at 2.1, and its pulls on its own seeds were 1.7 and 3.2, so the worm half of the guard detected neither `Displace` mutant; the former guard saw the weakest at 2.2. With the canonical set, a mutation that drops one bead weighs one bead in M, so its shift grows as M falls; a uniform factor grows less. An abstract shift of 0.004 (the size of the non-ergodicity bias above) is 2.2 and 1.8 errors of the adopted guard, against 3.1 and 2.2 of the former; reaching four errors for it takes an error of 0.001, about 40 s for the two sets at the cheapest setting measured.
 
-Not adopted for the guard: chains drawn from the exact distribution (the public interface does not set positions, and thermalisation is not the cost); a `Displace`-dominated chain (an error of 0.001 costs 1100 s, since `Displace` barely changes the kinetic energy, and the mixed sets already show the `Displace` mutants at six errors or more); a `Reshape`-dominated chain (15 s per 0.001 at M = 20, but blind to the `Displace` mutants, +0.001); the density or a site share as a second observable (under `TakahashiImada` `Density` bins shifted beads, whose exact bin weights the grid does not resolve, and a bead density narrower than the grid spacing makes bin integrals of the reference inaccurate inside a well).
+Not adopted for the guard: chains drawn from the exact distribution (the public interface does not set positions, and thermalisation is not the cost); a `Displace`-dominated chain (an error of 0.001 costs 1100 s, since `Displace` barely changes the kinetic energy; the second reason given here, that the mixed sets show the `Displace` mutants at six errors or more, holds for the canonical set only, and ADR 0048 gives `Displace` half of the attempts in both sets of the guard); a `Reshape`-dominated chain (15 s per 0.001 at M = 20, but blind to the `Displace` mutants, +0.001); the density or a site share as a second observable (under `TakahashiImada` `Density` bins shifted beads, whose exact bin weights the grid does not resolve, and a bead density narrower than the grid spacing makes bin integrals of the reference inaccurate inside a well).
 - The ring-lattice examples sample with `worm_moves` (as #123 already does).
 
 ## Not adopted
