@@ -15,8 +15,10 @@ potentials = [
 specified = [
     NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), HardRodInteraction(0), HardRodInteraction(0.4),
     InverseSquareInteraction(1.5), PairPotentialInteraction(AzizPotential(); rmax = 4.0, ngrid = 40, nangle = 16, nsquare = 6),
+    PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 24, nangle = 12, nsquare = 6),
 ]
-dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 : 2
+dimension(U) = U isa Union{LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, PIMC.InverseSquarePropagator} ? 1 :
+    U isa PairPotentialInteraction{HardCorePotential} ? 3 : 2
 interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.

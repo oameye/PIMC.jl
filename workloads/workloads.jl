@@ -197,11 +197,21 @@ function helium_N4_M20(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
 end
 
+# Hard spheres in a three-dimensional trap on the squared table of a hard core, with the worm
+# moves: worldlines started straight beside the cores, links into a core that every move must
+# reject, and open links beside spheres.
+function hard_spheres_N8_M12(; seed::Integer = 1234)
+    U = PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.0, ngrid = 16, nangle = 8, nsquare = 4)
+    s = System(HarmonicTrap(1.0), U; N = 8, M = 12, β = 1.5, L = 16.0, dim = 3, seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), Permute(4), OpenClose(6; sector_weight = 0.03), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
-    helium_N4_M20,
+    helium_N4_M20, hard_spheres_N8_M12,
 )
 
 """A workload after `steps` thermalisation steps."""
