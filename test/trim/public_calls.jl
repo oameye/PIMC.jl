@@ -8,7 +8,8 @@ using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, hard_core_radius, interaction_range, has_virial, is_exact_propagator
+using PIMC: pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator,
+    is_pair_propagator
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -84,10 +85,11 @@ end
 # default move sets. The box of 8 holds four periods of the lattice, six cloud sizes of the
 # trap on each side and twice the range of the contact table.
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16))
+interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0))
 for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
+    dim = U isa LiebLinigerInteraction ? 1 : 2
     s = try
-        System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, action, seed = 3)
+        System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3)
     catch e
         e isa ArgumentError || rethrow()
         continue
@@ -128,10 +130,12 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     has_hessian(V) && hessian!(H, V, x)
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
-for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
+for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0))
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
-    hard_core_radius(U), interaction_range(U), is_exact_propagator(U)
+    interaction_range(U), is_exact_propagator(U), is_pair_propagator(U)
+    link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)
+    link_geometry(U, [0.1, 0.0], [0.4, 0.0], [0.0, 0.0], [-0.3, 0.0], zeros(2), 1.0)   # moving apart past the antipode
 end
 
 # The same functions on the arguments a user observable passes: a bead of `positions(s)`,
@@ -146,10 +150,10 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1
         has_hessian(V) && hessian!(H, V, bead)
     end
 end
-for U in (NoInteraction(), HarmonicInteraction(2.0), ContactInteraction(1.0; rmax = 3.0, ngrid = 16))
-    prepared = prepare_interaction(U, 2, 0.1, 0.5)
-    prepare_interaction(prepared, 2, 0.1, 0.5)
-    hard_core_radius(U), interaction_range(U), is_exact_propagator(U), has_virial(U)
+for (U, dim) in ((NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1))
+    prepared = prepare_interaction(U, dim, 0.1, 0.5)
+    prepare_interaction(prepared, dim, 0.1, 0.5)
+    interaction_range(U), is_exact_propagator(U), is_pair_propagator(U), has_virial(U)
 end
 
 bridge = zeros(2, 9)

@@ -1,20 +1,18 @@
 using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, hard_core_radius, prepare_interaction
+using PIMC: pair_action, pair_action_derivative, prepare_interaction
 
 @testset "Harmonic pair action" begin
     U = HarmonicInteraction(2.0)
     # primitive pair action -τ/2 (U(r) + U(r′)), U = κ r²/2, arguments are squared lengths
     @test pair_action(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -0.1 / 2 * (1.0 + 4.0)
     @test pair_action_derivative(U, 1.0, 4.0, 1.0, 0.1, 0.5) ≈ -(1.0 + 4.0) / 2
-    @test hard_core_radius(U) == 0.0
 end
 
 @testset "2D contact interaction (pair-product)" begin
     g0, λ, τ = 1.6, 0.5, 0.1
     spec = ContactInteraction(g0; rmax = 4.0, ngrid = 24)
     U = prepare_interaction(spec, 2, τ, λ)
-    a = hard_core_radius(U)
-    @test a ≈ exp(-2π / g0)
+    a = exp(-2π / g0)   # the scattering length, the radius of the hard core
     @test pair_action(U, (a / 2)^2, 1.0, 1.0, τ, λ) == -Inf
     # far apart the pair propagator reduces to the free one
     @test abs(pair_action(U, 3.5^2, 3.6^2, 0.01, τ, λ)) < 1.0e-3
@@ -40,8 +38,7 @@ end
 
 # Over the links of every pair of radii in [a, rmax] at 25 angles: the number with a positive
 # pair action, and whether the τ-derivative is finite wherever the action is.
-function scan_links(U, τ, λ; rmax = 3.0)
-    a = hard_core_radius(U)
+function scan_links(U, a, τ, λ; rmax = 3.0)
     positive, derivative_finite = 0, true
     for r in range(a, rmax; length = 40), r′ in range(a, rmax; length = 40), θ in range(0, π; length = 25)
         dd = r^2 + r′^2 - 2r * r′ * cos(θ)
@@ -61,7 +58,7 @@ end
     for g0 in (0.5, 1.0, 2.0), τ in (0.05, 0.1, 0.2)
         λ = 0.5
         U = prepare_interaction(ContactInteraction(g0; rmax = 3.0, ngrid = 48), 2, τ, λ)
-        positive, derivative_finite = scan_links(U, τ, λ)
+        positive, derivative_finite = scan_links(U, exp(-2π / g0), τ, λ)
         @test positive == 0
         @test derivative_finite
     end
@@ -94,4 +91,33 @@ end
     @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.1, λ = 0.5, seed = 1) isa System
     # an interaction without a finite range, such as a harmonic pair in a trap, has no limit
     @test System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 10, β = 1.0, L = 1.0, seed = 1) isa System
+end
+
+@testset "A two-dimensional pair propagator needs a box of 8√σ" begin
+    # at σ = 2λτ = 0.25, L = 4 is the smallest accepted, as for the one-dimensional contact
+    U = ContactInteraction(3.0; rmax = 0.95, ngrid = 16)
+    @test_throws ArgumentError System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 3.99, λ = 0.5, seed = 1)
+    @test System(NoPotential(), U; N = 2, M = 4, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
+end
+
+# User interactions that forward the one-dimensional hard core: one declares only that it is
+# exact, the other contradicts itself by also declaring that it is not a pair propagator.
+struct ExactOnly <: PIMC.AbstractInteraction end
+struct ExactNotPair <: PIMC.AbstractInteraction end
+const UserHardCore = Union{ExactOnly, ExactNotPair}
+const hard_core = LiebLinigerInteraction(Inf)
+PIMC.pair_action(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
+PIMC.pair_action_derivative(::UserHardCore, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
+PIMC.is_exact_propagator(::UserHardCore) = true
+PIMC.is_pair_propagator(::ExactNotPair) = false
+
+@testset "An exact propagator is read as a pair propagator" begin
+    @test PIMC.is_pair_propagator(ExactOnly())
+    # two particles moving apart past the antipode never meet: the same reading as the
+    # package's own hard core, whose per-slice reading would cross contact
+    L, o = 1.0, [0.0]
+    a, a′, b, b′ = [0.1], [0.4], o, [-0.3]
+    @test PIMC.link_geometry(ExactOnly(), a, a′, b, b′, zeros(1), L) == PIMC.link_geometry(hard_core, a, a′, b, b′, zeros(1), L)
+    @test System(NoPotential(), ExactOnly(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1) isa System
+    @test_throws ArgumentError System(NoPotential(), ExactNotPair(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1)
 end

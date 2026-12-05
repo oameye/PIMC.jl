@@ -23,7 +23,10 @@ end
         @test (@test_noalloc potential_and_gradient!(g, V, x); true)
         @test (@test_noalloc hessian!(H, V, x); true)
     end
-    for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5))
+    for U in (
+            NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5),
+            LiebLinigerInteraction(2.0),
+        )
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
     end

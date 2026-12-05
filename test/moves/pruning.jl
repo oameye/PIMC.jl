@@ -1,5 +1,5 @@
 using PIMC, Test
-import PIMC: pair_action, pair_action_derivative, hard_core_radius
+import PIMC: pair_action, pair_action_derivative
 
 # The contact interaction with its finite range, forwarded through a user-defined type that
 # keeps the default infinite range, so no particle pair is ever skipped: every move lists
@@ -9,7 +9,7 @@ struct Unpruned <: PIMC.AbstractInteraction
 end
 pair_action(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
 pair_action_derivative(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action_derivative(w.U, rr, rr′, dd, τ, λ)
-hard_core_radius(w::Unpruned) = hard_core_radius(w.U)
+PIMC.is_pair_propagator(w::Unpruned) = PIMC.is_pair_propagator(w.U)
 
 canonical_moves() = (Displace(1.0), Reshape(6), Permute(6))
 worm_moves() = (Displace(1.0), Reshape(6), OpenClose(8), AdvanceRecede(4), Swap(6))

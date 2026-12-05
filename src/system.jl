@@ -130,16 +130,24 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
-√(4πλβ), so that the periodic images of a free path over β are summed completely. `L` must
-be a whole multiple of the
+√(4πλβ), so that the periodic images of a free path over β are summed completely, and for a
+pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)) at least 8√(2λτ), so
+that the images its pair links leave out weigh below e⁻⁸ per link. `L` must be a whole
+multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
-[-initial_extent, initial_extent)^dim, rejecting hard-core overlaps. By default that is three
-thermal cloud sizes of the potential ([`cloud_size`](@ref PIMC.cloud_size)) and the whole
-box for a potential that does not confine. A compact start matters for a trap in a large
+[-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
+inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing (the
+hard core of [`LiebLinigerInteraction`](@ref)`(Inf)`), the worldlines instead start
+straight, each at one point, in order at spacing 2 initial_extent/N. A start that keeps a
+pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
+`ArgumentError`. By
+default `initial_extent` is three thermal cloud sizes of the potential
+([`cloud_size`](@ref PIMC.cloud_size)) and the whole box for a potential that does not
+confine. A compact start matters for a trap in a large
 box: particles placed on opposite sides are close through the periodic boundary, and a pair
 potential that grows with distance can hold them there. For two particles in
 `HarmonicTrap(k)` with `HarmonicInteraction(κ)` this is a local minimum of the potential energy
@@ -207,6 +215,26 @@ function check_box(V::AbstractPotential, L::Float64, dim::Int)
     return nothing
 end
 
+# Smallest box side, in units of √σ with σ = 2λτ, for a pair propagator: the images its
+# reading of a link leaves out (`link_geometry`) weigh below exp(-L²/(8σ)) = e⁻⁸ per link
+# there. The energy of two hard-core bosons on a ring is 1.4·10⁻⁴ low at 8√σ, 0.019 at 6√σ
+# and 0.49 at 4√σ. That of two contact bosons in two dimensions is 6 to 20 times closer
+# from 6√σ on, which would lower their bound by about √σ only, so one bound serves both
+# measured dimensions, one and two (docs/derivations.md §18).
+const PAIR_PROPAGATOR_BOX = 8
+
+# An interaction declared exact is a pair propagator, and a pair propagator needs a box of
+# side at least PAIR_PROPAGATOR_BOX √σ.
+function check_pair_box(U::AbstractInteraction, L::Float64, τ::Float64, λ::Float64)
+    interacting(U) || return nothing
+    is_exact_propagator(U) && !is_pair_propagator(U) &&
+        throw(ArgumentError("an interaction with is_exact_propagator is a pair propagator, but is_pair_propagator is false: its links would be read per slice"))
+    is_pair_propagator(U) || return nothing
+    Lmin = PAIR_PROPAGATOR_BOX * sqrt(2λ * τ)
+    L >= Lmin || throw(ArgumentError("the box side L = $L is too small for a pair propagator at τ = $τ: L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin, where the images its pair links leave out weigh below e⁻⁸ per link"))
+    return nothing
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
@@ -231,6 +259,7 @@ function System(
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
     U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
+    check_pair_box(U, Float64(L), step, Float64(λ))
     # A finite range describes a pair through its minimum image, which is unique only below L/2.
     reach = interaction_range(U)
     isfinite(reach) && 2reach >= L &&
@@ -431,24 +460,11 @@ end
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
 Base.@propagate_inbounds chain_bead(s::System, p::Int, j::Int) = j <= s.M ? (p, j) : (s.next[p], j - s.M)
 
-# Draws of one initial worldline before a hard-core placement is declared impossible.
+# Draws of one initial worldline before a placement is declared impossible.
 const PLACEMENT_ATTEMPTS = 10_000
 
 function initialise_paths!(s::System, extent::Float64)
-    a = hard_core_radius(s.interaction)
-    loop = zeros(s.dim, s.M + 1)
-    for p in 1:nparticles(s)
-        for attempt in 1:PLACEMENT_ATTEMPTS
-            for d in 1:s.dim
-                loop[d, 1] = extent * (2 * rand(s.rng) - 1)
-                loop[d, s.M + 1] = loop[d, 1]
-            end
-            levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
-            overlaps(s, loop, p, a) || break
-            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) particles with hard-core radius $a in the box"))
-        end
-        s.r[:, :, p] .= @view loop[:, 1:s.M]
-    end
+    place_paths!(s, extent)
     for p in 1:nparticles(s)
         for j in 1:s.M
             s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
@@ -463,10 +479,58 @@ function initialise_paths!(s::System, extent::Float64)
     return s
 end
 
-function overlaps(s::System, loop::Matrix{Float64}, p::Int, a::Float64)
-    a > 0 || return false
+# Places the worldlines one at a time, each checked against those placed before it, and
+# throws if one has a pair link of zero weight. In one dimension, when the pair action gives
+# a link through contact zero weight, every worldline is straight at one point, in order
+# along the line, which no link of another crosses at any density, where free paths of a
+# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise a
+# free closed path from a uniform random point in the extent is redrawn until it fits.
+function place_paths!(s::System, extent::Float64)
+    ordered = forbids_crossing(s)
+    core = has_core(s)
+    loop = zeros(s.dim, s.M + 1)
+    for p in 1:nparticles(s)
+        for attempt in 1:PLACEMENT_ATTEMPTS
+            if ordered
+                fill!(loop, -extent + (p - 0.5) * 2extent / nparticles(s))
+            else
+                for d in 1:s.dim
+                    loop[d, 1] = extent * (2 * rand(s.rng) - 1)
+                    loop[d, s.M + 1] = loop[d, 1]
+                end
+                levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
+            end
+            core && has_forbidden_link(s, loop, p) || break
+            (ordered || attempt == PLACEMENT_ATTEMPTS) && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
+        end
+        s.r[:, :, p] .= @view loop[:, 1:s.M]
+    end
+    return nothing
+end
+
+# Whether some pair link has zero weight: a pair action that vanishes anywhere vanishes on the
+# link resting at contact (`AbstractInteraction`), so without a core no link is checked.
+has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ) == -Inf
+
+# Whether the interaction gives a link through contact zero weight in one dimension, a hard
+# core of point particles: the link from x = √σ to -√σ has pair action -Inf.
+function forbids_crossing(s::System)
+    s.dim == 1 && interacting(s.interaction) || return false
+    σ = 2s.λ * s.τ
+    return pair_action(s.interaction, σ, σ, 4σ, s.τ, s.λ) == -Inf
+end
+
+# Whether a link of the closed worldline `loop` (column M + 1 repeats column 1) has zero weight
+# against a worldline placed before it, such as a bead inside a hard core. The worldlines
+# placed so far close onto themselves.
+function has_forbidden_link(s::System, loop::Matrix{Float64}, p::Int)
     for q in 1:(p - 1), j in 1:s.M
-        squared_distance(view(loop, :, j), view(s.r, :, j, q), s.L) < a^2 && return true
+        j′ = j == s.M ? 1 : j + 1
+        rr, rr′, dd = link_geometry(
+            s.interaction,
+            view(loop, :, j), view(loop, :, j + 1), view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L,
+        )
+        pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ) == -Inf && return true
     end
     return false
 end
@@ -601,6 +665,7 @@ function link_action(s::System, p::Int, q::Int, j::Int)
     p′, j′ = successor(s, p, j)
     q′, _ = successor(s, q, j)
     rr, rr′, dd = link_geometry(
+        s.interaction,
         view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
     )
     return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)

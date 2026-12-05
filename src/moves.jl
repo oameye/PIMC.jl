@@ -109,7 +109,7 @@ ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to 
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
         b::AbstractVector{Float64}, b′::AbstractVector{Float64}, δ = NoShift(),
     )
-    rr, rr′, dd = link_geometry(a, a′, b, b′, δ, s.L)
+    rr, rr′, dd = link_geometry(s.interaction, a, a′, b, b′, δ, s.L)
     return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
 end
 

@@ -2,8 +2,8 @@
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
 using PIMC, Test
-using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, hard_core_radius,
-    interaction_range, has_virial, prepare_interaction
+using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial,
+    interaction_range, has_virial, prepare_interaction, is_exact_propagator, is_pair_propagator
 
 potentials = [
     NoPotential(), HarmonicTrap(1.3),
@@ -11,8 +11,10 @@ potentials = [
     OpticalLattice(2.0, [2π * k / 3 for k in 0:2]; scale = 0.5),   # no beam at -k: the full sum
 ]
 # Interactions as specified, and as a system with τ = 0.1, λ = 0.5 evaluates them.
-specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32)]
-interactions = [prepare_interaction(U, 2, 0.1, 0.5) for U in specified]
+# The dimension each one is prepared for is the first it accepts.
+specified = [NoInteraction(), HarmonicInteraction(0.7), ContactInteraction(2.0; rmax = 1.5, ngrid = 32), LiebLinigerInteraction(3.0), LiebLinigerInteraction(Inf)]
+dimension(U) = U isa LiebLinigerInteraction ? 1 : 2
+interactions = [prepare_interaction(U, dimension(U), 0.1, 0.5) for U in specified]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
@@ -65,11 +67,13 @@ end
 
 @testset "Interaction contract: $(nameof(typeof(U)))" for U in interactions
     τ, λ = 0.1, 0.5
-    a, R = hard_core_radius(U), interaction_range(U)
-    @test a >= 0 && R > a
-    # a link inside the hard core has zero weight, even with its other end beyond the range
-    a > 0 && @test pair_action(U, (a / 2)^2, 0.25, 0.1, τ, λ) == -Inf
-    a > 0 && isfinite(R) && @test pair_action(U, (1.01R)^2, (a / 2)^2, 1.0, τ, λ) == -Inf
+    R = interaction_range(U)
+    @test R > 0
+    # a link that starts at contact has zero weight for a hard core; then a link that ends
+    # there has zero weight too, even with its other end beyond the range
+    core = pair_action(U, 1.0e-12, 0.25, 0.25, τ, λ) == -Inf
+    core && @test pair_action(U, 0.25, 1.0e-12, 0.25, τ, λ) == -Inf
+    core && isfinite(R) && @test pair_action(U, (1.01R)^2, 1.0e-12, (1.01R)^2, τ, λ) == -Inf
     # a link with either end beyond the range has exactly zero action and derivative
     if isfinite(R)
         for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))
@@ -79,10 +83,19 @@ end
     end
     @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
     @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+    # an exact propagator is a function of one relative path, read as one by link_geometry,
+    # and such a pair action is symmetric under reversing the path
+    U isa NoInteraction || !is_exact_propagator(U) || @test is_pair_propagator(U)
+    if is_pair_propagator(U)
+        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.04, 0.9, 1.2), (0.01, 0.02, 0.05))
+            @test pair_action(U, rr, rr′, dd, τ, λ) ≈ pair_action(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ pair_action_derivative(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+        end
+    end
     # the derivative matches a finite difference in τ, for interactions not fixed to one τ
     h = 1.0e-6
     τ_free = try
-        prepare_interaction(U, 2, τ - h, λ) === U && prepare_interaction(U, 2, τ + h, λ) === U
+        prepare_interaction(U, dimension(U), τ - h, λ) === U && prepare_interaction(U, dimension(U), τ + h, λ) === U
     catch
         false
     end

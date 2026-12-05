@@ -25,7 +25,6 @@ struct UserPair <: PIMC.AbstractInteraction
 end
 PIMC.pair_action(U::UserPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
 PIMC.pair_action_derivative(U::UserPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
-PIMC.hard_core_radius(::UserPair) = 0.0
 
 @testset "A user interaction is refused unless it declares an exact pair propagator" begin
     build(action) = System(HarmonicTrap(1.0), UserPair(1.0); N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action)

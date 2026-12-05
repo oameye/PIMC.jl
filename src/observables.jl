@@ -182,6 +182,7 @@ function thermodynamic_energy(s::System)
                 p′, j′ = successor(s, p, j)
                 q′, _ = successor(s, q, j)
                 rr, rr′, dd = link_geometry(
+                    s.interaction,
                     view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
                 )
                 pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
