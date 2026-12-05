@@ -59,15 +59,15 @@ function trapped_pair(g, β, M; n, X, bosons::Bool)
 end
 
 """
-    ring_pair_energy(g, β, L; λ = 0.5) -> Float64
+    ring_pair(g, β, L; λ = 0.5) -> (; Z, energy)
 
-Exact energy of two bosons on a ring of length `L` with H = -λ Σ ∂² + g δ(x₁ - x₂), from the
+Exact partition function Z = Tr e^{-βH} and energy of two bosons on a ring of length `L` with H = -λ Σ ∂² + g δ(x₁ - x₂), from the
 Bethe ansatz. With c = g/(2λ), total momentum K = 2πn/L and relative momentum k > 0,
 kL - 2 atan(c/(2k)) = πj for every j ≥ 0 of the parity of n, and E = λ(K²/2 + 2k²). At
 g = Inf this is kL = π(j + 1), two free fermions with antiperiodic momenta (Bose-Fermi
 mapping). Each level is found by bisection; the sums stop where e^{-βE} < 10⁻²⁰.
 """
-function ring_pair_energy(g, β, L; λ = 0.5)
+function ring_pair(g, β, L; λ = 0.5)
     c = g / (2λ)
     Emax = 46 / β
     Z, S = 0.0, 0.0
@@ -90,5 +90,5 @@ function ring_pair_energy(g, β, L; λ = 0.5)
             S += E * w
         end
     end
-    return S / Z
+    return (; Z, energy = S / Z)
 end

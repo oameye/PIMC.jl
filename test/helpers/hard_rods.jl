@@ -41,16 +41,16 @@ function hard_rod_ring_energy(N, a, β, L; λ = 0.5, window)
 end
 
 """
-    hard_rod_pair_energy(a, β, L; λ = 0.5) -> Float64
+    hard_rod_pair(a, β, L; λ = 0.5) -> (; Z, energy)
 
-Exact energy of two bosonic hard rods of length `a` on a ring of length `L`, from the centre
+Exact partition function Z = Tr e^{-βH} and energy of two bosonic hard rods of length `a` on a ring of length `L`, from the centre
 of mass X and the relative coordinate x = x₁ - x₂ ∈ (a, L - a): Ψ = e^{iKX} sin(q(x - a))
 with nodes at both faces of the core, q(L - 2a) = πj, j ≥ 1. Taking x₁ round the ring maps
 X → X + L/2 and x → x + L, and the bosonic symmetry x → -x then requires e^{iKL/2} = (-1)^(j+1):
 K = 2πn/L with n of the parity of j + 1. E = λ(K²/2 + 2q²). The sums stop where
 e^{-βE} < 10⁻²⁰.
 """
-function hard_rod_pair_energy(a, β, L; λ = 0.5)
+function hard_rod_pair(a, β, L; λ = 0.5)
     Emax = 46 / β
     Z, S = 0.0, 0.0
     jmax = ceil(Int, sqrt(Emax / (2λ)) * (L - 2a) / π) + 1
@@ -63,5 +63,5 @@ function hard_rod_pair_energy(a, β, L; λ = 0.5)
         Z += w
         S += E * w
     end
-    return S / Z
+    return (; Z, energy = S / Z)
 end
