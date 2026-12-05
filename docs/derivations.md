@@ -2485,7 +2485,7 @@ checks what each action accepts, that the cache of W_τ survives every move, and
 positions the observables read. `test/system/interface.jl` checks the gradient of every
 potential against a finite difference.
 
-## 18. One-dimensional contact propagator (`LiebLinigerInteraction`)
+## 18. One-dimensional contact propagator (`LiebLinigerInteraction`) and hard rods (`HardRodInteraction`)
 
 **Propagator.** Two particles with kinetic scale λ interacting by g δ(x₁ - x₂) have the
 relative Hamiltonian H = -D ∂² + g δ(x), x = x₁ - x₂, D = 2λ. Across contact the derivative
@@ -2513,23 +2513,71 @@ u = ln(1 - E Q) is never positive. The geometry enters through the squared lengt
 2x x′ = |x|² + |x′|² - |x - x′|², so a = |x||x′|/σ when |x|² + |x′|² > |x - x′|² and a = 0
 otherwise, decided without forming the small difference s² - (x - x′)² of a crossing link.
 
-**Hard core.** As g → ∞, κ ∫ dv e^{-κv} f(s + v) → f(s), so ρ = ρ₀(x - x′) - ρ₀(|x| + |x′|),
-the image solution with a node at contact: ρ/ρ₀ = 1 - E, so u = ln(1 - exp(-|x||x′|/σ)) on one
-side and -Inf for a crossing link. For two particles 1 - E is the ratio of the determinant
-ρ₀(x₁, y₁)ρ₀(x₂, y₂) - ρ₀(x₁, y₂)ρ₀(x₂, y₁) of single-particle links (λ each) to its diagonal
-term, since the exponents differ by 2(x₁ - x₂)(y₁ - y₂)/(4λτ) = x x′/σ: two hard-core bosons
-are two free fermions (Bose-Fermi mapping) at every τ. For N > 2 the pair product
-Π(1 - E_ij) is not the N × N determinant (Karlin-McGregor), so the hard-core gas carries a
-pair-product error when three particles meet within √σ.
+**Hard core and hard rods.** As g → ∞, κ ∫ dv e^{-κv} f(s + v) → f(s), so
+ρ = ρ₀(x - x′) - ρ₀(|x| + |x′|), the image solution with a node at contact. This limit is
+`HardRodInteraction(0)`; `LiebLinigerInteraction` takes finite g only, so that the hard core
+has one implementation. Rods of length a exclude |x| < a. Outside the core the relative
+coordinate is free, and the face of the core at |x| = a is a node, so the hard-point
+solution holds in the distance to the face: for x, x′ on one side, the image of x′ in the
+face at a (or -a) is ±(2a - |x′|), and
 
-**Derivative.** With P = 1 - Q, ∂w/∂σ = w/(2σ), ∂u/∂σ = -u/(2σ), ∂z/∂σ = (w - u)/(2σ),
-∂E/∂σ = E a/σ, and q = √π erfcx(z), h = 1 - z q, with q′ = -2h and h′ = 2z h - q,
+    ρ(x, x′) = ρ₀(x - x′) - ρ₀(|x| + |x′| - 2a),
+    ρ/ρ₀ = 1 - exp(-((|x| + |x′| - 2a)² - (x - x′)²)/(4σ)) = 1 - exp(-b),
+    b = (|x| - a)(|x′| - a)/σ,
+
+since on one side |x - x′| = ||x| - |x′||. A link with an end inside the core, or one whose ends
+lie on opposite sides, has ρ = 0: the rods can neither overlap nor pass. The side is read from
+the squared lengths as for the contact interaction (|x|² + |x′|² > |x - x′|²). At a = 0, b is
+|x||x′|/σ and is formed as √(|x|²|x′|²)/σ, the form of the hard point, with one rounding.
+The pair action ln(1 - e⁻ᵇ) is never positive, and it enters the acceptance of every move as
+the change of the summed pair action, exp(ΔS_pair), so a proposal with a link of zero weight
+is rejected.
+
+**Derivative of the rod action.** ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ, so
+∂_τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b). A link of zero weight is never sampled, and its
+derivative is returned as 0.
+
+**Two rods and the Bose-Fermi mapping.** For two rods 1 - e⁻ᵇ is the ratio of the
+determinant ρ₀(x₁, y₁)ρ₀(x₂, y₂) - ρ₀(x₁, y₂)ρ₀(x₂, y₁) of single-particle links (λ each) to
+its diagonal term in the shifted coordinates x₁ - a, x₂ (ordered x₁ > x₂), whose exponents
+differ by 2(x₁ - a - x₂)(y₁ - a - y₂)/(4λτ) = b: two hard rods are two free fermions in the
+distance between the faces at every τ. For N > 2 the pair product Π(1 - e^{-b_ij}) is not
+the N × N determinant (Karlin-McGregor), so the gas carries a pair-product error when three
+rods meet within √σ; for rods the factor of two non-neighbours, which the neighbours keep
+apart by more than a, is not that of hard points either.
+
+**Tonks mapping on a ring.** In the coordinates yᵢ = xᵢ - (i - 1)a of the ordered rods
+x₁ < … < x_N < x₁ + L, the hard-rod constraints become y₁ < … < y_N < y₁ + L′, L′ = L - N a,
+and the kinetic energy is unchanged: hard points on L′. The ring adds a twist. Taking x₁
+round the ring relabels the rods cyclically, (x₂, …, x_N, x₁ + L), which in y is the cyclic
+relabelling on L′ followed by a shift of every yᵢ by a. A Slater determinant of plane waves
+e^{ikⱼy} picks up e^{iKa}, K = Σkⱼ, from the shift and (-1)^(N-1) from the cyclic
+relabelling, so the bosonic periodicity requires
+
+    e^{ikⱼL′} = (-1)^(N-1) e^{-iKa}:   kⱼ L′ = 2π Iⱼ - K a,
+
+with distinct Iⱼ, integer for odd N and half-integer for even N. Summing over j gives
+K L′ = 2π ΣIⱼ - N K a, so K = 2π ΣIⱼ/L, and E = λ Σkⱼ². At a = 0 these are free fermions on
+L; for a > 0 the energy is not that of hard points on L′, which leave out the twist: for four
+rods of length 1 on a ring of 10 at β = 1, λ = 1/2 the exact energy is 3.9080 and that of
+four hard points on 6 is 3.8274. For two rods the centre of mass and relative coordinate give
+the same spectrum independently: Ψ = e^{iKX} sin(q(x - a)), q(L - 2a) = πj, K = 2πn/L with n of
+the parity of j + 1, E = λ(K²/2 + 2q²).
+
+**Box.** The relative coordinate of two rods moves on a ring of length L - 2a between the two
+faces of the core. The reading of a pair link (§1) keeps the face nearer to the link and leaves
+out the far one, whose image term is ρ₀ of a path reflected there: relative to the free link,
+exp(-(L - a - |x|)(L - a - |x′|)/σ), at most exp(-(L - 2a)²/(4σ)) at the antipode. `System`
+applies the bound of every pair propagator to this free length, L - 2a ≥ 8√σ, where the term
+is below e⁻¹⁶; at a = 0 the bound is the one on L. The images of the two particles' own links
+do not depend on a and stay below exp(-L²/(8σ)).
+
+**Derivative of the contact action.** With P = 1 - Q, ∂w/∂σ = w/(2σ), ∂u/∂σ = -u/(2σ),
+∂z/∂σ = (w - u)/(2σ), ∂E/∂σ = E a/σ, and q = √π erfcx(z), h = 1 - z q, with q′ = -2h and
+h′ = 2z h - q,
 
     ∂P/∂σ = (w/(2σ)) (h′ - 4u h),   ∂(ρ/ρ₀)/∂σ = E (∂P/∂σ - Q a/σ),
     ∂_τ u = 2λ ∂(ρ/ρ₀)/∂σ / (ρ/ρ₀).
-
-At g = Inf, ∂_τ u = -2λ (a/σ)/expm1(a) on one side; a crossing link has zero weight and is
-never sampled, and its derivative is returned as 0.
 
 **Conditioning.** For a crossing link at strong coupling ρ/ρ₀ = P = h + u q, where
 h ≈ 1/(2z²) and P ≈ u/z: forming 1 - Q directly loses 2z² ulp. The code forms
@@ -2609,22 +2657,27 @@ has to confirm.
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
 weight in one dimension, the worldlines start straight, each at one point, in order at
-spacing 2 initial_extent/N, which has positive weight at any density of point particles.
-Every start, ordered or drawn, passes the same check for links of zero weight, so a finite
-core that does not fit throws an `ArgumentError` at construction.
+spacing 2 initial_extent/N, which has positive weight at any density of point particles and
+for rods whenever the spacing exceeds a. Every start, ordered or drawn, passes the same check
+for links of zero weight, so rods that do not fit (N a ≥ L with the default extent of the
+whole box) throw an `ArgumentError` at construction.
 
 **Validated by** `test/system/lieb_liniger.jl`: the pair action against the eigenstate sum of
 the relative coordinate in a box with walls (odd states unshifted, even states with
-tan θ = -κ/k), to 10⁻¹², for g from 0.3 to Inf; the derivative against a central difference
+tan θ = -κ/k), to 10⁻¹², for g from 0.3 to 10³; the derivative against a central difference
 in τ; the action and derivative against the closed form in 512-bit arithmetic up to
 g = 10¹², and on both sides of the series onset z = 8; u ≤ 0; the geometry of links past
 the antipode, forwards and backwards, of two particles moving apart past it, and its
-symmetry under exchange and reversal in one to three dimensions; starting worldlines that
-do not cross, also for dense degenerate gases, whose pair action is finite, and a start of
-zero weight that throws; a box just below 8√σ refused and one at 8√σ accepted, in one
-dimension here and in two for `ContactInteraction` in `test/system/interactions.jl`.
+symmetry under exchange and reversal in one to three dimensions; a box just below 8√σ
+refused and one at 8√σ accepted, in one dimension here and in two for `ContactInteraction`
+in `test/system/interactions.jl`. `test/system/hard_rods.jl`: the rod pair action against
+the eigenstate sum with a wall, shifted to the face of the core, to 10⁻¹² for a = 0, 0.3 and
+1 (with -Inf inside the core and across it); rods of length 0 as the limit of g = 10⁹; the
+derivative against a central difference; a free length L - 2a just below 8√σ refused and
+one at 8√σ accepted; N a ≥ L refused; dense gases of points and rods that start ordered,
+with finite pair action, and keep their order and their cores under the moves.
 `test/scenarios/lieb_liniger_pair.jl`:
-two bosons in a trap at g = 2 and g = Inf, energy and exchange against the exact finite-M
+two bosons in a trap at g = 2 and g = Inf (rods of length 0), energy and exchange against the exact finite-M
 transfer matrix of the relative coordinate with the eigenstate propagator and the energy
 from a difference of ln Z in τ. `test/scenarios/lieb_liniger_ring.jl`: two bosons on a ring
 of L = 4 at g = 2 (Bethe ansatz) and g = Inf (two fermions with antiperiodic momenta), exact
@@ -2634,3 +2687,10 @@ link in five, against the same exact energy, to 1.4·10⁻⁴ (5 % of the statis
 four hard-core
 bosons against the Bose-Fermi mapping at τ = 0.1, a continuum comparison whose pair-product
 error was measured offline (0.002 ± 0.005 at τ = 0.1, -0.009 ± 0.003 at τ = 0.25).
+`test/scenarios/hard_rods_ring.jl`: the Bethe-ansatz reference with the twist against the
+centre-of-mass and relative form for two rods and against free fermions at a = 0; two rods
+of length 0.5 on a ring of L = 4, exact at every M, and on a hot ring with L - 2a = 8√σ at
+four beads, under the canonical and the worm moves; four rods of length 1 on a ring of 10
+against the twisted mapping at τ = 0.1, a continuum comparison whose pair-product error was
+measured offline (-0.022 ± 0.003 at τ = 0.25, 0.003 ± 0.005 at τ = 0.1, -0.007 ± 0.004 at τ = 0.05), and which resolves the 0.081 by which hard points on L - N a
+without the twist lie lower.

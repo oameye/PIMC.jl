@@ -90,9 +90,9 @@ end
 # default move sets. The box of 8 holds four periods of the lattice, six cloud sizes of the
 # trap on each side and twice the range of the contact table.
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0))
+interactions = (NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0), HardRodInteraction(0.3))
 for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
-    dim = U isa LiebLinigerInteraction ? 1 : 2
+    dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
     s = try
         System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3)
     catch e
@@ -106,8 +106,9 @@ end
 # The grand-canonical ensemble on every combination that `System` accepts, with the worm moves,
 # which it needs.
 for V in potentials, U in interactions, action in (Primitive(), TakahashiImada())
+    dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
     s = try
-        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
+        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
     catch e
         e isa ArgumentError || rethrow()
         continue
@@ -135,7 +136,7 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     has_hessian(V) && hessian!(H, V, x)
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
-for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0))
+for U in (NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0), HardRodInteraction(0.3))
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
     interaction_range(U), is_exact_propagator(U), is_pair_propagator(U)
@@ -155,7 +156,7 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1
         has_hessian(V) && hessian!(H, V, bead)
     end
 end
-for (U, dim) in ((NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1))
+for (U, dim) in ((NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1), (HardRodInteraction(0.3), 1))
     prepared = prepare_interaction(U, dim, 0.1, 0.5)
     prepare_interaction(prepared, dim, 0.1, 0.5)
     interaction_range(U), is_exact_propagator(U), is_pair_propagator(U), has_virial(U)

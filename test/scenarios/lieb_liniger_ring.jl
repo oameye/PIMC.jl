@@ -1,5 +1,5 @@
 # Two bosons on a ring with the contact interaction g δ(x₁ - x₂), against the Bethe ansatz,
-# and at g = Inf against two free fermions with antiperiodic momenta (Bose-Fermi mapping)
+# and at g = Inf, the hard core `HardRodInteraction(0)`, against two free fermions with antiperiodic momenta (Bose-Fermi mapping)
 # (`ring_pair_energy` in test/helpers/lieb_liniger.jl).
 #
 # Without an external potential the pair-product weight of two particles is their exact
@@ -28,7 +28,8 @@ end
 @testset "Two bosons on a ring, g = $g, $name moves" for g in (2.0, Inf), (name, build, seed) in
         (("canonical", canonical_moves, 61), ("worm", worm_moves, 62))
     exact = ring_pair_energy(g, β, L)
-    s = System(NoPotential(), LiebLinigerInteraction(g); N = 2, M, β, L, λ, dim = 1, seed)
+    U = isinf(g) ? HardRodInteraction(0) : LiebLinigerInteraction(g)
+    s = System(NoPotential(), U; N = 2, M, β, L, λ, dim = 1, seed)
     E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
     @info "two bosons on a ring, g = $g, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
@@ -47,7 +48,7 @@ end
 @testset "Four hard-core bosons on a ring against Bose-Fermi mapping (τ = 0.1, not exact)" begin
     N, L4, M4 = 4, 10.0, 10
     exact = tonks_ring_energy(N, β, L4)
-    s = System(NoPotential(), LiebLinigerInteraction(Inf); N, M = M4, β, L = L4, λ, dim = 1, seed = 63)
+    s = System(NoPotential(), HardRodInteraction(0); N, M = M4, β, L = L4, λ, dim = 1, seed = 63)
     E, = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 4_000_000)
     @info "four hard-core bosons on a ring" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
@@ -68,7 +69,7 @@ end
     (("canonical", canonical_moves, 64), ("worm", worm_moves, 65))
     βh, Mh, Lh = 1.0, 4, 4.0
     exact = tonks_ring_energy(2, βh, Lh)
-    s = System(NoPotential(), LiebLinigerInteraction(Inf); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
+    s = System(NoPotential(), HardRodInteraction(0); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
     E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 16_000_000)
     @info "two hard-core bosons on a small hot ring, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)

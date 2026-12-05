@@ -21,7 +21,7 @@ using SpecialFunctions: besselj0, bessely0
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
-export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction
+export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
