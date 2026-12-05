@@ -306,8 +306,8 @@ It is a pair propagator ([`is_pair_propagator`](@ref PIMC.is_pair_propagator)), 
 [`System`](@ref) requires a box of side L ≥ 8√σ. The images of the two particles' links
 that the reading of a pair link leaves out ([`link_geometry`](@ref PIMC.link_geometry))
 put the energy of two bosons at g0 = 3, a/√σ = 0.25 and four beads above its value with
-every image by 10⁻⁵ of itself at L = 8√σ, 1.7·10⁻³ at 6√σ and 2.5 % at 5√σ
-(`docs/derivations.md` §18).
+every image by 4·10⁻⁶ of itself at L = 8√σ, 1.7·10⁻³ at 6√σ and 2.5 % at 5√σ (rmax = 1.9√σ;
+1.2·10⁻⁵ at 8√σ with a range up to the antipode, `docs/derivations.md` §18).
 """
 struct ContactInteraction <: AbstractInteraction
     g0::Float64

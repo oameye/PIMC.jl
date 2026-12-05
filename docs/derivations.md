@@ -2257,15 +2257,18 @@ correction; it is a jackknife over 200 blocks. The sampled energy lies above the
 The range reaching up to the antipode (rmax = 0.48 L) gives 0.0139 ± 0.0001 at 5√σ,
 (1.74 ± 0.05)·10⁻³ at 6√σ, (2.2 ± 1.0)·10⁻⁵ at 8√σ and (-0.9 ± 0.9)·10⁻⁶ at 10√σ; the
 weaker g0 = 1 gives 0.0287 at 4√σ, 8.1·10⁻⁴ at 6√σ and 2.8·10⁻⁶ at 8√σ. The package's own
-chain at 4, 5 and 8√σ agrees with the reweighted sampled energy within its statistical
-error of 0.003. Against one dimension (0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ) the bias is 6 to 20
-times smaller from 6√σ on, and the two-dimensional data would place the bound near 7√σ
-for the accuracy of one dimension at 8√σ. One √σ does not justify a second bound, so
-`System` requires L ≥ 8√σ of every pair propagator in every dimension: in two dimensions
-the bias there is at most 10⁻⁵ of the energy. Below 6√σ the two-dimensional bias is no
-longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one dimension relative to the
-smaller energy). The package has no three-dimensional pair propagator; one would gain a
-further factor of order √σ/L.
+chain, run with the box bound lifted below 8√σ, agrees at 4, 5 and 8√σ with the reweighted
+sampled energy within its statistical error of 0.003. Against the one-dimensional hard core
+(0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ) the absolute bias is 6 to 20 times smaller from 6√σ on, and
+the two-dimensional data would place the bound near 7√σ for the accuracy of one dimension at
+8√σ. One √σ does not justify a second bound, so `System` requires L ≥ 8√σ of every pair
+propagator in every dimension: in two dimensions the bias there is 4·10⁻⁶ of the energy at
+rmax = 1.9√σ and (1.2 ± 0.6)·10⁻⁵ with the range up to the antipode. Below 6√σ the
+two-dimensional bias is no longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one
+dimension relative to the smaller energy). The package has no three-dimensional pair
+propagator, so the bound is measured in one and two dimensions only; one in three dimensions
+with a range below L/2 would gain a further factor of order √σ/L, which its own measurement
+has to confirm.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero

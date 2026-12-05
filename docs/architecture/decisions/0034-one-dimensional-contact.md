@@ -40,7 +40,7 @@ erfcx lives in SpecialFunctions.
   L ≥ 8√σ, σ = 2λτ, of every pair propagator and throws an `ArgumentError` below it: there
   the left-out weight is below e⁻⁸ = 3.4·10⁻⁴ per link and the energy of two hard-core
   bosons on a ring 1.4·10⁻⁴ low, against 0.019 at 6√σ and 0.49 at 4√σ (derivations §18).
-  The bound holds in every dimension. In two dimensions, for two bosons of
+  The bound is measured in one and two dimensions. In two dimensions, for two bosons of
   `ContactInteraction(3)` (a/√σ = 0.25, M = 4, σ = 0.25, rmax = 1.9√σ), the sampled energy
   lies above that of the weight with every image of the two links by
 
@@ -53,10 +53,11 @@ erfcx lives in SpecialFunctions.
   | 10   | (1.3 ± 0.8)·10⁻⁹    | 7·10⁻¹⁰  |
 
   from 10⁷ independent samples of free paths reweighted to both weights; a range up to the
-  antipode gives (2.2 ± 1.0)·10⁻⁵ at 8√σ. From 6√σ on this is 6 to 20 times below one
-  dimension: competing images of a relative link change its pair factor only where one
-  passes within reach of contact, a factor of order (√σ/L)^(d-1), while the weight of the
-  images, exp(-L²/(8σ)), is the same in every dimension (derivations §18).
+  antipode gives (2.2 ± 1.0)·10⁻⁵ at 8√σ. From 6√σ on this shift is 6 to 20 times smaller
+  than that of the one-dimensional hard core, an absolute comparison of two different
+  systems: competing images of a relative link change its pair factor only where one passes
+  within reach of contact, a factor of order (√σ/L)^(d-1), while the weight of the images,
+  exp(-L²/(8σ)), is the same in every dimension (derivations §18).
 - A new trait `is_pair_propagator(U)` says that the pair action is a function of one path
   of the relative coordinate, and selects that reading. An exact two-body propagator is one,
   so the trait defaults to `is_exact_propagator(U)`, the single declaration of
@@ -120,8 +121,7 @@ Considered and not adopted:
   propagator. The two-dimensional data reach the accuracy of one dimension at 8√σ near
   7√σ, a gain of one √σ in the box side, and below 6√σ the two-dimensional bias is no
   longer small. A second value with its own measurement and tests is not worth that √σ.
-  The moved hard-core test in `test/moves/moves.jl` (L = 6.7√σ before) stays in the larger
-  box.
+  The hard-core test of `test/moves/moves.jl` runs at L = 3.6 = 8.05√σ.
 - Always moving the far end r′. The result then depends on the direction of the link, and
   for a link that ends near contact it is read against the δ image farther from it.
 - The link frame for a primitive pair potential as well. Its action would no longer be the

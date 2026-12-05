@@ -213,8 +213,8 @@ end
 # reading of a link leaves out (`link_geometry`) weigh below exp(-L²/(8σ)) = e⁻⁸ per link
 # there. The energy of two hard-core bosons on a ring is 1.4·10⁻⁴ low at 8√σ, 0.019 at 6√σ
 # and 0.49 at 4√σ. That of two contact bosons in two dimensions is 6 to 20 times closer
-# from 6√σ on, which would lower their bound by about √σ only, so one bound serves every
-# dimension (docs/derivations.md §18).
+# from 6√σ on, which would lower their bound by about √σ only, so one bound serves both
+# measured dimensions, one and two (docs/derivations.md §18).
 const PAIR_PROPAGATOR_BOX = 8
 
 # An interaction declared exact is a pair propagator, and a pair propagator needs a box of
