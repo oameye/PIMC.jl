@@ -63,14 +63,14 @@ function worm_N4_M16(; seed::Integer = 1234)
 end
 
 # Free bosons on a torus with the worm moves: every G-sector estimator applies, the
-# condensate fraction, the Green's function at non-zero momenta and the density matrix on a
-# grid of cells included.
+# condensate fraction, the Green's function at non-zero momenta on shells and on the grid,
+# and the density matrix on a grid of cells included.
 function worm_free_N4_M8(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 8, β = 0.5, L = 3.0, dim = 2, seed)
     moves = (Displace(1.0), Reshape(4), OpenClose(7; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
-            ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves; nmax = 2), OneBodyDensityMatrix(s, moves; nbins = 16),
-            CondensateFraction(s, moves), RegionDensityMatrix(s, moves, Cells(6)),
+            ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves; nmax = 2), GreensFunction(s, moves, MomentumGrid(); nmax = 2),
+            OneBodyDensityMatrix(s, moves; nbins = 16), CondensateFraction(s, moves), RegionDensityMatrix(s, moves, Cells(6)),
         )
 end
 

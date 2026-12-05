@@ -1,7 +1,8 @@
 # 0049: GreensFunction averages G(k ≠ 0, t) over regrown worm ends; the uniform mode does not
 
 Status: accepted. Revises the item "Regrowth for `GreensFunction` or `CondensateFraction`"
-that 0047 did not adopt, and extends 0039.
+that 0047 did not adopt, and extends 0039. 0054 applies it to every vector of the momentum
+grid with the same candidates.
 
 ## Context
 

@@ -1142,20 +1142,52 @@ end
 EndCandidates(dim::Int, regrowths::Int) = EndCandidates(zeros(dim, regrowths + 1), zeros(dim, regrowths + 1), ones(regrowths + 1), ones(regrowths + 1))
 
 """
-    GreensFunction(s, moves; nmax = 0, regrowths = 4)
+    AbstractMomenta
+
+The set of momenta k = 2πn/L at which a [`GreensFunction`](@ref) samples:
+[`MomentumShells`](@ref) or [`MomentumGrid`](@ref). The set is closed.
+"""
+abstract type AbstractMomenta end
+
+"""
+    MomentumShells()
+
+The momenta of a [`GreensFunction`](@ref) averaged over each shell of equal |n| of the ball
+|n| ≤ nmax, one value per shell, with the axis |k| = 2π|n|/L. The default, and the right
+choice for an isotropic system, where the vectors of a shell are equivalent and their mean
+has the smaller error.
+"""
+struct MomentumShells <: AbstractMomenta end
+
+"""
+    MomentumGrid()
+
+Every momentum vector of the cube |n_a| ≤ nmax of a [`GreensFunction`](@ref), one value per
+vector, with the axis 2πm/L, m = -nmax..nmax, of one component: the momentum distribution as
+an image. It is the choice for a lattice or any potential that breaks the rotations of the
+box, where vectors of one shell, such as (1, 0) and (0, 1) of a rectangular cell or (5, 0)
+and (4, 3) of a square one, are inequivalent.
+"""
+struct MomentumGrid <: AbstractMomenta end
+
+"""
+    GreensFunction(s, moves, momenta = MomentumShells(); nmax = 0, regrowths = 4)
 
 Matsubara Green's function of the plane waves of the box, G(k, t) = ⟨a_k†(t) a_k(0)⟩ with
-a_k = L^(-d/2) ∫e^{-ik·x} ψ(x) dx, for the momenta k = 2πn/L of the torus with integer vectors
-n, |n| ≤ `nmax`, averaged over each shell of equal |n|, at the imaginary times t = gτ for every
-gap g = 1..m̄ of the worm, m̄ the largest gap of the [`OpenClose`](@ref) among `moves`. The
-default `nmax = 0` is the uniform mode k = 0 alone. A particle is removed at time 0 and
+a_k = L^(-d/2) ∫e^{-ik·x} ψ(x) dx, for the momenta k = 2πn/L of the torus with integer
+vectors n, at the imaginary times t = gτ for every gap g = 1..m̄ of the worm, m̄ the largest
+gap of the [`OpenClose`](@ref) among `moves`. With `momenta` = [`MomentumShells`](@ref)(), the
+default, it is averaged over each shell of equal |n| of the ball |n| ≤ `nmax`; with
+[`MomentumGrid`](@ref)() it is resolved at every vector of the cube |n_a| ≤ `nmax`. The default `nmax = 0` is the
+uniform mode k = 0 alone in either. A particle is removed at time 0 and
 restored at t, and the other N - 1 particles propagate in between; it is -G(k, -t) in the
 convention G(k, t) = -⟨T a_k(t) a_k†(0)⟩. It is estimated from the gap and the head-tail
 displacement h - t of the worm (docs/derivations.md §12.7):
 G(k, gτ) = ⟨[gap = g] cos(k·(h - t))/(C M L^d)⟩/⟨[closed]⟩ over the samples of
 [`measure!`](@ref), which takes them in both sectors, with C the constant of the G-sector
 weight at the sector weight of the measurement. On a torus G(k, t → 0) is the occupation n_k
-of the mode k, its momentum distribution, and for ideal bosons G(k, t) = e^{λk²t} n_k.
+of the mode k, its momentum distribution, and for ideal bosons G(k, t) = e^{λk²t} n_k. The
+estimator is even in k sample by sample, so the grid is symmetric under n → -n.
 
 **End regrowth.** Given the rest of the configuration, the head depends only on the bead
 before it and the tail only on the bead after it. At each sample the estimator draws
@@ -1175,9 +1207,13 @@ the run time; at M = 64 it breaks even at the lowest shell |n| = 1 and wins abov
 with `nmax = 0` nothing is regrown, and `regrowths = 0` keeps the stored ends at every k. With
 regrowths the k = 0 row of `nmax > 0` equals that of `nmax = 0` up to the rounding of the
 normalised weights, 10⁻¹² relative. The draws take the generator of the system, so a chain
-that measures G(k ≠ 0, t) with `regrowths > 0` differs, in its random numbers, from one that
-does not. Each sample costs one complex exponential per axis and candidate, nmax products for
-the other harmonics, and per momentum vector one product over the axes per candidate.
+that measures G(k ≠ 0, t) with `regrowths > 0`, on either set of momenta, differs in its
+random numbers from one that does not. Each sample costs one complex exponential per axis
+and candidate, nmax products for the other harmonics, and per vector of the ball (shells) or
+the cube (grid) one product over the axes per candidate for the head and one for the tail.
+The grid sums over all (2nmax + 1)^d vectors of the cube: as many as the shells in one
+dimension and, at large nmax and every number of candidates, about 4/π (two dimensions) or
+6/π (three) times as many.
 
 In the grand-canonical ensemble ([`GrandCanonical`](@ref)) the same ratio is the average
 Σₙ P(n) Gₙ(k, t) of the canonical Green's functions over the distribution P(n) of the
@@ -1194,32 +1230,34 @@ exact finite-M values that contain this convention.
 
 `nmax` is at most `largest_nmax(dim)`, the largest cut-off whose cube of integer vectors
 |n_a| ≤ nmax holds no more than 10⁴ of them: 4999 in one dimension, 49 in two, 10 in three.
-The shells are enumerated from that cube, and a sample sums over the vectors of the ball. Each
-shell and gap is a point of the error analysis, which keeps 64 block histograms of the
-shells × m̄ points (`HistogramAccumulator`), 512 bytes per point and at most 10⁶ points: in
-one dimension a large `nmax` holds nmax + 1 shells, 2.5 MB per gap at `nmax = 4999`, and
-the constructor throws an `ArgumentError` when the shells and gaps exceed 10⁶ points.
+The shells are enumerated from that cube, and a sample sums over the vectors of the ball or
+the cube. Each row (shell or grid vector) and gap is a point of the error analysis, which
+keeps 64 block histograms of the rows × m̄ points (`HistogramAccumulator`), 512 bytes per
+point and at most 10⁶ points: in one dimension a large `nmax` holds nmax + 1 shells, 2.5 MB
+per gap at `nmax = 4999`, and the grid of 99² vectors at `nmax = 49` in two dimensions takes
+5 MB per gap. The constructor throws an `ArgumentError` naming `nmax` and m̄ when the rows
+and gaps exceed 10⁶ points.
 
 Throws an `ArgumentError` for an `nmax` outside 0..`largest_nmax(dim)` or a negative
 `regrowths`. `moves` must be the
 tuple the estimator is measured with, and `measure!` throws an `ArgumentError` otherwise.
-`distribution(G)` returns the shell momenta |k| and the times gτ as its axes, and G(|k|, gτ)
-with its errors as matrices, one row per shell and one column per time.
+`distribution(G)` returns the momentum axis and the times gτ as its axes, and G(k, gτ) with
+its errors as matrices, one row per shell or grid vector and one column per time.
 """
-struct GreensFunction
+struct GreensFunction{S <: AbstractMomenta}   # S records what the rows of `distribution` are; no field holds it
     worm::OpenClose
     τ::Float64
     L::Float64
     volume::Float64                 # L^d
-    momenta::Matrix{Int}            # d × vectors: the integer vectors n with |n| ≤ nmax
-    shell::Vector{Int}              # vectors: the shell of each, by increasing |n|
-    norms::Vector{Int}              # shells: |n|² of the shell
-    multiplicity::Vector{Int}       # shells: number of vectors in the shell
+    vectors::Matrix{Int}            # d × vectors: the integer vectors n sampled
+    row::Vector{Int}                # vectors: the row of each, its shell or itself
+    multiplicity::Vector{Int}       # rows: number of vectors in the row
+    k::Vector{Float64}              # the momentum axis: |k| per shell, or the k_a of one grid axis
     ends::EndCandidates             # candidates of the head and the tail and their weights
     head_waves::Array{ComplexF64, 3} # (2nmax + 1) × d × candidates buffer: e^{2πi m x_a/L} of the head candidates, m = -nmax..nmax
     tail_waves::Array{ComplexF64, 3} # the same for the tail candidates
-    terms::Vector{Float64}          # shells buffer: Σ over the shell of the regrown cos(k·Δ)
-    profile::HistogramAccumulator   # shells × m̄ points, shell fastest: the shell mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
+    terms::Vector{Float64}          # rows buffer: Σ over the row of the regrown cos(k·Δ)
+    profile::HistogramAccumulator   # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
 end
 
 """
@@ -1229,43 +1267,64 @@ vectors of a sample, holds at most 10⁴ of them, (2nmax + 1)^d ≤ 10⁴.
 """
 largest_nmax(d::Int) = (floor(Int, 1.0e4^(1 / d)) - 1) ÷ 2
 
-function GreensFunction(s::System, moves::Tuple; nmax::Integer = 0, regrowths::Integer = 4)
+function GreensFunction(
+        s::System, moves::Tuple, momenta::AbstractMomenta = MomentumShells(); nmax::Integer = 0, regrowths::Integer = 4,
+    )
     0 <= nmax <= largest_nmax(s.dim) ||
         throw(ArgumentError("nmax must lie in 0..$(largest_nmax(s.dim)) in $(s.dim) dimensions, got $nmax"))
     regrowths >= 0 || throw(ArgumentError("regrowths must be non-negative, got $regrowths"))
     n = Int(nmax)
     worm = worm_move(moves)
-    momenta, shell, norms, multiplicity = momentum_shells(s.dim, n)
+    vectors, row, multiplicity, k = momentum_rows(s.dim, n, s.L, momenta)
+    rows, mbar = length(multiplicity), largest_gap(worm, s)
+    rows * mbar <= MAX_POINTS || throw(
+        ArgumentError(
+            "GreensFunction at nmax = $n has $rows rows of momenta at each of $mbar gaps, more than the $MAX_POINTS points " *
+                "of its histogram; lower nmax or the largest gap of the OpenClose"
+        ),
+    )
     # the uniform mode does not depend on the ends, so it alone needs no candidates
     candidates = n == 0 ? 1 : Int(regrowths) + 1
-    return GreensFunction(
-        worm, s.τ, s.L, s.L^s.dim, momenta, shell, norms, multiplicity, EndCandidates(s.dim, candidates - 1),
-        zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(ComplexF64, 2n + 1, s.dim, candidates),
-        zeros(length(norms)), HistogramAccumulator(length(norms) * largest_gap(worm, s)),
+    return GreensFunction{typeof(momenta)}(
+        worm, s.τ, s.L, s.L^s.dim, vectors, row, multiplicity, k, EndCandidates(s.dim, candidates - 1),
+        zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(rows),
+        HistogramAccumulator(rows * mbar),
     )
 end
 
 """
-The integer vectors n of `d` components with |n| ≤ `nmax` as the columns of a matrix, the
-shell of each, and per shell, in order of increasing |n|, its |n|² and number of vectors.
+The integer vectors n of `d` components that `momenta` samples as the columns of a matrix,
+the row of each, the number of vectors per row, and the momentum axis on the box of side `L`.
+The cube |n_a| ≤ `nmax` is enumerated with the first component fastest. Shells keep the ball
+|n| ≤ `nmax` and give each shell a row, in order of increasing |n|, with the axis |k|; the
+grid keeps the cube and gives each vector its own row, with the axis k_a = 2πm/L,
+m = -nmax..nmax, of every component.
 """
-function momentum_shells(d::Int, nmax::Int)
+function momentum_rows(d::Int, nmax::Int, L::Float64, ::MomentumShells)
     side = 2nmax + 1
-    component(index::Int, a::Int) = mod(div(index, side^(a - 1)), side) - nmax
-    norm2(index::Int) = sum(component(index, a)^2 for a in 1:d)
+    norm2(index::Int) = sum(cube_component(index, a, nmax)^2 for a in 1:d)
     inside = [index for index in 0:(side^d - 1) if norm2(index) <= nmax^2]
-    momenta = [component(index, a) for a in 1:d, index in inside]
+    vectors = [cube_component(index, a, nmax) for a in 1:d, index in inside]
     norms = sort!(unique!(Int[norm2(index) for index in inside]))
-    shell = Int[searchsortedfirst(norms, norm2(index)) for index in inside]
-    multiplicity = Int[count(==(i), shell) for i in eachindex(norms)]
-    return momenta, shell, norms, multiplicity
+    row = Int[searchsortedfirst(norms, norm2(index)) for index in inside]
+    multiplicity = Int[count(==(i), row) for i in eachindex(norms)]
+    return vectors, row, multiplicity, 2π .* sqrt.(norms) ./ L
 end
+
+function momentum_rows(d::Int, nmax::Int, L::Float64, ::MomentumGrid)
+    vectors = [cube_component(index, a, nmax) for a in 1:d, index in 0:((2nmax + 1)^d - 1)]
+    k = [2π * m / L for m in (-nmax):nmax]
+    return vectors, collect(axes(vectors, 2)), ones(Int, size(vectors, 2)), k
+end
+
+"""Component `a` of the vector of the cube |n_a| ≤ `nmax` at the 0-based `index`, the first component fastest."""
+cube_component(index::Int, a::Int, nmax::Int) = mod(div(index, (2nmax + 1)^(a - 1)), 2nmax + 1) - nmax
 
 observes(::GreensFunction, ::Sector.T) = true
 
 function check_observable(o::GreensFunction, s::System)
-    o.τ == s.τ && o.L == s.L && size(o.momenta, 1) == s.dim &&
-        npoints(o.profile) == length(o.norms) * largest_gap(o.worm, s) ||
+    o.τ == s.τ && o.L == s.L && size(o.vectors, 1) == s.dim &&
+        npoints(o.profile) == length(o.multiplicity) * largest_gap(o.worm, s) ||
         throw(ArgumentError("GreensFunction was built for a different time step, box, dimension or largest gap"))
     return nothing
 end
@@ -1279,7 +1338,7 @@ end
 # worm that another OpenClose opened.
 function observe!(o::GreensFunction, s::System)
     if worm_open(s)
-        shell_terms!(o, s)
+        row_terms!(o, s)
         weight = worm_sample_weight(o.worm, s) / o.volume
         offset = (worm_gap(s) - 1) * length(o.terms)
         for i in eachindex(o.terms)
@@ -1293,12 +1352,12 @@ function observe!(o::GreensFunction, s::System)
 end
 
 """
-Fill `o.terms` with the sum over each shell of cos(k·(h - t)), averaged over the end
-candidates. The plane waves have the period L of the box, so the ends need no choice of
-image. Over the candidates, Σᵢⱼ aᵢ bⱼ cos(k·(xᵢ - yⱼ)) is the real part of
+Fill `o.terms` with the sum over each row, a shell or a grid vector, of cos(k·(h - t)),
+averaged over the end candidates. The plane waves have the period L of the box, so the ends
+need no choice of image. Over the candidates, Σᵢⱼ aᵢ bⱼ cos(k·(xᵢ - yⱼ)) is the real part of
 (Σᵢ aᵢ e^{ik·xᵢ})(Σⱼ bⱼ e^{ik·yⱼ})*, a cost linear in the candidates.
 """
-function shell_terms!(o::GreensFunction, s::System)
+function row_terms!(o::GreensFunction, s::System)
     # nmax = 0: the one vector k = 0 has cos = 1 whatever the ends, which are not read
     length(o.terms) == 1 && (o.terms[1] = 1.0; return o.terms)
     n = regrow_ends!(o.ends, s)
@@ -1306,19 +1365,19 @@ function shell_terms!(o::GreensFunction, s::System)
     plane_waves!(o.tail_waves, o.ends.tails, n, o.L)
     nmax = (size(o.head_waves, 1) - 1) ÷ 2
     fill!(o.terms, 0.0)
-    for v in axes(o.momenta, 2)
+    for v in axes(o.vectors, 2)
         head, tail = zero(ComplexF64), zero(ComplexF64)
         for i in 1:n
             zh, zt = complex(o.ends.a[i]), complex(o.ends.b[i])
-            for a in axes(o.momenta, 1)
-                m = o.momenta[a, v] + nmax + 1
+            for a in axes(o.vectors, 1)
+                m = o.vectors[a, v] + nmax + 1
                 zh *= o.head_waves[m, a, i]
                 zt *= o.tail_waves[m, a, i]
             end
             head += zh
             tail += zt
         end
-        o.terms[o.shell[v]] += real(head * conj(tail))
+        o.terms[o.row[v]] += real(head * conj(tail))
     end
     return o.terms
 end
@@ -1345,19 +1404,23 @@ end
 """
     distribution(G::GreensFunction) -> (; axis = (k, t), mean, error)
 
-The momenta |k| = 2π|n|/L of the shells and the imaginary times t = gτ for g = 1..m̄ as the
-axes, and the Green's function G(|k|, t) with the error of each value as matrices, one row per
-shell and one column per time. Each value is a ratio of the G-sector sum to the count of
+The momentum axis k and the imaginary times t = gτ for g = 1..m̄ as the axes, and the
+Green's function with the error of each value as matrices, one row per momentum and one
+column per time, of the same type for both sets of momenta. With [`MomentumShells`](@ref) the
+rows are the shells and k their |k| = 2π|n|/L, so `mean[i, g]` is G(|k_i|, gτ). With
+[`MomentumGrid`](@ref) k holds the 2nmax + 1 values 2πm/L of one
+component (the same along every axis) and the rows are the (2nmax + 1)^d vectors in
+column-major order, so that `reshape(mean, ntuple(_ -> length(k), d)..., :)[i₁, …, i_d, g]`
+is G((k[i₁], …, k[i_d]), gτ). Each value is a ratio of the G-sector sum to the count of
 closed samples. Throws an `ArgumentError` before the first sample of a closed configuration,
 which the normalisation needs.
 """
 function distribution(o::GreensFunction)
     mean, error = estimate(o.profile)
-    shells = length(o.norms)
-    times = npoints(o.profile) ÷ shells
-    k = 2π .* sqrt.(o.norms) ./ o.L
+    rows = length(o.multiplicity)
+    times = npoints(o.profile) ÷ rows
     t = range(o.τ; step = o.τ, length = times)
-    return (; axis = (k, t), mean = reshape(mean, shells, times), error = reshape(error, shells, times))
+    return (; axis = (copy(o.k), t), mean = reshape(mean, rows, times), error = reshape(error, rows, times))
 end
 
 """Volume of the unit ball in `d` dimensions."""

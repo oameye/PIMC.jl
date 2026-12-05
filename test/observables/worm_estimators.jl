@@ -15,18 +15,20 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 """
 Replica matrix of the G-sector estimators of the chains `build(seed)` with the moves
-`moves(s)`: per row G(k, gτ) for the shells of |n| ≤ `nmax` and g = 1..m̄ (shells first),
+`moves(s)`: per row G(k, gτ) for the rows of `momenta` at `nmax` and g = 1..m̄ (momenta first),
 then the condensate fraction and its in-chain error when `condensate`, then n(r) over
 `nbins` bins when `nbins > 0`, and last the in-chain errors of G(k, gτ), in the order of its
 values. G and n(r) regrow `regrowths` candidates of each end.
 """
-function estimator_replicas(build, moves, seeds; nmax = 0, condensate = false, nbins = 0, regrowths = 4, thermalisation = 0, steps = 400_000)
+function estimator_replicas(
+        build, moves, seeds; nmax = 0, momenta = MomentumShells(), condensate = false, nbins = 0, regrowths = 4, thermalisation = 0, steps = 400_000,
+    )
     return replicas(seeds) do seed
         s = build(seed)
         mv = moves(s)
         thermalisation > 0 && thermalise!(s, mv; steps = thermalisation)
         measure!(s, mv, (); steps = 20_000)
-        G = GreensFunction(s, mv; nmax, regrowths)
+        G = GreensFunction(s, mv, momenta; nmax, regrowths)
         observables = condensate ? (G, CondensateFraction(s, mv)) : (G,)
         n = OneBodyDensityMatrix(s, mv; nbins = max(nbins, 1), regrowths)
         nbins > 0 && (observables = (observables..., n))
@@ -125,6 +127,40 @@ PIMC.check_dimension(::CosineRing, dim::Int) = dim == 1 ? nothing : throw(Argume
     G = vec(greens_function_reference(k -> closed[k * M], ℓ -> open[ℓ], N; mbar = M - 1, M, volume = L, nmax = 2, cosine = (ℓ, q) -> moments[ℓ, q]))
     compare("periodic well, N = $N", x[:, 1:(length(G) + 1)], vcat(G, G[1] / N))
     compare_errors("periodic well, N = $N", x, G)
+end
+
+"""V(x) = -depth cos²(πx₁/L): a well along the first axis of the square torus of side L, free along the second."""
+struct CosineSlab <: PIMC.AbstractPotential
+    depth::Float64
+    L::Float64
+end
+PIMC.potential(V::CosineSlab, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.L)^2
+PIMC.virial(V::CosineSlab, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.L * sinpi(2 * x[1] / V.L)
+PIMC.check_dimension(::CosineSlab, dim::Int) = dim == 2 ? nothing : throw(ArgumentError("CosineSlab is two-dimensional"))
+
+# The well breaks the rotations of the square: G at n = (1, 0) across the well and at
+# (0, 1) along the free axis differ, by a third to a factor of two at the gap of one link,
+# and the shell |n| = 1 holds both. The grid resolves every vector of |n_a| ≤ 2; the reference
+# is the product of the moments of the well along the first axis and of the free torus along
+# the second. A potential with the symmetry of the square, as the trap, has one value per orbit
+# of it and cannot tell a row of the grid from its image under the square group.
+@testset "Green's function on the grid |n_a| ≤ 2 of $N bosons in a well along one axis" for (N, base) in ((1, 44_000), (3, 45_000))
+    β, M, L, λ, depth = 1.0, 4, 2.5, 0.5, 2.0
+    τ = β / M
+    @test close_ratio_bound(; L, λ, τ, d = 2, sector_weight = 0.3, mbar = M - 1, vmax = depth) < 100
+    build(seed) = System(CosineSlab(depth, L); N, M, β, L, λ, dim = 2, seed)
+    moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
+    x = estimator_replicas(build, moves, seeds(base); nmax = 2, momenta = MomentumGrid())
+    closed, open, moments = coordinate_chains(y -> -depth * cospi(y / L)^2, τ, L, λ, N * M)
+    G = greens_function_reference(
+        k -> closed[k * M] * free_closed_cycle(k, β, L, λ), ℓ -> open[ℓ] * L, N; mbar = M - 1, M, volume = L^2, d = 2, nmax = 2,
+        cosines = ((ℓ, q) -> moments[ℓ, q], (ℓ, q) -> free_cosine(ℓ, q, τ, L, λ)), rows = momentum_grid_reference(2, 2),
+    )
+    image = reshape(G, 5, 5, :)
+    @test image[4, 3, 1] > 1.3 * image[3, 4, 1]
+    G = vec(G)
+    compare("well along one axis, grid, N = $N", x[:, eachindex(G)], G)
+    compare_errors("well along one axis, grid, N = $N", x, G)
 end
 
 @testset "One-body density matrix of $N free bosons on a ring" for (N, base) in ((1, 28_000), (3, 29_000))
@@ -265,7 +301,9 @@ end
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.G)
     @test_throws ArgumentError measure!(s, moves, (G,); steps = 10)
     to_sector!(s, (OpenClose(2; sector_weight = 0.3), Reshape(2)), Sector.Z)
-    measure!(s, moves, (G, Gk, Gs, n, f); steps = 1_000, every = 1)
+    # the grid of the stored ends, which the bit-identity checks below compare with Gs
+    Gg = GreensFunction(s, moves, MomentumGrid(); nmax = 2, regrowths = 0)
+    measure!(s, moves, (G, Gk, Gs, Gg, n, f); steps = 1_000, every = 1)
     (k, t), values = distribution(G)
     @test k == [0.0] && t ≈ timestep(s) .* (1:4) && size(values) == (1, 4)
     e = distribution(Gk)
@@ -278,6 +316,25 @@ end
     @test es.mean[1, :] == vec(values) && es.error[1, :] == vec(distribution(G).error)
     @test e.mean[1, :] ≈ vec(values) rtol = 1.0e-12
     @test e.error[1, :] ≈ vec(distribution(G).error) rtol = 1.0e-9
+    # the grid resolves every vector of the cube |n_a| ≤ 2, the first component fastest: of the
+    # stored ends, as Gs, its centre is the uniform mode to the bit, it is even in n, and its
+    # mean over a shell is the value of that shell in Gs
+    grid = distribution(Gg)
+    @test grid.axis[1] ≈ 2π / 3 .* (-2:2) && grid.axis[2] == e.axis[2]
+    @test size(grid.mean) == size(grid.error) == (25, 4)
+    image = reshape(grid.mean, 5, 5, :)
+    @test image[3, 3, :] == vec(values) && reshape(grid.error, 5, 5, :)[3, 3, :] == vec(distribution(G).error)
+    @test image ≈ image[end:-1:1, end:-1:1, :]
+    @test (image[4, 3, :] .+ image[2, 3, :] .+ image[3, 4, :] .+ image[3, 2, :]) ./ 4 ≈ es.mean[2, :]
+    @test (image[5, 3, :] .+ image[1, 3, :] .+ image[3, 5, :] .+ image[3, 1, :]) ./ 4 ≈ es.mean[4, :]
+    # the shells are the default set of momenta, and the set is a parameter of the type
+    @test Gk isa GreensFunction{MomentumShells} && Gg isa GreensFunction{MomentumGrid}
+    @test typeof(distribution(Gk)) == typeof(grid)
+    @test GreensFunction(s, moves, MomentumGrid(); nmax = 49) isa GreensFunction
+    @test_throws ArgumentError GreensFunction(s, moves, MomentumGrid(); nmax = 50)
+    # 99² vectors at 103 gaps exceed the 10⁶ points of the histogram, and the error names the cut-off
+    long = System(NoPotential(); N = 1, M = 104, β = 1.0, L = 3.0, dim = 2, seed = 1)
+    @test_throws "nmax = 49" GreensFunction(long, (OpenClose(103; sector_weight = 0.3), Reshape(2)), MomentumGrid(); nmax = 49)
     @test length(distribution(n).axis) == 50
     @test estimate(f).mean > 0
 end

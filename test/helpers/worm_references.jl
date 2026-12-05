@@ -187,23 +187,35 @@ function momentum_shells_reference(d, nmax)
 end
 
 """
-Green's function `G[i, g]` of the plane waves k = 2πn/L of the torus, averaged over the shells
-i of `momentum_shells_reference(d, nmax)`, at the times gτ, g = 1..`mbar`, of `N` ideal
-bosons, in the layout of `distribution(GreensFunction(s, moves; nmax)).mean`. For a potential
-that is a sum over the coordinates and even in each, the head-tail displacement of an open
-chain of ℓ links is a product over the axes of one-coordinate chains whose sine moments
-vanish, so ⟨cos(k·(h - t))⟩ = Π_a c_{|n_a|}^{(ℓ)}, with `cosine(ℓ, q)` the moment
-⟨cos(2πq(h_a - t_a)/L)⟩ of one coordinate (c₀ = 1), and
+Integer vectors of `d` components with |n_a| ≤ `nmax`, each its own row, with the first
+component fastest: the rows of `GreensFunction(s, moves, MomentumGrid(); nmax)`.
+"""
+function momentum_grid_reference(d, nmax)
+    return vec([[collect(Tuple(i))] for i in CartesianIndices(ntuple(_ -> (-nmax):nmax, d))])
+end
 
-    G(k, gτ) = Σ_k′ W_k′(g) Z_{N-k′} Π_a c_{|n_a|}^{(k′M-g)} / (Z_N L^d).
+"""
+Green's function `G[i, g]` of the plane waves k = 2πn/L of the torus, averaged over the
+vectors of each row i of `rows` (by default the shells of `momentum_shells_reference(d, nmax)`;
+`momentum_grid_reference(d, nmax)` for the grid), at the times gτ, g = 1..`mbar`, of `N` ideal
+bosons, in the layout of `distribution(GreensFunction(s, moves, momenta; nmax)).mean`. For a
+potential that is a sum over the coordinates and even in each, the head-tail displacement of
+an open chain of ℓ links is a product over the axes of one-coordinate chains whose sine
+moments vanish, so ⟨cos(k·(h - t))⟩ = Π_a c_{a,|n_a|}^{(ℓ)}, with `cosines[a](ℓ, q)` the moment
+⟨cos(2πq(h_a - t_a)/L)⟩ of coordinate a (c₀ = 1), the same `cosine` along every axis unless
+given, and
+
+    G(k, gτ) = Σ_k′ W_k′(g) Z_{N-k′} Π_a c_{a,|n_a|}^{(k′M-g)} / (Z_N L^d).
 
 At the default `nmax = 0` it is the uniform mode alone, and `cosine` is never called.
 """
-function greens_function_reference(z, open, N; mbar, M, volume, d = 1, nmax = 0, cosine = (ℓ, q) -> 1.0)
+function greens_function_reference(
+        z, open, N; mbar, M, volume, d = 1, nmax = 0, cosine = (ℓ, q) -> 1.0, cosines = ntuple(_ -> cosine, d),
+        rows = momentum_shells_reference(d, nmax),
+    )
     W = g_configuration_weights(z, open, N; mbar, M)
-    shells = momentum_shells_reference(d, nmax)
-    moment(n, ℓ) = prod(q == 0 ? 1.0 : cosine(ℓ, abs(q)) for q in n)
-    return [sum(W[g, k] * sum(moment(n, k * M - g) for n in shell) / length(shell) for k in 1:N) / volume for shell in shells, g in 1:mbar]
+    moment(n, ℓ) = prod(n[a] == 0 ? 1.0 : cosines[a](ℓ, abs(n[a])) for a in eachindex(n))
+    return [sum(W[g, k] * sum(moment(n, k * M - g) for n in row) / length(row) for k in 1:N) / volume for row in rows, g in 1:mbar]
 end
 
 """Green's function of the unit trap on the torus at the shells of |n| ≤ `nmax` and the gaps 1..`mbar`, as `greens_function_reference`."""

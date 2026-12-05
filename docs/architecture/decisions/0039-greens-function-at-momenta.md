@@ -51,9 +51,9 @@ head-tail displacement of every open sample, and the k = 0 profile is its first 
 - **A separate `MomentumDistribution` observable** at the gap of one link. It would be the
   first column of the same matrix and a second implementation of the same estimator.
 - **Every vector n separately.** For a lattice or a rotation-breaking potential the
-  directions differ; the shell mean is still a well-defined quantity there, and a resolved
-  set of vectors can be added as a keyword if a use needs it. It would multiply the output by
-  the multiplicity of each shell and give an output whose index the user must decode.
+  directions differ, but the shell mean is still a well-defined quantity there, and for an
+  isotropic system it is the quantity of interest. The resolved grid is the alternative of
+  0054, chosen by the type `MomentumGrid`.
 - **G(k) from the n(r) histogram by a Fourier-Bessel transform.** It would hold only the gap
   of one link and carry the binning error of the histogram.
 - **A flat vector from `distribution`**, as `Density` returns. The caller would decode the
