@@ -156,6 +156,23 @@ end
     @test_throws ArgumentError PIMC.prepare_interaction(U, 3, 2τ, λ)
 end
 
+# Free closed paths of a degenerate gas are wider than the spacing and overlap a core of
+# comparable size with certainty; straight worldlines at random points place it.
+@testset "A dense degenerate hard-sphere gas starts, N = $N, na³ = 0.1, β = $β" for (N, β, M) in ((64, 1.0, 10), (128, 4.0, 40))
+    a = 0.5
+    U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(a); rmax = 1.5, ngrid = 24, nangle = 12, nsquare = 6), 3, τ, λ)
+    s = System(NoPotential(), U; N, M, β, L = (N * a^3 / 0.1)^(1 / 3), λ, dim = 3, seed = 1)
+    @test PIMC.check_invariants(s)
+    thermalise!(s, canonical_moves(s); steps = 200)
+    @test PIMC.check_invariants(s)
+end
+
+@testset "A start of zero weight throws" begin
+    # eight spheres of diameter 2 do not fit in an extent of half a diameter
+    big = PairPotentialInteraction(HardCorePotential(2.0); rmax = 3.0, ngrid = 12, nangle = 8, nsquare = 4)
+    @test_throws ArgumentError System(NoPotential(), big; N = 8, M = 8, β = 1.0, L = 16.0, λ, dim = 3, seed = 1, initial_extent = 0.5)
+end
+
 # A physical check that does not compare with the package's own action: two hard spheres
 # (disks in two dimensions) in a trap. The s-wave levels of the relative transfer matrix with
 # the squared action and the primitive trap action converge as τ² to the exact levels, so the

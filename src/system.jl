@@ -142,10 +142,11 @@ bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
 is the identity permutation with free closed paths started at uniform random points in
-[-initial_extent, initial_extent)^dim. A worldline that has a pair link of zero weight (a bead
-inside a hard core) is redrawn. In one dimension, when the interaction forbids crossing
-([`HardRodInteraction`](@ref)), the worldlines instead start
-straight, each at one point, in order at spacing 2 initial_extent/N. A start that keeps a
+[-initial_extent, initial_extent)^dim. An interaction with a core (a pair link of zero
+weight, such as a bead inside a hard sphere) instead starts every worldline straight, at one
+uniform random point, and redraws a worldline that has a pair link of zero weight. In one
+dimension, when the interaction forbids crossing ([`HardRodInteraction`](@ref)), the straight
+worldlines start in order at spacing 2 initial_extent/N. A start that keeps a
 pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
 `ArgumentError`. By
 default `initial_extent` is three thermal cloud sizes of the potential
@@ -490,8 +491,11 @@ end
 # throws if one has a pair link of zero weight. In one dimension, when the pair action gives
 # a link through contact zero weight, every worldline is straight at one point, in order
 # along the line, which no link of another crosses at any density, where free paths of a
-# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise a
-# free closed path from a uniform random point in the extent is redrawn until it fits.
+# degenerate gas cross with certainty; a finite core can still make it fail. Otherwise, with
+# a core, every worldline is straight at a uniform random point in the extent, redrawn until
+# it fits: free paths of a degenerate gas are wider than the spacing and overlap a core of
+# comparable size with certainty, straight ones only where their points do (docs/derivations.md
+# §20). Without a core every worldline is a free closed path from a uniform random point.
 function place_paths!(s::System, extent::Float64)
     ordered = forbids_crossing(s)
     core = has_core(s)
@@ -505,7 +509,7 @@ function place_paths!(s::System, extent::Float64)
                     loop[d, 1] = extent * (2 * rand(s.rng) - 1)
                     loop[d, s.M + 1] = loop[d, 1]
                 end
-                levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
+                core ? (loop .= view(loop, :, 1)) : levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
             core && has_forbidden_link(s, loop, p) || break
             if ordered
