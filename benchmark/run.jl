@@ -1,13 +1,15 @@
-# Run the suite, print the minimum time, memory and allocations of every benchmark, and save
-# the minimum estimates. Without an argument the results go to benchmark/results/ under the
-# time and commit of the run, and the table also shows the ratio to the previous saved run, so
-# local changes are compared run to run. With an output path (the benchmark tracker) only
-# that file is written.
+# Run the suite with its Efficiency group, print the minimum time, memory and allocations of
+# every benchmark, and save the minimum estimates. Without an argument the results go to
+# benchmark/results/ under the time and commit of the run, and the table also shows the ratio
+# to the previous saved run, so local changes are compared run to run. With an output path
+# (the benchmark tracker) only that file is written.
 # Usage: julia --project=benchmark benchmark/run.jl [output.json]
 using BenchmarkTools: BenchmarkTools, allocs, leaves, memory, prettymemory, prettytime, ratio, tune!
 using Dates: format, now
 
 include(joinpath(@__DIR__, "benchmarks.jl"))
+include(joinpath(@__DIR__, "efficiency.jl"))
+benchmark_efficiency!(SUITE)
 
 const RESULTS = joinpath(@__DIR__, "results")
 

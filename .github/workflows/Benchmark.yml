@@ -4,7 +4,9 @@ name: Benchmark
 # API is still compared with its base. A benchmark is compared by name, so one that a PR
 # renames or adds has no base value in that PR's table. Comparing against the base, not the
 # default branch, keeps stacked PRs comparable. Report only; it never fails a PR. It runs when
-# the package, the benchmarks or the workloads change; nothing else can move a timing.
+# the package, the benchmarks or the workloads change; nothing else can move a timing. The
+# Efficiency group is not in benchmark/benchmarks.jl and runs on main only
+# (BenchmarkTracking.yml).
 on:
   pull_request:
     paths:

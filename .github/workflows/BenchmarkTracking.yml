@@ -2,7 +2,8 @@ name: Benchmark tracking
 # Every commit on main that changes the package, the benchmarks or the workloads gets one
 # point in benchmark/data.js on the gh-pages branch, served as a chart per benchmark at
 # https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with their own base
-# by Benchmark.yml instead, so stacked PRs and API changes stay comparable.
+# by Benchmark.yml instead, so stacked PRs and API changes stay comparable. Only this
+# workflow runs the Efficiency group (benchmark/run.jl adds it).
 # Report only: an alert comments on the commit and never fails the run.
 #
 # A push starts one run for its newest commit only, and a merged stack is one push of

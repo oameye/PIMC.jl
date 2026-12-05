@@ -2,14 +2,12 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 
 const EFFICIENCY_SEEDS = (1234, 1235, 1236)
 
-# The relative error, in percent, each workload's energy and each grand-canonical system's ⟨N⟩
-# is brought to: 1 % unless listed. The energy of grand_canonical_lattice_N2_M8 fluctuates
-# with N, which runs from 0 to 8, so 1 % is beyond the step limit; 3 % costs about what 1 %
-# costs the other workloads. The three seeds of the dense contact cloud take about 6 s to
-# bring ⟨N⟩ to 1 % and about 2 s to 2 %, where the 200 effective samples rather than the
-# error bound the run.
-const EFFICIENCY_TARGETS = (; grand_canonical_lattice_N2_M8 = 3, contact_cloud = 2)
-efficiency_target(name::Symbol) = get(EFFICIENCY_TARGETS, name, 1)
+# The relative error, in percent, to which each workload's energy is brought: 1 % unless a
+# method below says otherwise. The energy of grand_canonical_lattice_N2_M8 fluctuates with N,
+# which runs from 0 to 8, so 1 % is beyond the step limit; 3 % costs about what 1 % costs the
+# other workloads.
+energy_target(build) = 1
+energy_target(::typeof(grand_canonical_lattice_N2_M8)) = 3
 
 # The energy or the particle number to a relative error of `percent`, resting on at least 200
 # effective samples, above which the error is calibrated.
@@ -33,17 +31,16 @@ function converge_all!(chains; percent, chunk::Int, steps::Int)
     return chains
 end
 
-# Thermalisation steps of the setup under the default move sets, which is not timed: their
+# Thermalisation steps under the default move sets, taken once when the suite is built: their
 # move sizes have settled by then on every workload (16 seeds; lattice_N16_M100, the slowest,
 # reaches its tuned Displace step of about 0.3 and Reshape window of about 94 of 99 slices
 # after 3·10⁵ steps).
 const EFFICIENCY_THERMALISATION = 300_000
 
-# One chain per seed: the system `system(seed)`, thermalised for `thermalise` steps under
-# `moves(s)`, with the observable `observable(s)` to converge.
-function efficiency_setup(system, moves, observable; thermalise::Int)
-    return map(EFFICIENCY_SEEDS) do seed
-        s = system(seed)
+# One chain per system, one system per seed: the system thermalised for `thermalise` steps
+# under `moves(s)`, with the observable `observable(s)` to converge.
+function efficiency_chains(systems, moves, observable; thermalise::Int)
+    return map(systems) do s
         m = moves(s)
         thermalise!(s, m; steps = thermalise)
         (s, m, observable(s))
@@ -52,25 +49,26 @@ end
 
 samples_worm(moves) = any(m -> m isa OpenClose, moves)
 
-# Efficiency / Energy to <target> % / <workload>: time for the default move set to bring the
-# energy of the workload's system to its target from a thermalised start, summed over the
-# seeds. A workload built with worm moves runs `worm_moves` under its own scenario, the others
-# `canonical_moves`. Efficiency / Particle number to <target> % / <system>: the same for ⟨N⟩
-# of a grand-canonical system.
+# Efficiency / Energy / <workload>: time for the default move set to bring the energy of the
+# workload's system to its target from a thermalised start, summed over the seeds. A workload
+# built with worm moves runs `worm_moves` under "Energy, worm moves", the others
+# `canonical_moves`. Efficiency / Particle number / <system>: the same for ⟨N⟩ of a
+# grand-canonical system. The chains are thermalised once, here, and every sample runs copies
+# of them, so the untimed setup is a copy. The trajectory is seeded, so its step count is the
+# same on every run and one sample measures it: further samples would only add timer noise.
 function benchmark_efficiency!(SUITE::BenchmarkGroup)
     for (name, build) in pairs(WORKLOADS)
-        percent = efficiency_target(name)
-        worm = samples_worm(build()[2])
-        scenario = worm ? "Energy to $percent %, worm moves" : "Energy to $percent %"
-        default_moves = worm ? worm_moves : canonical_moves
-        system = seed -> first(build(; seed))
-        SUITE["Efficiency"][scenario][string(name)] = @benchmarkable converge_all!(x; percent = $percent, chunk = 5_000, steps = 10_000_000) setup =
-            (x = efficiency_setup($system, $default_moves, ThermodynamicEnergy; thermalise = EFFICIENCY_THERMALISATION)) evals = 1 samples = 3 seconds = 30
+        built = map(seed -> build(; seed), EFFICIENCY_SEEDS)
+        worm = samples_worm(first(built)[2])
+        scenario = worm ? "Energy, worm moves" : "Energy"
+        chains = efficiency_chains(map(first, built), worm ? worm_moves : canonical_moves, ThermodynamicEnergy; thermalise = EFFICIENCY_THERMALISATION)
+        SUITE["Efficiency"][scenario][string(name)] = @benchmarkable converge_all!(x; percent = $(energy_target(build)), chunk = 5_000, steps = 10_000_000) setup =
+            (x = deepcopy($chains)) evals = 1 samples = 1
     end
-    for (name, (label, system, thermalise, chunk)) in pairs(PARTICLE_NUMBER_SYSTEMS)
-        percent = efficiency_target(name)
-        SUITE["Efficiency"]["Particle number to $percent %"][label] = @benchmarkable converge_all!(x; percent = $percent, chunk = $chunk, steps = 100_000_000) setup =
-            (x = efficiency_setup($system, insert_moves, ParticleNumber; thermalise = $thermalise)) evals = 1 samples = 3 seconds = 30
+    for (; label, system, thermalise, chunk, percent) in PARTICLE_NUMBER_SYSTEMS
+        chains = efficiency_chains(map(system, EFFICIENCY_SEEDS), insert_moves, ParticleNumber; thermalise)
+        SUITE["Efficiency"]["Particle number"][label] = @benchmarkable converge_all!(x; percent = $percent, chunk = $chunk, steps = 100_000_000) setup =
+            (x = deepcopy($chains)) evals = 1 samples = 1
     end
     return SUITE
 end
@@ -91,9 +89,11 @@ contact_cloud(seed) = System(
     ensemble = GrandCanonical(3.0; capacity = 64),
 )
 
-# The grand-canonical systems whose ⟨N⟩ is converged: name => (parameter label, system of a
-# seed, thermalisation steps, steps per convergence check).
-const PARTICLE_NUMBER_SYSTEMS = (;
-    small_trapped_cloud = ("trap, small cloud, d = 2, L = 40", small_trapped_cloud, 50_000, 50_000),
-    contact_cloud = ("trap, contact cloud, d = 2, L = 16, ⟨N⟩ = 12", contact_cloud, 150_000, 20_000),
+# The grand-canonical systems whose ⟨N⟩ is converged: the parameter label, the system of a
+# seed, the thermalisation steps, the steps per convergence check and the relative error in
+# percent. The three seeds of the dense contact cloud take about 6 s to bring ⟨N⟩ to 1 % and
+# about 2 s to 2 %, where the 200 effective samples rather than the error bound the run.
+const PARTICLE_NUMBER_SYSTEMS = (
+    (; label = "trap, small cloud, d = 2, L = 40", system = small_trapped_cloud, thermalise = 50_000, chunk = 50_000, percent = 1),
+    (; label = "trap, contact cloud, d = 2, L = 16, ⟨N⟩ = 12", system = contact_cloud, thermalise = 150_000, chunk = 20_000, percent = 2),
 )
