@@ -86,19 +86,12 @@ function accepted_observables(s, moves)
     return Tuple(accepted)
 end
 
-# Every combination of potential, interaction and action that `System` accepts, with the
-# default move sets. The box of 8 holds four periods of the lattice, six cloud sizes of the
-# trap on each side and twice the range of the contact and the pair-potential tables (coarse
-# tables of the helium potential, which is a potential like any other here, and of a hard core).
+# Every combination of potential, interaction (`INTERACTIONS`, each in its dimensions) and
+# action that `System` accepts, with the default move sets. The box of 8 holds four periods of
+# the lattice, six cloud sizes of the trap on each side and twice the range of the contact and
+# the pair-potential tables (the helium potential is a potential like any other here).
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-squared = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4)
-cored = PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 12, nangle = 8, nsquare = 4)
-interactions = (
-    NoInteraction(), HarmonicInteraction(0.5), ContactInteraction(1.0; rmax = 1.5, ngrid = 16), LiebLinigerInteraction(2.0), HardRodInteraction(0.3), InverseSquareInteraction(1.0),
-    squared, cored,
-)
-for V in potentials, U in interactions, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
-    dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
+for V in potentials, (U, dim) in INTERACTIONS, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
     s = try
         System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3)
     catch e
@@ -111,8 +104,7 @@ end
 
 # The grand-canonical ensemble on every combination that `System` accepts, with the worm moves,
 # which it needs.
-for V in potentials, U in interactions, action in (Primitive(), TakahashiImada())
-    dim = U isa Union{LiebLinigerInteraction, HardRodInteraction} ? 1 : 2
+for V in potentials, (U, dim) in INTERACTIONS, action in (Primitive(), TakahashiImada())
     s = try
         System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
     catch e
@@ -145,11 +137,10 @@ end
 PIMC.scaled_besseli(1.3, 2.0)
 pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 pair_potential(HardCorePotential(0.3), 0.5), core_radius(HardCorePotential(0.3))
-for U in (
-        NoInteraction(), HarmonicInteraction(2.0), prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2, 0.1, 0.5), LiebLinigerInteraction(2.0),
-        HardRodInteraction(0.3), prepare_interaction(InverseSquareInteraction(1.0), 2, 0.1, 0.5), prepare_interaction(squared, 2, 0.1, 0.5),
-        prepare_interaction(cored, 3, 0.1, 0.5),
-    )
+for (specified, dim) in INTERACTIONS
+    interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
+    U = prepare_interaction(specified, dim, 0.1, 0.5)
+    prepare_interaction(U, dim, 0.1, 0.5)
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
     interaction_range(U), is_exact_propagator(U)
@@ -169,15 +160,6 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1
         has_hessian(V) && hessian!(H, V, bead)
     end
 end
-for (U, dim) in (
-        (NoInteraction(), 2), (HarmonicInteraction(2.0), 2), (ContactInteraction(1.0; rmax = 3.0, ngrid = 16), 2), (LiebLinigerInteraction(2.0), 1),
-        (HardRodInteraction(0.3), 1), (InverseSquareInteraction(1.0), 3), (squared, 3), (cored, 3),
-    )
-    prepared = prepare_interaction(U, dim, 0.1, 0.5)
-    prepare_interaction(prepared, dim, 0.1, 0.5)
-    interaction_range(U), is_exact_propagator(U), has_virial(U)
-end
-
 bridge = zeros(2, 9)
 levy_bridge!(Xoshiro(1), bridge, 8.0, 0.1, 0.5)
 torus_log_propagator(view(bridge, :, 1), view(bridge, :, 9), 8.0, 0.5, 0.8)
