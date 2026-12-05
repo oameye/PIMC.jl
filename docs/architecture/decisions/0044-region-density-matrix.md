@@ -1,6 +1,6 @@
 # 0044: The one-body density matrix between regions, and the Penrose-Onsager fraction
 
-Status: proposed. Extends 0031 (G-sector estimators) within 0040 (new G-sector quantities are built-ins); uses the batch means of 0042.
+Status: accepted. Extends 0031 (G-sector estimators) within 0040 (new G-sector quantities are built-ins); uses the batch means of 0042.
 
 ## Context
 
