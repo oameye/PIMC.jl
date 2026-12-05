@@ -10,6 +10,7 @@ potentials = [
     NoPotential(), HarmonicTrap(1.3),
     (OpticalLattice(2.0, lattice; scale = 0.5) for lattice in (lattice_angles(1), lattice_angles(25), lattice_angles(65)))...,
     OpticalLattice(2.0, [2π * k / 3 for k in 0:2]; scale = 0.5),   # no beam at -k: the full sum
+    StandingWaves([2.5 => [π, 0], 2.5 => [0, π], 2.5 => π * 12 / 17 .* [1, 1], 2.5 => π * 12 / 17 .* [1, -1]]),
 ]
 # Interactions as specified (`INTERACTIONS` of the shared workloads), and as a system with
 # τ = 0.1, λ = 0.5 evaluates them in each of their dimensions.

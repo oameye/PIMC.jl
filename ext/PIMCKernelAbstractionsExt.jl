@@ -11,7 +11,7 @@ using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chain
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
     PrimitivePairInteraction, RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction,
-    ScaledInteraction, StructureFactor, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
+    ScaledInteraction, StandingWaves, StructureFactor, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
     WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
@@ -20,6 +20,7 @@ Adapt.@adapt_structure PIMC.CheckerboardState
 Adapt.@adapt_structure PIMC.TemperingState
 Adapt.@adapt_structure PIMC.CellList
 Adapt.@adapt_structure OpticalLattice
+Adapt.@adapt_structure StandingWaves
 Adapt.@adapt_structure ContactPropagator
 Adapt.@adapt_structure PairPotentialPropagator
 Adapt.@adapt_structure ScaledInteraction

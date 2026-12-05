@@ -219,7 +219,7 @@ end
 
 # The box of 8 holds four periods of the lattice, six cloud sizes of the trap on each side and
 # twice the range of the contact and the pair-potential tables.
-potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
+potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5), StandingWaves(4.0, [0.0, π / 2]; spacing = 2.0))
 actions = (Primitive(), TakahashiImada(), Chin())
 modes = ((Canonical(), canonical_moves), (Canonical(), worm_moves), (GrandCanonical(0.5; capacity = 4), worm_moves))
 cover_system(V, U, dim, action, ensemble) = System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, ensemble, seed = 3)
@@ -260,7 +260,7 @@ OpticalLattice(4.0, [2π, 0.0, -2π], [0.0, 2π, 0.0])
 
 # The extension interface: what a user potential or interaction implements, on the shipped ones.
 x, g, H = [0.3, -0.2], zeros(2), zeros(2, 2)
-for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
+for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]), StandingWaves(4.0, (0:3) .* (π / 4)))
     potential(V, x), virial(V, x), is_confining(V), is_rotation_invariant(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
     has_gradient(V) && potential_and_gradient!(g, V, x)
     has_hessian(V) && hessian!(H, V, x)
@@ -304,7 +304,7 @@ end
 # and a column of a matrix or of a three-dimensional array of its own.
 held = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 5)
 beads, column = zeros(2, 8, 2), zeros(2, 9)
-for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1)))
+for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1)), StandingWaves(4.0, [0.0, π / 2]))
     potential(V, view(positions(held), :, 1, 1))
     for bead in (view(beads, :, 1, 1), view(column, :, 1))
         potential(V, bead), virial(V, bead)
