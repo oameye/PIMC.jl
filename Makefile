@@ -58,7 +58,7 @@ trim-exe: ## Build examples/trim/main.jl with juliac --trim=safe and run it
 	./build/trim/bin/pimc_trim
 
 benchmark: ## Run the benchmarks, save them under benchmark/results/ and compare with the previous run
-	$(JULIA) --project=benchmark benchmark/run.jl
+	$(JULIA) --project=benchmark --threads=auto --gcthreads=1 benchmark/run.jl
 
 format: ## Format sources, tests, benchmarks, workloads and examples with Runic
 	$(JULIA) --project=@runic -e 'using Pkg; Pkg.add(name="Runic", version="$(RUNIC_VERSION)")' >/dev/null

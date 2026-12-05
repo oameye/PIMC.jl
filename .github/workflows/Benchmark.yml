@@ -1,12 +1,13 @@
 name: Benchmark
-# AirspeedVelocity benchmarks the PR's base and head and writes the table to the job
-# summary. Each revision runs its own benchmark/benchmarks.jl, so a PR that changes the public
-# API is still compared with its base. A benchmark is compared by name, so one that a PR
-# renames or adds has no base value in that PR's table. Comparing against the base, not the
-# default branch, keeps stacked PRs comparable. Report only; it never fails a PR. It runs when
-# the package, the benchmarks or the workloads change; nothing else can move a timing. The
-# Efficiency group is not in benchmark/benchmarks.jl and runs on main only
-# (BenchmarkTracking.yml).
+# Runs the benchmark suite on the PR's base and head, one after the other on the same runner,
+# and writes the comparison to the job summary. Both revisions run through the head's
+# benchmark/run.jl and its benchmark/Project.toml with the flags of the tracker
+# (BenchmarkTracking.yml), so the two runs differ in the package and the suite only; each
+# revision keeps its own benchmarks.jl and workloads, so a PR that changes the public API is
+# still compared with its base. A benchmark is compared by name, so one that a PR renames or
+# adds has no base value in that PR's table. Comparing against the base, not the default
+# branch, keeps stacked PRs comparable. Report only; it never fails a PR. It runs when the
+# package, the benchmarks or the workloads change; nothing else can move a timing.
 on:
   pull_request:
     paths:
@@ -22,24 +23,25 @@ jobs:
   benchmark:
     runs-on: ubuntu-latest
     continue-on-error: true
-    env:
-      BASE: ${{ github.event.pull_request.base.sha }}
-      HEAD: ${{ github.event.pull_request.head.sha }}
-      URL: ${{ github.event.repository.clone_url }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
-      - name: Install AirspeedVelocity
+      - name: Benchmark base and head through the head's runner
         run: |
-          julia -e 'ENV["JULIA_PKG_PRECOMPILE_AUTO"] = 0; using Pkg; Pkg.add(name = "AirspeedVelocity", version = "0.6")'
-          julia -e 'import Pkg; Pkg.build("AirspeedVelocity")'
-          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
-      - name: Benchmark base and head, each with its own script
-        run: |
-          mkdir -p "$RUNNER_TEMP/results"
-          for rev in "$BASE" "$HEAD"; do
-            benchpkg PIMC --url="$URL" --rev="$rev" --bench-on="$rev" --output-dir="$RUNNER_TEMP/results"
+          cp head/benchmark/Project.toml base/benchmark/Project.toml
+          for rev in base head; do
+            julia --project=$rev/benchmark -e 'using Pkg; Pkg.instantiate()'
+            julia --project=$rev/benchmark --threads=auto --gcthreads=1 head/benchmark/run.jl "$RUNNER_TEMP/$rev.json"
           done
-          benchpkgtable PIMC --rev="$BASE,$HEAD" --input-dir="$RUNNER_TEMP/results" --mode=time,memory --ratio >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare
+        run: julia --project=head/benchmark head/benchmark/compare.jl "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" >> "$GITHUB_STEP_SUMMARY"
