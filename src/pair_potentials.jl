@@ -482,7 +482,7 @@ function squared_pair_action(U::PairPotentialInteraction, dim::Int, σ::Float64,
     # the rise overshoots to any value (+124 for a Lennard-Jones table of step 0.25).
     line && return v, dv
     for j in [2:ngrid; 1], k in axes(v, 1)
-        if any(i -> v[k, i, j] == ACTION_FLOOR, 2:5)
+        if ACTION_FLOOR in view(v, k, 2:5, j)
             v[k, 1, j] = v[k, j, 1] = ACTION_FLOOR
             dv[k, 1, j] = dv[k, j, 1] = 0.0
         else
