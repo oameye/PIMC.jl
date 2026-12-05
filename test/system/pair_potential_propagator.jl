@@ -234,4 +234,8 @@ end
     # and the error names the length the core takes, as for rods
     crowded = @test_throws ArgumentError System(NoPotential(), core(0.5, 1.0); N = 8, M = 10, β = 1.0, L = 3.6, dim = 1, λ, seed = 1)
     @test occursin("rods of length 0.5", sprint(showerror, crowded.value))
+    # in three dimensions the bound is on L alone: L - 2a = 1.6 is below 8√σ, and L just
+    # above it is accepted
+    @test_throws ArgumentError System(NoPotential(), core(0.5, 1.2); N = 2, M = 10, β = 1.0, L = 2.5, dim = 3, λ, seed = 1)
+    @test System(NoPotential(), core(0.5, 1.2); N = 2, M = 10, β = 1.0, L = 2.6, dim = 3, λ, seed = 1) isa System
 end
