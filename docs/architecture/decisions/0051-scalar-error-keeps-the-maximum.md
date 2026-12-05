@@ -77,7 +77,7 @@ What the measurements show:
 
 (iv) **Unconverged runs are untouched by the plateau candidates.** With no plateau they fall back to the top level and report the error and n_eff of the maximum (identical pulls at 5 R and on the rare-`Permute` chains). The maximum over k ≥ 64 makes them far worse (pull variance 14 to 27 at 5 R) and lifts their n_eff above 64, so ADR 0024's signal would no longer separate them.
 
-(v) **The low mean square of the combined pull test is only partly the maximum.** At its most conservative in the tables above the maximum gives a pull variance of 0.88, and on the suite's runs of 3·10⁴ to 10⁵ effective samples 0.84 (ADR 0036), so it cannot explain the 0.56 over 87 pulls in CI (main at 249afe6, run 47294658582; 2.9 standard errors below 1) alone. ADR 0036 ("Measured on the suite") splits it: the suite's comparisons rest on a median of 3·10⁴ effective samples, where the maximum gives 0.91 over other seeds, and the fixed seeds are a low draw of that statistic.
+(v) **The low mean square of the combined pull test is only partly the maximum.** At its most conservative in the tables above the maximum gives a pull variance of 0.88, and on the suite's runs of 3·10⁴ to 10⁵ effective samples 0.84 (ADR 0036), so it cannot explain the 0.56 over 87 pulls in CI (run 47294658582 on main; 2.9 standard errors below 1) alone. ADR 0036 ("Measured on the suite") splits it: the suite's comparisons rest on a median of 3·10⁴ effective samples, where the maximum gives 0.91 over other seeds, and the fixed seeds are a low draw of that statistic.
 
 ## Decision
 
