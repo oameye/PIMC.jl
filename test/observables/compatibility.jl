@@ -26,6 +26,13 @@ end
     @test_throws ArgumentError measure!(c, (Displace(1.0),), (VirialEnergy(s),); steps = 10)
 end
 
+@testset "VirialEnergy requires a pair virial at construction" begin
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
+    @test VirialEnergy(s) isa VirialEnergy
+    c = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 1.0, ngrid = 16); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
+    @test_throws ArgumentError VirialEnergy(c)
+end
+
 @testset "A direct observe! on a mismatched system cannot write out of bounds" begin
     d = Density(system(); nbins = 4)
     s3 = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 12.0, dim = 3, seed = 1, initial_extent = 2.0)
