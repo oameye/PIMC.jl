@@ -1,6 +1,7 @@
 [deps]
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
 
 [sources]
@@ -9,3 +10,4 @@ PIMC = {path = ".."}
 [compat]
 BenchmarkTools = "1"
 Dates = "1.11"
+JSON = "0.21, 1"

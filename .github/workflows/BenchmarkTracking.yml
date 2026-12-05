@@ -1,9 +1,11 @@
 name: Benchmark tracking
 # Every commit on main that changes the package, the benchmarks or the workloads gets one
 # point in benchmark/data.js on the gh-pages branch, served as a chart per benchmark at
-# https://oameye.github.io/PIMC.jl/benchmark/. Pull requests are compared with their own base
-# by Benchmark.yml instead, so stacked PRs and API changes stay comparable.
-# Report only: an alert comments on the commit and never fails the run.
+# https://oameye.github.io/PIMC.jl/benchmark/. It runs the suite pull requests run
+# (Benchmark.yml), through benchmark/run.jl with the same flags. Each point carries the CPU
+# model of its runner in the extra field, shown with the point on the chart: times are
+# comparable between points of one CPU model, Efficiency step counts between any two.
+# Report only: no alert, because a change of runner moves every time.
 #
 # A push starts one run for its newest commit only, and a merged stack is one push of
 # several commits. So this workflow is started by BenchmarkStart.yml on every push to main
@@ -62,17 +64,14 @@ jobs:
       - name: Run benchmarks
         run: |
           julia --project=benchmark -e 'using Pkg; Pkg.instantiate()'
-          julia --project=benchmark --threads=1 --gcthreads=1 benchmark/run.jl benchmark/output.json
+          julia --project=benchmark --threads=auto --gcthreads=1 benchmark/run.jl benchmark/output.json
       - name: Append to the benchmark history on gh-pages
         uses: benchmark-action/github-action-benchmark@v1
         with:
-          name: PIMC.jl benchmarks
-          tool: julia
+          name: PIMC.jl benchmark suite
+          tool: customSmallerIsBetter
           output-file-path: benchmark/output.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           ref: ${{ matrix.commit }}
           benchmark-data-dir-path: benchmark
           auto-push: true
-          alert-threshold: '130%'
-          comment-on-alert: true
-          fail-on-alert: false

@@ -99,6 +99,17 @@ function takahashi_lattice_N16_M25(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s; nbins = 32))
 end
 
+# The production system of the thesis (arXiv:2406.03959, Ch. 5): contact-interacting bosons
+# (g = 2) in the ring lattice of field norm 25 at V₀ = 4 recoil energies, under the
+# Takahashi-Imada action with the default worm moves, in a box of three lattice periods at
+# about the thesis density. Every bead feels the lattice gradient, and the pair sum is pruned
+# at the range of the contact table.
+function ring_lattice_N20_M40(; seed::Integer = 1234)
+    U = ContactInteraction(2.0; rmax = 1.0, ngrid = 64)
+    s = System(OpticalLattice(-4.0, lattice_angles(25)), U; N = 20, M = 40, β = 5.0, L = 15.0, λ = 1 / π^2, action = TakahashiImada(), seed)
+    return s, worm_moves(s), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s))
+end
+
 # The Takahashi-Imada action in a trap with a pair propagator and the worm moves.
 function takahashi_worm_contact_N4_M8(; seed::Integer = 1234)
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
@@ -129,6 +140,17 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
             PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
             RegionDensityMatrix(s, moves, Cells(8)),
         )
+end
+
+# A dense repulsive cloud in the grand-canonical ensemble, ⟨N⟩ ≈ 12 at μ = 3 in the unit trap
+# with the strongest contact coupling inside its validity range, under the default worm
+# moves: insertions draw from the Gaussian tail of the trap and pay the pair action of the new
+# worldline, and N mostly changes through the whole-worldline steps of AdvanceRecede
+# (docs/architecture/decisions/0055-advance-recede-by-a-whole-worldline.md).
+function grand_canonical_contact_N4_M10(; seed::Integer = 1234)
+    U = ContactInteraction(2.0; rmax = 3.0, ngrid = 32)
+    s = System(HarmonicTrap(1.0), U; N = 4, M = 10, β = 1.0, L = 16.0, seed, ensemble = GrandCanonical(3.0; capacity = 64))
+    return s, worm_moves(s), (ThermodynamicEnergy(s), ParticleNumber(s), Compressibility(s))
 end
 
 # Bosons in an optical lattice of two periods per side in the grand-canonical ensemble: the
@@ -227,7 +249,7 @@ const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
-    helium_N4_M20, hard_spheres_N8_M12,
+    helium_N4_M20, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
 )
 
 """A workload after `steps` thermalisation steps."""

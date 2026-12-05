@@ -1,54 +1,60 @@
-# Run the suite, print the minimum time, memory and allocations of every benchmark, and save
-# the minimum estimates. Without an argument the results go to benchmark/results/ under the
-# time and commit of the run, and the table also shows the ratio to the previous saved run, so
-# local changes are compared run to run. With an output path (the benchmark tracker) only
-# that file is written.
-# Usage: julia --project=benchmark benchmark/run.jl [output.json]
-using BenchmarkTools: BenchmarkTools, allocs, leaves, memory, prettymemory, prettytime, ratio, tune!
+# Run the benchmark suite: the Efficiency systems (efficiency.jl) and the diagnostic
+# benchmarks of `SUITE`, each at the evaluations it fixes, so that every run takes the same
+# measurements. Writes one entry per benchmark in the custom format of github-action-benchmark
+# (name category/scenario/parameter, value, unit, extra), with the CPU model of the machine in
+# the extra field of each, so that a step in the history can be told from a change of runner.
+#
+# Pull requests, the tracker and `make benchmark` run this file with the same flags:
+#     julia --project=benchmark --threads=auto --gcthreads=1 benchmark/run.jl [output.json]
+# The Efficiency step counts use the threads; everything timed runs on one.
+# The suite is that of the directory of the active project, so that a pull request runs the
+# suite of its base through the runner of its head. Without an argument the entries go to
+# benchmark/results/ under the time and commit of the run, and the table compares them with the
+# previous saved run; with an output path only that file is written.
+using BenchmarkTools: BenchmarkTools, allocs, gctime, leaves, memory
 using Dates: format, now
+using JSON: JSON
 
-include(joinpath(@__DIR__, "benchmarks.jl"))
+const SUITE_DIRECTORY = dirname(Base.active_project())
+include(joinpath(SUITE_DIRECTORY, "benchmarks.jl"))
+include(joinpath(@__DIR__, "compare.jl"))
+
+function diagnostic_entries(estimates)
+    return map(sort(collect(leaves(estimates)); by = first)) do (path, est)
+        extra = "gctime=$(gctime(est))\nmemory=$(memory(est))\nallocs=$(allocs(est))"
+        Dict{String, Any}("name" => join(path, "/"), "value" => BenchmarkTools.time(est), "unit" => "ns", "extra" => extra)
+    end
+end
+
+function with_cpu(entries)
+    cpu = Sys.cpu_info()[1].model
+    for entry in entries
+        entry["extra"] = isempty(entry["extra"]) ? "cpu=$cpu" : "$(entry["extra"])\ncpu=$cpu"
+    end
+    return entries
+end
+
+# The suite of a revision older than this runner has no `efficiency_entries`; it runs its SUITE
+# only.
+efficiency = isdefined(@__MODULE__, :efficiency_entries) ? efficiency_entries() : Dict{String, Any}[]
+estimates = minimum(BenchmarkTools.run(SUITE; verbose = false))
+entries = with_cpu(vcat(efficiency, diagnostic_entries(estimates)))
 
 const RESULTS = joinpath(@__DIR__, "results")
 
-function previous_result()
-    isdir(RESULTS) || return nothing
+function previous_entries()
+    isdir(RESULTS) || return Dict{String, Any}()
     files = sort(filter(f -> occursin(r"^\d{4}-\d{2}-\d{2}_\d{6}_.*\.json$", basename(f)), readdir(RESULTS; join = true)))
-    return isempty(files) ? nothing : (basename(last(files)), only(BenchmarkTools.load(last(files))))
+    return isempty(files) ? Dict{String, Any}() : read_entries(last(files))
 end
 
-# The estimate at `path` in a saved group, or nothing when the benchmark is new.
-function lookup(group, path)
-    for key in path
-        haskey(group, key) || return nothing
-        group = group[key]
-    end
-    return group
-end
-
-function report(estimates, previous)
-    isnothing(previous) || println("ratio to ", first(previous))
-    for (path, est) in sort(collect(leaves(estimates)); by = first)
-        line = rpad(join(path, " / "), 60) * lpad(prettytime(BenchmarkTools.time(est)), 12) *
-            lpad(prettymemory(memory(est)), 12) * lpad(string(allocs(est)), 8) * " allocs"
-        old = isnothing(previous) ? nothing : lookup(last(previous), path)
-        if !isnothing(old)
-            line *= lpad(string(round(BenchmarkTools.time(ratio(est, old)); digits = 2)), 8)
-        end
-        println(line)
-    end
-    return nothing
-end
-
-tune!(SUITE)
-estimates = minimum(BenchmarkTools.run(SUITE; verbose = false))
 if isempty(ARGS)
-    previous = previous_result()
-    report(estimates, previous)
-    commit = readchomp(Cmd(`git rev-parse --short HEAD`; dir = @__DIR__))
+    previous = previous_entries()
+    commit = readchomp(Cmd(`git rev-parse --short HEAD`; dir = SUITE_DIRECTORY))
     mkpath(RESULTS)
-    BenchmarkTools.save(joinpath(RESULTS, format(now(), "yyyy-mm-dd_HHMMSS") * "_" * commit * ".json"), estimates)
+    write(joinpath(RESULTS, format(now(), "yyyy-mm-dd_HHMMSS") * "_" * commit * ".json"), JSON.json(entries))
+    print(comparison(previous, Dict{String, Any}(entry["name"] => entry for entry in entries)))
 else
-    report(estimates, nothing)
-    BenchmarkTools.save(ARGS[1], estimates)
+    write(ARGS[1], JSON.json(entries))
+    print(comparison(Dict{String, Any}(), Dict{String, Any}(entry["name"] => entry for entry in entries)))
 end
