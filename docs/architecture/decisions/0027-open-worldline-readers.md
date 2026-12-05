@@ -1,6 +1,6 @@
 # 0027: The open worldline is read through `worm_head`, `worm_tail` and `worm_gap`
 
-Status: accepted; `is_applicable` is a query, not a hook for a new move, since ADR 0061
+Status: accepted; `is_applicable` is a query, not a hook for a new move, since ADR 0062
 
 ## Context
 

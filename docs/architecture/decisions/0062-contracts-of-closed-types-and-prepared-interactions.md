@@ -1,4 +1,4 @@
-# 0061: Closed abstract types are public and closed; the interaction contract is that of the prepared value
+# 0062: Closed abstract types are public and closed; the interaction contract is that of the prepared value
 
 Status: accepted; amends ADR 0027 (`is_applicable`) and ADR 0054 (`AbstractMomenta`)
 
