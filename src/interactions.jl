@@ -323,6 +323,37 @@ function ContactInteraction(g0::Real; rmax::Real, ngrid::Integer = 200, rtol::Re
     return ContactInteraction(Float64(g0), Float64(rmax), Int(ngrid), Float64(rtol))
 end
 
+# The grid shared by the tabulated pair propagators: the time step τ and kinetic scale λ the
+# table was built for, σ = 2λτ, and the radial grid from the core radius a in steps Δr up to
+# the last radius rlast. A link with an end inside the core has zero weight, and one with an
+# end beyond rlast is free; both tests run on squared distances. The pair actions read the
+# table at its own σ, which `prepare_interaction` checks against that of the system.
+struct PairTableGrid
+    τ::Float64
+    λ::Float64
+    σ::Float64
+    a::Float64       # core radius; the radial grid starts here
+    Δr::Float64      # radial step
+    a2::Float64      # a²
+    rmax2::Float64   # rlast²
+    function PairTableGrid(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64)
+        return new(τ, λ, 2λ * τ, a, Δr, a^2, rlast^2)
+    end
+end
+
+# A table serves the τ and λ it was built for alone, so preparing it again checks them.
+function check_table_step(name::String, g::PairTableGrid, τ::Float64, λ::Float64)
+    isapprox(τ, g.τ; rtol = 1.0e-12) && isapprox(λ, g.λ; rtol = 1.0e-12) || throw(
+        ArgumentError("$name was tabulated for τ = $(g.τ), λ = $(g.λ); the system has τ = $τ, λ = $λ"),
+    )
+    return nothing
+end
+
+# The hard core comes first in every pair action of a table: a bead inside the core of
+# another makes every link it ends or starts impossible, whatever the other end.
+@inline inside_core(g::PairTableGrid, rr, rr′) = rr < g.a2 || rr′ < g.a2
+@inline beyond_table(g::PairTableGrid, rr, rr′) = rr > g.rmax2 || rr′ > g.rmax2
+
 """
     ContactPropagator
 
@@ -332,19 +363,14 @@ once to share the table between systems with the same τ and λ; preparing it ag
 that they match.
 """
 struct ContactPropagator <: AbstractInteraction
-    a::Float64
-    τ::Float64
-    λ::Float64
-    Δr::Float64      # grid step; the grid starts at a
-    a2::Float64      # a², hard-core test on squared distances
-    rmax2::Float64   # squared outer edge of the table
+    grid::PairTableGrid
     R::Matrix{Float64}      # T/ρ₀ at |r - r′| = r + r′
     dRdσ::Matrix{Float64}   # ∂R/∂σ at fixed r, r′
-    function ContactPropagator(a, τ, λ, Δr, a2, rmax2, R::Matrix{Float64}, dRdσ::Matrix{Float64})
+    function ContactPropagator(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64, R::Matrix{Float64}, dRdσ::Matrix{Float64})
         n = size(R, 1)
         n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
-        return new(a, τ, λ, Δr, a2, rmax2, R, dRdσ)
+        return new(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ)
     end
 end
 
@@ -371,8 +397,7 @@ function prepare_interaction(U::ContactInteraction, dim::Int, τ::Float64, λ::F
         R[i, j], dRdσ[i, j] = through_origin_ratio(U.g0, σ, rs[i], rs[j], U.rtol)
         R[j, i], dRdσ[j, i] = R[i, j], dRdσ[i, j]
     end
-    rlast = a + (U.ngrid - 1) * step(rs)
-    return ContactPropagator(a, τ, λ, step(rs), a^2, rlast^2, R, dRdσ)
+    return ContactPropagator(τ, λ, a, step(rs), a + (U.ngrid - 1) * step(rs), R, dRdσ)
 end
 
 # R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii. The quadrature resolves T to
@@ -454,23 +479,21 @@ end
 
 function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == 2 || throw(ArgumentError("ContactPropagator needs dim = 2, got $dim"))
-    isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
-        ArgumentError("ContactPropagator was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
-    )
+    check_table_step("ContactPropagator", U.grid, τ, λ)
     return U
 end
 
 is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
-interaction_range(U::ContactPropagator) = sqrt(U.rmax2)
+interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
 # position (fx, fy) in it; callers guarantee a ≤ r1, r2 ≤ rmax. The energy estimator reads
 # both tables at one point, so the cell is located once.
 @inline function table_cell(U::ContactPropagator, r1::Float64, r2::Float64)
     ngrid = size(U.R, 1)
-    x = (r1 - U.a) / U.Δr + 1
-    y = (r2 - U.a) / U.Δr + 1
+    x = (r1 - U.grid.a) / U.grid.Δr + 1
+    y = (r2 - U.grid.a) / U.grid.Δr + 1
     i = clamp(floor(Int, x), 1, ngrid - 1)
     j = clamp(floor(Int, y), 1, ngrid - 1)
     return i, j, x - i, y - j
@@ -485,30 +508,28 @@ end
         (1 - fx) * fy * table[i, j + 1] + fx * fy * table[i + 1, j + 1]
 end
 
-# Both tests run on squared distances. The hard core comes first: a bead inside the core of
-# another must make every link it ends or starts impossible, whatever the other end.
 function pair_action(U::ContactPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return -Inf
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    inside_core(U.grid, rr, rr′) && return -Inf
+    beyond_table(U.grid, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    σ = 2λ * τ
+    σ = U.grid.σ
     # T/ρ₀ = R exp(-((r + r′)² - dd)/(4σ)); the exponent is ≤ 0 because dd ≤ (r + r′)²
     ratio = interpolate_table(U.R, table_cell(U, r, r′)) * exp(-((r + r′)^2 - dd) / (4σ))
     return ratio > -1 ? log1p(ratio) : -Inf
 end
 
 function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return 0.0
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    inside_core(U.grid, rr, rr′) && return 0.0
+    beyond_table(U.grid, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
-    σ = 2λ * τ
+    σ = U.grid.σ
     gap = (r + r′)^2 - dd
     E = exp(-gap / (4σ))
     cell = table_cell(U, r, r′)
     R = interpolate_table(U.R, cell)
     dR = interpolate_table(U.dRdσ, cell)
     dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
-    return 2λ * dratio / (1 + R * E)        # ∂σ/∂τ = 2λ
+    return 2U.grid.λ * dratio / (1 + R * E)   # ∂σ/∂τ = 2λ
 end
 
 """

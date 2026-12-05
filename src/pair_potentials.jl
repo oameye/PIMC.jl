@@ -153,22 +153,17 @@ preparing it again checks that they match.
 """
 struct PairPotentialPropagator <: AbstractInteraction
     dim::Int
-    τ::Float64
-    λ::Float64
-    a::Float64       # core radius; the radial grid starts here
+    grid::PairTableGrid
     rmax::Float64    # last radius of the table
-    Δr::Float64      # radial step
-    a2::Float64      # a², the hard-core test on squared distances
-    rmax2::Float64   # rmax²
     # v = u - ln W at (sin(θ/2), r, r′) on the grid, W the image factor of a hard core (1 without)
     action::Array{Float64, 3}
     # ∂v/∂τ on the same grid
     derivative::Array{Float64, 3}
-    function PairPotentialPropagator(dim, τ, λ, a, rmax, Δr, a2, rmax2, action::Array{Float64, 3}, derivative::Array{Float64, 3})
+    function PairPotentialPropagator(dim::Int, τ::Float64, λ::Float64, a::Float64, Δr::Float64, rmax::Float64, action::Array{Float64, 3}, derivative::Array{Float64, 3})
         n = size(action, 2)
         n >= 4 && size(action, 3) == n && size(derivative) == size(action) && size(action, 1) >= (dim == 1 ? 2 : 4) ||
             throw(ArgumentError("the tables must be equal in size, square in the radii, with at least 4 radii and enough angles"))
-        return new(dim, τ, λ, a, rmax, Δr, a2, rmax2, action, derivative)
+        return new(dim, PairTableGrid(τ, λ, a, Δr, rmax), rmax, action, derivative)
     end
 end
 
@@ -177,18 +172,16 @@ is_exact_propagator(::PairPotentialPropagator) = true
 # A one-dimensional hard core forbids crossing at any length, so pairs are not pruned there
 # (as for `HardRodInteraction`); the potential still ends at rmax, which `System` requires
 # below L/2.
-interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.a > 0 ? Inf : U.rmax
+interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.grid.a > 0 ? Inf : U.rmax
 potential_range(U::PairPotentialPropagator) = U.rmax
 # On the line a core of radius a takes 2a from the ring of the relative coordinate, as rods
 # of length a do (`check_pair_box`). In two and three dimensions the measured bias at L = 8√σ
 # does not grow with the core, so the bound on L alone holds there (docs/derivations.md §20).
-pair_free_length(U::PairPotentialPropagator, L::Float64) = U.dim == 1 ? L - 2U.a : L
+pair_free_length(U::PairPotentialPropagator, L::Float64) = U.dim == 1 ? L - 2U.grid.a : L
 
 function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == U.dim || throw(ArgumentError("PairPotentialPropagator was tabulated for dim = $(U.dim); the system has dim = $dim"))
-    isapprox(τ, U.τ; rtol = 1.0e-12) && isapprox(λ, U.λ; rtol = 1.0e-12) || throw(
-        ArgumentError("PairPotentialPropagator was tabulated for τ = $(U.τ), λ = $(U.λ); the system has τ = $τ, λ = $λ"),
-    )
+    check_table_step("PairPotentialPropagator", U.grid, τ, λ)
     return U
 end
 
@@ -198,7 +191,7 @@ function prepare_interaction(U::PairPotentialInteraction, dim::Int, τ::Float64,
     action, derivative = squared_pair_action(U, dim, 2λ * τ, λ)
     a = core_radius(U.potential)
     Δr = (U.rmax - a) / (U.ngrid - 1)
-    return PairPotentialPropagator(dim, τ, λ, a, U.rmax, Δr, a^2, U.rmax^2, action, derivative)
+    return PairPotentialPropagator(dim, τ, λ, a, Δr, U.rmax, action, derivative)
 end
 
 # ---------------------------------------------------------------------------------------
@@ -654,8 +647,8 @@ end
 # Interpolation of `table` (v or ∂v/∂τ) at one link inside the table.
 @inline function interpolate_link(table::Array{Float64, 3}, U::PairPotentialPropagator, r::Float64, r′::Float64, rr, rr′, dd)
     n = size(table, 2)
-    i, wi = cubic_stencil((r - U.a) / U.Δr, n)
-    j, wj = cubic_stencil((r′ - U.a) / U.Δr, n)
+    i, wi = cubic_stencil((r - U.grid.a) / U.grid.Δr, n)
+    j, wj = cubic_stencil((r′ - U.grid.a) / U.grid.Δr, n)
     k, wk, nk = angle_stencil(U, r, r′, rr, rr′, dd)
     checkbounds(table, k, i, j)
     checkbounds(table, k + nk - 1, i + 3, j + 3)
@@ -673,28 +666,26 @@ end
 # The value enters every move's acceptance as the pair factor exp(Σ_links Δu) of the ratio of
 # new to old weights (docs/derivations.md §20): the tabulated u is a fixed function of the
 # link, so each move keeps the detailed balance it has for any pair action, and -Inf rejects.
-# Tests on squared distances. The hard core comes first: a bead inside the core of another
-# makes every link it ends or starts impossible, whatever the other end.
 function pair_action(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return -Inf
+    g = U.grid
+    inside_core(g, rr, rr′) && return -Inf
     # In one dimension a link that crosses a hard core has zero weight, however long.
-    U.dim == 1 && U.a > 0 && rr + rr′ < dd && return -Inf
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    U.dim == 1 && g.a > 0 && rr + rr′ < dd && return -Inf
+    beyond_table(g, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
     v = interpolate_link(U.action, U, r, r′, rr, rr′, dd)
-    U.a > 0 || return v
-    σ = 2U.λ * U.τ
-    return v + wall_log_weight((r - U.a) * (r′ - U.a) / σ)
+    g.a > 0 || return v
+    return v + wall_log_weight((r - g.a) * (r′ - g.a) / g.σ)
 end
 
 function pair_action_derivative(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
-    (rr < U.a2 || rr′ < U.a2) && return 0.0
-    U.dim == 1 && U.a > 0 && rr + rr′ < dd && return 0.0
-    (rr > U.rmax2 || rr′ > U.rmax2) && return 0.0
+    g = U.grid
+    inside_core(g, rr, rr′) && return 0.0
+    U.dim == 1 && g.a > 0 && rr + rr′ < dd && return 0.0
+    beyond_table(g, rr, rr′) && return 0.0
     r, r′ = sqrt(rr), sqrt(rr′)
     dv = interpolate_link(U.derivative, U, r, r′, rr, rr′, dd)
-    U.a > 0 || return dv
-    σ = 2U.λ * U.τ
-    x = (r - U.a) * (r′ - U.a) / σ
-    return dv + 2U.λ / σ * wall_log_derivative(x)   # ∂τ ln W, with ∂σ/∂τ = 2λ
+    g.a > 0 || return dv
+    x = (r - g.a) * (r′ - g.a) / g.σ
+    return dv + 2g.λ / g.σ * wall_log_derivative(x)   # ∂τ ln W, with ∂σ/∂τ = 2λ
 end
