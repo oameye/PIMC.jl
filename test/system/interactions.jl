@@ -121,3 +121,24 @@ PIMC.is_pair_propagator(::ExactNotPair) = false
     @test System(NoPotential(), ExactOnly(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1) isa System
     @test_throws ArgumentError System(NoPotential(), ExactNotPair(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1)
 end
+
+# A user interaction with a finite core that is not a pair propagator: its links are read per
+# slice, the plain reading of `link_geometry`, and a link ending inside the core has zero
+# weight. It forbids crossing in one dimension, since the link from √σ to -√σ ends inside the
+# core, so the worldlines start ordered. Ten rods of length 0.5 do not fit on a ring of 4, so
+# no start has positive weight, the ordered one included, and the constructor says so; seven
+# fit.
+struct UserCore <: PIMC.AbstractInteraction
+    a::Float64
+end
+PIMC.pair_action(U::UserCore, rr, rr′, dd, τ, λ) = rr < U.a^2 || rr′ < U.a^2 ? -Inf : 0.0
+PIMC.pair_action_derivative(::UserCore, rr, rr′, dd, τ, λ) = 0.0
+
+@testset "A core read per slice: a start of zero weight throws" begin
+    U = UserCore(0.5)
+    @test !PIMC.is_pair_propagator(U)
+    @test_throws ArgumentError System(NoPotential(), U; N = 10, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
+    s = System(NoPotential(), U; N = 7, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
+    @test PIMC.check_invariants(s)
+    @test all(diff(sort(positions(s)[1, 1, :])) .> U.a)
+end
