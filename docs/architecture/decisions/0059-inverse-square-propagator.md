@@ -44,7 +44,7 @@ waves, where the Bessel functions come from, and what the one-dimensional case i
 - **One dimension is impenetrable.** For any g > 0 both waves vanish at contact, so a crossing
   link has zero weight. The existing machinery applies unchanged: `forbids_crossing` sees the
   `-Inf` of a crossing link and the worldlines start ordered (ADR 0034). At γ → 0 the pair
-  action tends to the hard core of `LiebLinigerInteraction(Inf)`, not to the free one.
+  action tends to the hard point `HardRodInteraction(0)`, not to the free one.
 - **The box.** The pair link is read against the nearest image of contact; the 1/r² tails of
   the other images are not summed, so the sampled interaction is that of the minimum-image
   separation, stated in the docstring. `PAIR_PROPAGATOR_BOX` is unchanged.
