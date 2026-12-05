@@ -77,23 +77,24 @@ end
 # energy by less than two errors. Beyond half of the attempts that shift grows no faster than
 # the error at a fixed run time, since only Reshape relaxes the kinetic energy and every
 # displacement evaluates all M beads
-# (docs/architecture/decisions/0048-window-weight-half-the-beads.md). The chains are
-# independent and of equal length, so their mean has the error of the root sum of squares of
-# their errors over their number, about 0.0048 for the canonical and 0.0060 for the worm set
-# at 8 chains of 6·10⁵ steps. Displace omitting bead M from its acceptance shifts the energy
-# by 0.027 and 0.025, scaling its log ratio by 0.9 by 0.039 and 0.034.
+# (docs/architecture/decisions/0048-window-weight-half-the-beads.md). The chains of a set
+# are independent and of equal length, so their mean has the error of the root sum of squares
+# of their errors over their number, about 0.0043 in either set at 8 chains of 8·10⁵
+# (canonical) and 1.2·10⁶ (worm) steps. Displace omitting bead M from its acceptance shifts
+# the energy by 0.027 and 0.024, scaling its log ratio by 0.9 by 0.039 and 0.037, so the
+# lengths put either shift at five errors or more.
 const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
 const DEEP_EXACT = action_transfer_matrix(DEEP.V, Primitive(), DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
 const DEEP_MOVES = (
-    ("canonical", () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
-    ("worm", () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),
+    ("canonical", 800_000, () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
+    ("worm", 1_200_000, () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),
 )
 
-@testset "Deep ring lattice, low temperature: energy, $name moves" for (name, moves) in DEEP_MOVES
+@testset "Deep ring lattice, low temperature: energy, $name moves" for (name, steps, moves) in DEEP_MOVES
     (; V, L, β, M), exact = DEEP, DEEP_EXACT
     chains = map(1:8) do seed
         s = System(V; N = 1, M, β, L, λ, seed)
-        (E,) = sample!(s, moves(), (ThermodynamicEnergy(s),); thermalisation = 20_000, steps = 600_000, every = 20)
+        (E,) = sample!(s, moves(), (ThermodynamicEnergy(s),); thermalisation = 20_000, steps, every = 20)
         estimate(E)
     end
     E = (sum(first, chains) / length(chains), sqrt(sum(c -> c.error^2, chains)) / length(chains))
