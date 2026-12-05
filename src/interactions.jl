@@ -611,14 +611,9 @@ function reflection_terms(z::Float64)
     return (1 - h) / z, h, h′
 end
 
-# The exponent a = (|x||x′| + x x′)/(2σ) of E = e⁻ᵃ: |x||x′|/σ when the relative link stays on
-# one side of contact, 0 when it crosses. 2x x′ = |x|² + |x′|² - |x - x′|², so the side is
-# read from the squared lengths exactly, without the rounding of (|x| + |x′|)² - dd.
-@inline contact_exponent(rr, rr′, dd, σ) = rr + rr′ > dd ? sqrt(rr * rr′) / σ : 0.0
-
 function pair_action(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
-    a = contact_exponent(rr, rr′, dd, σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, _ = reflection_terms(w + u)
@@ -630,7 +625,7 @@ end
 
 function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     σ = 2λ * τ
-    a = contact_exponent(rr, rr′, dd, σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
     w = U.g / (4λ) * sqrt(σ)
     u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
     q, h, h′ = reflection_terms(w + u)
@@ -693,8 +688,11 @@ is_exact_propagator(::HardRodInteraction) = true
 pair_free_length(U::HardRodInteraction, L::Float64) = L - 2U.a
 
 # b = (|x| - a)(|x′| - a)/σ for a link on one side of contact with both ends outside the
-# core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. The side is read from the squared lengths, as in
-# `contact_exponent`. At a = 0 it is |x||x′|/σ.
+# core, and 0 otherwise: ρ/ρ₀ = 1 - e⁻ᵇ. At a = 0 it is |x||x′|/σ when the link stays on one
+# side and 0 when it crosses, (|x||x′| + x x′)/(2σ), the exponent of the probability e⁻ᵇ that
+# the free link touches contact (`LiebLinigerInteraction`). 2x x′ = |x|² + |x′|² - |x - x′|²,
+# so the side is read from the squared lengths exactly, without the rounding of
+# (|x| + |x′|)² - dd.
 @inline function rod_exponent(a::Float64, rr, rr′, dd, σ)
     rr + rr′ > dd || return 0.0
     gap, gap′ = sqrt(rr) - a, sqrt(rr′) - a
