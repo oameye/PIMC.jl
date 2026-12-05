@@ -68,7 +68,7 @@ function inverse_square_pair_action(g, λ, τ, dim, rr, rr′, dd)
     r, r′ = sqrt(rr), sqrt(rr′)
     z = r * r′ / (2σ)
     x = dim == 1 ? 1.0 : clamp((rr + rr′ - dd) / (2r * r′), -1.0, 1.0)
-    sum = 0.0
+    total = 0.0
     p0, p1 = 1.0, x   # Legendre polynomials of order n - 1 and n
     for n in 0:(dim == 1 ? 0 : 10_000)
         if n >= 2
@@ -76,10 +76,10 @@ function inverse_square_pair_action(g, λ, τ, dim, rr, rr′, dd)
         end
         weight = dim == 1 ? 1.0 : dim == 2 ? (n == 0 ? 1.0 : 2cos(n * acos(x))) / (2π) : (2n + 1) * (n == 0 ? 1.0 : p1) / (4π)
         term = weight * besselix(sqrt((n + (dim - 2) / 2)^2 + g / (2λ)), z)
-        sum += term
+        total += term
         n > 2z + 20 && abs(term) < 1.0e-20 && break
     end
-    return log((4π * σ)^(dim / 2) / (r * r′)^((dim - 1) / 2) * sqrt(r * r′) / (2σ) * exp(z * (1 - x)) * sum)
+    return log((4π * σ)^(dim / 2) / (r * r′)^((dim - 1) / 2) * sqrt(r * r′) / (2σ) * exp(z * (1 - x)) * total)
 end
 
 """
