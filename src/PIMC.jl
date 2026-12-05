@@ -16,8 +16,7 @@ using EnumX: @enumx
 using LinearAlgebra: Symmetric, eigen, eigvals
 using QuadGK: quadgk
 using Random: AbstractRNG, RandomDevice, Xoshiro
-using SpecialFunctions: besselj0, bessely0
-using SpecialFunctions: besselix
+using SpecialFunctions: besselix, besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap

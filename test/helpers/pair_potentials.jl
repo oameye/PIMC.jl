@@ -1,6 +1,7 @@
 # Pair potentials defined through the public extension interface, and exact references for
 # `PairPotentialInteraction`, none of which evaluates the package's squaring.
 using PIMC, LinearAlgebra
+using SpecialFunctions: besselix
 
 """Harmonic pair potential κr²/2, whose relative propagator is the Mehler kernel."""
 struct HarmonicPairPotential <: PIMC.AbstractPairPotential
@@ -22,6 +23,23 @@ struct GaussianPairPotential <: PIMC.AbstractPairPotential
 end
 PIMC.pair_potential(V::GaussianPairPotential, r::Float64) = V.g * exp(-r^2 / (2V.s^2))
 
+"""Inverse-square repulsion g/r², which diverges at the origin without a declared core (`Inf` at r = 0)."""
+struct InverseSquarePotential <: PIMC.AbstractPairPotential
+    g::Float64
+end
+PIMC.pair_potential(V::InverseSquarePotential, r::Float64) = V.g / r^2
+
+"""Lennard-Jones potential 4(r⁻¹² - r⁻⁶) as commonly written, `NaN` at r = 0."""
+struct LennardJonesPotential <: PIMC.AbstractPairPotential end
+PIMC.pair_potential(::LennardJonesPotential, r::Float64) = 4 * ((1 / r)^12 - (1 / r)^6)
+
+"""`V` cut off at `rc`: V(r) for r ≤ rc and 0 beyond."""
+struct CutPairPotential{P <: PIMC.AbstractPairPotential} <: PIMC.AbstractPairPotential
+    V::P
+    rc::Float64
+end
+PIMC.pair_potential(C::CutPairPotential, r::Float64) = r <= C.rc ? PIMC.pair_potential(C.V, r) : 0.0
+
 """
     harmonic_pair_action(κ, λ, τ, dim, rr, rr′, dd) -> Float64
 
@@ -37,43 +55,99 @@ function harmonic_pair_action(κ, λ, τ, dim, rr, rr′, dd)
 end
 
 """
-    hard_sphere_trap_levels(a; n, R = 12.0) -> Vector{Float64}
+    inverse_square_pair_action(g, λ, τ, dim, rr, rr′, dd) -> Float64
+
+ln(ρ/ρ₀) of the relative coordinate for H = -2λ∇² + g/r² in `dim` dimensions, a link on one
+side of contact in one. Each partial wave is the free radial propagator of the order
+ν = √((n + (dim - 2)/2)² + g/(2λ)), so with z = r r′/(2σ), σ = 2λτ,
+ρ/ρ₀ = (4πσ)^(dim/2) (r r′)^(-(dim-1)/2) √(r r′)/(2σ) e^{z(1 - cos θ)} Σₙ wₙ(θ) e⁻ᶻ I_ν(z),
+with wₙ the angular weights of a partial-wave sum (1 in one dimension).
+"""
+function inverse_square_pair_action(g, λ, τ, dim, rr, rr′, dd)
+    σ = 2λ * τ
+    r, r′ = sqrt(rr), sqrt(rr′)
+    z = r * r′ / (2σ)
+    x = dim == 1 ? 1.0 : clamp((rr + rr′ - dd) / (2r * r′), -1.0, 1.0)
+    sum = 0.0
+    p0, p1 = 1.0, x   # Legendre polynomials of order n - 1 and n
+    for n in 0:(dim == 1 ? 0 : 10_000)
+        if n >= 2
+            p0, p1 = p1, ((2n - 1) * x * p1 - (n - 1) * p0) / n
+        end
+        weight = dim == 1 ? 1.0 : dim == 2 ? (n == 0 ? 1.0 : 2cos(n * acos(x))) / (2π) : (2n + 1) * (n == 0 ? 1.0 : p1) / (4π)
+        term = weight * besselix(sqrt((n + (dim - 2) / 2)^2 + g / (2λ)), z)
+        sum += term
+        n > 2z + 20 && abs(term) < 1.0e-20 && break
+    end
+    return log((4π * σ)^(dim / 2) / (r * r′)^((dim - 1) / 2) * sqrt(r * r′) / (2σ) * exp(z * (1 - x)) * sum)
+end
+
+"""
+    hard_core_trap_levels(a; dim, n, R = 12.0) -> Vector{Float64}
 
 The s-wave levels of the relative coordinate of two particles in `HarmonicTrap(1.0)` with
-λ = 1/2 and a hard sphere of radius `a`: -u″ + r²u/4 = E u on (a, R) with u(a) = u(R) = 0,
-by second-order finite differences on n and 2n interior points extrapolated in h².
+λ = 1/2 and a hard core of radius `a` in `dim` = 2 or 3 dimensions: for u = r^((dim-1)/2) R,
+-u″ + (r²/4 + (dim - 1)(dim - 3)/(4r²)) u = E u on (a, R) with u(a) = u(R) = 0, by
+second-order finite differences on n and 2n interior points extrapolated in h².
 """
-function hard_sphere_trap_levels(a; n, R = 12.0)
+function hard_core_trap_levels(a; dim, n, R = 12.0)
     function levels(m)
         h = (R - a) / (m + 1)
         r = [a + i * h for i in 1:m]
-        return eigvals(SymTridiagonal(2 / h^2 .+ r .^ 2 ./ 4, fill(-1 / h^2, m - 1)))[1:4]
+        return eigvals(SymTridiagonal(2 / h^2 .+ r .^ 2 ./ 4 .+ (dim - 1) * (dim - 3) ./ (4 .* r .^ 2), fill(-1 / h^2, m - 1)))[1:4]
     end
     coarse, fine = levels(n), levels(2n + 1)   # h halves exactly
     return (4fine .- coarse) ./ 3
 end
 
 """
-    swave_transfer_levels(U, τ; a, R, n, ny) -> Vector{Float64}
+    swave_transfer_levels(U, τ; dim, a, R, n, ny) -> Vector{Float64}
 
 The four lowest s-wave levels -ln(eigenvalue)/τ of the relative transfer matrix of two
-particles in `HarmonicTrap(1.0)` with λ = 1/2 in three dimensions, for the pair action of
-the prepared interaction `U` and the primitive trap action of the relative coordinate,
-e^{-τr²/8} on each end: k₀(r, r′) = 2π r r′ ∫ dx e^{-τ(r² + r′²)/8} ρ₀ e^{u} over cos θ = x,
-on n radii in (a, R]. The angular integral runs in y = (1 - x) r r′/(2σ), where the free
-factor is e⁻ʸ, over [0, min(r r′/σ, 40)], by Simpson's rule on ny intervals in s = √y, which
-is proportional to sin(θ/2), the angular variable of the table. The kernel has a
-kink at the core, so the radial sums are extrapolated in h² from n and 2n radii.
+particles in `HarmonicTrap(1.0)` with λ = 1/2 in `dim` = 2 or 3 dimensions, for the pair
+action of the prepared interaction `U` and the primitive trap action of the relative
+coordinate, e^{-τr²/8} on each end, on n radii in (a, R]. In three dimensions
+k₀(r, r′) = 2π r r′ ∫ dx e^{-τ(r² + r′²)/8} ρ₀ e^{u} over cos θ = x, with the angular
+integral in y = (1 - x) r r′/(2σ), where the free factor is e⁻ʸ, over [0, min(r r′/σ, 40)],
+by Simpson's rule on ny intervals in s = √y, which is proportional to sin(θ/2), the angular
+variable of the table. In two, k₀(r, r′) = √(r r′) ∫ dθ e^{-τ(r² + r′²)/8} ρ₀ e^{u} over the
+full circle, by Simpson's rule on ny intervals in θ up to π or to where r r′ sin²(θ/2)/σ = 40.
+The kernel has a kink at the core, so the radial sums are extrapolated in h² from n and 2n
+radii.
 """
-function swave_transfer_levels(U, τ; a, R, n, ny)
-    coarse, fine = swave_levels(U, τ, a, R, n, ny), swave_levels(U, τ, a, R, 2n, ny)
+function swave_transfer_levels(U, τ; dim, a, R, n, ny)
+    coarse, fine = swave_levels(U, τ, dim, a, R, n, ny), swave_levels(U, τ, dim, a, R, 2n, ny)
     return (4fine .- coarse) ./ 3
 end
 
-function swave_levels(U, τ, a, R, n, ny)
-    k₀ = only(partial_wave_kernels(U, τ, a, R, n, ny, 0))
+function swave_levels(U, τ, dim, a, R, n, ny)
+    k₀ = dim == 3 ? only(partial_wave_kernels(U, τ, a, R, n, ny, 0)) : swave_kernel_2d(U, τ, a, R, n, ny)
     vals = sort(eigvals(Symmetric(k₀)); rev = true)
     return -log.(vals[1:4]) ./ τ
+end
+
+# The two-dimensional s-wave kernel of `swave_transfer_levels` on n radii of (a, R].
+function swave_kernel_2d(U, τ, a, R, n, nθ)
+    λ = 0.5
+    σ = 2λ * τ
+    h = (R - a) / n
+    r = [a + i * h for i in 1:n]
+    k = zeros(n, n)
+    for j in 1:n, i in 1:j
+        c = r[i] * r[j] / σ
+        θmax = c > 40 ? 2asin(sqrt(40 / c)) : π
+        dθ = θmax / nθ
+        acc = 0.0
+        for q in 0:nθ
+            w = (q == 0 || q == nθ) ? 1.0 : (isodd(q) ? 4.0 : 2.0)
+            η2 = sin(q * dθ / 2)^2
+            dd = (r[i] - r[j])^2 + 4r[i] * r[j] * η2
+            acc += w * exp(PIMC.pair_action(U, r[i]^2, r[j]^2, dd, τ, λ) - c * η2)
+        end
+        # h √(r r′) 2 ∫₀^π dθ (4πσ)⁻¹ e^{-(r - r′)²/(4σ) - c sin²(θ/2)} e^{u} e^{-τ(r² + r′²)/8}
+        k[i, j] = k[j, i] = h * sqrt(r[i] * r[j]) * 2acc * dθ / 3 * exp(-(r[i] - r[j])^2 / (4σ) - τ * (r[i]^2 + r[j]^2) / 8) / (4π * σ)
+    end
+    return k
 end
 
 # The partial-wave kernels kₗ(r, r′) = 2π r r′ ∫ dx e^{-τ(r² + r′²)/8} ρ₀ e^{u} Pₗ(x), l ≤ lmax,

@@ -2644,10 +2644,10 @@ the two-dimensional data would place the bound near 7√σ for the accuracy of o
 propagator in every dimension: in two dimensions the bias there is 4·10⁻⁶ of the energy at
 rmax = 1.9√σ and (1.2 ± 0.6)·10⁻⁵ with the range up to the antipode. Below 6√σ the
 two-dimensional bias is no longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one
-dimension relative to the smaller energy). The package has no three-dimensional pair
-propagator, so the bound is measured in one and two dimensions only; one in three dimensions
-with a range below L/2 would gain a further factor of order √σ/L, which its own measurement
-has to confirm.
+dimension relative to the smaller energy). Three-dimensional pair propagators (§19) keep the
+same bound, which is measured in one and two dimensions only; with a range below L/2 they
+would gain a further factor of order √σ/L by the same count, which a measurement in three
+dimensions has to confirm.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
@@ -2860,17 +2860,41 @@ zmax = rmax²/(2σ): 70 channels for helium at τ = 0.025 K⁻¹ and rmax = 6 Å
 
 In one dimension the relative coordinate is squared on the line [-X, X] without a core, and
 on the half-line [a, ∞) with one, since a hard core forbids crossing; the table holds the
-link on one side and the link across contact. Even and odd channels were not used: a
+link on one side and the link across contact. Without a core, contact is a grid point of the
+line and is read directly: a link from contact lies on both sides, so its two entries are
+one. Even and odd channels were not used: a
 crossing link is their difference, which cancels to e⁻ᵗ of the terms (next paragraph) with
 no angle cutoff to rescue it.
 
 **Start.** At σ₀ = σ/2^K each channel starts as its free radial propagator, exact, times
-exp(-τ₀(V(r) + V(r′))/2), and for a hard core times the image factor of a flat wall,
+B(r) B(r′) with B = exp(-τ₀V/2), and for a hard core times the image factor of a flat wall,
 W = 1 - exp(-(r - a)(r′ - a)/σ₀). W is the exact ratio for a flat wall at a, so the start
 puts the node of ρ at r = a and errs only through the curvature of the core, which the
 squarings resolve. Near the core the squared propagator then has the node of the hard-sphere
 propagator, which the primitive start alone (zero inside, free outside) reaches only as
 √τ₀.
+
+**Cutoff.** The start reads V on its grid and cuts it off at rmax: V(r) for a < r < rmax,
+V(rmax)/2 on the grid point at rmax, and 0 beyond. The table is therefore the pair action of
+V cut off at rmax, whose τ → 0 limit is the primitive action of the cut V, and a tail
+correction for V beyond rmax is defined against it. At the jump of the cut V the trapezoidal
+sums of the squaring take the mean of the two sides. With V(rmax) whole on that point their
+error is first order in the step: the helium table (rmax = 3.5 Å, τ = 0.025 K⁻¹, defaults)
+then errs by 9·10⁻⁴ in u at r = r′ = 3.45 Å, against 4·10⁻⁶ with the mean, both measured
+against a table of ngrid 301, nangle 48, K = 12. Squaring the full V instead, out to the edge
+of the domain, gives u = 0.159 there against 0.109 for the cut V: inside rmax the paths see
+part of the tail, which a tail correction would count twice.
+
+**Origin and contact.** V is not read at the core radius, where the wall factor vanishes,
+nor at the origin in two and three dimensions, where the free radial propagator does
+(φ_ν(0) = 0). A potential that diverges at the origin therefore needs no declared core
+there. On the line, contact is a grid point and V(0) is read; V(0) = Inf gives B = 0 there,
+and σ₀ ∂B/∂σ₀ = -(τ₀V/2)B is taken as 0 with it. Contact is then impenetrable in the
+continuum, but the primitive start lets a link jump between grid points on the two sides.
+For g/x² that weight falls by 2^(-ν) per squaring, ν = √(1/4 + g/(2λ)): crossing links read
+u ≈ -10 at g/(2λ) = 2 and K = 10, and a steeper divergence leaks less. NaN at contact,
+which states nothing about the limit there, and -Inf, whose start weight is unbounded, are
+refused.
 
 **Grids.** The table radii rₖ = a + (k - 1)h_T, h_T = (rmax - a)/(ngrid - 1), extend
 MARGIN·√σ = 7√σ beyond rmax, where the cut domain changes the table by e⁻⁴⁹. Stage k
@@ -2878,13 +2902,19 @@ MARGIN·√σ = 7√σ beyond rmax, where the cut domain changes the table by e�
 at most 0.5√σₖ, where the trapezoidal sum of a free Gaussian is exact to e^{-2π²/0.25};
 the refinements nest, so each squaring keeps every m-th point. Matrices are banded to
 |r - r′| ≤ 12√σₖ, beyond which the free factor is e⁻³⁶. The intermediate point is summed by
-the trapezoidal rule: spectral for an integrand even about the lower end, which holds for a
-hard core (W is odd in c - a, so R R is even), for every channel at the origin in three
-dimensions (φ_ν ∝ z^{ν+1/2}, odd powers of c in R, even in R R), and on the line (the ends
-lie beyond every band). In two dimensions without a core R R is odd in c at the origin
-(z^{ν+1/2} with integer ν), so the first eight weights take the Euler-Maclaurin end
-correction exact for odd polynomials to degree 15. Gregory end weights, tried instead,
-lost accuracy on the even integrands.
+the trapezoidal rule. It is spectral where the integrand continues evenly beyond the lower
+end: on the line (the ends lie beyond every band); at a flat wall where V is flat, since
+the image solution ρ₀W is odd in c - a (W itself is not: W(-x) = -eˣW(x)), so a product
+of two is even; and at the origin in three dimensions for a V even in r (φ_ν ∝ z^{ν+1/2},
+odd powers of c in R, even in R R). A curved core in two and three dimensions, where the
+centrifugal term has a slope at a, and a V with V′(0) ≠ 0 at the origin keep that evenness
+to a finite order only, and the error is algebraic. At the grid points of the table it
+falls by 6 to 7 per halving of the step: 2.7·10⁻⁶, 4.7·10⁻⁷ and 6.5·10⁻⁸ at h = 0.1, 0.05
+and 0.025 for hard spheres (a = 0.5, τ = 0.1), the same rate for hard disks and for
+e^{-r/0.3} in three dimensions, against rounding at every step for a Gaussian V. That stays
+below the interpolation error of the table. In two dimensions without a core R R is odd in
+c at the origin (z^{ν+1/2} with integer ν), so the first eight weights take the
+Euler-Maclaurin end correction exact for odd polynomials to degree 15.
 
 **Table.** The ratio F = ρ/ρ₀ at a link of radii r, r′ and η = sin(θ/2) is
 
@@ -2898,8 +2928,13 @@ which ρ stops falling with the angle; such links have free weight e⁻²⁰ aga
 shortest one between the same radii. The table stores v = ln(F/W) with W = 1 -
 exp(-(r - a)(r′ - a)/σ) for a core (1 without), smooth at the core where F and W both
 vanish, and its τ-derivative ∂v/∂τ = (2λ/σ)(σ∂F/∂σ / F - σ ∂ ln W/∂σ). Entries with
-F/W < e⁻²⁵ hold -25 and a zero derivative. The first radius (the core or the origin, where
-the partial waves divide by r) is extrapolated cubically from the next four. The grid does
+F/W < e⁻²⁵ hold -25 and a zero derivative. Deep overlaps of a soft core then lie on a flat
+plateau of weight e⁻²⁵ per link, above their true weight: a chain started there leaves it
+by diffusion, and averages are unaffected, since the plateau weighs at most e⁻²⁵ of a free
+link. The first radius (the core, or the origin in two and three dimensions, where the
+partial waves divide by r) is extrapolated cubically from the next four, and is the floor
+where one of them is: a cubic through the floor and the rise of a steep core that the grid
+does not resolve overshoots (to +124 for a Lennard-Jones table of step 0.25). The grid does
 not depend on τ, so the derivative table is the τ-derivative of the action table to the
 accuracy of the squaring, except where an entry crosses the angle cutoff.
 
@@ -2908,13 +2943,23 @@ from the squared distances: tricubic Lagrange interpolation on (η, r, r′), pl
 core. In one dimension η selects the side node or the crossing node exactly. An end inside
 the core gives -Inf; in one dimension with a core a crossing link gives -Inf at any length,
 so the range is Inf there (as for `LiebLinigerInteraction`, §18). A link with an end beyond
-rmax is free: the action is that of V cut off at rmax, so V should be negligible there
-(tail corrections are not applied). The lookup costs 59 ns without allocation for helium
-(16 angles).
+rmax is free, so rmax is the range of the interaction (ADR 0004). That differs from the pair
+action of the cut V, which the table holds, by the paths of such a link that reach inside
+rmax: at most about τ|V(rmax)| next to rmax, falling over √σ beyond it (helium at
+rmax = 3.5 Å and τ = 0.025 K⁻¹: 0.088 at r = r′ = 3.52 Å and 0.010 at 4 Å, against
+τ|V(rmax)| = 0.16). So V must be negligible at rmax; tail corrections are not applied. The
+lookup costs 59 ns without allocation for helium (16 angles).
 
-**Accuracy.** Against the Mehler kernel of the harmonic pair κr²/2 (κ = 1, λ = 1/2,
-τ = 0.1, ngrid 41, nangle 17, K = 10, links with t ≤ 20): action error 1.6·10⁻⁷, 2.0·10⁻⁶
-and 9.9·10⁻⁷ in one, two and three dimensions, derivative 5·10⁻⁶, 3.5·10⁻⁴ and 2.1·10⁻⁴.
+**Accuracy.** Against the Mehler kernel of the harmonic pair κr²/2 (κ = 2, λ = 1/2,
+τ = 0.1, rmax = 3.5, ngrid 71, nangle 17, K = 10, links with r, r′ ≤ 2 and t ≤ 20, where the
+cut at rmax weighs below e⁻²²): action error 1.6·10⁻⁷, 2.7·10⁻⁶ and 1.9·10⁻⁶ in one, two
+and three dimensions, derivative 5·10⁻⁶, 5·10⁻⁴ and 3·10⁻⁴. Against the inverse-square pair
+g/r², whose partial waves are free radial propagators of order
+ν = √((n + (d - 2)/2)² + g/(2λ)) (g = 2, λ = 1/2, τ = 0.1, rmax = 3.5, ngrid 71, nangle 33,
+links with r, r′ in [0.5, 2] and t ≤ 2): action error 4.2·10⁻⁵, 4.8·10⁻⁵ and 4.7·10⁻⁵,
+derivative 2.2·10⁻⁴, 6.7·10⁻⁴ and 2.2·10⁻⁴. Closer to the origin u falls as ln r, which the
+cubic interpolation from the first radius does not follow, and at larger t u varies faster
+with the angle than the grid resolves (1.6·10⁻² at t = 9.5 with 17 angles, 2.8·10⁻³ with 33).
 At the nodes the error falls by 4 per squaring, from 3.6·10⁻⁴ at K = 4 to 5.6·10⁻⁹ at
 K = 12 in one dimension. Hard rods in one dimension match the image solution
 ln(1 - e^{-(r - a)(r′ - a)/σ}) to 10⁻¹², since the wall start is exact there. Hard spheres
@@ -2934,7 +2979,9 @@ trap action, against the finite-difference levels of -u″ + r²u/4 = E u, u(a) 
 by 9.2·10⁻⁴ (ground) and 1.9·10⁻³ (first excited) at τ = 0.1, by 2.3·10⁻⁴ and 4.7·10⁻⁴ at
 τ = 0.05 and by 6·10⁻⁵ and 1.2·10⁻⁴ at τ = 0.025, a τ² convergence; the extrapolation of
 τ = 0.1 and 0.05 is within 4·10⁻⁶ of the exact levels. Refining the table (ngrid 200,
-nangle 64, or K = 13) changes the levels by below 10⁻⁶.
+nangle 64, or K = 13) changes the levels by below 10⁻⁶. Two hard disks of the same radius in
+two dimensions, against -u″ + (r²/4 - 1/(4r²))u = E u, lie below by 8.9·10⁻⁴ and 1.9·10⁻³ at
+τ = 0.1 and by 2.2·10⁻⁴ and 4.7·10⁻⁴ at τ = 0.05, and the extrapolation is within 3·10⁻⁶.
 
 **Cost.** Construction is dominated by the last squarings of every channel at the table
 step: about 0.3 s for the helium workload (ngrid 40, nangle 16, K = 8), 0.5 s for the harmonic
@@ -2945,11 +2992,16 @@ per `System` and can be shared by preparing the interaction once
 **Box.** `System` requires L ≥ 8√σ of every pair propagator (§18) and rmax below L/2.
 
 **Validated by** `test/system/pair_potential_propagator.jl`: the harmonic pair against the
-Mehler kernel in one to three dimensions, action and derivative; hard rods against the
+Mehler kernel and the inverse-square pair against its Bessel propagator in one to three
+dimensions, action and derivative, the latter also at contact on the line and across it;
+a Lennard-Jones potential without a declared core in two and three dimensions, and refused
+in one, where it is NaN at contact; the table against the cut potential tabulated further
+out, and not against the full one, on the line and the radial grid; hard rods against the
 image solution, crossing links -Inf beyond the table and range Inf; the derivative table
 against a central difference of tables in τ in one to three dimensions; a purely repulsive
 core lowers every link; the HFDHE2 potential at its minimum and zero; the s-wave spectrum
-of two hard spheres in a trap extrapolated in τ; boundary checks.
+of two hard disks and of two hard spheres in a trap extrapolated in τ; boundary checks,
+nsquare among them.
 `test/scenarios/pair_potential_pair.jl`: two bosons in a one-dimensional trap with a soft
 Gaussian pair potential (canonical and worm moves, and `Displace`, `Reshape` and `Permute`
 each dominating) and with hard rods, energy and exchange against the exact finite-M
