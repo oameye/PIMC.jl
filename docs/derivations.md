@@ -2528,8 +2528,9 @@ The pair action ln(1 - e⁻ᵇ) is never positive, and it enters the acceptance 
 the change of the summed pair action, exp(ΔS_pair), so a proposal with a link of zero weight
 is rejected.
 
-**Derivative.** ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ, so ∂_τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b). A
-link of zero weight is never sampled, and its derivative is returned as 0.
+**Derivative of the rod action.** ∂b/∂σ = -b/σ and ∂σ/∂τ = 2λ, so
+∂_τ ln(1 - e⁻ᵇ) = -2λ (b/σ)/expm1(b). A link of zero weight is never sampled, and its
+derivative is returned as 0.
 
 **Two rods and the Bose-Fermi mapping.** For two rods 1 - e⁻ᵇ is the ratio of the
 determinant ρ₀(x₁, y₁)ρ₀(x₂, y₂) - ρ₀(x₁, y₂)ρ₀(x₂, y₁) of single-particle links (λ each) to
@@ -2566,8 +2567,9 @@ applies the bound of every pair propagator to this free length, L - 2a ≥ 8√�
 is below e⁻¹⁶; at a = 0 the bound is the one on L. The images of the two particles' own links
 do not depend on a and stay below exp(-L²/(8σ)).
 
-**Derivative.** With P = 1 - Q, ∂w/∂σ = w/(2σ), ∂u/∂σ = -u/(2σ), ∂z/∂σ = (w - u)/(2σ),
-∂E/∂σ = E a/σ, and q = √π erfcx(z), h = 1 - z q, with q′ = -2h and h′ = 2z h - q,
+**Derivative of the contact action.** With P = 1 - Q, ∂w/∂σ = w/(2σ), ∂u/∂σ = -u/(2σ),
+∂z/∂σ = (w - u)/(2σ), ∂E/∂σ = E a/σ, and q = √π erfcx(z), h = 1 - z q, with q′ = -2h and
+h′ = 2z h - q,
 
     ∂P/∂σ = (w/(2σ)) (h′ - 4u h),   ∂(ρ/ρ₀)/∂σ = E (∂P/∂σ - Q a/σ),
     ∂_τ u = 2λ ∂(ρ/ρ₀)/∂σ / (ρ/ρ₀).

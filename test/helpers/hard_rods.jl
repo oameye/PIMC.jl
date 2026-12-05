@@ -17,7 +17,7 @@ differ from that of hard points on L′. The states are enumerated with every |I
 function hard_rod_ring_energy(N, a, β, L; λ = 0.5, window)
     φ = iseven(N) ? 0.5 : 0.0
     L′ = L - N * a
-    Is = [m + φ for m in (-window):window]
+    Is = [m + φ for m in (-window):window if abs(m + φ) <= window]
     Z, S = 0.0, 0.0
     chosen = Float64[]
     function visit(start)
