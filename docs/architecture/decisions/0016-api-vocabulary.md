@@ -11,7 +11,7 @@ Setup APIs of other packages were compared: Molly.jl (`System`, a simulator, nam
 ## Decision
 
 - Vocabulary follows the thesis: worldline, bead, time slice, link, sector, observable, estimator. "Move" is kept over "update".
-- Moves are verbs: `Displace`, `Reshape`, `Permute`, and the worm moves `OpenClose`, `AdvanceRecede`, `Swap`. Each takes its selection `weight` as a keyword.
+- Moves are verbs: `Displace`, `Reshape`, `Permute`, and the worm moves `OpenClose`, `AdvanceRecede`, `Swap`. Each takes its selection `weight` as a keyword. Its size (`Displace(step)`, `Reshape(slices)`, ...) stays positional although it tunes the move: it is the defining parameter of the move, as the core length is of `HardRodInteraction(a)`, and `canonical_moves` and `worm_moves` set it for most users.
 - The driver is `thermalise!(s, moves; steps)` and `measure!(s, moves, observables; steps, every)`. Observables are a tuple or a named tuple. `observe!(o, s)` is the single-sample hook of a user-defined observable.
 - Two reading verbs: `estimate(o)` returns `(; mean, error)` of the observable's scalar, `distribution(o)` returns `(axis, values)` of its histogram.
 - Every observable is built from the system: `ThermodynamicEnergy(s)`, `VirialEnergy(s)`, `Density(s)`, `PairDistance(s)`, `PermutationCycles(s)`.

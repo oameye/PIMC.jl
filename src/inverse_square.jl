@@ -75,7 +75,6 @@ function prepare_interaction(U::InverseSquarePropagator, dim::Int, ::Float64, λ
     return U
 end
 
-is_exact_propagator(::InverseSquareInteraction) = true
 is_exact_propagator(::InverseSquarePropagator) = true
 
 # Chebyshev coefficients of 1/Γ(1 + x) on [0, 1] in t = 2x - 1, the first one halved,

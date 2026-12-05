@@ -54,6 +54,8 @@ closed configurations of the partition function, `Sector.G` those with one open 
 
 The statistical ensemble of a [`System`](@ref): [`Canonical`](@ref) or
 [`GrandCanonical`](@ref). The set is closed; [`OpenClose`](@ref) samples each.
+`AbstractEnsemble` is public so that a user can name it in a signature, not as an extension
+point.
 """
 abstract type AbstractEnsemble end
 
@@ -133,9 +135,11 @@ or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), 
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
 √(4πλβ), so that the periodic images of a free path over β are summed completely, and for an
 exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) at least 8√(2λτ), so
-that the images its pair links leave out weigh below e⁻⁸ per link. For
-[`HardRodInteraction`](@ref)`(a)` the same bound holds for L - 2a, the free length of a pair
-beside its core, where the image of the far face weighs below e⁻¹⁶ per link. `L` must be a
+that the images its pair links leave out weigh below e⁻⁸ per link. In one dimension, for a
+core of radius a ([`HardRodInteraction`](@ref)`(a)`, or [`PairPotentialInteraction`](@ref)
+with a [`HardCorePotential`](@ref)`(a)` or another core), the same bound holds for L - 2a,
+the free length of a pair beside its core, where the image of the far face weighs below
+e⁻¹⁶ per link. `L` must be a
 whole multiple of the
 [`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.

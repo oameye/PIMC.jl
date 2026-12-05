@@ -1,7 +1,7 @@
 # 0054: GreensFunction resolves every momentum vector of a grid, MomentumGrid, as an alternative to shells
 
 Status: accepted. Extends 0039, and averages the grid over the regrown worm ends of 0049 as
-the shells do.
+the shells do. `AbstractMomenta` is public since ADR 0061.
 
 ## Context
 

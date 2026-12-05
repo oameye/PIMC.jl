@@ -3,7 +3,9 @@
 
 Factorisation of exp(-τH) into the kinetic links and the potential term of one time step.
 A [`System`](@ref) is parameterised on its action, so the potential term is statically
-dispatched. The actions are [`Primitive`](@ref) and [`TakahashiImada`](@ref).
+dispatched. The set is closed: the actions are [`Primitive`](@ref) and
+[`TakahashiImada`](@ref), and `AbstractAction` is public so that a user can name it in a
+signature, not as an extension point.
 """
 abstract type AbstractAction end
 

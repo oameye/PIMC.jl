@@ -13,7 +13,7 @@ trap(; N = 2, action = Primitive(), kwargs...) =
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 16)
     c = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action = TakahashiImada())
     @test check_invariants(c)
-    @test PIMC.is_exact_propagator(U) && PIMC.is_exact_propagator(NoInteraction())
+    @test PIMC.is_exact_propagator(PIMC.prepare_interaction(U, 2, 0.25, 0.5)) && PIMC.is_exact_propagator(NoInteraction())
     @test !PIMC.is_exact_propagator(HarmonicInteraction(1.0))
     @test_throws ArgumentError System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = TakahashiImada())
 end
