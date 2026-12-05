@@ -1317,9 +1317,11 @@ default_window(s::System) = clamp(s.M ÷ 4, 2, s.M - 1)
 default_gap(s::System) = is_confining(s.potential) ? s.M ÷ 2 : s.M - 1
 
 # Selection weight of a move on a window of beads relative to Displace, which moves all M
-# beads of a cycle in one attempt. max(1, M/2) gains on every measured lattice, contact gas and
-# many-particle trap and loses at most 8 % on few-particle systems, where Displace carries the
-# decorrelation; heavier weights lose more there (docs/derivations.md §2, ADR 0048).
+# beads of a cycle in one attempt. Against max(1, M/4), max(1, M/2) gains a factor of 1.04 to
+# 1.29 in the energy error² at fixed time on the measured lattices, contact gases and
+# many-particle traps, except two rows within their errors of one, and loses at most 8 % on
+# few-particle systems, where Displace carries the decorrelation; heavier weights lose more
+# there (docs/derivations.md §2, ADR 0048).
 local_weight(s::System) = max(1.0, s.M / 2)
 
 """
