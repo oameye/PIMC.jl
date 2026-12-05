@@ -1204,12 +1204,64 @@ estimator built with another `OpenClose` than the one it runs with.
   every τ; with interactions G(τ) differs from G(0) = n₀ at order τ (e.g., by e^{τμ} for a
   condensate with chemical potential μ). A confining potential has no zero-momentum mode, so
   the estimator is refused there.
-- **`OneBodyDensityMatrix`**: f = [g = 1] [|h - t| ∈ bin] / v_bin with b = N, with the minimum-image
+- **`OneBodyDensityMatrix`**: f = [g = 1] [|h - t| ∈ bin] / v_bin with b = N, averaged over
+  regrown ends as below, with the minimum-image
   distance and v_bin the volume of the spherical shell of the bin, which gives the shell
   average of n(r) = (1/N) ∫ G_M(x + r, x; τ) dx. Every shell lies in the minimum-image cell
   when r_max ≤ L/2, which the constructor requires. In units of the density n(0) → 1 as
   τ → 0. For free bosons on the ring n(r) = (L/N) Σ_k ρ_T(r; (kM - 1)τ) Z_{N-k}/Z_N, whose
   shell integrals are sums of error functions over the images.
+
+**End regrowth of n(r).** At a G sample with gap 1 let h be the head, h⁻ the bead before it,
+t the tail and t⁺ the bead after it. The head has one present link, h⁻ → h, and the tail one,
+t → t⁺, and the absent link h → t couples them to nothing. Given every other bead, the extended
+weight of §12 is therefore a product, and h and t are independent with the densities
+
+    π_h(x) ∝ ρ_T(h⁻, x; τ) w_h(x),    w_h(x) = e^{-τV(x)} Π_q e^{u(h⁻ → x, link of q)} ,
+    π_t(x) ∝ ρ_T(x, t⁺; τ) w_t(x),    w_t(x) = e^{-τV(x)} Π_q e^{u(x → t⁺, link of q)} ,
+
+with the pair action u against the present link of every other particle q on the same slice,
+and V the effective potential W under `TakahashiImada`. A `System` has M ≥ 3, so the open chain
+has at least two links and h⁻ and t⁺ are not the ends themselves.
+
+The estimator replaces f(h, t) by its average over K + 1 candidates of each end. Candidate 0 is
+the stored end, x₀ = h; candidates 1..K are drawn from ρ_T(h⁻, ·; τ), a free Gaussian step of
+variance 2λτ per axis wrapped into the box. The joint density of the candidates is
+π_h(x₀) Π_{i≥1} ρ_T(h⁻, x_i). Given the unordered set {x₀, .., x_K}, the probability that the
+stored end is x_i is therefore
+
+    π_h(x_i) Π_{j≠i} ρ_T(h⁻, x_j) / Σ_l π_h(x_l) Π_{j≠l} ρ_T(h⁻, x_j) = w_h(x_i) / Σ_l w_h(x_l) = a_i ,
+
+because the common factor Π_j ρ_T(h⁻, x_j) cancels. Hence E[f(h, t) | set] = Σ_i a_i f(x_i, t), and
+the same holds for the tail with weights b_j. The two ends are independent given the rest, so
+
+    f̃ = Σ_{i,j} a_i b_j f(x_i, y_j)
+
+has the expectation of f(h, t) in the G sector for every K, and replaces f in the estimator
+of n(r) without a change of normalisation. The weights lie in [0, 1], so f̃ is bounded by the
+largest value of f, whatever the potential or a hard core; an importance weight
+w(x_i)/w(h) relative to the stored end alone would be unbounded where w(h) is small. K = 0 is
+the histogram of the stored ends. Each sample costs 2K Gaussian steps in d dimensions, 2(K + 1)
+evaluations of V and of N - 1 pair actions, and (K + 1)² distances.
+
+Measured on the systems of the n(r) tests (24 replicas of 400 000 steps, every fifth sampled,
+d = 1 and d = 2, N = 3 free bosons, L = 2.5, β = 1, M = 4), the variance per bin falls by 7.6
+to 8.8 at K = 4 and 11 to 12 at K = 16, and the run time grows by 7 to 9 % at K = 4: at fixed
+error n(r) costs 7 to 8 times less CPU time at K = 4, the default, and 6 times less at
+K = 16, whose extra draws outweigh their gain. With a contact interaction (g₀ = 3) and with an
+optical lattice and harmonic pairs on the torus of side 2.5 and 2, N = 3, the gain at K = 4 is
+8.2 and 7.6.
+
+The gain falls with M. A candidate lies within √(2λτ) per axis of the neighbouring bead, which
+spans four bins of width L/20 at M = 4 and one at M = 64, so the candidates of one sample
+spread over fewer bins and their average removes less of the binning noise. The cost falls
+too: the share of G samples with gap 1 shrinks with the number of gaps, so the regrowth is
+paid on fewer samples. With the moves of `worm_moves` (200 replicas of 2·10⁶ steps, every fifth
+sampled, N = 3, L = 2.5, β = 1, ten bins), n(r) at K = 4 costs at fixed error 5.1, 4.0 and 3.2
+times less CPU time on the ring and 6.4, 6.3 and 3.4 times less on the square torus at
+M = 4, 16 and 64, at 1.15, 1.02 and 1.006 times the run time; no bin gains less than 2.3. The
+draws take the generator of the system, so measuring n(r) with K > 0 changes the random
+numbers the moves see after it, not the distribution they sample.
 
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
@@ -1225,7 +1277,13 @@ condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L)
 side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fraction is pinned to
 the gap of one link (on the free torus G does not depend on g); and n(r) of
 one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
-the bins are annuli and the corners of the cell are left out; and G(k, gτ) of one and three
+the bins are annuli and the corners of the cell are left out, and of one and three bosons in
+the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), and
+of two bosons on the ring with a strong harmonic attraction against the transfer matrix of
+the pair (`pair_density_matrix`, where dropping the pair weights shifts n(r) by up to 26
+errors), all with the end regrowth at K = 4; the regrown n(r) of three bosons on the square
+torus against the histogram of the stored ends with a strong harmonic attraction and with a
+contact interaction, over independent replicas; and G(k, gτ) of one and three
 bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
 (1 + τ²/12) x²/2. The references are in
 `test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the

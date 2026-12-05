@@ -19,7 +19,7 @@
 # the head-tail displacement is taken in. On a head cycle of k particles c_q(g) is the Fourier
 # transform of the finite-M density matrix of the open chain, ρ(h, t; (kM - g)τ) with the
 # potential on its beads, averaged over k. test/moves/worm_head_tail.jl samples them.
-using LinearAlgebra: dot, tr
+using LinearAlgebra: I, dot, tr
 using SpecialFunctions: erf
 
 """
@@ -238,6 +238,116 @@ function free_ring_density_matrix(β, M, L, λ, N; nbins, rmax, images = 6)
             L / N * Z[N - k + 1] / Z[N + 1] * shell / (2Δ)
         end
     end
+end
+
+"""
+One-body density matrix n(r) of `N` ideal bosons on the ring of side `L` with the potential
+`V` of the cell, averaged over the `nbins` bins of |r| up to `rmax` = L/2, by the transfer
+matrix of `coordinate_chains` on `n` midpoints. On a head cycle of k particles the head and the
+tail of a gap of one link are the ends of an open chain of ℓ = kM - 1 links, whose weight with
+the ends a distance r apart is the sum of e^{-τV(x_i)} (T^ℓ)_{ij} dx over the grid pairs at
+that minimum-image distance, so
+
+    n(r) = (1/N) Σ_k Z_{N-k}/Z_N · (mass of the chain of ℓ links in the bin) / (2Δ) .
+
+The grid distances are multiples of dx = L/n; `n` is a multiple of 2·`nbins`, so the bin edges
+lie on the grid, and a distance on an edge counts half in each bin it bounds (the trapezoid
+rule, of second order like the midpoint grid). Distance 0 and the antipode L/2 count in full:
+each is reached by half as many ordered pairs of grid points as any other distance, since its
+two signs are one displacement on the ring.
+"""
+function chain_density_matrix(V, β, M, L, λ, N; nbins, n = 240, images = 6)
+    τ = β / M
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    e = exp.(-τ .* V.(x))
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    T = [ρ(x[i] - x[j]) * e[j] * dx for i in 1:n, j in 1:n]
+    bins = distance_bins(n, nbins)
+    P = Matrix{Float64}(I, n, n)
+    mass = zeros(N * M, nbins)
+    closed = zeros(N * M)
+    for ℓ in 1:(N * M)
+        P = P * T
+        closed[ℓ] = tr(P)
+        for c in CartesianIndices(P), (b, w) in bins[c]
+            mass[ℓ, b] += w * dx * e[c[1]] * P[c]
+        end
+    end
+    Z = canonical_partition_functions(k -> closed[k * M], N)
+    Δ = L / 2 / nbins
+    return [sum(Z[N - k + 1] / Z[N + 1] * mass[k * M - 1, b] for k in 1:N) / (N * 2Δ) for b in 1:nbins]
+end
+
+"""
+The bins of |r| that the minimum-image distance of grid points i and j counts in, with its
+weight, for `n` midpoints on the ring and `nbins` bins up to L/2 (`chain_density_matrix`).
+"""
+function distance_bins(n, nbins)
+    rem(n, 2nbins) == 0 || throw(ArgumentError("n must be a multiple of 2 nbins"))
+    per_bin = n ÷ (2nbins)
+    # the grid distance in units of dx, at most n/2, and the bins it counts in with its weight
+    return map(CartesianIndices((n, n))) do c
+        m = abs(rem(c[1] - c[2], n, RoundNearest))
+        b, r = divrem(m, per_bin)
+        r != 0 ? ((b + 1, 1.0),) : m == 0 ? ((1, 1.0),) : b == nbins ? ((b, 1.0),) : ((b, 0.5), (b + 1, 0.5))
+    end
+end
+
+"""
+W(h, t) of `pair_density_matrix` from Q[a, b, a′, b′] = T^{M-1}((a, b), (a′, b′)), the link
+`k` of one coordinate and the half weights `v` = e^{-τV/2} of the grid points.
+"""
+function end_weights(Q::Array{Float64, 4}, k::Matrix{Float64}, v::Vector{Float64})
+    n = length(v)
+    W = zeros(n, n)
+    for t in 1:n, h in 1:n, y′ in 1:n, y in 1:n
+        W[h, t] += v[h] * v[y] * k[y, y′] * v[t] * v[y′] * (Q[t, y′, h, y] + Q[t, y′, y, h])
+    end
+    return W
+end
+
+"""
+One-body density matrix n(r) of two bosons on the ring of side `L` with the potential `V(x)`
+and the pair potential `U(r)` of their minimum-image separation in the primitive action
+(-τ/2 [U(r) + U(r′)] per pair of links), averaged over the `nbins` bins of |r| up to L/2, on
+`n` midpoints per coordinate with the bins of `chain_density_matrix`. The pair is one point
+X = (x₁, x₂) with the closed transfer matrix T = D (ρ_T ⊗ ρ_T) D, D = e^{-τ[V(x₁) + V(x₂) +
+U(x₁ - x₂)]/2}. Particle 1 carries the worm; the gap of one link from the head h on slice j to
+the tail t on slice j + 1 leaves particle 2's link alone on that slice, without the pair
+action, which is the step
+
+    A((h, y), (t, y′)) = e^{-τ[V(h) + V(y)]/2} ρ_T(y, y′) e^{-τ[V(t) + V(y′)]/2} .
+
+The open chain closes onto particle 1 (head cycle of one) or, across the exchange S of the
+two coordinates, onto particle 2 (head cycle of two), so the weight of the ends is
+
+    W(h, t) = Σ_{y, y′} A((h, y), (t, y′)) [T^{M-1} (1 + S)]((t, y′), (h, y)) ,
+
+and n(r) = (mass of W in the bin)/(2Δ · Tr[T^M (1 + S)]), since N Z₂ = Tr[T^M (1 + S)].
+Without interactions this is the N = 2 value of `chain_density_matrix`.
+"""
+function pair_density_matrix(V, U, β, M, L, λ; nbins, n = 40, images = 6)
+    τ = β / M
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    separation(u) = u - L * round(u / L)
+    k = [ρ(x[i] - x[j]) * dx for i in 1:n, j in 1:n]
+    v = exp.(-τ / 2 .* V.(x))
+    # X = (a, b) at index a + (b - 1) n, the first coordinate running fastest
+    D = vec([v[a] * v[b] * exp(-τ / 2 * U(separation(x[a] - x[b]))) for a in 1:n, b in 1:n])
+    T = D .* kron(k, k) .* D'
+    P = T^(M - 1)
+    W = end_weights(reshape(P, n, n, n, n), k, v)
+    swap = vec([a′ + (b′ - 1) * n for b′ in 1:n, a′ in 1:n]) # X = (a, b) → SX = (b, a)
+    Z = tr(P * T) + dot(view(P, swap, :), T)
+    mass = zeros(nbins)
+    bins = distance_bins(n, nbins)
+    for c in CartesianIndices(W), (b, w) in bins[c]
+        mass[b] += w * dx * W[c]
+    end
+    return mass ./ (2 * (L / 2 / nbins) * Z)
 end
 
 """
