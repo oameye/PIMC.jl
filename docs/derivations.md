@@ -126,13 +126,10 @@ In d ≥ 2 the nearer end is chosen by |r| against |r′|, the same rule in ever
 Where |r| = |r′| and D differs from r′ - r the reading jumps, by at most the left-out
 weight (ii), and not at all for a propagator of range below L/2, whose action is zero there.
 
-**Validated by** `test/scenarios/free_bosons_periodic.jl`: the energy of free particles on
-a ring with 6·10⁻⁵ of image weight per link, for each move, against the momentum sum, and
-at four beads, where a link reaches half way round the ring with probability 0.05.
-`test/scenarios/coarse_links_interacting.jl`: two particles with `HarmonicInteraction` on the same
-ring at four beads, distinguishable and bosons, and particles in a stiff trap on a ring of L = 3.4
-whose links, of thermal length 1.41, carry weight in other images: energy, virial energy, pair distance and exchange
-against the transfer matrix of π.
+**Validated by** `test/scenarios/free_bosons_periodic.jl` (free particles on a ring whose
+links carry image weight, against the momentum sum) and
+`test/scenarios/coarse_links_interacting.jl` (a harmonic pair and a stiff trap on rings with
+coarse links, against the transfer matrix of π).
 
 ## 2. Metropolis–Hastings, the move mixture and tuning
 
@@ -199,36 +196,13 @@ bootstrap errors that include the spread of two timings:
 The trap of one particle has no exchange. The lattices are `OpticalLattice(4.0, ·; scale =
 0.5)` with `lattice_angles(1)` (square) and `lattice_angles(25)` (ring).
 
-What the table supports:
-
-(i) The cost in steps hardly depends on the weight above M/4: from M/4 to 4M it falls by
-at most 10 % on every lattice, contact gas and many-particle trap. The gain comes from the
-time per step. A displacement of a cycle costs 3 to 5 times a window move on the contact gas
-and the lattices, where cycles are long and every bead has neighbours, and 1 to 2 times in the
-small traps, so shifting attempts to the window moves saves up to 38 % of the time per step.
-Equal weights (k = 1, scanned but not tabulated) cost 1.4 to 4.1 times as much as M/4 in the
-energy on the contact gases and lattices with the canonical set.
-
-(ii) Where `Displace` carries the decorrelation, heavier weights lose in steps. In the small
-traps at M = 10 the energy cost rises from 171 to 251 (one particle) and from 521 to 674 (two)
-between k = M/4 and 4M; the free gas of four particles loses in the exchange fraction from
-k = M/2 on.
-
-(iii) M/2 gains on every lattice, contact gas and many-particle trap except the two rows at
-M = 64 and M = 40 that are within their errors of one, and loses at most 8 % (free gas,
-exchange). M gains a further factor of 1.0 to 1.3 on most of those rows but loses up to 17 %
-on the free gas and 11 % in the smallest trap, and the canonical set relaxes the occupation of
-a deep lattice in about twice the steps it needs at M/2 (ADR 0048). The rule is max(1, M/2).
-
-Separate weights per worm move were scanned on the worm rows above, each move at half and
-twice the previous rule max(1, M/4) with the others at that rule. In steps, twice the weight
-of `Swap` lowers the exchange cost by 1.07 to 1.24 and raises the energy cost by 1.0 to 1.19
-on every row; twice the weight of `Reshape` does the reverse (energy 1.10 to 1.24, exchange
-0.82 to 0.86 times). Half the weight of `AdvanceRecede` lowers both costs in steps by 1.04 to
-1.14 and raises the time per step by 8 to 22 %, since it is the cheapest move. Twice the
-weight of `OpenClose` changes either cost by at most 8 %, and half of it raises the exchange
-cost by up to 1.25. No move gains in both observables at a fixed time, so all window moves of
-the worm set share one weight.
+ADR 0048 reads the table. The cost in steps hardly depends on the weight above M/4, so the
+gain is in the time per step: a displacement of a cycle costs 3 to 5 window moves where cycles
+are long and every bead has neighbours. Where `Displace` carries the decorrelation, in the
+small traps, heavier weights lose. M/2 gains on every lattice, contact gas and many-particle
+trap and loses at most 8 %; M gains a further factor of up to 1.3 on many particles but loses
+up to 17 % on the free gas. The rule is max(1, M/2). Separate weights per worm move trade one
+observable for the other, so all window moves of the worm set share one weight.
 
 The move sizes (the `Displace` step and the `Reshape` window) and the sector weight of
 `OpenClose` (§12.4) adapt only inside `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
@@ -368,17 +342,11 @@ positions and potentials stay consistent, so the bookkeeping of the cache is the
 sectors; the cached pair action of a pair with an absent link is held at zero, so a sum over
 the cache that reads it (`cached_window_action`) adds an exact zero.
 
-**Validated by** `test/moves/detailed_balance.jl` ("Displace", with `Displace` at 90 %
-weight on two particles with a harmonic pair interaction, against the exact finite-M energy
-and ⟨r₁₂²⟩; and with `Displace` carrying most of the weight beside the worm moves, on one
-trapped particle against the exact energy and P(G), and on two particles with a harmonic pair
-interaction and no `Swap`, hence distinguishable, against the exact energy and ⟨r₁₂²⟩).
-Counting the potential of the absent beads moves P(G) by 30σ; counting the pair action of
-absent links moves ⟨r₁₂²⟩ by 6σ to 9σ. The pairs within C are tested by
-`test/moves/displace_cycle_steps.jl`. There an interaction makes a link impossible when the
-three lowest bits of |r|² are zero, which puts a step at every few units in the last place,
-and two exchanged particles are displaced. Without the last sum of A the move accepts
-configurations of zero weight within its 20 000 steps.
+**Validated by** `test/moves/detailed_balance.jl` ("Displace" dominating the chain, alone and
+beside the worm moves, against the exact finite-M energy, ⟨r₁₂²⟩ and P(G)); counting the
+potential of the absent beads moves P(G) by 30σ, and the pair action of absent links
+⟨r₁₂²⟩ by 6σ to 9σ. `test/moves/displace_cycle_steps.jl` tests the pairs within C; without
+the last sum of A the move accepts configurations of zero weight.
 
 ## 5. `Reshape`
 
@@ -577,11 +545,9 @@ every link enters in the same way for any `next`. The derivation needs a primiti
 potential, so `has_virial` is false for the pair-product contact propagator.
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
 
-**Validated by** the harmonic scenario tests (virial estimate against the exact energy),
-`test/scenarios/coarse_links_interacting.jl` (a stiff trap on a ring whose links carry
-weight in other images, one particle and a pair, against the transfer matrix; without the
-image term the virial estimator reads 0.498 against the exact 0.350)
-and `test/system/interface.jl` (finite-difference `virial` and `pair_virial`).
+**Validated by** the harmonic scenario tests, `test/scenarios/coarse_links_interacting.jl`
+(coarse links on a ring, where the estimator without the image term reads 0.498 against the
+exact 0.350) and `test/system/interface.jl` (finite differences of `virial` and `pair_virial`).
 
 ## 10. Contact propagator
 
@@ -708,14 +674,10 @@ length from its minimum image, beyond L/2 > rmax, so the link is free, as a pair
 apart past the antipode should be. A bead inside the core is the nearer end, read at its
 minimum image, so the overlap is always seen.
 
-**Validated by** `test/system/contact_propagator.jl` (the tabulated propagator against an
-independent quadrature at links of every angle, and the s-wave levels of the trapped pair
-at finite τ against the exact spectrum), `test/system/interactions.jl` (the bound u ≤ 0 over
-every dd the geometry allows, the reproduction of the stretched link, finite difference of
-the derivative across tables built for τ ± ε, detection of a table with too much negative
-weight, independently of the table grid, and the range below L/2),
-`test/moves/worm_stretched_links.jl` (worm moves on the contact gas never meet a link with
-u > 0) and the contact scenario tests.
+**Validated by** `test/system/contact_propagator.jl` (the table against independent quadrature,
+and the trapped s-wave levels at finite τ), `test/system/interactions.jl` (u ≤ 0, the stretched
+link, the derivative, the negative-weight limit and the range),
+`test/moves/worm_stretched_links.jl` and the contact scenario tests.
 
 ## 11. Exact references
 
@@ -739,10 +701,8 @@ is V(x₁) + V(x₂) + U(x₁ - x₂), and for bosons the path may close onto th
 Tr(S T^M) with S the exchange of the coordinates.
 
 **Validated by** `test/scenarios/transfer_matrix_reference.jl` (harmonic ring polymer, free
-ring down to four beads where the images of a link matter, grid convergence, classical
-limit). It is the reference of
-`test/scenarios/optical_lattice_one_particle.jl`, `test/scenarios/harmonic_pair_ring.jl` and
-`test/scenarios/harmonic_pair_lattice.jl`.
+ring down to four beads, grid convergence, classical limit). It is the reference of the
+optical-lattice and harmonic-pair ring scenarios.
 
 ## 12. Canonical worm algorithm
 
@@ -999,26 +959,16 @@ a `Float64` accumulator, could not change the accumulator and so did nothing. He
 restriction is the gap condition 1 ≤ g ≤ M - 1, symmetric by construction, and the
 implementation is validated directly.
 
-**Validated by** `test/moves/detailed_balance_worm.jl`: `OpenClose` and `AdvanceRecede`
-dominating the chain on one trapped particle, each with m̄ = M - 1 and with a small m̄ (3 and
-4), and `Reshape` and `Displace` dominating beside the worm moves, against the exact energy;
-the same move sets on one particle in the unit trap on a torus, where Close is bounded
-(§12.5), against the exact G-sector probability with the gaps 1..m̄
-(`test/helpers/worm_references.jl`); `AdvanceRecede` dominating on one particle in one
-dimension on a ring, in the trap V = ω²x²/2 - c on the cell, a user potential, with c = -3
-(ω = 1, L = 3) and with a stiff trap of both signs (ω = 3, c = 1.5, L = 2.5), against the same
-G-sector probability from the transfer matrix. In the unshifted trap no recede is ever
-refused, since its ratio e^{τΣV} is at least one, so only the shifted cases test the bead
-ranges of either end; `Swap` dominating on two trapped bosons with
-κ = 0 and κ = 2, the only move that changes the permutation there, against the exact
-exchange probability and energy. Mutants that drop (m̄/g)^{d/2} from Close, drop Σ/Σ′ from
-`Swap`, double the walk variance at the head or at the tail, drop the potential of the new
-beads at either end, charge the potential of the old tail to a tail advance (by 74σ and 5σ
-in the shifted cases), charge a tail recede the beads one place too far along the chain
-(11σ in the stiff case), write the tail walk in the wrong order or let `Reshape` regrow a window across the gap
-each fail these tests; a recede beyond m̄ at either end is refused by
-`set_worm!`. `test/moves/pruning.jl` checks pruned and unpruned worm chains are
-bit-identical, and `test/moves/worm.jl` the sector bookkeeping.
+**Validated by** `test/moves/detailed_balance_worm.jl`: each worm move, `Reshape` and
+`Displace` dominating the chain, against the exact energy of a trapped particle and the exact
+G-sector probability on the torus of §12.5 and on a ring under a shifted trap (in the
+unshifted trap no recede is refused, since its ratio e^{τΣV} is at least one, so only the
+shifted cases test the bead ranges of either end); `Swap` dominating against the exact
+exchange of two bosons. Mutants that drop (m̄/g)^{d/2} from Close or Σ/Σ′ from `Swap`,
+double the walk variance at an end, drop the potential of the new beads, charge the old
+tail's potential to a tail advance (74σ and 5σ) or a tail recede one place too far (11σ),
+reverse the tail walk, or let `Reshape` cross the gap each fail. `test/moves/pruning.jl` and
+`test/moves/worm.jl` check pruning and the sector bookkeeping.
 
 ### 12.5 Weight of the G sector
 
@@ -1105,19 +1055,11 @@ torus of side 3 at β = 3, M = 6 (R_max = 52 at w = 1, with V_max = dL²/8 in th
 the cell) and free bosons on a torus of side 2.5 at β = 1, M = 4 (R_max = 22 at w = 0.5). A
 free torus of side 4 at M = 16 has R_max ~ 5·10²⁵, where the bound guarantees nothing.
 
-**Validated by** `test/moves/worm_normalisation.jl`, on a torus of side 3 with the unit trap
-at β = 3, M = 6: the G-sector fraction of two and three bosons, of two distinguishable
-particles, and of one particle with `OpenClose` alone at two values of m̄; and of one and
-three free bosons on a torus of side 2.5, the size of the thermal wavelength, at β = 1,
-M = 4. The sector weights run from 0.05 to 1, the errors come from independent replicas, and
-the file checks R_max < 100 for its systems. `test/helpers/stationarity.jl` compares the
-G fraction of one particle in the same trap on a torus with `OpenClose` and with
-`AdvanceRecede` dominating. The references are in `test/helpers/worm_references.jl`;
-`test/moves/worm_references.jl` checks the transfer matrix against the Gaussian chains on a
-wide ring and against the free torus in closed form, and for grid convergence.
-`test/scenarios/thesis_worm_energies.jl` runs the thesis's own benchmark of §12.4, one and
-two particles in the trap at T = 1 with 100 beads, with Open/Close and Advance/Recede and
-then with `Swap`, against the exact finite-M energy with both estimators.
+**Validated by** `test/moves/worm_normalisation.jl` (the G-sector fraction of one to three
+particles, bosons and distinguishable, in the trap on the torus and free, at sector weights
+0.05 to 1), `test/helpers/stationarity.jl`, and `test/moves/worm_references.jl`, which checks
+the references of `test/helpers/worm_references.jl`. `test/scenarios/thesis_worm_energies.jl`
+runs the thesis benchmark of §12.4.
 
 ### 12.6 Head-to-tail distribution
 
@@ -1145,12 +1087,8 @@ because longer head cycles carry longer chains.
 `test/moves/worm_references.jl` checks them against the Gaussian chains on a wide ring and
 against the free closed forms.
 
-**Validated by** `test/moves/worm_head_tail.jl`, which reads the worm through `worm_head`,
-`worm_tail` and `worm_gap` between short `measure!` calls (measurements see the Z sector
-only): P(g | G) and c_q(g) for q = 1, 2 of one, two and three bosons in the unit trap on the
-torus of §12.5 with m̄ = 5 and m̄ = 3, of one and three bosons there with `worm_moves`
-(m̄ = M/2), and of three free bosons on the torus of §12.5 with an explicit move set and with
-`worm_moves`, against the exact values, with errors from 24 independent replicas.
+**Validated by** `test/moves/worm_head_tail.jl`: P(g | G) and c_q(g) of one to three bosons
+in the trap and free on the torus of §12.5, against the exact values over 24 replicas.
 
 ### 12.7 G-sector estimators (`GreensFunction`, `OneBodyDensityMatrix`, `CondensateFraction`)
 
@@ -1278,17 +1216,13 @@ estimator built with another `OpenClose` than the one it runs with.
   the translations of the grid, the uniform vector is an eigenvector with eigenvalue G(τ)/N,
   the condensate fraction of `CondensateFraction`, and no other exceeds it, since the
   zero-momentum mode is the most occupied; for ideal bosons it is ⟨n₀⟩/⟨N⟩ at every τ. In a
-  trap the bias is positive: for one particle in the harmonic trap of the tests on a ring of
-  side 3 at β = 3, six cells, λ₀ = 1.0267, 1.0083, 1.0014, 0.9985 at τ = 0.5, 0.25, 0.125,
-  0.0625, above one at the coarsest step, while the ground-state population, 0.9976, bounds
-  the τ → 0 limit within the span from above.
+  trap the bias is positive, and λ₀ of one particle exceeds one at a coarse step (ADR 0044).
   The trace of the matrix over a complete grid tends to (1/N) ∫ G_M(x, x; τ) dx as the cells
   shrink, which also exceeds one at order τ, by the same mechanism as n(0) above. Dividing λ₀
-  by it bounds the quotient by one and, in that trap, cuts the bias about sevenfold (0.9937 to
-  0.9975), but on the free torus, where λ₀ has no bias, the trace still exceeds one (1.0275 at
-  τ = 0.25 for three bosons and five cells) and the quotient falls 0.026 below the exact
-  occupation. `natural_orbital` therefore reports λ₀ per particle; the tests compare it with
-  the exact finite-M matrix and its eigenvalue.
+  by it bounds the quotient by one and cuts the bias in that trap, but on the free torus,
+  where λ₀ has no bias, the trace still exceeds one and the quotient falls below the exact
+  occupation (ADR 0044). `natural_orbital` therefore reports λ₀ per particle; the tests compare
+  it with the exact finite-M matrix and its eigenvalue.
 
   λ₀ is a nonlinear function of the elements, so its error is not that of one ratio. The
   largest eigenvalue of a noisy symmetric matrix exceeds that of its mean by
@@ -1363,95 +1297,34 @@ on them.
   and to the bit at K = 0. Measured, the variance ratio of G(0, gτ) with and without
   regrowth is one within the scatter of the replicas.
 
-Measured on the systems of the n(r) tests (24 replicas of 400 000 steps, every fifth sampled,
-d = 1 and d = 2, N = 3 free bosons, L = 2.5, β = 1, M = 4), the variance per bin falls by 7.6
-to 8.8 at K = 4 and 11 to 12 at K = 16, and the run time grows by 7 to 9 % at K = 4: at fixed
-error n(r) costs 7 to 8 times less CPU time at K = 4, the default, and 6 times less at
-K = 16, whose extra draws outweigh their gain. With a contact interaction (g₀ = 3) and with an
-optical lattice and harmonic pairs on the torus of side 2.5 and 2, N = 3, the gain at K = 4 is
-8.2 and 7.6.
+**Gain.** ADR 0047 (n(r)) and ADR 0049 (G(k, gτ)) record the measurements behind K = 4,
+the default of both. On short chains the efficiency at fixed error grows about eightfold for
+n(r) and tenfold for G(k ≠ 0, gτ), at 1.1 to 1.3 times the run time. The gain falls with M: a
+candidate lies within √(2λτ) per axis of the neighbouring bead, which spans fewer bins as τ
+shrinks, and the share of G samples with gap 1 falls with the number of gaps. For G it grows
+with |k|, because the phase of a high harmonic is decorrelated by one link, and falls with the
+length of the open chain, whose end links carry a smaller part of the displacement; on a long
+chain the regrowth breaks even at the lowest shell and wins above it. With a pair interaction
+the gap M - 1 is not regrown and pays the run time alone.
 
-The gain falls with M. A candidate lies within √(2λτ) per axis of the neighbouring bead, which
-spans four bins of width L/20 at M = 4 and one at M = 64, so the candidates of one sample
-spread over fewer bins and their average removes less of the binning noise. The cost falls
-too: the share of G samples with gap 1 shrinks with the number of gaps, so the regrowth is
-paid on fewer samples. With the moves of `worm_moves` (200 replicas of 2·10⁶ steps, every fifth
-sampled, N = 3, L = 2.5, β = 1, ten bins), n(r) at K = 4 costs at fixed error 5.1, 4.0 and 3.2
-times less CPU time on the ring and 6.4, 6.3 and 3.4 times less on the square torus at
-M = 4, 16 and 64, at 1.15, 1.02 and 1.006 times the run time; no bin gains less than 2.3. The
-draws take the generator of the system, so measuring n(r) with K > 0 changes the random
-numbers the moves see after it, not the distribution they sample.
-
-For G(k, gτ) at |n| ≤ 2, measured with 200 replicas of 2·10⁶ steps (every fifth sampled) per
-system and the run time of alternated single-threaded runs, K = 4 divides the variance of
-the k ≠ 0 values by 10 to 18 on average over the shells and gaps of three bosons in the trap
-on the torus of §12.5 (M = 6), free on the ring and on the square torus, in the periodic well
-and with the contact interaction (M = 4), at 1.14 to 1.29 times the run time: the efficiency
-at fixed error grows by 9 to 15 on average, and by at least 1.45 at every regrown value. The
-gain grows with |k| (up to 42 at |n| = 2), because the phase of a high harmonic is decorrelated
-by one link, and falls with the length of the open chain, whose end links carry a smaller
-part of the displacement. With `worm_moves` on the free ring and square torus (N = 3, every
-replica run at K = 0, 1, 2, 4 and 8), the mean efficiency over the k ≠ 0 values at K = 4 is
-10 on both at M = 4, 4.0 and 3.0 at M = 16, and 1.36 and 1.28 at M = 64, at 1.11 to 1.43 times
-the run time. Pooled over the gaps, at M = 64 it is 1.06 and 0.98 at |n| = 1 and 1.63 and 1.58
-at |n| = 2: on a long chain the regrowth breaks even at the lowest shell and wins above it.
-There K = 1 or 2 gains up to a tenth more at |n| = 1 and less at |n| = 2, and K = 8 less at
-|n| = 1. K = 16 divides the variance by 64 to 176 on average over the regrown values of the
-M = 4 and 6 systems, but costs 1.5 to 2.2 times the run time and loses at |n| = 1 on the
-longer chain (efficiency 0.87 at M = 16), so K = 4 is the default of both estimators. With a
-pair interaction the gap M - 1 is not regrown and pays the run time alone. With the harmonic
-attraction of the tests (κ = 10, 400 replicas) the gain is 9.5 on average, and regrown and
-stored ends agree within 1.0 errors on every value.
-
-The draws of G(k ≠ 0, t) take the generator of the system as those of n(r) do. A bias check
-over 1002 replicas of 400 000 steps at K = 4, one boson in the periodic well below and three
-free bosons on the square torus, |n| ≤ 2 and every gap, found every value within 1.6 errors of
-the exact finite-M one, with relative deviations below 3.4·10⁻³.
+The draws take the generator of the system, so measuring with K > 0 changes the random
+numbers the moves see after it, not the distribution they sample. A bias check over 1002
+replicas at K = 4 finds every value of G within 1.6 errors of the exact finite-M one (ADR
+0049).
 
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
 
-**Validated by** `test/observables/worm_estimators.jl`, every G(k, gτ) and n(r) with the end
-regrowth at K = 4: G(k, gτ) at every gap and at the shells |n| ≤ 2 for one, two and
-three bosons in the unit trap on the torus of §12.5 (β = 3, M = 6, L = 3, d = 2) with
-m̄ = 5 and 3, which tests its dependence on g and the potential on the ends; G(k, gτ) and the
-condensate fraction of one and three free bosons on the torus of §12.5 in two dimensions,
-with an explicit move set and with `worm_moves`, and of three in one dimension, where G(k, gτ)
-grows as e^{λk²gτ}; G(k, gτ) and the
-condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
-side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fraction is pinned to
-the gap of one link (on the free torus G does not depend on g); G(k, gτ) on the grid
-|n_a| ≤ 2 of one and three bosons in the same well along the first axis of the square torus,
-free along the second, where G at n = (1, 0) exceeds that at (0, 1) by a third to a factor
-of two, each vector against the product of the one-coordinate moments (under a potential
-with the symmetry of the square every vector has the value of its orbit, so such a potential
-cannot tell a row of the grid from its image under the square group); and n(r) of
-one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
-the bins are annuli and the corners of the cell are left out, and of one and three bosons in
-the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), and
-of two bosons on the ring with a strong harmonic attraction against the transfer matrix of
-the pair (`pair_density_matrix`, where dropping the pair weights shifts n(r) by up to 26
-errors); the regrown G(k, gτ) and n(r) of three bosons on the square torus against the stored
-ends with a strong harmonic attraction (where dropping the pair weights shifts G(k, τ) at
-|n| = 1 by 44 errors) and with a contact interaction, over independent replicas; and G(k, gτ)
-of one and three
-bosons in the trap on the torus under `TakahashiImada`, whose effective potential is the trap
-(1 + τ²/12) x²/2. The references are in
-`test/helpers/worm_references.jl`; the errors come from 24 independent replicas, and the
-in-chain errors of the condensate fraction and of G(k, gτ) (one point per replica, chosen by
-its index) are compared with the exact values through their mean square pull. Uniform
-candidate weights in place of the potential weights fail the trap and periodic-well tests of
-G(k, gτ) by up to 42 errors.
-`test/observables/region_density_matrix.jl` compares `RegionDensityMatrix` with the exact
-finite-M matrix of ideal bosons, Σ_k Z_{N-k}/Z_N times the Kronecker power of the projected
-open chain of kM - 1 links (`region_matrix_reference`), and its largest eigenvalue with the
-jackknife fraction of every replica: cells in the trap on the ring and on the torus of §12.5
-(N = 1, 2, 3 in one dimension, N = 3 in two), where the Penrose-Onsager fraction lies 0.03 to
-0.08 above G(τ)/N; cells on the free ring and torus, where it equals `CondensateFraction` chain
-by chain and the natural orbital is uniform; three shells in a periodic double well, the two
-wells and a shell around one of them (N = 1, 3); and cells on the free ring in the
-grand-canonical ensemble (μ = 0, -1). The projected reference on the uniform vector reproduces
-G(τ)/N of `GreensFunction` to rounding.
+**Validated by** `test/observables/worm_estimators.jl`: G(k, gτ), the condensate fraction
+and n(r), with the end regrowth at K = 4, of one to three bosons in the trap on the torus of
+§12.5, free on rings and tori, in a periodic well (which separates the gaps and the two axes
+of the grid), with pair interactions and under `TakahashiImada`, against
+`test/helpers/worm_references.jl` over 24 replicas. Dropping the pair weights shifts n(r) by
+up to 26 errors and G(k, τ) by 44; uniform candidate weights fail G(k, gτ) by up to 42.
+`test/observables/region_density_matrix.jl` compares `RegionDensityMatrix` and its largest
+eigenvalue with the exact finite-M matrix of ideal bosons (`region_matrix_reference`) on cells
+and shells, canonical and grand canonical; on the free ring and torus the eigenvalue equals
+`CondensateFraction` chain by chain.
 
 ### 12.8 Grand-canonical ensemble: Insert, Remove and the compressibility
 
@@ -1574,32 +1447,16 @@ Z_N and E_N of §11: from the cycle recursion for ideal bosons in the trap and o
 and for two bosons with a harmonic pair interaction from the separation into centre of mass
 and relative coordinate (Z_2 = (Z_id + Z_ex)/2). ⟨N⟩, κ_T and ⟨E⟩ = Σ_N P(N) E_N follow.
 
-**Validated by** `test/moves/detailed_balance_grand_canonical.jl`, with `OpenClose` carrying
-most of the selection weight: ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional
-unit trap (capacity 8), the same in a box of side 40, where the cloud is small against the box,
-the same in one dimension under `TakahashiImada` at τ = 2, where the
-inserted beads carry W, of bosons with a harmonic pair interaction κ = 3 in the
-one-dimensional trap (capacity 2, so the pair action of an inserted or removed worldline
-enters every transition between one and two particles), and of free bosons on a ring
-(capacity 8), both without a potential, where q is uniform, and in the flat trap k = 0, where
-q is the Gaussian of width L, each against the exact values. For the large box and the ring
-P(N) of N below 4 and 8 is compared over 40 replicas by Hotelling's test. Every factor of
-A_insert and A_remove, removed or altered one at a time, makes one of these comparisons
-fail; for q, the uniform L^d in the acceptance of a Gaussian draw, a width 10 % off in the
-exponent of q, and q without its image sum (the flat trap, ⟨N⟩ 7.4 against 4.1). The correction W - V =
-(τ²/24)x² of the inserted beads grows as τ³ per worldline, so the `TakahashiImada` case runs
-at τ = 2 (β = 8, M = 4) in one dimension and in the box L = 10, where the minimum-image
-links do not bias the trap. Its tail is drawn from the one-particle cloud (σ ≈ 0.71), so the
-insert ratio carries 1/q(x) rather than L^d, stays near one, and the min(1, ·) does not hide
-the correction. Weighing the beads of an inserted worldline with V instead of W moves ⟨N⟩
-from 0.89 to 1.49 ± 0.05 there, eleven standard errors. No exact finite-M reference exists for the
-contact interaction (`test/helpers/contact.jl` is the continuum spectrum), so a
-grand-canonical system with a pruned interaction is covered by the cache invariants only. `test/moves/grand_canonical.jl`
-checks every cache with `check_invariants` while N runs through 0..capacity, with each
-interaction and both actions. `test/observables/worm_estimators_grand_canonical.jl` compares
-G(k, gτ) at |n| ≤ 2 (regrown at k ≠ 0), the condensate fraction and n(r) of free bosons on a ring (capacity 4, μ = 0 and
-μ = -1, where P(n) is near uniform and falls by about e per particle) with the
-averages over P(n) of the canonical references of §12.7.
+**Validated by** `test/moves/detailed_balance_grand_canonical.jl`, `OpenClose` dominating:
+⟨N⟩, κ_T and the energy of ideal bosons in a trap and in a large box, under `TakahashiImada`
+at τ = 2 (where the correction (τ²/24)x² of an inserted worldline is large), with a harmonic
+pair, and free on a ring, against the exact values, P(N) by Hotelling's test. Every factor of
+A_insert and A_remove, removed or altered one at a time, fails one of these (q without its
+image sum: ⟨N⟩ 7.4 against 4.1). No exact grand-canonical reference exists for a pruned
+interaction, so `test/moves/grand_canonical.jl` covers it through `check_invariants` while N
+runs through 0..capacity. `test/observables/worm_estimators_grand_canonical.jl` compares the
+G-sector estimators of free bosons on a ring with the P(n) averages of the canonical
+references of §12.7.
 
 ### 12.9 Estimators per particle in the grand-canonical ensemble
 
@@ -1688,26 +1545,12 @@ factor Z_N, it is Σ_N e^{βμN} Z_N ρ_s,N(x) / Σ_N e^{βμN} Z_N ρ_N(x) inte
 and the global fraction Σ_N e^{βμN} Z_N ∫ρ_s,N / Σ_N e^{βμN} N Z_N
 (`grand_canonical_winding_profile`).
 
-**Validated by** `test/observables/per_particle_grand_canonical.jl`: the exchange fraction and
-the winding superfluid fraction of free bosons on a ring (capacity 4, M = 4, μ = 0 and
-μ = -1), the cycle-length fractions and the local superfluid fraction, flat at the global
-value, over 24 replicas, and the mean square pair distance and the exchange fraction of up
-to three bosons in the one-dimensional trap with κ = 1 (capacity 3, μ = 1.5), each against
-the exact ratio of averages. The average of the per-sample ratios differs by 6 to 34 errors
-in each case (0.457 against 0.575 for the exchange fraction on the ring at μ = 0, 0.573
-against 0.545 for ⟨r²⟩ in the trap), and each test checks that the estimate is far from it.
-`test/distributions/pair_distance.jl`: the pair-distance distribution of the same trapped
-bosons in 8 bins, over 30 replicas by Hotelling's T² (p = 0.73), which refuses the per-sample
-weights P(2) and P(3) at p ~ 10⁻¹³; the mixtures reproduce the canonical ⟨r²⟩ of N = 2 and 3.
-`test/scenarios/lattice_ring_superfluid.jl`: the local winding fraction of up to three ideal
-bosons on the ring with two wells of §14 (M = 16, β = 1/2, μ = -5.2, P(N) between 0.14 and
-0.36 for N = 0..3), which varies between 0.34 in the wells and 0.61 between them, in 8 bins
-and globally (0.438) over 24 replicas. The canonical fractions of N = 1, 2, 3 are 0.24, 0.44
-and 0.57, so the per-sample average, the P(N)-weighted mean of the canonical profiles and
-fractions, lies 0.05 to 0.09 lower, and the replicas refuse it at 11 errors. As self-checks
-of the reference without sampling, it reduces to the canonical one at capacity one and to
-the flat free profile without the wells, and its global fraction equals the N-weighted mean
-of the canonical ones.
+**Validated by** `test/observables/per_particle_grand_canonical.jl` (exchange, winding and
+cycle fractions on a ring and ⟨r²⟩ in a trap against the exact ratio of averages, which the
+average of per-sample ratios misses by 6 to 34 errors), `test/distributions/pair_distance.jl`
+(the pair-distance distribution, which refuses the per-sample weights at p ~ 10⁻¹³) and
+`test/scenarios/lattice_ring_superfluid.jl` (the local winding fraction of up to three bosons
+on a ring with two wells, which refuses the per-sample average at 11 errors).
 
 ### 12.10 Grand-canonical ensemble: a whole worldline at either end of the worm
 
@@ -1787,20 +1630,10 @@ restricts the target to n ≤ capacity in both sectors, and a refused advance is
 as a refused insert is (§12.8). The canonical ensemble keeps K choices of k and draws the
 same random numbers as before.
 
-**Validated by** `test/moves/detailed_balance_grand_canonical.jl`, the testset "AdvanceRecede
-by whole worldlines": `AdvanceRecede` at most of the weight and `Swap` building the cycles,
-so that 0.8 to 4.6 times as many changes of N come from these steps as from Insert and
-Remove; ⟨N⟩, κ_T and the energy of ideal bosons in the two-dimensional trap, of the
-Takahashi-Imada trap of §12.8, of up to three bosons with a harmonic pair interaction in two
-dimensions, where a new worldline interacts with the rest of its own cycle and, from N = 2 on,
-with a particle outside it, and of free bosons on a ring, whose P(N) is compared by
-Hotelling's test. Dropping n/(n + 1) moves ⟨N⟩ by 8 to 18 standard errors in every case,
-dropping e^{βμ} by 8.6 to 62 where μ ≠ 0, accepting with V while storing W moves ⟨N⟩ of the
-Takahashi-Imada case by 11, and leaving out the pair action of the new links against the
-particle the advance starts from moves ⟨N⟩ of the interacting case by 9.8. A wrong
-relabelling (a worm head left on the particle that leaves, or pair actions left on the old
-label) fails `check_invariants`, which `test/moves/grand_canonical.jl` runs after every step
-with these steps at most of the weight, for each interaction and both actions.
+**Validated by** `test/moves/detailed_balance_grand_canonical.jl` ("AdvanceRecede by whole
+worldlines": ⟨N⟩, κ_T and the energy of ideal, Takahashi-Imada and interacting bosons, with
+the shift each dropped factor causes) and `test/moves/grand_canonical.jl` (`check_invariants`
+after every step, which a wrong relabelling fails).
 
 ## 13. Winding number (`WindingNumber`)
 
@@ -1880,17 +1713,10 @@ For one particle this is P(W) ∝ exp(-W²L²/(4λβ)), the Poisson resummation 
 links are exact at any M (§1), so the reference does not depend on M
 (`free_boson_winding` in `test/helpers/references.jl`).
 
-**Validated by** `test/scenarios/free_bosons_periodic.jl`: ⟨W²⟩ and P(W) of four bosons in
-a box of the size of the thermal wavelength with the explicit, the canonical and the worm
-move sets, of one particle on a short ring, of one, two and three bosons at M = 4,
-where every link carries image weight, with canonical and worm moves, and of one and two
-bosons at M = 3 in a box of one coarse time step (L²/4λτ = 1.5), where the images ±2 of a
-link carry weight; summing the links over the images ±1 only fails the last by eight times
-its tolerance.
-`test/observables/winding.jl` checks that a sample is an integer in a large box and an
-image average in a small one, that `Displace` keeps it, that a trapped path has W = 0, and
-that the distribution on -2..2 is the same whether it is reported with wmax = 2 or 40 on a
-ring where the winding given the beads spreads over ±10 and beyond.
+**Validated by** `test/scenarios/free_bosons_periodic.jl` (⟨W²⟩ and P(W) of up to four
+bosons with every move set, down to boxes where the images ±2 of a link carry weight; the
+images ±1 alone fail by eight times the tolerance) and `test/observables/winding.jl` (integer
+and image-averaged samples, invariance under `Displace`, and the reported range).
 
 ## 14. Winding superfluid fraction (`WindingSuperfluidFraction`)
 
@@ -2005,20 +1831,12 @@ exact for the band-limited interpolant (`winding_profile` and `bin_average` in
 `test/helpers/transfer_matrix.jl`). With one particle the profile cannot tell the links of
 different particles apart; with several it can.
 
-**Validated by** `test/scenarios/free_bosons_periodic.jl`: four ideal bosons in two
-dimensions with each move set (exact fraction 0.2018), one particle on a short ring (exact
-fraction 0.8601), and the same ring at M = 4 with one, two and three bosons and canonical
-and worm moves, where the squared nearest-image winding would read 0.686 for one particle;
-the local fraction of four bosons at M = 16 and of three bosons at M = 4, where every link
-has image weight, is flat at the exact global value in each of 16 bins.
-`test/scenarios/lattice_ring_superfluid.jl`: the local fraction of one particle on a ring
-with two wells against the exact profile at M = 4, where every link has image weight, and at
-M = 16, where it varies between 0.61 in the wells and 0.99 between them, and of three bosons
-with exchange at M = 16.
-`test/observables/winding.jl` checks the prefactor against `WindingNumber` with d = 3 and
-λ ≠ 1/2, the rejection of a trap, and the sum rule with `Density` configuration by
-configuration in one to three dimensions, with and without image weight, and under the
-Takahashi-Imada action.
+**Validated by** `test/scenarios/free_bosons_periodic.jl` (the global and local fraction of
+ideal bosons, with image weight on every link, where the squared nearest-image winding would
+read 0.686 for one particle), `test/scenarios/lattice_ring_superfluid.jl` (the local fraction
+on a ring with two wells against the exact profile) and `test/observables/winding.jl` (the
+prefactor, the rejection of a trap, and the sum rule with `Density` configuration by
+configuration).
 
 ## 15. Rotational superfluid fraction (`RotationalSuperfluidFraction`)
 
@@ -2111,11 +1929,9 @@ I_cl (`trapped_bosons_rotation` in `test/helpers/references.jl`). The closed for
 against a finite difference of the product over the modes and against the continuum value
 for one particle (`test/scenarios/reference_energies.jl`).
 
-**Validated by** `test/scenarios/harmonic_trap_rotation.jl`: one particle in the 2D trap,
-and three bosons in two and three dimensions with the canonical and the worm moves.
-`test/observables/rotation.jl` checks the systems the estimator accepts, that the local
-fraction in a single bin is the global one, that the estimate does not depend on the box
-once the cloud is far from its edges, and that a box the cloud reaches is refused.
+**Validated by** `test/scenarios/harmonic_trap_rotation.jl` (one to three particles in two
+and three dimensions) and `test/observables/rotation.jl` (accepted systems, one bin, and
+independence of the box).
 
 ## 16. Error estimate and effective sample size (`estimate`)
 
@@ -2150,10 +1966,8 @@ A ratio of two averages, R = ⟨a⟩/⟨b⟩ (§15), takes the error of the line
 each level. Its n_eff is σ²/error² of that series, the same definition: the error of R and
 its n_eff describe one series, and with a constant b they are exactly those of a/b.
 
-**Validated by** `test/observables/estimate.jl` (white noise, AR(1) with known s, constant
-series, a ratio with a constant denominator and one of independent series) and `test/observables/calibration.jl`: over AR(1) series with a known variance of
-the mean and over chains with exact finite-M references, the pulls are calibrated where
-n_eff is a few hundred, and far too wide where n_eff is below 40.
+**Validated by** `test/observables/estimate.jl` and `test/observables/calibration.jl`: the
+pulls are calibrated where n_eff is a few hundred, and far too wide where it is below 40.
 
 **Errors of a histogram (`distribution`).** Every point of a histogram or profile is a ratio
 of two averages, Rᵢ = ⟨aᵢ⟩/⟨bᵢ⟩: the samples of a bin over a normalisation that is the sample
@@ -2190,10 +2004,8 @@ so no effective sample size is reported per point; the scalar `estimate` of the 
 states it. A point whose denominator sums to zero, a bin no sample reached, reports zero
 with error zero.
 
-Validated by `test/observables/distribution_errors.jl`: over AR(1) series with exact bin
-probabilities and conditional means, and over chains with exact finite-M densities, cycle
-fractions, Green's functions and one-body density matrices, one pull per replica, the pulls
-are calibrated, while the error of independent samples is far too small.
+Validated by `test/observables/distribution_errors.jl`: the pulls are calibrated, while
+the error of independent samples is far too small.
 
 **A function of several points (jackknife).** The largest eigenvalue of `RegionDensityMatrix`
 (§12.7) is a nonlinear function f(R) of all points. Its error comes from the same k complete
@@ -2463,27 +2275,13 @@ the primitive action and 4.40, 4.16, 4.04 for Takahashi–Imada (M = 4, 8, 16 up
 64). The lattice energy converges as τ⁴, as the trap's does; Takahashi–Imada at M = 8 is
 closer to the limit than the primitive action at M = 64.
 
-**Validated by** `test/scenarios/takahashi_imada.jl`: the exact energy of the trap
-converges with order 4.00 against 2.00 for the primitive action, and that of the lattice
-above with order 4 against 2 between M = 8, 16 and 32. The sampled thermodynamic and virial
-energies of one particle in two and three dimensions, the energy and cycle fractions of two
-and three bosons under the canonical and the worm moves, and the pair distance of two
-bosons at the shifted beads agree with the exact values at M = 4 to 8, where the primitive
-values lie many standard errors away. With coarse links (a trap of k = 40 on a ring of
-L = 3.4, λτ = 1, β = 16, M = 8, where the half side is six cloud sizes as the virial
-estimator needs and the nearest-image links would read the energy of one particle 0.144
-higher) both energies of one particle and of two bosons, and their
-exchange fraction, agree with the transfer matrix with image-summed links. In the lattice both actions agree with their own
-transfer matrix at M = 4, and Takahashi–Imada also at M = 8, and disagree with the other.
-For the virial estimator with its Hessian term the potential must confine, so one particle
-in a trap plus the lattice of depth 2, in a box of five periods, is tested: both energies agree with the transfer
-matrix of the action at M = 4 and the virial energy disagrees with the primitive one. The
-density of one particle in the trap at the shifted beads agrees with the exact Gaussian
-profile of variance a²⟨x²⟩ bin by bin (χ² over the resolved bins, errors from independent
-batches), and the plain bead profile is rejected. `test/system/action.jl`
-checks what each action accepts, that the cache of W_τ survives every move, and the
-positions the observables read. `test/system/interface.jl` checks the gradient of every
-potential against a finite difference.
+**Validated by** `test/scenarios/takahashi_imada.jl`: the exact energy converges with order 4
+against 2 for the primitive action; the sampled energies, cycle fractions, pair distance and
+density at the shifted beads agree with the exact values at M = 4 to 8, where the primitive
+ones do not, in free space, with coarse links on a ring (where nearest-image links would read
+the energy 0.144 too high) and in a lattice against the transfer matrix of each action.
+`test/system/action.jl` checks what each action accepts and the cache of W_τ, and
+`test/system/interface.jl` the gradients.
 
 ## 18. One-dimensional contact propagator (`LiebLinigerInteraction`) and hard rods (`HardRodInteraction`)
 
@@ -2626,31 +2424,14 @@ The measurement takes two bosons of `ContactInteraction(3)` (a/√σ = 0.25) at 
 taken against the one image of contact that holds both of its ends within the range, and 1
 where none does (for R < L/2 that is the propagator itself, not an approximation to it).
 The two energies come from 10⁷ independent samples of free closed paths of two bosons
-(windings and exchange drawn exactly), reweighted to the sampled weight and to the reference.
-The samples are independent, so the error of their difference needs no autocorrelation
-correction; it is a jackknife over 200 blocks. The sampled energy lies above the reference:
-
-| L/√σ | reference energy | sampled - reference | relative |
-|------|------------------|---------------------|----------|
-| 4    | 0.1526           | 0.0717 ± 0.0002     | 0.47     |
-| 5    | 0.5227           | 0.01314 ± 0.00008   | 0.025    |
-| 6    | 1.1120           | (1.94 ± 0.03)·10⁻³  | 1.7·10⁻³ |
-| 8    | 1.7750           | (7.5 ± 1.7)·10⁻⁶    | 4·10⁻⁶   |
-| 10   | 1.9060           | (1.3 ± 0.8)·10⁻⁹    | 7·10⁻¹⁰  |
-
-The range reaching up to the antipode (rmax = 0.48 L) gives 0.0139 ± 0.0001 at 5√σ,
-(1.74 ± 0.05)·10⁻³ at 6√σ, (2.2 ± 1.0)·10⁻⁵ at 8√σ and (-0.9 ± 0.9)·10⁻⁶ at 10√σ; the
-weaker g0 = 1 gives 0.0287 at 4√σ, 8.1·10⁻⁴ at 6√σ and 2.8·10⁻⁶ at 8√σ. The package's own
-chain, run with the box bound lifted below 8√σ, agrees at 4, 5 and 8√σ with the reweighted
-sampled energy within its statistical error of 0.003. Against the one-dimensional hard core
-(0.019 at 6√σ, 1.4·10⁻⁴ at 8√σ) the absolute bias is 6 to 20 times smaller from 6√σ on, and
-the two-dimensional data would place the bound near 7√σ for the accuracy of one dimension at
-8√σ. One √σ does not justify a second bound, so `System` requires L ≥ 8√σ of every pair
-propagator in every dimension: in two dimensions the bias there is 4·10⁻⁶ of the energy at
-rmax = 1.9√σ and (1.2 ± 0.6)·10⁻⁵ with the range up to the antipode. Below 6√σ the
-two-dimensional bias is no longer small (2.5 % at 5√σ, 47 % at 4√σ, more than in one
-dimension relative to the smaller energy). Three-dimensional pair propagators (§19, §20)
-keep the same bound, measured with a core in two and three dimensions in §20.
+(windings and exchange drawn exactly), reweighted to the sampled weight and to the reference,
+with a jackknife error over 200 blocks. ADR 0034 records the result: the sampled energy lies
+above the reference by 4·10⁻⁶ of itself at 8√σ (1.2·10⁻⁵ with a range up to the antipode),
+1.7·10⁻³ at 6√σ, 2.5 % at 5√σ and 47 % at 4√σ, from 6√σ on 6 to 20 times less than the
+one-dimensional hard core, so that two dimensions would reach the accuracy of one at about
+7√σ. One √σ does not justify a second bound, so the bound of the periodic box above holds in
+every dimension. Three-dimensional pair propagators (§19, §20) keep it, measured with a core
+in two and three dimensions in §20.
 
 **Start.** Free closed paths of neighbours in a degenerate hard-core gas cross with
 certainty, and a redraw never succeeds. When the pair action gives a crossing link zero
@@ -2660,38 +2441,15 @@ for rods whenever the spacing exceeds a. Every start, ordered or drawn, passes t
 for links of zero weight, so rods that do not fit (N a ≥ L with the default extent of the
 whole box) throw an `ArgumentError` at construction.
 
-**Validated by** `test/system/lieb_liniger.jl`: the pair action against the eigenstate sum of
-the relative coordinate in a box with walls (odd states unshifted, even states with
-tan θ = -κ/k), to 10⁻¹², for g from 0.3 to 10³; the derivative against a central difference
-in τ; the action and derivative against the closed form in 512-bit arithmetic up to
-g = 10¹², and on both sides of the series onset z = 8; u ≤ 0; the geometry of links past
-the antipode, forwards and backwards, of two particles moving apart past it, and its
-symmetry under exchange and reversal in one to three dimensions; a box just below 8√σ
-refused and one at 8√σ accepted, in one dimension here and in two for `ContactInteraction`
-in `test/system/interactions.jl`. `test/system/hard_rods.jl`: the rod pair action against
-the eigenstate sum with a wall, shifted to the face of the core, to 10⁻¹² for a = 0, 0.3 and
-1 (with -Inf inside the core and across it); rods of length 0 as the limit of g = 10⁹; the
-derivative against a central difference; a free length L - 2a just below 8√σ refused and
-one at 8√σ accepted; N a ≥ L refused; dense gases of points and rods that start ordered,
-with finite pair action, and keep their order and their cores under the moves.
-`test/scenarios/lieb_liniger_pair.jl`:
-two bosons in a trap at g = 2 and g = Inf (rods of length 0), energy and exchange against the exact finite-M
-transfer matrix of the relative coordinate with the eigenstate propagator and the energy
-from a difference of ln Z in τ. `test/scenarios/lieb_liniger_ring.jl`: two bosons on a ring
-of L = 4 at g = 2 (Bethe ansatz) and g = Inf (two fermions with antiperiodic momenta), exact
-at every M up to e⁻⁴⁰ per link, under the canonical and the worm moves; two hard-core bosons
-on a ring of L = 8√σ at four beads, where the relative coordinate passes the antipode in one
-link in five, against the same exact energy, to 1.4·10⁻⁴ (5 % of the statistical error);
-four hard-core
-bosons against the Bose-Fermi mapping at τ = 0.1, a continuum comparison whose pair-product
-error was measured offline (0.002 ± 0.005 at τ = 0.1, -0.009 ± 0.003 at τ = 0.25).
-`test/scenarios/hard_rods_ring.jl`: the Bethe-ansatz reference with the twist against the
-centre-of-mass and relative form for two rods and against free fermions at a = 0; two rods
-of length 0.5 on a ring of L = 4, exact at every M, and on a hot ring with L - 2a = 8√σ at
-four beads, under the canonical and the worm moves; four rods of length 1 on a ring of 10
-against the twisted mapping at τ = 0.1, a continuum comparison whose pair-product error was
-measured offline (-0.022 ± 0.003 at τ = 0.25, 0.003 ± 0.005 at τ = 0.1, -0.007 ± 0.004 at τ = 0.05), and which resolves the 0.081 by which hard points on L - N a
-without the twist lie lower.
+**Validated by** `test/system/lieb_liniger.jl` (the pair action against the eigenstate sum
+with walls to 10⁻¹² and against 512-bit arithmetic up to g = 10¹², the derivative, u ≤ 0, the
+link geometry past the antipode, and the box bound), `test/system/hard_rods.jl` (the rod
+action against the eigenstate sum with a wall, the limit g → ∞, the free-length bound and
+ordered starts of dense gases), `test/scenarios/lieb_liniger_pair.jl` and
+`test/scenarios/lieb_liniger_ring.jl` (two bosons against exact finite-M references, four
+hard-core bosons against the Bose-Fermi mapping) and `test/scenarios/hard_rods_ring.jl` (two
+rods exact at every M, four against the twisted mapping). Those files state the pair-product
+error of their many-body comparisons.
 
 ## 19. Inverse-square pair propagator (`InverseSquareInteraction`)
 
@@ -2802,27 +2560,16 @@ the trap's, and it is part of the reference. In one dimension N Calogero particl
 have E = ω(N/2 + α N(N - 1)/2 + Σⱼ j nⱼ) (the excitations of N free bosons with quanta jω,
 j = 1..N); for N > 2 the pair product is not exact at finite τ.
 
-**Validated by** `test/system/inverse_square.jl`: Ĩ_ν against the power series in 512-bit
-arithmetic on both sides of every region boundary (5·10⁻¹⁴ relative, 2·10⁻¹⁵ of the scale),
-and down to the smallest subnormal z and up to ν = 1000 (the bounds above); the partial waves
-ℓ ≤ 2 of the pair action, projected out by Gauss-Legendre quadrature of the package's own
-`pair_action` over angle and radius, against the eigenvalues t^{2n + νℓ + 1} to 10⁻¹⁰ in one,
-two and three dimensions, at γ from 0.05 to 20 and τ from 0.05 to 0.2 (to 10⁻¹⁴ on finer
-grids); the sum in two and three dimensions at γ = 1 against the same sum in 512-bit
-arithmetic on links of every direction up to z = 125, within 10⁻¹⁴ of the free peak (the
-ratio is at most 0.996 wherever that tolerance is below 1, so the clamp to 1 hides no excess
-of the sum beyond it on all but the longest backward links); the action strictly negative and
-strictly falling with g on links where the evaluation error is below 10⁻⁶, and `-Inf` at
-contact; the one-dimensional crossing link of zero weight, the closed form
-1 + e⁻²ᶻ - (1 - e⁻²ᶻ)/z of the Calogero pair at α = 2 (ν = 3/2), and the hard core at γ → 0;
-at γ = 10⁴ near contact, the sum of subnormal waves against the 512-bit sum, a link where
-every wave underflows at zero weight, and the placement of 32 particles; the derivative
-against a central difference in τ. `test/scenarios/inverse_square_pair.jl`: two particles
-in a trap at β = 1, M = 4 against the exact finite-M energy and exchange, in one dimension at
-α = 2 (canonical and worm moves, exchange exactly 0), in two and three at γ = 1 (canonical
-moves, and the worm moves in two); three Calogero particles at α = 2, M = 32 against the
-continuum, where the sampled energy at M = 8 lies 0.015 ± 0.005 below it (2·10⁷ steps), of
-which the trap's primitive action accounts for about 0.01 (0.0065 for the pair).
+**Validated by** `test/system/inverse_square.jl` (Ĩ_ν against the 512-bit power series across
+every region boundary and at the extremes of z and ν; the partial waves ℓ ≤ 2 of the pair
+action against the eigenvalues t^{2n + νℓ + 1} to 10⁻¹⁰ in one to three dimensions; the sum
+against 512-bit arithmetic on links of every direction, where the ratio is at most 0.996
+wherever the tolerance is below 1, so the clamp to 1 hides no excess; the sign and
+monotonicity of the action, the crossing link, the Calogero closed form at α = 2, the
+hard-core limit, subnormal waves at γ = 10⁴, and the derivative) and
+`test/scenarios/inverse_square_pair.jl` (two trapped particles in one to three dimensions
+against the exact finite-M energy and exchange, three Calogero particles against the
+continuum).
 
 ## 20. Squared pair propagator of an isotropic pair potential (`PairPotentialInteraction`)
 
@@ -2948,7 +2695,7 @@ the core gives -Inf; in one dimension with a core a crossing link gives -Inf at 
 so the range is Inf there and pairs are not pruned (as for `HardRodInteraction`, §18). The
 potential still ends at rmax, which `System` requires below L/2 in every dimension, and on
 the line the core of radius a takes 2a from the ring of the relative coordinate, so the box
-needs L - 2a ≥ 8√σ as for rods of length a (§18). A link with an end beyond rmax is
+needs the free-length bound of rods of length a (§18). A link with an end beyond rmax is
 otherwise free, so rmax is the range of the interaction (ADR 0004). That differs from the pair
 action of the cut V, which the table holds, by the paths of such a link that reach inside
 rmax: at most about τ|V(rmax)| next to rmax, falling over √σ beyond it (helium at
@@ -3024,9 +2771,9 @@ tables of the tests, 1.1 s for helium at the defaults with rmax = 6 Å, on one c
 per `System` and can be shared by preparing the interaction once
 (`PairPotentialPropagator`).
 
-**Box.** `System` requires L ≥ 8√σ of every pair propagator (§18) and rmax below L/2. On the
-line a core forbids crossing at any length, so the far face of its image is left out and the
-free length L - 2a must also reach 8√σ (§18). In two and three dimensions the range is
+**Box.** Only on the line does the free length L - 2a enter (above), since a core there
+forbids crossing at any length and the far face of its image is left out. In two and three
+dimensions the range is
 rmax < L/2, so a link sees one image of the core, the one its reading holds, and the bound on
 L alone suffices whatever the core. Measured as in §18 (two bosons, β = 1, M = 4, σ = 0.25,
 free paths on the torus reweighted to the sampled weight and to the weight with every image
@@ -3047,23 +2794,12 @@ the sampled energy minus the reference, relative to the energy:
 At fixed L the bias does not grow with the core, down to L - 2a = 2√σ at a/√σ = 3 and
 L = 8√σ, and at L = 2a + 8√σ it is below 10⁻¹² in three dimensions for a/√σ = 2 and 3.
 
-**Validated by** `test/system/pair_potential_propagator.jl`: the harmonic pair against the
-Mehler kernel and the inverse-square pair against its Bessel propagator in one to three
-dimensions, action and derivative, the latter also at contact on the line and across it;
-a Lennard-Jones potential without a declared core in two and three dimensions, and refused
-in one, where it is NaN at contact; the table against the cut potential tabulated further
-out, and not against the full one, on the line and the radial grid; hard rods against the
-image solution, crossing links -Inf beyond the table and range Inf; the derivative table
-against a central difference of tables in τ in one to three dimensions; a purely repulsive
-core lowers every link; the HFDHE2 potential at its minimum and zero; the s-wave spectrum
-of two hard disks and of two hard spheres in a trap extrapolated in τ; boundary checks,
-nsquare among them, and a three-dimensional box below the free length L - 2a accepted; dense
-hard-sphere gases at na³ = 0.1 that start.
-`test/scenarios/pair_potential_pair.jl`: two bosons in a one-dimensional trap with a soft
-Gaussian pair potential (canonical and worm moves, and `Displace`, `Reshape` and `Permute`
-each dominating) and with hard rods, energy and exchange against the exact finite-M
-transfer matrix of the relative coordinate with the same table, the energy from a
-difference of ln Z over tables at τ ± ϵ. `test/scenarios/pair_potential_pair_3d.jl`: two
-hard spheres in a three-dimensional trap, distinguishable (`Displace` and `Reshape`
-dominating) and bosons (canonical moves and `Permute` dominating), against the partial-wave
-transfer matrix of the relative coordinate with the same table.
+**Validated by** `test/system/pair_potential_propagator.jl` (the harmonic pair against the
+Mehler kernel and the inverse-square pair against its Bessel propagator, action and
+derivative; a Lennard-Jones potential without a declared core; the cut-off; hard rods against
+the image solution; the derivative table; HFDHE2; the s-wave spectrum of two trapped hard
+disks and spheres; the box checks; dense hard-sphere starts),
+`test/scenarios/pair_potential_pair.jl` (two bosons in a one-dimensional trap, a soft Gaussian
+pair and hard rods, each move dominating) and `test/scenarios/pair_potential_pair_3d.jl` (two
+hard spheres in a three-dimensional trap), against the exact finite-M transfer matrix of the
+relative coordinate with the same table.
