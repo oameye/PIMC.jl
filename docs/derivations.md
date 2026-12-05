@@ -1214,7 +1214,10 @@ estimator built with another `OpenClose` than the one it runs with.
   ends as below. The data that the k = 0 sums and the n(r) histogram hold do not
   give G at k ≠ 0: the former keep no displacement, and the latter only the radial distance
   at g = 1, binned. G(k, t) is therefore one accumulator over the shells, of which the uniform
-  mode is the first row.
+  mode is the first row. With `MomentumGrid()` every vector n of the cube |n_a| ≤ n_max is a
+  row of its own, with the same sample loop: on a lattice the vectors of one shell, such as
+  (1, 0) and (0, 1) of a rectangular cell or (5, 0) and (4, 3) of a square one, are
+  inequivalent, and their mean is not the momentum distribution in any direction.
 
   For ideal bosons on a head cycle of k′ particles the displacement is that of an open chain
   of ℓ = k′M - g links, so G(k, gτ) = Σ_{k′} W_{k′}(g) Z_{N-k′} ⟨cos(k·(h - t))⟩_ℓ / (Z_N L^d). For a
@@ -1342,7 +1345,8 @@ on them.
 
   so the cost is linear in K per momentum vector: one complex exponential per axis and
   candidate, n_max products for the other harmonics, and one product over the axes per
-  candidate and vector. One set of candidates serves every shell of the sample.
+  candidate and vector. One set of candidates serves every row of the sample, a shell or a
+  vector of the grid.
 - **G(0, gτ) and `CondensateFraction`**: f = [g = g′]/L^d depends on the configuration only
   through the sector and the gap, so f̃ = f (Σ_i a_i)(Σ_j b_j) = f: the regrowth is the
   identity. The free propagator ρ₀(h, t; gτ) over the gap does not enter f, because the gap
@@ -1411,7 +1415,12 @@ with an explicit move set and with `worm_moves`, and of three in one dimension, 
 grows as e^{λk²gτ}; G(k, gτ) and the
 condensate fraction of one and three bosons in a test-local well -2 cos²(πx/L) on the ring of
 side 2.5, where G(0, gτ) falls by a quarter per time step, so the condensate fraction is pinned to
-the gap of one link (on the free torus G does not depend on g); and n(r) of
+the gap of one link (on the free torus G does not depend on g); G(k, gτ) on the grid
+|n_a| ≤ 2 of one and three bosons in the same well along the first axis of the square torus,
+free along the second, where G at n = (1, 0) exceeds that at (0, 1) by a third to a factor
+of two, each vector against the product of the one-coordinate moments (under a potential
+with the symmetry of the square every vector has the value of its orbit, so such a potential
+cannot tell a row of the grid from its image under the square group); and n(r) of
 one and three free bosons on the ring of side 2.5 and on the square torus of side 2.5, where
 the bins are annuli and the corners of the cell are left out, and of one and three bosons in
 the periodic well against the transfer matrix of the open chain (`chain_density_matrix`), and
