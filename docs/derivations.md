@@ -206,7 +206,8 @@ at most 10 % on every lattice, contact gas and many-particle trap. The gain come
 time per step. A displacement of a cycle costs 3 to 5 times a window move on the contact gas
 and the lattices, where cycles are long and every bead has neighbours, and 1 to 2 times in the
 small traps, so shifting attempts to the window moves saves up to 38 % of the time per step.
-Equal weights lose a factor of 1.4 to 4 against M/4 on these systems.
+Equal weights (k = 1, scanned but not tabulated) cost 1.4 to 4.1 times as much as M/4 in the
+energy on the contact gases and lattices with the canonical set.
 
 (ii) Where `Displace` carries the decorrelation, heavier weights lose in steps. In the small
 traps at M = 10 the energy cost rises from 171 to 251 (one particle) and from 521 to 674 (two)
@@ -220,14 +221,14 @@ on the free gas and 11 % in the smallest trap, and it roughly doubles the steps 
 needs to relax the occupation of a deep lattice (ADR 0048). The rule is max(1, M/2).
 
 Separate weights per worm move were scanned on the worm rows above, each move at half and
-twice the rule with the others at the rule. In steps, twice the weight of `Swap` lowers the
-exchange cost by 1.07 to 1.24 and raises the energy cost by 1.0 to 1.19 on every row; twice
-the weight of `Reshape` does the reverse (energy 1.10 to 1.24, exchange 0.82 to 0.86 times).
-Half the weight of `AdvanceRecede` lowers both costs in steps by 1.04 to 1.14 and raises the
-time per step by about as much, since it is the cheapest move. Twice the weight of
-`OpenClose` changes either cost by at most 8 %, and half of it raises the exchange cost by up
-to 1.25. No move gains in both observables at a fixed time, so all window moves of the worm
-set share one weight.
+twice the previous rule max(1, M/4) with the others at that rule. In steps, twice the weight
+of `Swap` lowers the exchange cost by 1.07 to 1.24 and raises the energy cost by 1.0 to 1.19
+on every row; twice the weight of `Reshape` does the reverse (energy 1.10 to 1.24, exchange
+0.82 to 0.86 times). Half the weight of `AdvanceRecede` lowers both costs in steps by 1.04 to
+1.14 and raises the time per step by 8 to 22 %, since it is the cheapest move. Twice the
+weight of `OpenClose` changes either cost by at most 8 %, and half of it raises the exchange
+cost by up to 1.25. No move gains in both observables at a fixed time, so all window moves of
+the worm set share one weight.
 
 The move sizes (the `Displace` step and the `Reshape` window) and the sector weight of
 `OpenClose` (§12.4) adapt only inside `thermalise!`. In `measure!` they are fixed, so the measured chain is a homogeneous Markov chain
