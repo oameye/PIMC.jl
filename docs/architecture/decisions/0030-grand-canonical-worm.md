@@ -90,5 +90,6 @@ problem data stays runtime data, model choices are types, one writer per piece o
   takes N for this reason.
 - Not covered: the superfluid fraction from the winding and the pair and cycle statistics in
   the grand-canonical ensemble, which need averages over the ensemble instead of per
-  configuration; the local superfluid density of the periodic box (#40). Insert draws the tail
-  uniformly in the box, which is slow for a small trapped cloud in a large box.
+  configuration; the local superfluid density of the periodic box (#40). Insert drew the tail
+  uniformly in the box, which is slow for a small trapped cloud in a large box; 0046 draws it
+  from the thermal cloud of a harmonic trap.

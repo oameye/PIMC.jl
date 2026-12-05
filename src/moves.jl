@@ -660,12 +660,15 @@ current value.
 In the [`GrandCanonical`](@ref) ensemble the move also inserts and removes whole worldlines:
 in the Z sector it opens or inserts, in the G sector it closes or removes, each with
 probability 1/2. Insert adds a particle whose worldline is a worm of its own, with gap g
-uniform in 1..m̄, its tail uniform in the box on a uniform slice and its M - g present links a
-free random walk; remove takes such a worm, an open worldline that is a particle of its own,
-out of the system. With N the particle number before an insert,
+uniform in 1..m̄, its tail x on a uniform slice and its M - g present links a free random walk;
+remove takes such a worm, an open worldline that is a particle of its own, out of the system.
+The tail is drawn from a density q(x) that the potential type chooses: in a
+[`HarmonicTrap`](@ref) the Gaussian of the thermal cloud of one particle, wrapped into the box,
+so that a small cloud in a large box does not waste the inserts; for every other potential
+uniform in the box, q = L^{-d}. With N the particle number before an insert,
 
-    insert: min(1, w e^{βμ} L^d (4πλm̄τ)^(-d/2) / (N + 1) · exp(-τ ΣV + Σ ln ρ_pair))
-    remove: the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links,
+    insert: min(1, w e^{βμ} (4πλm̄τ)^(-d/2) / ((N + 1) q(x)) · exp(-τ ΣV + Σ ln ρ_pair))
+    remove: the inverse ratio, with q, ΣV and Σ ln ρ_pair at the tail, beads and links removed,
 
 so the G sector of N stored worldlines carries the weight e^{βμN} C. An insert into a system
 at its capacity is refused.
@@ -888,12 +891,69 @@ function close_worm!(move::OpenClose, s::System)
 end
 
 """
-ln[e^{βμ} C(n) M m̄ L^d] for a G sector of n stored worldlines: the insert acceptance factor
-before the potential and pair terms of the new worldline, and minus the remove one
-(docs/derivations.md §12.8).
+Density q on the box from which Insert draws the tail of a new worldline. Remove evaluates
+the same q at the tail of the worldline it deletes, so q must be exact to sample and to
+evaluate (docs/derivations.md §12.8). `tail_density` chooses it from the potential type.
 """
-log_insert_weight(s::System, move::OpenClose, mbar::Int, μ::Float64, n::Int) =
-    s.β * μ + log_sector_constant(move, s, mbar, n) + log(s.M * mbar) + s.dim * log(s.L)
+abstract type TailDensity end
+
+"""Uniform in the box, q(x) = L^{-d}: for a potential that says nothing about where the particles are."""
+struct UniformTail <: TailDensity end
+
+"""
+Gaussian of standard deviation σ in every coordinate about the origin, wrapped into the box:
+q(x) = Π_a (2πσ²)^{-1/2} Σ_n e^{-(x_a + nL)²/2σ²}, sampled exactly by wrapping a normal draw.
+"""
+struct GaussianTail <: TailDensity
+    σ::Float64
+end
+
+"""
+Tail density of Insert in a system with the potential `V`. Uniform unless the potential type
+knows its thermal cloud. In the harmonic trap it is the Gaussian of the one-particle cloud
+(`cloud_size`), at most a box wide: for k ≤ 0 the cloud is infinite and the wrapped Gaussian
+of width L is uniform to a relative 2e^{-2π²} per coordinate, its image sum still exact.
+"""
+tail_density(::AbstractPotential, ::System) = UniformTail()
+tail_density(V::HarmonicTrap, s::System) = GaussianTail(min(cloud_size(V, s.λ, s.β), s.L))
+
+"""Draw a tail position `x` from the density `q` on the box of side `L`."""
+function draw_tail!(rng::AbstractRNG, x::AbstractVector{Float64}, ::UniformTail, L::Float64)
+    for d in eachindex(x)
+        x[d] = wrap(L * (rand(rng) - 0.5), L)
+    end
+    return x
+end
+
+function draw_tail!(rng::AbstractRNG, x::AbstractVector{Float64}, q::GaussianTail, L::Float64)
+    for d in eachindex(x)
+        x[d] = wrap(q.σ * randn(rng), L)
+    end
+    return x
+end
+
+"""ln q(x) at a position `x` of the box of side `L`."""
+log_tail_density(::UniformTail, x::AbstractVector{Float64}, L::Float64) = -length(x) * log(L)
+
+# The images of each coordinate of the box point x carry the weight of the Gaussian on the
+# whole line that wrapping folds onto x; σ ≤ L keeps them within the summed range.
+function log_tail_density(q::GaussianTail, x::AbstractVector{Float64}, L::Float64)
+    c = 1 / (2 * q.σ^2)
+    rr, images = 0.0, 1.0
+    for d in eachindex(x)
+        rr += x[d]^2
+        images *= 1 + image_weight(x[d], L, c)
+    end
+    return -0.5 * length(x) * log(2π * q.σ^2) - c * rr + log(images)
+end
+
+"""
+ln[e^{βμ} C(n) M m̄ / q(x)] for a G sector of n stored worldlines whose tail `x` was drawn
+from the density `q`: the insert acceptance factor before the potential and pair terms of
+the new worldline, and minus the remove one (docs/derivations.md §12.8).
+"""
+log_insert_weight(s::System, move::OpenClose, mbar::Int, μ::Float64, n::Int, q::TailDensity, x::AbstractVector{Float64}) =
+    s.β * μ + log_sector_constant(move, s, mbar, n) + log(s.M * mbar) - log_tail_density(q, x, s.L)
 
 """
 Pair action of the `m` links of a new worldline, columns 1..m+1 of `window` from slice `j0`
@@ -909,10 +969,11 @@ function new_worldline_pair_action(s::System, window::Matrix{Float64}, j0::Int, 
     return total
 end
 
-# Insert (Z, N → G, N + 1): a worldline of its own with gap g uniform in 1..m̄, its tail
-# uniform in the box on a uniform slice and its M - g links a free walk from there. With the
-# walk density cancelling the kinetic weight of the new links,
-#     A = min(1, e^{βμ} C(N + 1) M m̄ L^d e^{-τ ΣV_new + Σu_new}).
+# Insert (Z, N → G, N + 1): a worldline of its own with gap g uniform in 1..m̄, its tail x on
+# a uniform slice drawn from the tail density q of the potential, and its M - g links a free
+# walk from there. With the walk density cancelling the kinetic weight of the new links,
+#     A = min(1, e^{βμ} C(N + 1) M m̄ / q(x) · e^{-τ ΣV_new + Σu_new}),
+# which for the uniform q = L^{-d} carries L^d.
 function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     nparticles(s) < capacity(s) || return false   # the sampled ensemble ends at the capacity
     mbar = largest_gap(move, s)
@@ -921,11 +982,10 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     g = rand(rng, 1:mbar)
     links = s.M - g
     walk = view(w.bridge_a, :, 1:(links + 1))
-    for d in 1:s.dim
-        walk[d, 1] = wrap(s.L * (rand(rng) - 0.5), s.L)
-    end
+    q = tail_density(s.potential, s)
+    tail = draw_tail!(rng, view(walk, :, 1), q, s.L)
     free_walk!(rng, walk, s.L, s.τ, s.λ)
-    logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
+    logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links)
     metropolis(rng, logratio) || return false
     insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
@@ -936,14 +996,17 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
 end
 
 # Remove (G, N + 1 → Z, N), the inverse of insert: an open worldline of its own leaves with
-# its M - g present links and M - g + 1 beads, and m̄ is the one the worm recorded,
-#     A = min(1, e^{τ ΣV_removed - Σu_removed} / (e^{βμ} C(N + 1) M m̄ L^d)).
+# its M - g present links and M - g + 1 beads, m̄ is the one the worm recorded, and q is
+# evaluated at its tail x,
+#     A = min(1, q(x) e^{τ ΣV_removed - Σu_removed} / (e^{βμ} C(N + 1) M m̄)).
 function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     p, j, g, mbar = s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit
     s.next[p] == p || return false   # the open worldline spans other particles
     links = s.M - g
     jt = mod1(j + g, s.M)
-    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s)) + s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
+    tail = view(s.r, :, jt, p)
+    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s), tail_density(s.potential, s), tail) +
+        s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
         cached_window_action(s, p, jt, links)
     metropolis(s.rng, logratio) || return false
     set_worm!(s, 0, 0, 0)
