@@ -69,9 +69,10 @@ repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) actio
 term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
 ([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
 [`has_hessian`](@ref PIMC.has_hessian)), which makes it fourth order like
-[`ThermodynamicEnergy`](@ref). With a pair potential the squared total force of every slice adds
-(τ²λ/12) (3 Σ_p |F_p|² + Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q)) per slice, which
-needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interaction
+[`ThermodynamicEnergy`](@ref). With a pair potential (the forces are then coupled) the bead term above is
+replaced by V + x·∇V/2, and every slice adds, in its place,
+(τ²λ/12) (3 Σ_p |F_p|² + Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q)) with the total
+forces F_p, which needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interaction
 ([`has_hessian`](@ref PIMC.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
 """
 struct VirialEnergy
