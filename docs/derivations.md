@@ -2185,10 +2185,14 @@ the energy is theirs plus E(ω) - E(ω′) of one ring of M beads per dimension.
 bosons at β = 4, κ = 2 the exact energy converges as τ⁴ (order 3.99 between M = 64 and 128).
 Three particles are the smallest system in which F_p holds two pair terms.
 
-*Cost.* The force term of a slice costs N evaluations of ∇V and N(N - 1)/2 of ∇U, and a move
-evaluates it twice for every slice it changes, against N pair actions for a changed link.
-It is not cached: the forces of a slice are a sum over its particles, which an update of one
-bead cannot keep equal, bit for bit, to the value recomputed from the positions.
+*Cost.* The force term of a slice costs N evaluations of ∇V and N(N - 1)/2 of ∇U, against
+N pair actions for a changed link. A move that changes one bead of a slice does not
+re-evaluate them: the forces of the other beads change by the pair gradient of the moved bead
+at its old and new position, F_q′ = F_q + ∇U(x_q - x_p′) - ∇U(x_q - x_p), and F_p′ is
+evaluated afresh, so the change of Σ|F|² costs 2N pair gradients and N evaluations of ∇V
+(ADR 0068). The forces of every slice are cached for this. An accepted move marks the slices it
+changed as stale and the next read of one recomputes it from the positions, so that the cache
+never differs, bit for bit, from the value recomputed from the positions.
 
 **Chin action.** A genuine fourth-order factorisation (Chin and Chen 2002; Sakkos,
 Casulleras and Boronat 2009) splits one step into three kinetic links of lengths t₁τ, t₁τ,
@@ -2299,8 +2303,8 @@ What is implemented corrects the external potential only:
   alone leaves the result at second order (the two "pair primitive" lines of the table).
   Expanded, Σ_p |F_p|² holds three-body terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither
   the cache of one value per bead nor the cache of one value per pair of links, and it is
-  evaluated per slice, without a cache, as stated under "Total force of a pair potential"
-  above (ADR 0066).
+  evaluated per slice as stated under "Total force of a pair potential" above (ADR 0066,
+  ADR 0068).
 
 The estimators, by observable:
 
