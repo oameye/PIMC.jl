@@ -6,7 +6,8 @@ using PIMC: observe!
 # an open worm of gap one. The energy is timed on each pair action it differentiates (contact
 # table, Aziz table, inverse-square partial waves) and under the Takahashi-Imada action, also
 # with the total force of a pair potential; the density and the local superfluid fraction
-# also on the shifted beads of that action. The
+# also on the shifted beads of that action, which with the total force of a pair potential are
+# shifted by the force of the whole slice (the density on takahashi_pair_N3_M8). The
 # estimators of the G sector are timed on a worm of gap one, the only one on which the
 # density matrices and the condensate fraction do work, beside interacting worldlines
 # (worm_N4_M16: end regrowth through the pair action) and on a momentum grid
@@ -21,6 +22,7 @@ const OBSERVABLE_CASES = (
     (scenario = "VirialEnergy", workload = :takahashi_trap_N2_M8, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "Density", workload = :lattice_N16_M100, pick = o -> o isa Density, worm = false),
     (scenario = "Density", workload = :takahashi_lattice_N16_M25, pick = o -> o isa Density, worm = false),
+    (scenario = "Density", workload = :takahashi_pair_N3_M8, pick = o -> o isa Density, worm = false),
     (scenario = "PairDistance", workload = :contact_N8_M20, pick = o -> o isa PairDistance, worm = false),
     (scenario = "PermutationCycles", workload = :lattice_N16_M100, pick = o -> o isa PermutationCycles, worm = false),
     (scenario = "RotationalSuperfluidFraction", workload = :pair_N2_M10, pick = o -> o isa RotationalSuperfluidFraction, worm = false),
