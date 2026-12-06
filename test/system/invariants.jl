@@ -39,6 +39,15 @@ end
         parent(positions(s))[1, 3, 1] += 0.25
         @test_throws "cached pair action" PIMC.check_invariants(s)
     end
+    @testset "stale force cache" begin
+        # no external potential, so the potential cache stays exact; observing the energy loads
+        # every slice into the force cache, and a slice that is stale is not compared
+        s = System(NoPotential(), HarmonicInteraction(1.0); N = 2, M, β, L = 10.0, λ, seed = 5, action = TakahashiImada())
+        PIMC.observe!(ThermodynamicEnergy(s), s)
+        @test PIMC.check_invariants(s)
+        parent(positions(s))[1, 3, 1] += 0.25
+        @test_throws "cached force" PIMC.check_invariants(s)
+    end
     @testset "bead outside the box" begin
         s = contact_gas()
         parent(positions(s))[2, 3, 2] = 7.0

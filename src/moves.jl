@@ -353,7 +353,7 @@ slice is met once, as the columns span at most M slices.
 function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
-    p = nparticles(s) + 1   # place_bead! checks that the system has a label for it
+    p = nparticles(s) + 1   # move_bead! checks that the system has a label for it
     Δ = 0.0
     for i in cols
         j = mod1(j0 + i - 1, s.M)
@@ -376,7 +376,8 @@ function force_change_shifted(s::System, ncycle::Int)
     Δ = 0.0
     for j in 1:s.M
         load_forces!(s, j)
-        # bounds: the checks above, and the entries of w.cycle are particles of 1:N
+        # bounds: the checks above, and the entries of w.cycle are particles of 1:N ⊆ 1:capacity,
+        # which w.present holds (capacity entries by the System shape invariant)
         @inbounds for c in 1:ncycle
             p = w.cycle[c]
             Δ += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])

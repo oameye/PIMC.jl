@@ -2189,7 +2189,7 @@ Three particles are the smallest system in which F_p holds two pair terms.
 N pair actions for a changed link. A move that changes one bead of a slice does not
 re-evaluate them: the forces of the other beads change by the pair gradient of the moved bead
 at its old and new position, F_q′ = F_q + ∇U(x_q - x_p′) - ∇U(x_q - x_p), and F_p′ is
-evaluated afresh, so the change of Σ|F|² costs 2N pair gradients and N evaluations of ∇V
+evaluated afresh, so the change of Σ|F|² costs 2N pair gradients and one evaluation of ∇V
 (ADR 0068). The forces of every slice are cached for this. An accepted move marks the slices it
 changed as stale and the next read of one recomputes it from the positions, so that the cache
 never differs, bit for bit, from the value recomputed from the positions.
