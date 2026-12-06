@@ -1,6 +1,6 @@
 # 0050: Takahashi-Imada does not take the total force of a pair potential
 
-Status: accepted
+Status: superseded by ADR 0066 (the total force is adopted)
 
 ## Context
 

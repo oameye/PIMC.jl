@@ -2065,7 +2065,8 @@ thermodynamic estimator as in §9 gives
 where H is the Hessian of V and ∇G = 2Hg. It needs r·Hg from the potential: k²|r|² for the
 trap. Its expectation equals that of the thermodynamic estimator exactly, as in §9. As in §9
 it needs a confining potential, and the pair term of §9 is unchanged where a pair virial
-exists; with the interactions `TakahashiImada` accepts that is `NoInteraction` only.
+exists; with the interactions for which the estimator is defined under `TakahashiImada`
+that is `NoInteraction` only.
 
 *Coarse links.* The image treatment of §8 and §9 is a property of the link factors ρ_T and
 the factorisation one of the bead factors, so the two compose without a cross term: the
@@ -2126,6 +2127,68 @@ of the beams, as under the primitive action. The Hessian is `hessian!`, the full
 matrix, from which the estimator forms r·Hg. A potential declares the two with
 `has_gradient` and `has_hessian`; `System` checks the first and `VirialEnergy`
 the second at construction, so a missing derivative is an `ArgumentError` there.
+
+**Total force of a pair potential.** With a pair potential U in the primitive approximation
+(`HarmonicInteraction`) the potential term of slice j is
+
+    τ [ Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q) ] + τ (τ²λ/12) Σ_p |F_p|²,
+    F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q)
+
+The first bracket is the primitive action as it stands: V per bead and the pair potential
+as the link action -τ/2 (U(r) + U(r′)) of §10. The last term is new. Expanding the square
+gives products ∇U(x_p - x_q)·∇U(x_p - x_r) of three particles, so it is a function of the
+whole slice and neither a sum over beads nor a sum over pairs of links. The separation
+x_p - x_q is taken at its minimum image, as in the pair action.
+
+*In the G sector.* π_G is a choice (§12), and the choice here is that the force term of a
+slice runs over its present beads: an absent bead exerts no force and carries none, and the
+head and the tail are present beads like any other. In the Z sector every bead is present
+and the term is the one above.
+
+*Moves.* Every move of §4 to §6 and §12 changes a set of beads: it moves them (Displace,
+Reshape, Permute, Swap), creates them (closing a worm, advance, inserting a worldline or
+advancing by a whole worldline of §12.8 and §12.10) or removes them (opening a worm, recede,
+removing a worldline or receding by a whole one). Its acceptance gains the factor
+
+    exp( -τ (τ²λ/12) Σ_j [ Σ_p |F_p|²_new - Σ_p |F_p|²_old ] )
+
+over the slices j of those beads, with both sums over the beads present on the slice before
+and after. Nothing else changes: the proposals do not depend on the potential term, and a
+relabelling of particles (the exchanged tails of Permute and Swap) leaves a sum over the
+beads of a slice as it is. A window is shorter than M, so a move meets each slice once, with
+one changed bead, or two for Permute; Displace changes the beads of one cycle on every
+slice. A whole worldline of M beads adds or deletes one bead on every slice, so every slice
+of an insertion, a removal or a whole-worldline step enters the factor with the bead of the
+new particle N + 1 (or of the particle that leaves) as the one changed bead. The labels play
+no role: the force term is a function of the set of positions of a slice, so the relabelling
+of §12.8 leaves it as it is.
+
+*End regrowth.* The estimators of §12.7 that redraw the head and the tail from the free link
+weigh a candidate end by its conditional weight, the weight of the configuration as a function
+of that bead. The end is a bead of its slice, so the weight carries the force term of §17
+for that slice with the candidate at its place, besides V and the pair action of its link.
+
+*Estimators.* As stated above, with g → F_p and G → Σ_p |F_p|²: the thermodynamic energy
+takes (τ²λ/4) Σ_p |F_p|² per slice, and `Density` and `PairDistance` read the bead of
+particle p at x_p + (τ²λ/6) F_p. The virial estimator would need r·∇ of Σ_p |F_p|², the
+Hessian of the total potential energy, and is not defined for this combination.
+
+*Exact reference.* For N particles in the trap V = k r²/2 with U = κ r²/2,
+Σ_{p<q} |x_p - x_q|² = N Σ_p |x_p|² - N² |X|² with the centre of mass X. The potential
+energy is diagonal in the centre of mass, at ω² = k, and in the N - 1 other modes of a
+slice, at ω′² = k + Nκ, and F_p = ω′² x_p - Nκ X is diagonal in the same modes. Each mode is
+therefore an oscillator under the action with its own scale 1 + τ²λω²/6. A permutation acts
+within the slice and leaves X alone, so the centre of mass is a closed ring of M beads under
+every permutation, and N bosons are N ideal bosons in a trap of frequency ω′ with the
+centre-of-mass mode replaced: the cycle fractions are those of the ideal bosons at ω′, and
+the energy is theirs plus E(ω) - E(ω′) of one ring of M beads per dimension. For three
+bosons at β = 4, κ = 2 the exact energy converges as τ⁴ (order 3.99 between M = 64 and 128).
+Three particles are the smallest system in which F_p holds two pair terms.
+
+*Cost.* The force term of a slice costs N evaluations of ∇V and N(N - 1)/2 of ∇U, and a move
+evaluates it twice for every slice it changes, against N pair actions for a changed link.
+It is not cached: the forces of a slice are a sum over its particles, which an update of one
+bead cannot keep equal, bit for bit, to the value recomputed from the positions.
 
 **Chin action.** A genuine fourth-order factorisation (Chin and Chen 2002; Sakkos,
 Casulleras and Boronat 2009) splits one step into three kinetic links of lengths t₁τ, t₁τ,
@@ -2227,17 +2290,17 @@ What is implemented corrects the external potential only:
   only: the contact test of `test/scenarios/takahashi_imada.jl`, at 10⁷ steps, has an error
   of about 0.004 and separates the action from the primitive one, but it would also pass a
   residual τ² term of up to a third of the primitive error.
-- Any other interaction is rejected at construction. An interaction is accepted only when
-  it declares `is_exact_propagator`, that its pair action is the exact two-body
-  propagator (`NoInteraction`, `ContactInteraction`); the default is to refuse, so a user
-  pair potential is not run silently at second order. A pair potential in the primitive
-  approximation (`HarmonicInteraction`) is one that is refused. Its correction is the squared
-  total force F_p above, which is not a sum over pairs, and correcting the external part alone leaves the result at second order
-  (the two "pair primitive" lines of the table). Expanded, Σ_p |F_p|² holds three-body
-  terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither the cache of one value per bead nor
-  the cache of one value per pair of links, and every move would need a per-slice force
-  cache. Implemented without a cache, it costs 3 to 6 times the primitive action per step
-  and does not pay for that at the targets an energy study aims for (ADR 0050).
+- Any other interaction is rejected at construction unless it is a pair potential with its
+  gradient. An interaction is accepted when it declares `is_exact_propagator`, that its pair
+  action is the exact two-body propagator (`NoInteraction`, `ContactInteraction`), or when it
+  declares `has_gradient` and implements `pair_gradient` (`HarmonicInteraction`); the default
+  is to refuse, so a user pair potential is not run silently at second order. A pair potential
+  in the primitive approximation needs the total force F_p above: correcting the external part
+  alone leaves the result at second order (the two "pair primitive" lines of the table).
+  Expanded, Σ_p |F_p|² holds three-body terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither
+  the cache of one value per bead nor the cache of one value per pair of links, and it is
+  evaluated per slice, without a cache, as stated under "Total force of a pair potential"
+  above (ADR 0066).
 
 The estimators, by observable:
 

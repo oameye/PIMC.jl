@@ -4,8 +4,9 @@ using PIMC: observe!
 # One case per estimator code path: the scenario, the workload, the first of the workload's
 # measurements for which `pick` holds, and whether it is timed on a closed configuration or on
 # an open worm of gap one. The energy is timed on each pair action it differentiates (contact
-# table, Aziz table, inverse-square partial waves) and under the Takahashi-Imada action; the
-# density and the local superfluid fraction also on the shifted beads of that action. The
+# table, Aziz table, inverse-square partial waves) and under the Takahashi-Imada action, also
+# with the total force of a pair potential; the density and the local superfluid fraction
+# also on the shifted beads of that action. The
 # estimators of the G sector are timed on a worm of gap one, the only one on which the
 # density matrices and the condensate fraction do work, beside interacting worldlines
 # (worm_N4_M16: end regrowth through the pair action) and on a momentum grid
@@ -13,6 +14,7 @@ using PIMC: observe!
 const OBSERVABLE_CASES = (
     (scenario = "ThermodynamicEnergy", workload = :contact_N8_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
     (scenario = "ThermodynamicEnergy", workload = :takahashi_lattice_N16_M25, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = :takahashi_pair_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
     (scenario = "ThermodynamicEnergy", workload = :helium_N4_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
     (scenario = "ThermodynamicEnergy", workload = :inverse_square_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
     (scenario = "VirialEnergy", workload = :pair_N2_M10, pick = o -> o isa VirialEnergy, worm = false),

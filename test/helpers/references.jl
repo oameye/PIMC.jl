@@ -248,8 +248,11 @@ end
 # every reference above holds with the frequency ω = √a. The frequency depends on τ, which
 # adds ½ (dω²/dτ) τ ⟨x²⟩ = (τ²/12)⟨x²⟩ per coordinate to -∂ ln z/∂β at fixed M, and position
 # observables are read at the shifted bead x̃ = a x.
-ti_scale(τ) = 1 + τ^2 / 12
-ti_mode_energy(θs, τ, M) = mode_energy(θs, τ, sqrt(ti_scale(τ)), M) + τ^2 / 12 * mode_x2(θs, τ, sqrt(ti_scale(τ)), M, 1.0)
+# A mode of frequency ω has W = a ω² x²/2 with a = 1 + τ²ω²/12, and the added term is
+# (τ²ω⁴/12)⟨x²⟩.
+ti_scale(τ, ω = 1.0) = 1 + (τ * ω)^2 / 12
+ti_frequency(τ, ω = 1.0) = ω * sqrt(ti_scale(τ, ω))
+ti_mode_energy(θs, τ, M, ω = 1.0) = mode_energy(θs, τ, ti_frequency(τ, ω), M) + τ^2 * ω^4 / 12 * mode_x2(θs, τ, ti_frequency(τ, ω), M, 1.0)
 
 """Ideal bosons in the d-dimensional harmonic trap with the Takahashi-Imada action on M beads."""
 function ti_trapped_bosons(β, M, d, N)
@@ -259,14 +262,84 @@ function ti_trapped_bosons(β, M, d, N)
     return ideal_bosons(z, ε, N)
 end
 
-"""Exact finite-M ⟨|x̃₁ - x̃₂|²⟩ at the shifted beads for two ideal bosons under Takahashi-Imada."""
-function ti_pair_r2(β, M, d)
+# Two particles in the trap with the pair potential κ r²/2 under Takahashi-Imada with the
+# total force (docs/derivations.md §17). Σ_p |F_p|² = 2X² + (1 + 2κ)² r²/2 in the centre of
+# mass X and the relative coordinate r, so both stay harmonic modes, the centre of mass at
+# ω = 1 and the relative coordinate at ω = √(1 + 2κ), each with its own scale a(ω). The
+# shifted beads have the separation r̃ = a(ω) r.
+
+"""Probability of the exchanged permutation for two bosons under Takahashi-Imada with the total force."""
+function ti_exchange_probability(β, M, d, κ)
     τ = β / M
-    ω = sqrt(ti_scale(τ))
-    a = d * mode_lnz(periodic(M), τ, ω)
-    b = d * mode_lnz(antiperiodic(M), τ, ω)
-    p = 1 / (1 + exp(a - b))
-    return ti_scale(τ)^2 * d * ((1 - p) * mode_x2(periodic(M), τ, ω, M, 0.5) + p * mode_x2(antiperiodic(M), τ, ω, M, 0.5))
+    Ω = ti_frequency(τ, relative_ω(κ))
+    return 1 / (1 + exp(d * (mode_lnz(periodic(M), τ, Ω) - mode_lnz(antiperiodic(M), τ, Ω))))
+end
+
+"""Exact finite-M energy of two particles with pair potential κ r²/2 under Takahashi-Imada with the total force."""
+function ti_energy_2(β, M, d; κ, bosons::Bool)
+    τ, ω = β / M, relative_ω(κ)
+    E_com = d * ti_mode_energy(periodic(M), τ, M)
+    E_per = d * ti_mode_energy(periodic(M), τ, M, ω)
+    bosons || return E_com + E_per
+    p = ti_exchange_probability(β, M, d, κ)
+    return E_com + (1 - p) * E_per + p * d * ti_mode_energy(antiperiodic(M), τ, M, ω)
+end
+
+"""Exact finite-M ⟨|x̃₁ - x̃₂|²⟩ at the shifted beads for the same system."""
+function ti_pair_r2(β, M, d; κ, bosons::Bool)
+    τ, ω = β / M, relative_ω(κ)
+    Ω = ti_frequency(τ, ω)
+    x2_per = d * mode_x2(periodic(M), τ, Ω, M, 0.5)
+    p = bosons ? ti_exchange_probability(β, M, d, κ) : 0.0
+    return ti_scale(τ, ω)^2 * ((1 - p) * x2_per + p * d * mode_x2(antiperiodic(M), τ, Ω, M, 0.5))
+end
+
+# N bosons with the pair potential κ r²/2: Σ_{p<q} |x_p - x_q|² = N Σ_p |x_p|² - N² |X|² with
+# the centre of mass X, so the system is N ideal bosons in a trap of frequency
+# ω′ = √(1 + Nκ) whose centre of mass, a closed ring of M beads under every permutation,
+# has ω = 1 instead. The cycle fractions are those of the ideal bosons at ω′. The total force
+# is F_p = ω′² x_p - Nκ X, diagonal in the same modes, so each mode keeps its own scale.
+
+# The cycle weights of the N ideal bosons at ω′, the shift of ln z and of the energy that
+# replaces their centre of mass by one at ω = 1, as the pair potential does.
+function ti_pair_modes(β, M, d, N; κ)
+    τ, ω = β / M, sqrt(1 + N * κ)
+    z(k) = exp(d * mode_lnz(periodic(k * M), τ, ti_frequency(τ, ω)))
+    ε(k) = d * k * ti_mode_energy(periodic(k * M), τ, k * M, ω)
+    lnz_shift = d * (mode_lnz(periodic(M), τ, ti_frequency(τ)) - mode_lnz(periodic(M), τ, ti_frequency(τ, ω)))
+    energy_shift = d * (ti_mode_energy(periodic(M), τ, M) - ti_mode_energy(periodic(M), τ, M, ω))
+    return z, ε, lnz_shift, energy_shift
+end
+
+"""
+Exact energy and cycle-length fractions of `N` bosons in the trap with pair potential
+κ r²/2 under Takahashi-Imada with the total force.
+"""
+function ti_pair_bosons(β, M, d, N; κ)
+    z, ε, _, energy_shift = ti_pair_modes(β, M, d, N; κ)
+    energy, fractions = ideal_bosons(z, ε, N)
+    return energy + energy_shift, fractions
+end
+
+"""
+Exact finite-M canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..`capacity`
+bosons in the trap with pair potential κ r²/2 under Takahashi-Imada with the total force.
+"""
+function ti_pair_ladder(β, M, d, capacity; κ)
+    Z, E = ones(capacity + 1), zeros(capacity + 1)
+    for n in 1:capacity
+        z, ε, lnz_shift, energy_shift = ti_pair_modes(β, M, d, n; κ)
+        Zn, En = ideal_boson_ladder(z, ε, n)
+        Z[n + 1] = Zn[n + 1] * exp(lnz_shift)
+        E[n + 1] = En[n + 1] + energy_shift
+    end
+    return Z, E
+end
+
+"""The same for distinguishable particles: one mode at ω = 1 and N - 1 at ω′ per dimension."""
+function ti_pair_energy(β, M, d, N; κ)
+    τ, ω = β / M, sqrt(1 + N * κ)
+    return d * (ti_mode_energy(periodic(M), τ, M) + (N - 1) * ti_mode_energy(periodic(M), τ, M, ω))
 end
 
 """Richardson extrapolation in h² from a grid of spacing h (`coarse`) and h/2 (`fine`)."""

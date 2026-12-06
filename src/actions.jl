@@ -31,15 +31,22 @@ Fourth order holds for estimators derived from the partition function:
 [`VirialEnergy`](@ref), which needs [`hessian!`](@ref PIMC.hessian!) and
 [`has_hessian`](@ref PIMC.has_hessian).
 
-Only the external potential is corrected. Without an interaction that is the whole
-correction. With an interaction given as a pair propagator
-([`ContactInteraction`](@ref)) it is the whole correction as well: the pair term commutes
-with V, so the commutator behind W involves the kinetic term alone, and for two particles
-the result is fourth order. For three or more particles the pair-product approximation
-keeps an error of its own, which does not depend on the action. An interaction is accepted
-only when it declares [`is_exact_propagator`](@ref PIMC.is_exact_propagator); a pair
-potential in the primitive approximation ([`HarmonicInteraction`](@ref)) is rejected, because its
-correction is the squared total force on each particle.
+With an interaction given as a pair propagator ([`ContactInteraction`](@ref), declared by
+[`is_exact_propagator`](@ref PIMC.is_exact_propagator)) only the external potential is
+corrected, and that is the whole correction: the pair term commutes with V, so the
+commutator behind W involves the kinetic term alone, and for two particles the result is
+fourth order. For three or more particles the pair-product approximation keeps an error of
+its own, which does not depend on the action.
+
+With a pair potential in the primitive approximation ([`HarmonicInteraction`](@ref)) the
+gradient is that of the total potential energy: every time slice carries
+exp(-τ (τ²λ/12) Σ_p |F_p|²) with the total force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q), the
+energy estimator takes (τ²λ/4) Σ_p |F_p|², and the position observables read the beads at
+x_p + (τ²λ/6) F_p. The interaction implements [`pair_gradient`](@ref PIMC.pair_gradient)
+and declares [`has_gradient`](@ref PIMC.has_gradient). The force on one particle depends on
+every other particle of its slice, so a move evaluates the term for each slice it changes at
+a cost of N² pair gradients, against N pair actions for a link. [`VirialEnergy`](@ref) is
+not defined for this combination.
 """
 struct TakahashiImada <: AbstractAction end
 
@@ -50,16 +57,27 @@ interaction `U`. Called by the [`System`](@ref) constructor.
 check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction) = nothing
 function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction)
     has_gradient(V) || throw(ArgumentError("TakahashiImada needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
-    is_exact_propagator(U) || throw(ArgumentError("TakahashiImada corrects the external potential only, so it needs an interaction whose pair action is the exact two-body propagator (is_exact_propagator is false)"))
+    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("TakahashiImada needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator) or a pair potential with its gradient (PIMC.pair_gradient and PIMC.has_gradient(U) = true)"))
     return nothing
 end
 
 """
-Throw an `ArgumentError` when the virial estimator of `action` cannot be evaluated for the
-potential `V`. Called by the [`VirialEnergy`](@ref) constructor.
+Whether the action couples the particles of one time slice through the total force: the
+[`TakahashiImada`](@ref) action with a pair potential. The potential term is then V at every
+bead plus (τ²λ/12) Σ_p |F_p|² at every slice (`force_sum`), in place of a term per bead.
+Resolved from the types, so that every other combination compiles to the code it had
+without the force term.
 """
-check_virial(::Primitive, ::AbstractPotential) = nothing
-function check_virial(::TakahashiImada, V::AbstractPotential)
+coupled_forces(::Primitive, ::AbstractInteraction) = false
+coupled_forces(::TakahashiImada, U::AbstractInteraction) = !is_exact_propagator(U)
+
+"""
+Throw an `ArgumentError` when the virial estimator of `action` cannot be evaluated for the
+potential `V` and the interaction `U`. Called by the [`VirialEnergy`](@ref) constructor.
+"""
+check_virial(::Primitive, ::AbstractPotential, ::AbstractInteraction) = nothing
+function check_virial(action::TakahashiImada, V::AbstractPotential, U::AbstractInteraction)
+    coupled_forces(action, U) && throw(ArgumentError("the virial estimator is not defined under TakahashiImada with a pair potential: it would need the Hessian of the total potential energy"))
     has_hessian(V) || throw(ArgumentError("the virial estimator under TakahashiImada needs the Hessian of the potential: implement PIMC.hessian! and declare PIMC.has_hessian(V) = true"))
     return nothing
 end
