@@ -69,7 +69,10 @@ repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) actio
 term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
 ([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
 [`has_hessian`](@ref PIMC.has_hessian)), which makes it fourth order like
-[`ThermodynamicEnergy`](@ref).
+[`ThermodynamicEnergy`](@ref). With a pair potential the squared total force of every slice adds
+(τ²λ/12) (3 Σ_p |F_p|² + Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q)) per slice, which
+needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interaction
+([`has_hessian`](@ref PIMC.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
 """
 struct VirialEnergy
     acc::BinningAccumulator
@@ -128,6 +131,7 @@ end
 Base.@propagate_inbounds virial_potential(::Primitive, s::System, j::Int, p::Int) =
     s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
 function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
+    coupled_forces(s) && return s.pot[j, p] + virial(s.potential, view(s.r, :, j, p)) / 2
     x, g, H = view(s.r, :, j, p), s.work.gradient, s.work.hessian
     v = potential_and_gradient!(g, s.potential, x)
     hessian!(H, s.potential, x)
@@ -182,6 +186,49 @@ function observed_slice(::TakahashiImada, s::System, j::Int)
         end
     end
     return x̃
+end
+
+# The force term of the virial estimator under Takahashi-Imada with a pair potential
+# (docs/derivations.md §17): (τ²λ/12) Σ_j [3 Σ_p |F_p|² + Q_j], with the scaling derivative
+# Q_j = Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q) of half the squared forces
+# of slice j. Zero otherwise.
+function force_virial(s::System)
+    coupled_forces(s) || return 0.0
+    total = 0.0
+    for j in 1:s.M
+        total += 3 * load_forces!(s, j) + slice_force_scaling(s)
+    end
+    return s.τ^2 * s.λ / 12 * total
+end
+
+# Q of the slice that `load_forces!` has loaded.
+function slice_force_scaling(s::System)
+    x, F, present, H = s.work.trial, s.work.forces, s.work.present, s.work.hessian
+    n, L, dim = nparticles(s), s.L, s.dim
+    Q = 0.0
+    # bounds: p, q ∈ 1:N ⊆ 1:capacity, a, b, d ∈ 1:dim, and the buffers are dim × capacity,
+    # capacity and dim × dim by the System shape invariant
+    @inbounds for p in 1:n
+        present[p] || continue
+        hessian!(H, s.potential, view(x, :, p))
+        for a in 1:dim, b in 1:dim
+            Q += x[a, p] * H[a, b] * F[b, p]
+        end
+    end
+    @inbounds for p in 1:(n - 1)
+        present[p] || continue
+        for q in (p + 1):n
+            present[q] || continue
+            rr, rF = 0.0, 0.0
+            for d in 1:dim
+                Δ = min_image(x[d, p] - x[d, q], L)
+                rr += Δ^2
+                rF += Δ * (F[d, p] - F[d, q])
+            end
+            Q += pair_hessian(s.interaction, rr) * rF
+        end
+    end
+    return Q
 end
 
 function thermodynamic_energy(s::System)
@@ -245,6 +292,7 @@ function virial_energy(s::System)
             total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
+    total += force_virial(s)
     # the virial of a link that another image can take falls short of its squared length
     excess = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) ? 0.0 : link_image_sums(s)[2]
     return total / s.M - excess / (4 * s.λ * s.τ^2 * s.M)
