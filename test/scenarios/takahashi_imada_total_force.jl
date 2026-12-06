@@ -86,3 +86,19 @@ end
     @test agrees(estimate(E), exact)
     @test PIMC.check_invariants(s)
 end
+
+# With a repulsive pair potential and a trap every recede step of AdvanceRecede is accepted in
+# the sampled states, whatever its force term is, so a test there cannot see the term. An
+# attractive pair potential makes the weight of a removal fall below one for some beads, and the
+# force term then decides: at τ = 8 without the force term of the head step or of the tail step
+# the energy is 9.6 and 10.3 standard errors off.
+@testset "Three bosons, the recede steps carry the weight with an attractive pair potential" begin
+    β, M, κ = 24.0, 3, -0.3
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 3, M, β, L = 200.0, action = TakahashiImada(), seed = 5, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(3), OpenClose(3; sector_weight = 0.3), AdvanceRecede(2; weight = 8), Swap(2))
+    (E,) = sample!(s, moves, (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 2_000_000)
+    exact, _ = ti_pair_bosons(β, M, 2, 3; κ)
+    @info "total force, three bosons, recede steps, attractive pair" exact energy = estimate(E)
+    @test agrees(estimate(E), exact)
+    @test PIMC.check_invariants(s)
+end

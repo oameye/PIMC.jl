@@ -1,6 +1,6 @@
 # 0066: Takahashi-Imada takes the total force of a pair potential, evaluated per slice
 
-Status: accepted; supersedes ADR 0050
+Status: accepted; supersedes ADR 0050; the per-slice cache of the forces of 0068 refines it
 
 ## Context
 
@@ -111,7 +111,13 @@ of main.
   a time and these files rerun. Detected: `Reshape`, `Permute`, opening and closing a worm,
   Insert, Remove, the whole-worldline advance and recede, and `Swap` (15 standard errors in the
   energy at τ = 2). The end regrowth is tested by the weight of the head: on the wrong slice
-  it fails at 9 standard errors, on the right one the largest pull is 2.2. Not checked by
-  removal: `Displace`, and the head and tail steps of `AdvanceRecede`.
+  it fails at 9 standard errors, on the right one the largest pull is 2.2. The force term removed from `Displace`: the
+  energy of three distinguishable particles is 59 standard errors off. Removed from the head
+  advance and from the tail advance of `AdvanceRecede`: 7.1 and 7.9 standard errors. Removed from
+  the head recede or the tail recede: not detected (0.0 standard errors, the chain is unchanged), because with a repulsive pair potential
+  and a trap every recede step of the sampled states is accepted, whatever its force term is.
+  With an attractive pair potential (κ = -0.3, three bosons, τ = 8) the weight of a removal falls
+  below one for some beads, and the energy is 9.6 (head) and 10.3 (tail) standard errors off
+  without the term; the last test of `test/scenarios/takahashi_imada_total_force.jl` carries it.
 - A user pair potential needs `pair_gradient` and `has_gradient` to be used with
   `TakahashiImada`.
