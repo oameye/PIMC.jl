@@ -1,9 +1,13 @@
 # The calls TrimTrace records and compiles with --trim=safe (`make trim`). Every shared
-# workload, and every combination of potential, interaction and action that a `System`
-# accepts, goes through every public entry point once. A run of a few thousand steps makes
-# the same calls as a long one, so this file takes seconds where the test suite takes
-# minutes. A new public feature enters through a workload (workloads/workloads.jl) or a
-# call below.
+# workload goes through every public entry point once, and so does a pairwise cover of the
+# factors a `System` is specialised on: potential, prepared interaction (one per type, built
+# once), action, and ensemble with its default moves. Every pair of values of two factors
+# meets in some system, which is where one factor's code is called with another's types
+# (the total force of TakahashiImada on a pair potential, a worm move on a pair table); the
+# dimension, the couplings and the table sizes are data and change no signature. A run of a
+# thousand steps makes the same calls as a long one, so this file takes seconds of running
+# where the test suite takes minutes. A new public feature enters through a workload
+# (workloads/workloads.jl), `INTERACTIONS` or a call below.
 using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
@@ -12,6 +16,7 @@ using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, lin
     pair_potential, core_radius
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
+include(joinpath(@__DIR__, "pairwise_cover.jl"))
 
 # The read-out `f(o)`, or nothing when it refuses with an `ArgumentError` the samples taken so
 # far: fewer than two, or none in the sector of its denominator. A short chain on a system
@@ -59,60 +64,81 @@ for build in WORKLOADS
     exercise(build(; seed = 1)...)
 end
 
-# Every observable the system accepts with the moves, built with and without its keywords.
-function accepted_observables(s, moves)
-    builders = (
-        ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
-        Density, PairDistance, ParticleNumber, Compressibility, s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
-        s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s, Cells(8)),
-        s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
-        s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
-        s -> GreensFunction(s, moves), s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0),
-        s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2), s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2, regrowths = 0),
-        s -> CondensateFraction(s, moves), s -> OneBodyDensityMatrix(s, moves),
-        s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
-        s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
-        s -> RegionDensityMatrix(s, moves),
-        s -> RegionDensityMatrix(s, moves, Cells(4)), s -> RegionDensityMatrix(s, moves, [Shell(zeros(size(positions(s), 1)); rmax = 1.0), Shell(fill(2.0, size(positions(s), 1)); rmax = 1.0)]),
-    )
-    accepted = Any[]
+# The observables of `builders` that the system accepts with the moves.
+function accepted(builders, s)
+    built = Any[]
     for builder in builders
         try
-            push!(accepted, builder(s))
+            push!(built, builder(s))
         catch e
             e isa ArgumentError || rethrow()
         end
     end
-    return Tuple(accepted)
+    return Tuple(built)
 end
 
-# Every combination of potential, interaction (`INTERACTIONS`, each in its dimensions) and
-# action that `System` accepts, with the default move sets. The box of 8 holds four periods of
-# the lattice, six cloud sizes of the trap on each side and twice the range of the contact and
-# the pair-potential tables (the helium potential is a potential like any other here).
+# One builder per observable, and the keyword and argument shapes of the constructors.
+# Observables are specialised on the system, but a keyword is a value of one signature, so the
+# shapes run on two systems below and the plain builders on every system of the cover.
+plain_builders(moves) = (
+    ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
+    Density, PairDistance, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
+    s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
+)
+keyword_builders(moves) = (
+    s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
+    s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s, Cells(8)),
+    s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
+    s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
+    s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0),
+    s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2), s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2, regrowths = 0),
+    s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
+    s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
+    s -> RegionDensityMatrix(s, moves, Cells(4)), s -> RegionDensityMatrix(s, moves, [Shell(zeros(size(positions(s), 1)); rmax = 1.0), Shell(fill(2.0, size(positions(s), 1)); rmax = 1.0)]),
+)
+
+# The interactions of `INTERACTIONS` as `System` holds them: prepared once at the time step and
+# kinetic scale of the cover (β/M = 1/4, λ = 1/2), one per prepared type. Dimension, coupling,
+# core and table are values of a type, so the first entry of each type stands for the others
+# (the helium and hard-core tables are one `PairPotentialPropagator`).
+const COVER_STEP, COVER_λ = 0.25, 0.5
+specified_cases = []
+prepared_cases = []
+for (specified, dim) in INTERACTIONS
+    any(c -> typeof(c[1]) === typeof(specified), specified_cases) && continue
+    U = prepare_interaction(specified, dim, COVER_STEP, COVER_λ)
+    push!(specified_cases, (specified, dim, U))
+    any(c -> typeof(c[3]) === typeof(U), prepared_cases) || push!(prepared_cases, (specified, dim, U))
+end
+
+# The box of 8 holds four periods of the lattice, six cloud sizes of the trap on each side and
+# twice the range of the contact and the pair-potential tables.
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-for V in potentials, (U, dim) in INTERACTIONS, action in (Primitive(), TakahashiImada()), default in (canonical_moves, worm_moves)
+actions = (Primitive(), TakahashiImada())
+modes = ((Canonical(), canonical_moves), (Canonical(), worm_moves), (GrandCanonical(0.5; capacity = 4), worm_moves))
+cover_system(V, U, dim, action, ensemble) = System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, ensemble, seed = 3)
+
+built = Any[]
+pairwise_cover((length(potentials), length(prepared_cases), length(actions), length(modes))) do (v, u, a, m)
+    ensemble, default = modes[m]
     s = try
-        System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3)
+        cover_system(potentials[v], prepared_cases[u][3], prepared_cases[u][2], actions[a], ensemble)
     catch e
         e isa ArgumentError || rethrow()
-        continue
+        return false
     end
-    moves = default(s)
-    exercise(s, moves, accepted_observables(s, moves); steps = 1_000)
+    push!(built, (s, default(s)))
+    return true
+end
+for (s, moves) in built
+    exercise(s, moves, accepted(plain_builders(moves), s); steps = 500)
 end
 
-# The grand-canonical ensemble on every combination that `System` accepts, with the worm moves,
-# which it needs.
-for V in potentials, (U, dim) in INTERACTIONS, action in (Primitive(), TakahashiImada())
-    s = try
-        System(V, U; N = 2, M = 8, β = 2.0, L = 8.0, dim, action, seed = 3, ensemble = GrandCanonical(0.5; capacity = 4))
-    catch e
-        e isa ArgumentError || rethrow()
-        continue
-    end
+# The keyword and argument shapes of the observables, on a canonical and a grand-canonical system.
+for ensemble in (Canonical(), GrandCanonical(0.5; capacity = 4))
+    s = cover_system(HarmonicTrap(1.0), HarmonicInteraction(0.5), 2, Primitive(), ensemble)
     moves = worm_moves(s)
-    exercise(s, moves, accepted_observables(s, moves); steps = 1_000)
+    exercise(s, moves, accepted((plain_builders(moves)..., keyword_builders(moves)...), s); steps = 500)
 end
 
 # The remaining shapes of the constructors: the time step in place of the bead count, the
@@ -137,10 +163,9 @@ end
 PIMC.scaled_besseli(1.3, 2.0), PIMC.scaled_besseli_slope(1.3, 2.0)
 pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 pair_potential(HardCorePotential(0.3), 0.5), core_radius(HardCorePotential(0.3))
-for (specified, dim) in INTERACTIONS
+for (specified, dim, U) in specified_cases
     interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
-    U = prepare_interaction(specified, dim, 0.1, 0.5)
-    prepare_interaction(U, dim, 0.1, 0.5)
+    prepare_interaction(U, dim, COVER_STEP, COVER_λ)
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
     has_gradient(U) && pair_gradient(U, 0.5)
