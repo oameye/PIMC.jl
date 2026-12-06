@@ -206,10 +206,10 @@ end
 # zero mean, with the errors of the two added in quadrature. The strong harmonic attraction
 # makes the pair weights matter: at 4·10⁵ steps, without them the regrown n(0) is low by a
 # quarter, 13 errors, and G(k, τ) at |n| = 1 is off by 44 errors; at the 2·10⁵ steps used for
-# it the largest deviation over the values is 29 errors, and over the bins of n(r) 9. The
-# contact interaction is detected at 8 errors with 4·10⁵ steps, which it keeps. The contact interaction gives candidates inside
-# the hard core, of weight zero; its box is the smallest a pair propagator takes at this τ,
-# L = 8√(2λτ) = 4. At the gap M - 1 the links of the two ends lie on one slice and couple
+# it the largest deviation over the values is 29 errors, and over the bins of n(r) 9. Without
+# them the contact interaction is off by 8 errors at 4·10⁵ steps, which it keeps. The contact
+# interaction gives candidates inside the hard core, of weight zero; its box is the smallest a
+# pair propagator takes at this τ, L = 8√(2λτ) = 4. At the gap M - 1 the links of the two ends lie on one slice and couple
 # through the pair action, so the stored ends are used there.
 @testset "End regrowth of G(k, gτ) and n(r) agrees with the stored ends, $name" for (name, U, L, base, steps) in
     (("harmonic attraction", HarmonicInteraction(10.0), 2.5, 38_000, 200_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 4.0, 42_000, 400_000))
