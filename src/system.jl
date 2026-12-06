@@ -420,9 +420,9 @@ bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.
 # The force term of the Takahashi-Imada action with a pair potential (docs/derivations.md
 # §17): slice j carries exp(-τ (τ²λ/12) Σ_p |F_p|²) over its present beads, with the total
 # force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) from the present beads q of the same slice. It
-# is a function of the whole slice, so it is not cached: a move loads the slice into the
-# trial buffer, evaluates the sum, edits the beads it changes and evaluates it again. Both
-# values come from the same function on the same buffer.
+# is a function of the whole slice. The system caches the forces and their sum per slice
+# (`ForceCache`); a move loads a slice with `load_forces!` and edits its beads with
+# `move_bead!`, which updates the forces and the sum in O(N) pair gradients.
 
 coupled_forces(s::System) = coupled_forces(s.action, s.interaction)
 
