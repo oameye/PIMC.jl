@@ -1,10 +1,12 @@
 [deps]
 DelimitedFiles = "8bb1440f-4735-579b-a4ab-409b98df4dab"
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
+PNGFiles = "f57f5aa1-a3ce-4bc8-8ab9-96f992907883"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [sources]
 PIMC = {path = ".."}
 
 [compat]
+PNGFiles = "0.4"
 Plots = "1"

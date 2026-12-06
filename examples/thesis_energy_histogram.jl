@@ -13,6 +13,7 @@ const J, β, D, λ, L = 100, 1.0, 2, 0.5, 8.0
 const τ = β / J
 const SAMPLES = 2 * 10^6
 const EVERY = 20
+const BLOCKS = 40
 const THERMALISATION = 10^5
 const EDGES = -40.0:1.0:40.0
 const SETS = (
@@ -21,6 +22,7 @@ const SETS = (
     ("OC+AR", s -> (Displace(1.0), Reshape(25), OpenClose(J - 1), AdvanceRecede(25))),
 )
 const TASKS = collect(1:3)
+const HEADER = "moves,samples,mean,mean_error,exact_mean,bin_low,bin_high,frequency"
 
 wrap(x) = x - L * round(x / L)
 
@@ -42,20 +44,25 @@ function run_task(k, i)
     moves = build(s)
     thermalise!(s, moves; steps = THERMALISATION)
     counts, total, sum_e = zeros(Int, length(EDGES) - 1), 0, 0.0
-    for _ in 1:SAMPLES
+    block_sum, block_count = zeros(BLOCKS), zeros(Int, BLOCKS)   # batch means: the error of the mean with correlations
+    for n in 1:SAMPLES
         measure!(s, moves, (); steps = EVERY)
         sector(s) == Sector.Z || continue
         e = thermodynamic_energy(s)
         total += 1
         sum_e += e
-        b = searchsortedlast(EDGES, e)
-        1 <= b < length(EDGES) && (counts[b] += 1)
+        blk = (n - 1) * BLOCKS ÷ SAMPLES + 1
+        block_sum[blk] += e
+        block_count[blk] += 1
+        bin = searchsortedlast(EDGES, e)
+        1 <= bin < length(EDGES) && (counts[bin] += 1)
     end
     mkpath(RUNS)
     open(joinpath(RUNS, "energy_histogram_$k.csv"), "w") do io
-        println(io, "moves,samples,mean,exact_mean,bin_low,bin_high,frequency")
+        println(io, HEADER)
+        _, error = seed_mean(block_sum ./ block_count)
         for b in eachindex(counts)
-            println(io, join(map(sig, (name, total, sum_e / total, D / (2β), EDGES[b], EDGES[b + 1], counts[b] / total)), ","))
+            println(io, join(map(sig, (name, total, sum_e / total, error, D / (2β), EDGES[b], EDGES[b + 1], counts[b] / total)), ","))
         end
     end
     return nothing
@@ -64,7 +71,7 @@ end
 function collect_histogram()
     mkpath(DATA)
     open(joinpath(DATA, "energy_histogram.csv"), "w") do io
-        println(io, "moves,samples,mean,exact_mean,bin_low,bin_high,frequency")
+        println(io, HEADER)
         for k in 1:3
             foreach(l -> println(io, l), readlines(joinpath(RUNS, "energy_histogram_$k.csv"))[2:end])
         end
