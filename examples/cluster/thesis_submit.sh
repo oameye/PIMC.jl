@@ -3,7 +3,8 @@
 # precompiled: julia --project=examples -e 'using Pkg; Pkg.instantiate(); using PIMC').
 # Task counts follow the task lists of the scripts; h_rt is the longest task with margin.
 cd "$(dirname "$0")/../.."
-sub() { qsub -q scc -cwd -j y -pe smp 1 -l h_rt=$1 -t 1-$2 -N $3 examples/cluster/thesis_array.sh $4; }
+mkdir -p "$HOME/pimc-runs/thesis/logs"
+sub() { qsub -q scc -cwd -j y -o "$HOME/pimc-runs/thesis/logs/" -pe smp 1 -l h_rt=$1 -t 1-$2 -N $3 examples/cluster/thesis_array.sh $4; }
 sub 06:00:00 38 dl25 thesis_densityl25.jl
 sub 12:00:00 54 dl65 thesis_densityl65.jl
 sub 01:00:00 30 e1 thesis_energy_trapped_boson.jl
