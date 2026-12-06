@@ -402,3 +402,138 @@ function hessian!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVect
     H[2, 2] = f * (ds2 * ds2 + dc2 * dc2 + s * s22 + c * c22)
     return H
 end
+
+"""
+    StandingWaves(waves)
+
+Sum of mutually incoherent standing waves, V(x) = Σₖ Vₖ cos²(Gₖ·x), from the vector `waves` of
+pairs `Vₖ => Gₖ` of an amplitude and a wave vector. The wave vectors share one length, the
+spatial dimension of `V`, and are copied. A positive amplitude repels atoms from the
+intensity maxima of its wave; the wave repeats every π/|Gₖ| along Gₖ. Unlike
+[`OpticalLattice`](@ref), the waves do not interfere: V has no cross terms between them.
+
+    StandingWaves(depth, angles; spacing = 1.0)
+
+The two-dimensional set of one wave per angle `a`, each of amplitude `depth`, with wave vector
+(π/spacing)·(sin a, cos a), the angle convention of `OpticalLattice`. Each wave then repeats
+every `spacing` along its wave vector. The eightfold quasicrystal of Gautier, Yao and
+Sanchez-Palencia, PRL 126, 110401 (2021), is `StandingWaves(V₀, (0:3) .* (π / 4))`.
+
+[`periods`](@ref PIMC.periods) reports the periods along the box axes: the eightfold
+quasicrystal has none, so it fits no periodic box. Its rational approximant replaces the
+component 1/√2 of the diagonal waves by p/q, which fits a box of side q·spacing (12/17,
+29/41) and breaks the eightfold symmetry by |p√2/q - 1|:
+
+    StandingWaves([V₀ => [π, 0], V₀ => [0, π], V₀ => π * p / q .* [1, 1], V₀ => π * p / q .* [1, -1]])
+
+(docs/architecture/decisions/0065-quasicrystal-in-a-rational-approximant.md). Throws an
+`ArgumentError` for no waves, wave vectors of different or zero length, or a value that is
+not finite.
+"""
+struct StandingWaves <: AbstractPotential
+    amplitudes::Vector{Float64}
+    wavevectors::Matrix{Float64}   # column k is Gₖ
+    function StandingWaves(waves::AbstractVector{<:Pair{<:Real, <:AbstractVector{<:Real}}})
+        isempty(waves) && throw(ArgumentError("StandingWaves needs at least one wave"))
+        dim = length(last(first(waves)))
+        dim >= 1 || throw(ArgumentError("a wave vector needs at least one component"))
+        all(w -> length(last(w)) == dim, waves) || throw(ArgumentError("every wave vector needs the same number of components, the dimension"))
+        amplitudes = Float64[first(w) for w in waves]
+        wavevectors = stack(Float64.(collect(last(w))) for w in waves)
+        all(isfinite, amplitudes) && all(isfinite, wavevectors) || throw(ArgumentError("the amplitudes and wave vectors must be finite"))
+        return new(amplitudes, wavevectors)
+    end
+end
+
+function StandingWaves(depth::Real, angles::AbstractVector{<:Real}; spacing::Real = 1.0)
+    0 < spacing < Inf || throw(ArgumentError("spacing must be positive and finite, got $spacing"))
+    G = π / Float64(spacing)
+    return StandingWaves([Float64(depth) => [G * sin(a), G * cos(a)] for a in angles])
+end
+
+function check_dimension(V::StandingWaves, dim::Int)
+    dim == size(V.wavevectors, 1) || throw(ArgumentError("the wave vectors of StandingWaves have $(size(V.wavevectors, 1)) components, got dim = $dim"))
+    return nothing
+end
+
+# Gₖ·x for wave k.
+function wave_phase(V::StandingWaves, k::Int, x::AbstractVector{Float64})
+    φ = 0.0
+    for d in axes(V.wavevectors, 1)
+        φ += V.wavevectors[d, k] * x[d]
+    end
+    return φ
+end
+
+function potential(V::StandingWaves, x::AbstractVector{Float64})
+    v = 0.0
+    for k in eachindex(V.amplitudes)
+        c = cos(wave_phase(V, k, x))
+        v += V.amplitudes[k] * c * c
+    end
+    return v
+end
+
+# x·∇V = -Σₖ Vₖ sin(2φₖ) φₖ with φₖ = Gₖ·x, since ∇cos²φ = -sin(2φ) ∇φ.
+function virial(V::StandingWaves, x::AbstractVector{Float64})
+    w = 0.0
+    for k in eachindex(V.amplitudes)
+        φ = wave_phase(V, k, x)
+        s, c = sincos(φ)
+        w -= V.amplitudes[k] * 2 * s * c * φ
+    end
+    return w
+end
+
+has_gradient(::StandingWaves) = true
+has_hessian(::StandingWaves) = true
+
+# ∇V = -Σₖ Vₖ sin(2φₖ) Gₖ. sincos equals cos bit for bit and the terms are summed in the order
+# of `potential`, so the value is that of `potential`.
+function potential_and_gradient!(g::AbstractVector{Float64}, V::StandingWaves, x::AbstractVector{Float64})
+    axes(g) == (axes(V.wavevectors, 1),) || throw(DimensionMismatch("g must have one entry per component of the wave vectors"))
+    fill!(g, 0.0)
+    v = 0.0
+    for k in eachindex(V.amplitudes)
+        s, c = sincos(wave_phase(V, k, x))
+        v += V.amplitudes[k] * c * c
+        f = V.amplitudes[k] * 2 * s * c
+        for d in eachindex(g)
+            g[d] -= f * V.wavevectors[d, k]
+        end
+    end
+    return v
+end
+
+# ∂ₐ∂_b V = -2 Σₖ Vₖ cos(2φₖ) Gₖₐ Gₖ_b.
+function hessian!(H::AbstractMatrix{Float64}, V::StandingWaves, x::AbstractVector{Float64})
+    dims = axes(V.wavevectors, 1)
+    axes(H) == (dims, dims) || throw(DimensionMismatch("H must be square with one row per component of the wave vectors"))
+    fill!(H, 0.0)
+    for k in eachindex(V.amplitudes)
+        s, c = sincos(wave_phase(V, k, x))
+        f = 2 * V.amplitudes[k] * (c * c - s * s)
+        for b in dims, a in first(dims):b
+            H[a, b] -= f * V.wavevectors[a, k] * V.wavevectors[b, k]
+        end
+    end
+    for b in dims, a in (b + 1):last(dims)   # the lower triangle mirrors the upper exactly
+        H[a, b] = H[b, a]
+    end
+    return H
+end
+
+# V = Σₖ (Vₖ/2)(1 + cos(2Gₖ·x)), a sum of Fourier components at ±2Gₖ, so a translation by p
+# along axis d leaves V unchanged when 2Gₖ_d p ∈ 2πℤ for every wave of nonzero amplitude: p is
+# 2π over the greatest common divisor of these components, by the Euclid algorithm and
+# tolerances of `OpticalLattice` (`axis_period`). Waves that cancel, two of opposite amplitude
+# at ±G, are counted, so the period reported is a period but may be a multiple of the
+# smallest.
+function periods(V::StandingWaves)
+    waves = findall(!=(0), V.amplitudes)
+    isempty(waves) && return Float64[]
+    G = 2 .* V.wavevectors[:, waves]
+    kmax = maximum(sqrt(sum(abs2, view(G, :, k))) for k in axes(G, 2))
+    kmax == 0 && return zeros(size(G, 1))
+    return [axis_period([0.0; G[d, :]], kmax) for d in axes(G, 1)]
+end

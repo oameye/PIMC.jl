@@ -20,7 +20,7 @@ using SpecialFunctions: besselix, besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
-export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
+export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles, StandingWaves
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction
 export AzizPotential, HardCorePotential, PairPotentialInteraction
 export Primitive, TakahashiImada

@@ -110,6 +110,17 @@ function ring_lattice_N20_M40(; seed::Integer = 1234)
     return s, worm_moves(s), (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s))
 end
 
+# The rational approximant 5/7 of the eightfold quasicrystal of incoherent standing waves
+# (docs/architecture/decisions/0065-quasicrystal-in-a-rational-approximant.md) in its box of
+# 7 spacings, in the units of the quasicrystal (spacing 1, λ = 1/π², recoil energy 1), under
+# the Takahashi-Imada action, which evaluates the gradient of the waves.
+function quasicrystal_N4_M8(; seed::Integer = 1234)
+    V = StandingWaves([2.5 => [π, 0], 2.5 => [0, π], 2.5 => π * 5 / 7 .* [1, 1], 2.5 => π * 5 / 7 .* [1, -1]])
+    s = System(V; N = 4, M = 8, β = 2.0, L = 7.0, λ = 1 / π^2, action = TakahashiImada(), seed)
+    moves = (Displace(0.5), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 14), WindingSuperfluidFraction(s))
+end
+
 # The Takahashi-Imada action in a trap with a pair propagator and the worm moves.
 function takahashi_worm_contact_N4_M8(; seed::Integer = 1234)
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
@@ -247,7 +258,7 @@ end
 
 const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
-    defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
+    defaults_N3_M12, takahashi_lattice_N16_M25, quasicrystal_N4_M8, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
     helium_N4_M20, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
 )
