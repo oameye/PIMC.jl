@@ -303,9 +303,8 @@ function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, 
     Δ = 0.0
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
-        old = force_sum(s, j)
-        place_bead!(s, p, view(new, :, i))
-        Δ += trial_force_sum(s) - old
+        load_forces!(s, j)
+        Δ += move_bead!(s, p, view(new, :, i), true)
     end
     return -force_weight(s) * Δ
 end
@@ -324,10 +323,9 @@ function force_change_placed(
     for i in cols
         pa, j = chain_bead(s, n1, j0 + i - 1)
         pb, _ = chain_bead(s, n2, j0 + i - 1)
-        old = force_sum(s, j)
-        place_bead!(s, pa, view(newA, :, i))
-        place_bead!(s, pb, view(newB, :, i))
-        Δ += trial_force_sum(s) - old
+        load_forces!(s, j)
+        Δ += move_bead!(s, pa, view(newA, :, i), true)
+        Δ += move_bead!(s, pb, view(newB, :, i), true)
     end
     return -force_weight(s) * Δ
 end
@@ -341,9 +339,8 @@ function force_change_removed(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
     Δ = 0.0
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
-        old = force_sum(s, j)
-        s.work.present[p] = false
-        Δ += trial_force_sum(s) - old
+        load_forces!(s, j)
+        Δ += move_bead!(s, p, view(s.work.trial, :, p), false)
     end
     return -force_weight(s) * Δ
 end
@@ -356,13 +353,12 @@ slice is met once, as the columns span at most M slices.
 function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
-    p = nparticles(s) + 1   # place_bead! checks that the system has a label for it
+    p = nparticles(s) + 1   # move_bead! checks that the system has a label for it
     Δ = 0.0
     for i in cols
         j = mod1(j0 + i - 1, s.M)
-        old = force_sum(s, j)
-        place_bead!(s, p, view(new, :, i))
-        Δ += trial_force_sum(s) - old
+        load_forces!(s, j)
+        Δ += move_bead!(s, p, view(new, :, i), true)
     end
     return -force_weight(s) * Δ
 end
@@ -379,16 +375,13 @@ function force_change_shifted(s::System, ncycle::Int)
     checkbounds(w.moved_cycle, 1:s.dim, 1:s.M, 1:ncycle)
     Δ = 0.0
     for j in 1:s.M
-        old = force_sum(s, j)
-        # bounds: the checks above, and the entries of w.cycle are particles of 1:N, which the
-        # trial slice (dim × capacity) holds
+        load_forces!(s, j)
+        # bounds: the checks above, and the entries of w.cycle are particles of 1:N ⊆ 1:capacity,
+        # which w.present holds (capacity entries by the System shape invariant)
         @inbounds for c in 1:ncycle
             p = w.cycle[c]
-            for d in 1:s.dim
-                w.trial[d, p] = w.moved_cycle[d, j, c]
-            end
+            Δ += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])
         end
-        Δ += trial_force_sum(s) - old
     end
     return -force_weight(s) * Δ
 end
