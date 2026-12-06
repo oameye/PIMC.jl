@@ -5,7 +5,7 @@
 # skewed to negative energies; the three must coincide. The estimator of a closed configuration,
 # E = dN/2τ - Σ|Δr|²/(4λτ²J) over the links, is read from `positions` in the Z sector every
 # `EVERY` steps. The exact mean for a free ring of J beads is d/(2β). Each move set runs over
-# `SEEDS` (12) independent seeds: the histogram is their average and the error of the mean their
+# `SEEDS` (48) independent seeds: the histogram is their average and the error of the mean their
 # standard error.
 # Run: julia --project=examples examples/thesis_energy_histogram.jl [collect]
 using PIMC
@@ -17,7 +17,7 @@ const SAMPLES = 10^6
 const EVERY = 20
 const THERMALISATION = 10^5
 const EDGES = -40.0:1.0:40.0
-const SEEDS = 1:12
+const SEEDS = 1:48
 const SETS = (
     ("reshape", s -> (Displace(1.0), Reshape(25))),
     ("OC", s -> (Displace(1.0), Reshape(25), OpenClose(J - 1))),
