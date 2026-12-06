@@ -2065,8 +2065,8 @@ thermodynamic estimator as in §9 gives
 where H is the Hessian of V and ∇G = 2Hg. It needs r·Hg from the potential: k²|r|² for the
 trap. Its expectation equals that of the thermodynamic estimator exactly, as in §9. As in §9
 it needs a confining potential, and the pair term of §9 is unchanged where a pair virial
-exists; with the interactions for which the estimator is defined under `TakahashiImada`
-that is `NoInteraction` only.
+exists. With a pair potential the squared force is that of the whole slice, and the estimator
+has the extra term derived under "Total force of a pair potential" below.
 
 *Coarse links.* The image treatment of §8 and §9 is a property of the link factors ρ_T and
 the factorisation one of the bead factors, so the two compose without a cross term: the
@@ -2170,8 +2170,43 @@ for that slice with the candidate at its place, besides V and the pair action of
 
 *Estimators.* As stated above, with g → F_p and G → Σ_p |F_p|²: the thermodynamic energy
 takes (τ²λ/4) Σ_p |F_p|² per slice, and `Density` and `PairDistance` read the bead of
-particle p at x_p + (τ²λ/6) F_p. The virial estimator would need r·∇ of Σ_p |F_p|², the
-Hessian of the total potential energy, and is not defined for this combination.
+particle p at x_p + (τ²λ/6) F_p. The virial estimator needs the scaling derivative of
+Σ_p |F_p|², the next paragraph.
+
+*Virial energy.* The identity of §9 holds for any potential term, here the slice term
+τ 𝒱_j + τ c Φ_j, with 𝒱_j = Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q) the total potential energy of
+slice j, c = τ²λ/12 and Φ_j = Σ_p |F_p|² = |∇𝒱_j|², since F_p = ∂𝒱_j/∂x_p. The link part of
+Σ r·∇S is that of §9, and the slice part is τ D𝒱_j + τ c DΦ_j with D = Σ_p x_p·∇_p the
+scaling of the 3N-vector of the slice. With H the Hessian of 𝒱_j, ∇Φ_j = 2H F, so
+
+    DΦ_j = 2 Σ_{p,q} x_p·H_pq F_q.
+
+The blocks are H_pp = ∇∇V(x_p) + Σ_{q≠p} ∇∇U(r_pq) and H_pq = -∇∇U(r_pq) for p ≠ q, with
+r_pq = x_p - x_q at its minimum image (under the conditions of §9), and ∇∇U is even in r.
+Collecting the pair terms,
+
+    Σ_{p,q} x_p·H_pq F_q = Σ_p x_p·∇∇V(x_p) F_p + Σ_{p<q} r_pq·∇∇U(r_pq)(F_p - F_q) ≡ Q_j
+
+because x_p·∇∇U F_p + x_q·∇∇U F_q - x_p·∇∇U F_q - x_q·∇∇U F_p = r_pq·∇∇U (F_p - F_q). For
+an isotropic U the Hessian acts on its argument as ∇∇U(r) r = U″(r) r, so
+r_pq·∇∇U(r_pq) w = U″(r_pq) r_pq·w: one scalar, `pair_hessian(U, rr)`, per pair. The
+elimination of the kinetic term from the thermodynamic estimator, as in §9, uses
+Σ_j [τ D𝒱_j + τ c DΦ_j]/(2τ) = Σ_j [½ D𝒱_j + c Q_j] and gives
+
+    E = ⟨ (1/M) Σ_j [ 𝒱_j + (τ²λ/4) Φ_j + ½ D𝒱_j + (τ²λ/12) Q_j ] - Σ_links Σ_a X_a/(4λτ²M) ⟩
+
+with D𝒱_j = Σ_p x_p·∇V(x_p) + Σ_{p<q} r_pq·∇U(r_pq) as in §9, which is the bead term
+V + ½ x·∇V and the pair term U + ½ r·∇U (`pair_virial`) of the primitive action. The term
+(τ²λ/4) Φ_j is that of the thermodynamic estimator, and Q_j the new one: with a pair potential
+the force in Q_j is the total force F_p, not ∇V(x_p), and the pair Hessian enters. Without a
+pair potential Q_j = Σ_p x_p·∇∇V ∇V and the estimator is the one above. For the harmonic trap
+(k = 1) and U = κ r²/2, ∇∇V = 1 and U″ = κ. The estimator is exact at finite M, its
+expectation equal to that of the thermodynamic estimator. It needs `hessian!` of the potential
+and `pair_hessian` of the pair potential, and the box conditions of §9.
+
+The estimator is evaluated per slice from the cached forces, and its cost is N Hessians of V
+and N(N - 1)/2 pair Hessians per sample, with the same pair loop as the pair virial of §9
+and as the forces of a slice.
 
 *Exact reference.* For N particles in the trap V = k r²/2 with U = κ r²/2,
 Σ_{p<q} |x_p - x_q|² = N Σ_p |x_p|² - N² |X|² with the centre of mass X. The potential

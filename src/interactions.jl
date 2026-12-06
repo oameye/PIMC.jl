@@ -33,6 +33,9 @@ it implements
   reads as one path of the relative coordinate, or `pair_gradient(U, rr)` together with
   `has_gradient(U) = true` for a pair potential in the primitive approximation; either
   enables the [`TakahashiImada`](@ref) action;
+- optionally `pair_hessian(U, rr)` together with `has_hessian(U) = true`, for a pair potential
+  with `pair_gradient`, which enables [`VirialEnergy`](@ref) under the
+  [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
   returns `U` itself (the default); a prepared interaction tied to one time step (such as a
   tabulated propagator) throws here when the system's τ or λ differ from its own.
@@ -77,6 +80,18 @@ force on every particle from it. Implemented together with `has_gradient(U) = tr
 interaction whose `pair_action` is the primitive approximation -τ/2 (U(r) + U(r′)).
 """
 function pair_gradient end
+
+"""
+    pair_hessian(U::AbstractInteraction, rr) -> Float64
+
+U″(r) at |r|² = `rr` for a pair potential U: the Hessian of U(r) acts on the separation as
+∇∇U(r)·r = `pair_hessian(U, rr)`·r, so that r·∇∇U(r)·w = `pair_hessian(U, rr)` (r·w) for any
+vector w. [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action with a pair
+potential builds from it the derivative of the squared total force along the scaling of the
+coordinates. Implemented together with `has_hessian(U) = true` by an interaction that
+implements [`pair_gradient`](@ref PIMC.pair_gradient).
+"""
+function pair_hessian end
 
 """Whether particles interact at all; only [`NoInteraction`](@ref) returns `false`."""
 interacting(::AbstractInteraction) = true
@@ -141,6 +156,16 @@ as the [`TakahashiImada`](@ref) action requires of an interaction that is not an
 [`is_exact_propagator`](@ref PIMC.is_exact_propagator). Default `false`.
 """
 has_gradient(::AbstractInteraction) = false
+
+"""
+    has_hessian(U::AbstractInteraction) -> Bool
+
+Whether `U` is a pair potential that implements [`pair_hessian`](@ref PIMC.pair_hessian), as
+[`VirialEnergy`](@ref) requires of an interaction that is not an
+[`is_exact_propagator`](@ref PIMC.is_exact_propagator) under the [`TakahashiImada`](@ref)
+action. Default `false`.
+"""
+has_hessian(::AbstractInteraction) = false
 
 """
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
@@ -287,6 +312,8 @@ pair_action_derivative(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(U.κ /
 has_virial(::HarmonicInteraction) = true
 has_gradient(::HarmonicInteraction) = true
 pair_gradient(U::HarmonicInteraction, rr) = U.κ
+has_hessian(::HarmonicInteraction) = true
+pair_hessian(U::HarmonicInteraction, rr) = U.κ
 pair_virial(U::HarmonicInteraction, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
 
 """
