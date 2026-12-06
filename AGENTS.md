@@ -72,7 +72,8 @@ Do not over-abstract, move code without value, trade readability for line count,
 - **The speed headline is efficiency**: the wall time to a target error, as steps to the target times time per step. A speed claim states its effect on it.
 - **A gate exists only where a maintained package performs the check**, and only when no other gate proves the same property. A rule that no package checks is a review rule, not a hand-written source walk.
 - Recorded reference results are re-recorded only for an intended change of the physics or of the random-draw order, stated in the commit. A pure refactor leaves them bit-identical.
-- Run the affected tests while iterating and every suite and gate before proposing a pull request. Use the Makefile targets, and diagnose a failure from its log before rerunning a long suite.
+- **Remote CI is the final gate.** Do not wait on it to report back. Locally run only the quick tests and benchmarks that touch the change, never the full suite. Use the Makefile targets, and diagnose a CI failure from its log before rerunning a long suite.
+- **Tests and benchmarks are added on demand.** Add one only when the issue or feature requires it, not by default.
 
 ## Git policy
 
