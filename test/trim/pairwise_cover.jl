@@ -21,4 +21,5 @@ function pairwise_cover(accept, sizes)
             refused[best] = true
         end
     end
+    return
 end
