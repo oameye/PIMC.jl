@@ -1580,8 +1580,8 @@ function regrow_ends!(c::EndCandidates, s::System)
     end
     for i in axes(c.heads, 2)
         head, tail = view(c.heads, :, i), view(c.tails, :, i)
-        c.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj)
-        c.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice)
+        c.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj) + end_force_weight(s, head, h.particle, h.slice)
+        c.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice) + end_force_weight(s, tail, t.particle, t.slice)
     end
     normalise_log_weights!(c.a)
     normalise_log_weights!(c.b)
@@ -1590,18 +1590,12 @@ end
 
 """
 Log weight of a worm end at `x` as a function of x alone: -τV(x) of its bead (the effective
-potential under [`TakahashiImada`](@ref), with the force term of its slice for a pair potential) plus the pair action of its one present link, from
+potential under [`TakahashiImada`](@ref)) plus the pair action of its one present link, from
 `a` on slice j to `a′`, against the present links of every other particle on slice j. `owner`
 is the particle whose link it is; x is `a′` for the head and `a` for the tail.
 """
 function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, owner::Int, j::Int)
     logw = -s.τ * bead_potential(s, x)
-    if coupled_forces(s)
-        # the end is a bead of slice j, which carries the squared forces of its slice
-        load_slice!(s, j)
-        place_bead!(s, owner, x)
-        logw -= force_weight(s) * trial_force_sum(s)
-    end
     interacting(s.interaction) || return logw
     for q in 1:nparticles(s)
         (q == owner || !link_present(s, q, j)) && continue
@@ -1609,6 +1603,20 @@ function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector
         logw += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
     end
     return logw
+end
+
+"""
+The force term of the action, -`force_weight` Σ_p |F_p|², of the slice of the end bead of particle
+`p` on slice `j` when it is at `x`: the end is a bead of its slice, so a candidate position
+changes the forces of that slice. Zero unless the forces are coupled (`coupled_forces`). The
+bead is the head or the tail itself, which is not the particle and slice of the link that
+`end_log_weight` takes the pair action of.
+"""
+function end_force_weight(s::System, x::AbstractVector{Float64}, p::Int, j::Int)
+    coupled_forces(s) || return 0.0
+    load_slice!(s, j)
+    place_bead!(s, p, x)
+    return -force_weight(s) * trial_force_sum(s)
 end
 
 """Replace the log weights `w` by the weights normalised to sum to one; the largest is finite."""

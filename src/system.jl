@@ -28,19 +28,20 @@ struct Workspace
     gradient::Vector{Float64}     # dim: ∇V at one bead
     slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
     hessian::Matrix{Float64}      # dim × dim: Hessian of V at one bead
-    trial::Matrix{Float64}        # dim × N: the beads of one slice as a proposal leaves them (see load_slice!)
-    present::Vector{Bool}         # N: which beads of that slice are present
-    forces::Matrix{Float64}       # dim × N: the total force on each of them
+    trial::Matrix{Float64}        # dim × N, or empty without coupled forces: the beads of one slice as a proposal leaves them (see load_slice!)
+    present::Vector{Bool}         # N, or empty: which beads of that slice are present
+    forces::Matrix{Float64}       # dim × N, or empty: the total force on each of them
 end
 
 # The near list starts as the identity: a system that does not prune keeps it, and only the
 # count changes (see mark_near!).
-Workspace(dim::Int, M::Int, N::Int, cached::Bool) = Workspace(
+Workspace(dim::Int, M::Int, N::Int, cached::Bool, coupled::Bool) = Workspace(
     zeros(dim, M + 1), zeros(dim, M), zeros(dim, M + 1), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M + 1), zeros(M), zeros(dim, M, N), zeros(M, N), collect(1:N), Ref(N),
     cached ? zeros(Int, N, N) : zeros(Int, 0, 0), zeros(Int, N),
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
-    zeros(dim), zeros(dim, N), zeros(dim, dim), zeros(dim, N), fill(true, N), zeros(dim, N),
+    zeros(dim), zeros(dim, N), zeros(dim, dim),
+    zeros(dim, coupled ? N : 0), fill(true, coupled ? N : 0), zeros(dim, coupled ? N : 0),
 )
 
 """
@@ -283,7 +284,7 @@ function System(
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U)),
+        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s

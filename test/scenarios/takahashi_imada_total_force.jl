@@ -72,3 +72,17 @@ const SETS = (
     @test sampled ≈ fractions atol = 0.02
     @test PIMC.check_invariants(s)
 end
+
+# Swap rewrites one window per attempt, so its force term moves the energy least. With three
+# beads per worldline at τ = 2 and the window of M - 1 links it carries the weight with a
+# margin: without the force term of Swap the energy is 15 standard errors off.
+@testset "Three bosons, Swap carries the weight at τ = 2" begin
+    β, M = 6.0, 3
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 3, M, β, L = 200.0, action = TakahashiImada(), seed = 77, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(3), OpenClose(3; sector_weight = 0.3), AdvanceRecede(2), Swap(2; weight = 20))
+    (E,) = sample!(s, moves, (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 3_000_000)
+    exact, _ = ti_pair_bosons(β, M, 2, 3; κ)
+    @info "total force, three bosons, Swap at τ = 2" exact energy = estimate(E)
+    @test agrees(estimate(E), exact)
+    @test PIMC.check_invariants(s)
+end

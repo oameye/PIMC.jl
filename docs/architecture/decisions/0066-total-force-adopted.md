@@ -107,7 +107,11 @@ of main.
   the distribution of N and the energy of up to three bosons in the grand-canonical
   ensemble, with Insert and Remove and with the whole-worldline steps dominating
   (`test/moves/grand_canonical_total_force.jl`); and the end regrowth against the stored
-  ends (`test/observables/worm_estimators_total_force.jl`). With the force term removed at
-  one call site at a time, every removal fails at least one of these files.
+  ends (`test/observables/worm_estimators_total_force.jl`, on a ring where worms of gap one are common). The force term was removed at one call site at
+  a time and these files rerun. Detected: `Reshape`, `Permute`, opening and closing a worm,
+  Insert, Remove, the whole-worldline advance and recede, and `Swap` (15 standard errors in the
+  energy at τ = 2). The end regrowth is tested by the weight of the head: on the wrong slice
+  it fails at 9 standard errors, on the right one the largest pull is 2.2. Not checked by
+  removal: `Displace`, and the head and tail steps of `AdvanceRecede`.
 - A user pair potential needs `pair_gradient` and `has_gradient` to be used with
   `TakahashiImada`.

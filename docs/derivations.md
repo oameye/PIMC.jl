@@ -2300,7 +2300,7 @@ What is implemented corrects the external potential only:
   Expanded, Σ_p |F_p|² holds three-body terms ∇U(x_p - x_q)·∇U(x_p - x_r), so it fits neither
   the cache of one value per bead nor the cache of one value per pair of links, and it is
   evaluated per slice, without a cache, as stated under "Total force of a pair potential"
-  below (ADR 0066).
+  above (ADR 0066).
 
 The estimators, by observable:
 
