@@ -126,6 +126,36 @@ function takahashi_trap_N2_M8(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# The Takahashi-Imada action with a pair potential, where every slice carries the squared
+# total force on its particles: three particles, so the force on one has two pair terms.
+function takahashi_pair_N3_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+# The same with the worm moves: beads enter and leave the slices, and with them their forces.
+function takahashi_worm_pair_N3_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), OpenClose(4; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
+# The same in the grand-canonical ensemble: Insert, Remove and the whole-worldline steps add
+# and delete the beads of every slice, and the end regrowth of the Green's function and the
+# one-body density matrix weighs a candidate end with the forces of its slice.
+function takahashi_grand_canonical_pair_N2_M8(; seed::Integer = 1234)
+    s = System(
+        HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0,
+        ensemble = GrandCanonical(1.0; capacity = 6),
+    )
+    moves = (Displace(1.0), Reshape(4), OpenClose(5; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
+    return s, moves, (
+            ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), PairDistance(s; rmax = 4.0), PermutationCycles(s),
+            GreensFunction(s, moves), OneBodyDensityMatrix(s, moves; nbins = 16),
+        )
+end
+
 # The grand-canonical ensemble: OpenClose also inserts and removes worldlines, with a pair
 # interaction between them, and N varies up to the capacity; the G-sector estimators and the
 # estimators per particle and per pair average over N.
@@ -250,6 +280,7 @@ const WORKLOADS = (;
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
     helium_N4_M20, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
+    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8,
 )
 
 """A workload after `steps` thermalisation steps."""

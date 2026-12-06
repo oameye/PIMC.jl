@@ -5,8 +5,10 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # dimensions and on the squared Aziz table in three; the worm moves in the grand-canonical
 # ensemble in a trap with an interaction (Gaussian insertion tail, pair action of a new
 # worldline); Displace and Reshape under the Takahashi-Imada action (potential gradient at
-# every bead); Displace into hard cores (the pair sum ends at its first impossible link) and
-# on the partial-wave sum of the inverse-square interaction in three dimensions.
+# every bead) and, with a pair potential, the squared total force of every slice (Displace
+# and Reshape, and the insertion of a worldline in the grand-canonical ensemble); Displace
+# into hard cores (the pair sum ends at its first impossible link) and on the partial-wave
+# sum of the inverse-square interaction in three dimensions.
 const MOVE_CASES = (
     (Displace, :worm_N4_M16), (Reshape, :worm_N4_M16), (Permute, :pair_N2_M10),
     (OpenClose, :worm_N4_M16), (AdvanceRecede, :worm_N4_M16), (Swap, :worm_N4_M16),
@@ -16,6 +18,7 @@ const MOVE_CASES = (
     (OpenClose, :helium_N4_M20), (AdvanceRecede, :helium_N4_M20), (Swap, :helium_N4_M20),
     (OpenClose, :grand_canonical_N2_M10), (AdvanceRecede, :grand_canonical_N2_M10), (Swap, :grand_canonical_N2_M10),
     (Displace, :takahashi_lattice_N16_M25), (Reshape, :takahashi_lattice_N16_M25),
+    (Displace, :takahashi_pair_N3_M8), (Reshape, :takahashi_pair_N3_M8), (OpenClose, :takahashi_grand_canonical_pair_N2_M8),
     (Displace, :hardcore_N16_M20), (Displace, :inverse_square_N3_M8),
 )
 

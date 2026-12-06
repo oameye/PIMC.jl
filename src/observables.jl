@@ -42,7 +42,8 @@ summed over all links, beads and pair links. ⟨|Δx|²⟩ is the squared length
 averaged over its periodic images with the weight of the free propagator on the torus; it
 is the squared minimum-image distance unless one time step can carry a particle half way
 across the box. Under the [`TakahashiImada`](@ref) action V is replaced by
-∂(τW)/∂τ = V + (τ²λ/4)|∇V|². `estimate(e)` returns the mean and its
+∂(τW)/∂τ = V + (τ²λ/4)|∇V|², and with a pair potential the squared total force on every
+particle replaces |∇V|² (summed over the particles of a slice). `estimate(e)` returns the mean and its
 autocorrelation-corrected error.
 """
 struct ThermodynamicEnergy
@@ -104,7 +105,7 @@ end
 
 function check_observable(::VirialEnergy, s::System)
     check_cloud_in_box(s, "virial estimator")
-    check_virial(s.action, s.potential)
+    check_virial(s.action, s.potential, s.interaction)
     has_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (has_virial is false)"))
     return nothing
 end
@@ -112,9 +113,11 @@ end
 observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
 
 # ∂(τ·bead_potential)/∂τ at bead j of particle p: V for the primitive action, from the cache,
-# and V + (τ²λ/4)|∇V|² for Takahashi-Imada, from one evaluation of V and ∇V.
+# and V + (τ²λ/4)|∇V|² for Takahashi-Imada, from one evaluation of V and ∇V. With coupled
+# forces the bead holds V alone and `force_energy` adds the squared forces of the slices.
 Base.@propagate_inbounds energy_potential(::Primitive, s::System, j::Int, p::Int) = s.pot[j, p]
 function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
+    coupled_forces(s) && return s.pot[j, p]
     v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
     return v + s.τ^2 * s.λ / 4 * sum(abs2, s.work.gradient)
 end
@@ -140,12 +143,23 @@ function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
     return v + 3c * G + xg / 2 + c * xHg
 end
 
+# Σ_j ∂(τ · (τ²λ/12) Σ_p |F_p|²)/∂τ = (τ²λ/4) Σ_j Σ_p |F_p|², the force term of the
+# thermodynamic energy under Takahashi-Imada with a pair potential; zero otherwise.
+function force_energy(s::System)
+    coupled_forces(s) || return 0.0
+    total = 0.0
+    for j in 1:s.M
+        total += force_sum(s, j)
+    end
+    return s.τ^2 * s.λ / 4 * total
+end
+
 """
 The beads of slice `j` as a position observable reads them, a `dim × capacity` array whose
 columns 1..N are the present particles: the beads
 themselves for [`Primitive`](@ref), and for [`TakahashiImada`](@ref) the shifted beads
 x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the positions is fourth
-order. The result of the second form is a buffer of the system, valid until the next call.
+order; with a pair potential the gradient is the total force on the bead. The result of the second form is a buffer of the system, valid until the next call.
 """
 Base.@propagate_inbounds observed_slice(s::System, j::Int) = observed_slice(s.action, s, j)
 Base.@propagate_inbounds observed_slice(::Primitive, s::System, j::Int) = view(s.r, :, j, :)
@@ -153,6 +167,14 @@ function observed_slice(::TakahashiImada, s::System, j::Int)
     checkbounds(s.r, :, j, :)
     x̃, g = s.work.slice, s.work.gradient
     c = s.τ^2 * s.λ / 6
+    if coupled_forces(s)
+        load_slice!(s, j)
+        F = slice_forces!(s)
+        @inbounds for p in 1:nparticles(s), d in 1:s.dim # bounds: the check above; x̃ and F are dim × capacity
+            x̃[d, p] = wrap(s.r[d, j, p] + c * F[d, p], s.L)
+        end
+        return x̃
+    end
     @inbounds for p in 1:nparticles(s) # bounds: the check above and the System shape invariant
         potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
         for d in 1:s.dim
@@ -174,6 +196,7 @@ function thermodynamic_energy(s::System)
     end
     # the links are longer than their minimum image when another image has weight
     images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
+    pot += force_energy(s)
     pair = 0.0
     if interacting(s.interaction)
         @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
@@ -1567,12 +1590,18 @@ end
 
 """
 Log weight of a worm end at `x` as a function of x alone: -τV(x) of its bead (the effective
-potential under [`TakahashiImada`](@ref)) plus the pair action of its one present link, from
+potential under [`TakahashiImada`](@ref), with the force term of its slice for a pair potential) plus the pair action of its one present link, from
 `a` on slice j to `a′`, against the present links of every other particle on slice j. `owner`
 is the particle whose link it is; x is `a′` for the head and `a` for the tail.
 """
 function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, owner::Int, j::Int)
     logw = -s.τ * bead_potential(s, x)
+    if coupled_forces(s)
+        # the end is a bead of slice j, which carries the squared forces of its slice
+        load_slice!(s, j)
+        place_bead!(s, owner, x)
+        logw -= force_weight(s) * trial_force_sum(s)
+    end
     interacting(s.interaction) || return logw
     for q in 1:nparticles(s)
         (q == owner || !link_present(s, q, j)) && continue

@@ -8,12 +8,14 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # range, so a cost per sweep that grows faster than N is the cost of scanning the others
 # (docs/architecture/decisions/0043-near-lists-not-cell-lists.md).
 # Particles, HarmonicInteraction: 1000 steps of trapped bosons at fixed M = 20 with an
-# interaction of infinite range, where every pair is evaluated.
+# interaction of infinite range, where every pair is evaluated, and the same under the
+# Takahashi-Imada action, where a moved bead costs the forces of its whole slice (N² pair
+# gradients).
 # Beads, sweep: 1000 steps of four trapped bosons with the harmonic interaction as M grows.
 # Every sample of a chain starts from a copy of the same thermalised configuration, so it runs
 # the same trajectory.
-function scaling_system(U, N, M)
-    s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 32.0, seed = 1234, initial_extent = 4.0)
+function scaling_system(U, N, M; action = Primitive())
+    s = System(HarmonicTrap(1.0), U; N, M, β = 2.0, L = 32.0, action, seed = 1234, initial_extent = 4.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     thermalise!(s, moves; steps = 2_000)
     return s, moves
@@ -35,6 +37,11 @@ function benchmark_scaling!(SUITE::BenchmarkGroup)
     for N in (8, 32)
         start = scaling_system(HarmonicInteraction(1.0), N, 20)
         SUITE["Scaling"]["Particles, HarmonicInteraction"]["N=$N"] =
+            @benchmarkable measure!(x[1], x[2], (); steps = 1_000) setup = (x = deepcopy($start)) evals = 1 seconds = 1
+    end
+    for N in (8, 32)
+        start = scaling_system(HarmonicInteraction(1.0), N, 20; action = TakahashiImada())
+        SUITE["Scaling"]["Particles, HarmonicInteraction, TakahashiImada"]["N=$N"] =
             @benchmarkable measure!(x[1], x[2], (); steps = 1_000) setup = (x = deepcopy($start)) evals = 1 seconds = 1
     end
     for M in (16, 256)
