@@ -89,7 +89,7 @@ end
 # open it; they make 60 to 70 % of the changes of N here.
 @testset "Whole worldlines keep every cache, $(nameof(typeof(U))), $(nameof(typeof(A)))" for (U, A) in (
         (NoInteraction(), Primitive()), (HarmonicInteraction(1.0), Primitive()), (contact, Primitive()),
-        (NoInteraction(), TakahashiImada()), (contact, TakahashiImada()),
+        (NoInteraction(), TakahashiImada()), (contact, TakahashiImada()), (HarmonicInteraction(1.0), TakahashiImada()),
     )
 
     s = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 1.0, L = 10.0, dim = 2, action = A, seed = 4, ensemble = GrandCanonical(2.0; capacity = 6))

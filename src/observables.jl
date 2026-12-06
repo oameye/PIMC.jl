@@ -168,8 +168,8 @@ function observed_slice(::TakahashiImada, s::System, j::Int)
     x̃, g = s.work.slice, s.work.gradient
     c = s.τ^2 * s.λ / 6
     if coupled_forces(s)
-        load_slice!(s, j)
-        F = slice_forces!(s)
+        load_forces!(s, j)
+        F = s.work.forces
         @inbounds for p in 1:nparticles(s), d in 1:s.dim # bounds: the check above; x̃ and F are dim × capacity
             x̃[d, p] = wrap(s.r[d, j, p] + c * F[d, p], s.L)
         end
@@ -1614,9 +1614,9 @@ bead is the head or the tail itself, which is not the particle and slice of the 
 """
 function end_force_weight(s::System, x::AbstractVector{Float64}, p::Int, j::Int)
     coupled_forces(s) || return 0.0
-    load_slice!(s, j)
-    place_bead!(s, p, x)
-    return -force_weight(s) * trial_force_sum(s)
+    total = load_forces!(s, j)
+    total += move_bead!(s, p, x, true)
+    return -force_weight(s) * total
 end
 
 """Replace the log weights `w` by the weights normalised to sum to one; the largest is finite."""

@@ -39,6 +39,11 @@ stale flag per slice. Empty without coupled forces.
   `_removed`, `_inserted` and `_shifted` apply it bead by bead, so that several beads of one
   slice (Permute, a cycle of Displace) follow one another. The change is accumulated as a sum
   of differences, not as the difference of two sums.
+- **One source of the forces.** The estimators read the same cache: `observed_slice` takes
+  the forces of `load_forces!` for the shifted beads, `force_energy` the sums, and the end
+  regrowth (`end_force_weight`) the sum of the slice plus the change that `move_bead!` returns
+  for the candidate end, so the candidate costs O(N) pair gradients. The forces of an absent
+  bead are zero in the cache, so the shifted bead of an absent bead is the bead itself.
 - **Why recompute and not update on acceptance.** An accepted move leaves its slices stale and
   the next move that reads one recomputes it, N² pair gradients. Updating the cache from the
   proposal's forces would make every accepted move write the cache and let the rounding of

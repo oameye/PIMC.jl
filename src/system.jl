@@ -454,17 +454,6 @@ function load_slice!(s::System, j::Int)
     return nothing
 end
 
-"""Put particle `p` of the trial slice at `x`, as a present bead."""
-function place_bead!(s::System, p::Int, x::AbstractVector{Float64})
-    checkbounds(s.work.trial, 1:s.dim, p)
-    checkbounds(x, 1:s.dim)
-    @inbounds for d in 1:s.dim # bounds: the two checks above
-        s.work.trial[d, p] = x[d]
-    end
-    s.work.present[p] = true
-    return nothing
-end
-
 """
 Write the total force on every present bead of the trial slice to `work.forces` and return
 that array: column p holds ∇V(x_p) + Σ_q ∇U(x_p - x_q) over the present q ≠ p, the
@@ -553,8 +542,9 @@ function load_forces!(s::System, j::Int)
     if c.stale[j]
         total = trial_force_sum(s)
         F, present = s.work.forces, s.work.present
-        # bounds: j ∈ 1:M is checked by load_slice!, p ∈ 1:n ⊆ 1:capacity, and the cache is
-        # dim × M × capacity, M and M by the constructor
+        # bounds: j ∈ 1:M is checked by load_slice!, p ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and
+        # c.forces is dim × M × capacity by the constructor; work.forces and work.present are
+        # dim × capacity and capacity
         @inbounds for p in 1:n, d in 1:s.dim
             c.forces[d, j, p] = present[p] ? F[d, p] : 0.0
         end
@@ -590,8 +580,9 @@ function move_bead!(s::System, p::Int, x::AbstractVector{Float64}, now::Bool)
     n, L, U, dim = trial_particles(s), s.L, s.interaction, s.dim
     was = present[p]
     Δ = 0.0
-    # bounds: p, q ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and the buffers are dim × capacity,
-    # capacity and dim × capacity by the System shape invariant
+    # bounds: p, q ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and work.trial, work.present, work.forces and
+    # work.gradient are dim × capacity, capacity, dim × capacity and dim by the System shape
+    # invariant; x has dim entries by the check above
     if was
         @inbounds for d in 1:dim
             Δ -= F[d, p]^2
