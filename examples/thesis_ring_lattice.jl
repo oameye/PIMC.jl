@@ -80,9 +80,14 @@ function collect_figure(n)
             push!(cells, all(iszero, winding) ? sig(superfluid_bound(n, key[3], samples)) : "")
             println(io, join(cells, ","))
             tag = "g$(Int(key[1]))_$(key[2] ? "hard" : "contact")_beta$(Int(key[3]))_M$(Int(key[4]))_V$(Int(key[5]))"
+            # maps of the cases the figures show: not the bead-count check or the model check, and the
+            # local superfluid map only when some winding was sampled (it is zero otherwise)
+            (key[4] == 80 || (key[1] == 2 && key[2])) && continue
             for kind in ("rho", "sf")
                 maps = [readdlm(joinpath(RUNS, "densityl$(n)_$(indices[i])_$kind.csv"), ',') for i in members]
-                writedlm(joinpath(DATA, "densityl$(n)_maps", "$(tag)_$kind.csv"), sig.(sum(maps) / length(maps); digits = 4), ',')
+                map_mean = sum(maps) / length(maps)
+                kind == "sf" && all(iszero, map_mean) && continue
+                writedlm(joinpath(DATA, "densityl$(n)_maps", "$(tag)_$kind.csv"), sig.(map_mean; digits = 4), ',')
             end
         end
     end

@@ -3,7 +3,7 @@
 # figure of the thesis (`thesis_data/thesis/*.png`, 80 dpi renderings of the thesis figures),
 # saves it in `thesis_figures/` and returns it. Nothing is run: the notebook
 # `thesis_reproduction.ipynb` calls them and shows the tables of the summaries.
-using DelimitedFiles, PIMC, Plots, PNGFiles
+using DelimitedFiles, PIMC, Plots, PNGFiles, Printf
 
 const DATA = joinpath(@__DIR__, "thesis_data")
 const FIGURES = joinpath(@__DIR__, "thesis_figures")
@@ -148,7 +148,7 @@ function figure_particle_number()
     return save_figure("particle_number", p)
 end
 
-"""Figures "densityl25" and "densityl65": density maps at both couplings and three depths, thesis on the left."""
+"""Figures "densityl25" and "densityl65": density maps at both couplings and three depths, thesis on the left. The new maps show the square root of the density, so that the rings stay visible next to the peaks."""
 function figure_density(n; beta = 5, M = 40)
     box = n == 25 ? 20.0 : 2 * sqrt(65)
     panels = []
@@ -157,7 +157,7 @@ function figure_density(n; beta = 5, M = 40)
         nb = isqrt(length(ρ))
         Δ = box / nb
         x = range(-box / 2 + Δ / 2; step = Δ, length = nb)
-        push!(panels, heatmap(x, x, permutedims(reshape(ρ, nb, nb)); aspect_ratio = 1, colorbar = false, color = :inferno, title = "g̃ = $g ($model), V₀ = $V", xlims = (-8, 8), ylims = (-8, 8), titlefontsize = 7))
+        push!(panels, heatmap(x, x, permutedims(reshape(sqrt.(ρ), nb, nb)); aspect_ratio = 1, colorbar = false, color = :inferno, title = "√n, g̃ = $g ($model), V₀ = $V", xlims = (-8, 8), ylims = (-8, 8), titlefontsize = 7))
     end
     new = plot(panels...; layout = (3, 2))
     p = plot(thesis_panel("densityl$n"), new; layout = (1, 2), size = (1300, 900))
@@ -192,11 +192,11 @@ end
 """Show a Markdown string as rich output."""
 show_markdown(s) = display("text/markdown", s)
 
-"""Value ± error as one cell, with the error to two significant digits."""
+"""Value ± error as one cell, with the error to two significant digits in the last places of the value."""
 function pm(value, error)
     (isnan(error) || error == 0) && return string(round(value; sigdigits = 4))
     d = max(0, 1 - floor(Int, log10(abs(error))))
-    return "$(round(value; digits = d))($(round(Int, error * 10^d)))"
+    return Printf.format(Printf.Format("%." * string(d) * "f"), value) * "(" * string(round(Int, error * 10^d)) * ")"
 end
 
 """Pulls (value - reference)/error of the energy tables: the number of points, the largest |pull|, and how many exceed two."""

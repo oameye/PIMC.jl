@@ -12,5 +12,5 @@ sub 12:00:00 28 eT thesis_energy_trapped_bosons_temperature.jl
 sub 02:00:00 16 acc thesis_acceptance_ratios.jl
 sub 01:00:00 8 gs thesis_ground_state_density.jl
 sub 02:00:00 72 sec thesis_sector_ratio.jl
-sub 02:00:00 12 hist thesis_energy_histogram.jl
+sub 02:00:00 36 hist thesis_energy_histogram.jl
 sub 04:00:00 78 nn thesis_particle_number.jl
