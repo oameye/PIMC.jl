@@ -160,7 +160,7 @@ function figure_density(n; beta = 5, M = 40)
         push!(panels, heatmap(x, x, permutedims(reshape(sqrt.(ρ), nb, nb)); aspect_ratio = 1, colorbar = false, color = :inferno, title = "√n, g̃ = $g ($model), V₀ = $V", xlims = (-8, 8), ylims = (-8, 8), titlefontsize = 7))
     end
     new = plot(panels...; layout = (3, 2))
-    p = plot(thesis_panel("densityl$n"), new; layout = (1, 2), size = (1300, 900))
+    p = plot(thesis_panel("densityl$n"), new; layout = (1, 2), size = (1100, 760))
     return save_figure("densityl$n", p)
 end
 
@@ -221,12 +221,12 @@ end
 
 """Figure "SRCfromto" (Ch. 3): the intensity of the optical lattices of the field norms 5, 13, 25 and 65, I = -V/V₀ of `OpticalLattice`, over [-10, 10]² in units of the wavelength."""
 function figure_lattices()
-    x = range(-10, 10; length = 301)
+    x = range(-10, 10; length = 201)
     panels = map((5, 13, 25, 65)) do n
         V = PIMC.OpticalLattice(-1.0, PIMC.lattice_angles(n))
         I = [-PIMC.potential(V, [xi, yi]) for yi in x, xi in x]
         heatmap(x, x, I; aspect_ratio = 1, color = :Greens, colorbar = false, title = "n = $n", xlims = (-10, 10), ylims = (-10, 10))
     end
-    p = plot(thesis_panel("lattices"), plot(panels...; layout = (2, 2)); layout = (1, 2), size = (1300, 600))
+    p = plot(thesis_panel("lattices"), plot(panels...; layout = (2, 2)); layout = (1, 2), size = (1100, 500))
     return save_figure("lattices", p)
 end
