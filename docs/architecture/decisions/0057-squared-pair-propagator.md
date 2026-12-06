@@ -56,7 +56,8 @@ that is allocation-free and resolved at compile time.
   6·10⁻⁴ in u at worst and 9·10⁻⁵ rms up to t = 10, and to 0.16 next to the angle cutoff
   (1.4·10⁻⁵ of the free weight there); the harmonic pair to 10⁻⁶. The defaults favour
   accuracy over construction time (about 1 s), which is paid once per system.
-- **Construction stays on Base and SpecialFunctions** (`besselix`, already a dependency).
+- **Construction stays on Base.** The free radial propagator takes e⁻ᶻ I_ν and its slope
+  from `scaled_besseli_slope` (ADR 0064).
   The squaring is a hand-written banded product rather than a dense BLAS product.
 - **Existing interactions keep their own actions.** `ContactInteraction`,
   `LiebLinigerInteraction` and `HarmonicInteraction` are not migrated.

@@ -134,7 +134,7 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     has_hessian(V) && hessian!(H, V, x)
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
-PIMC.scaled_besseli(1.3, 2.0)
+PIMC.scaled_besseli(1.3, 2.0), PIMC.scaled_besseli_slope(1.3, 2.0)
 pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 pair_potential(HardCorePotential(0.3), 0.5), core_radius(HardCorePotential(0.3))
 for (specified, dim) in INTERACTIONS

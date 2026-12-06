@@ -16,7 +16,7 @@ using EnumX: @enumx
 using LinearAlgebra: Symmetric, eigen, eigvals
 using QuadGK: quadgk
 using Random: AbstractRNG, RandomDevice, Xoshiro
-using SpecialFunctions: besselix, besselj0, bessely0
+using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
 export worm_head, worm_tail, worm_gap
@@ -37,7 +37,7 @@ export estimate, distribution
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractMove, BinningAccumulator, RatioAccumulator
 public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size, check_dimension, periods, is_inversion_symmetric
-public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli
+public pair_action, pair_action_derivative, pair_virial, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 
