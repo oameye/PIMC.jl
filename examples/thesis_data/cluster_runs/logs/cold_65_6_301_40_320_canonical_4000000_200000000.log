@@ -1,0 +1,56 @@
+
+[3406028] signal 15: Terminated
+in expression starting at /home/user/orjan.ameye/pimc-runs/thesis/driver.jl:7
+__futex_abstimed_wait_common at /lib64/libc.so.6 (unknown line)
+pthread_cond_wait at /lib64/libc.so.6 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:822
+ijl_task_get_next at /cache/build/linux-amdci4-3/julialang/julia-ci/src/scheduler.c:630
+wait at ./task.jl:1297
+#wait#392 at ./condition.jl:141
+wait at ./condition.jl:136 [inlined]
+_trywait at ./asyncevent.jl:186
+profile_printing_listener at ./Base.jl:335
+#start_profile_listener##0 at ./Base.jl:355
+jfptr_YY.start_profile_listenerYY.YY.0_17686.1 at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so (unknown line)
+jl_apply at /cache/build/linux-amdci4-3/julialang/julia-ci/src/julia.h:2319 [inlined]
+start_task at /cache/build/linux-amdci4-3/julialang/julia-ci/src/task.c:1287
+unknown function (ip: (nil)) at (unknown file)
+- at ./float.jl:493 [inlined]
+sin_kernel at ./special/trig.jl:74 [inlined]
+sincos_kernel at ./special/trig.jl:214 [inlined]
+sincos at ./special/trig.jl:191
+potential_and_gradient! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/potentials.jl:348
+observed_slice at /home/user/orjan.ameye/pimc-runs/thesis/code/src/observables.jl:143
+observed_slice at /home/user/orjan.ameye/pimc-runs/thesis/code/src/observables.jl:136 [inlined]
+observe! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/observables.jl:249
+observe_all! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:77
+sweep! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:84
+#measure!#38 at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:142
+measure! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:135 [inlined]
+#measure!#39 at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:144 [inlined]
+measure! at /home/user/orjan.ameye/pimc-runs/thesis/code/src/run.jl:144 [inlined]
+#ring_lattice#1 at /home/user/orjan.ameye/pimc-runs/thesis/code/examples/ring_lattice_density.jl:46
+ring_lattice at /home/user/orjan.ameye/pimc-runs/thesis/code/examples/ring_lattice_density.jl:34
+unknown function (ip: 0x7f02a8546d33) at (unknown file)
+top-level scope at ./timing.jl:463
+jl_toplevel_eval_flex at /cache/build/linux-amdci4-3/julialang/julia-ci/src/toplevel.c:731
+jl_eval_toplevel_stmts at /cache/build/linux-amdci4-3/julialang/julia-ci/src/toplevel.c:585
+jl_toplevel_eval_flex at /cache/build/linux-amdci4-3/julialang/julia-ci/src/toplevel.c:683
+ijl_toplevel_eval at /cache/build/linux-amdci4-3/julialang/julia-ci/src/toplevel.c:754
+ijl_toplevel_eval_in at /cache/build/linux-amdci4-3/julialang/julia-ci/src/toplevel.c:799
+eval at ./boot.jl:489
+include_string at ./loading.jl:3091
+_include at ./loading.jl:3151
+include at ./Base.jl:309
+exec_options at ./client.jl:344
+_start at ./client.jl:577
+jfptr__start_59257.1 at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so (unknown line)
+jl_apply at /cache/build/linux-amdci4-3/julialang/julia-ci/src/julia.h:2319 [inlined]
+true_main at /cache/build/linux-amdci4-3/julialang/julia-ci/src/jlapi.c:985
+jl_repl_entrypoint at /cache/build/linux-amdci4-3/julialang/julia-ci/src/jlapi.c:1152
+main at /cache/build/linux-amdci4-3/julialang/julia-ci/cli/loader_exe.c:58
+__libc_start_call_main at /lib64/libc.so.6 (unknown line)
+__libc_start_main at /lib64/libc.so.6 (unknown line)
+unknown function (ip: 0x4010b8) at /workspace/srcdir/glibc-2.17/csu/../sysdeps/x86_64/start.S
+unknown function (ip: (nil)) at (unknown file)
+Allocations: 7087323 (Pool: 7087076; Big: 247); GC: 7

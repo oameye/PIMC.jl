@@ -1,0 +1,6 @@
+moves,seed,move,size,acceptance
+worm,6,Displace,1.31769,0.516655
+worm,6,Reshape,99,0.854933
+worm,6,OpenClose,50,0.411659
+worm,6,AdvanceRecede,25,0.684404
+worm,6,Swap,25,0.479073

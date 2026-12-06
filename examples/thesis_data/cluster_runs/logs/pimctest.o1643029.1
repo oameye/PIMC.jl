@@ -1,0 +1,42 @@
+LLVM ERROR: out of memory
+Allocation failed
+
+[2073969] signal 6 (-6): Aborted
+in expression starting at none:0
+__pthread_kill_implementation at /lib64/libc.so.6 (unknown line)
+gsignal at /lib64/libc.so.6 (unknown line)
+abort at /lib64/libc.so.6 (unknown line)
+_ZN4llvm22report_bad_alloc_errorEPKcb at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+_ZN4llvm15SmallVectorBaseIjE8grow_podEPvmm at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+unknown function (ip: 0x14f87f62022a) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f6202b5) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f930776) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f931212) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f9316bd) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f931908) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f9341d0) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+_ZN4llvm12RegAllocBase16allocatePhysRegsEv at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+unknown function (ip: 0x14f87f92fe3f) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+unknown function (ip: 0x14f87f749e44) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl
+_ZN4llvm13FPPassManager13runOnFunctionERNS_8FunctionE at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+_ZN4llvm13FPPassManager11runOnModuleERNS_6ModuleE at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+_ZN4llvm6legacy15PassManagerImpl3runERNS_6ModuleE at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libLLVM.so.20.1jl (unknown line)
+unknown function (ip: 0x14f8852f8c54) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-codegen.so.1.13
+unknown function (ip: 0x14f8852f1af0) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-codegen.so.1.13
+unknown function (ip: 0x14f8852f373e) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-codegen.so.1.13
+jl_compile_codeinst_impl at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-codegen.so.1.13 (unknown line)
+jl_compile_method_internal at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-internal.so.1.13 (unknown line)
+ijl_apply_generic at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-internal.so.1.13 (unknown line)
+unknown function (ip: 0x14f87576f63b) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so
+unknown function (ip: 0x14f874a91d2e) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so
+unknown function (ip: 0x14f875105dd9) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so
+unknown function (ip: 0x14f874114001) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so
+unknown function (ip: 0x14f872dc2e63) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/lib/julia/sys.so
+unknown function (ip: 0x14f885b6ca8d) at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-internal.so.1.13
+jl_repl_entrypoint at /home/user/orjan.ameye/.julia/juliaup/julia-1.13.4+0.x64.linux.gnu/bin/../lib/julia/libjulia-internal.so.1.13 (unknown line)
+main at /cache/build/linux-amdci4-3/julialang/julia-ci/cli/loader_exe.c:58
+__libc_start_call_main at /lib64/libc.so.6 (unknown line)
+__libc_start_main at /lib64/libc.so.6 (unknown line)
+unknown function (ip: 0x4010b8) at /workspace/srcdir/glibc-2.17/csu/../sysdeps/x86_64/start.S
+Allocations: 1379550 (Pool: 1379469; Big: 81); GC: 2
+/localscratch/scc/scc156/job_scripts/1643029: line 12: 2073969 Aborted                 (core dumped) nice -n 10 julia +1.13.4 --startup-file=no --project=code/examples driver.jl $line
