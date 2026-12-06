@@ -131,7 +131,7 @@ end
 function takahashi_pair_N3_M8(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), Permute(4))
-    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # The same with the worm moves: beads enter and leave the slices, and with them their forces.

@@ -5,7 +5,7 @@ using PIMC: observe!
 # measurements for which `pick` holds, and whether it is timed on a closed configuration or on
 # an open worm of gap one. The energy is timed on each pair action it differentiates (contact
 # table, Aziz table, inverse-square partial waves) and under the Takahashi-Imada action, also
-# with the total force of a pair potential; the density and the local superfluid fraction
+# with the total force of a pair potential, as is the virial energy (pair Hessians); the density and the local superfluid fraction
 # also on the shifted beads of that action, which with the total force of a pair potential are
 # shifted by the force of the whole slice (the density on takahashi_pair_N3_M8). The
 # estimators of the G sector are timed on a worm of gap one, the only one on which the
@@ -20,6 +20,7 @@ const OBSERVABLE_CASES = (
     (scenario = "ThermodynamicEnergy", workload = :inverse_square_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
     (scenario = "VirialEnergy", workload = :pair_N2_M10, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "VirialEnergy", workload = :takahashi_trap_N2_M8, pick = o -> o isa VirialEnergy, worm = false),
+    (scenario = "VirialEnergy", workload = :takahashi_pair_N3_M8, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "Density", workload = :lattice_N16_M100, pick = o -> o isa Density, worm = false),
     (scenario = "Density", workload = :takahashi_lattice_N16_M25, pick = o -> o isa Density, worm = false),
     (scenario = "Density", workload = :takahashi_pair_N3_M8, pick = o -> o isa Density, worm = false),

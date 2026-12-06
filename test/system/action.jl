@@ -19,8 +19,9 @@ trap(; N = 2, action = Primitive(), kwargs...) =
     h = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, action = TakahashiImada())
     @test h isa System{HarmonicTrap, HarmonicInteraction, TakahashiImada}
     @test ThermodynamicEnergy(h) isa ThermodynamicEnergy
-    # the virial estimator would need the Hessian of the total potential energy
-    @test_throws ArgumentError VirialEnergy(h)
+    # the virial estimator needs the Hessian of the pair potential as well as that of the trap
+    @test PIMC.has_hessian(HarmonicInteraction(1.0)) && !PIMC.has_hessian(U)
+    @test VirialEnergy(h) isa VirialEnergy
 end
 
 # A pair potential in the primitive approximation that a user writes through the interaction
@@ -52,6 +53,8 @@ PIMC.pair_gradient(U::UserPairGradient, rr) = U.κ
         copy(positions(s)), estimate(E).mean
     end
     @test chains[1] == chains[2]
+    # the virial estimator needs the Hessian of a user pair potential as well
+    @test_throws ArgumentError VirialEnergy(build(UserPairGradient(1.0), TakahashiImada()))
 end
 
 # A confining user potential with the value and the virial only, then with the gradient.
@@ -129,6 +132,20 @@ end
     shifted(j, a) = x[:, j, a] + τ^2 / 12 * F[j, a]
     @test estimate(g).mean ≈ sum(sum(abs2, shifted(j, a) - shifted(j, b)) for j in 1:M, a in 1:N for b in (a + 1):N) / (M * N * (N - 1) / 2)
     @test check_invariants(s)
+end
+
+@testset "The virial energy adds the scaling derivative of the squared forces, from the positions" begin
+    # trap k = 1 and pair κ, λ = 1/2: H_V = 1 and U″ = κ, so per slice the estimator holds
+    # (τ²/24) (3 Σ_p |F_p|² + Σ_p x_p·F_p + κ Σ_{p<q} (x_p - x_q)·(F_p - F_q)) beside the primitive one
+    κ, τ, N, M = 0.7, 0.25, 3, 8
+    build(action) = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, M, β = 2.0, L = 40.0, seed = 9, initial_extent = 2.0, action)
+    s, p = build(TakahashiImada()), build(Primitive())
+    x = copy(positions(s))
+    F = [x[:, j, a] + κ * sum(x[:, j, a] - x[:, j, b] for b in 1:N) for j in 1:M, a in 1:N]
+    energy(system) = (E = VirialEnergy(system); observe!(E, system); observe!(E, system); estimate(E).mean)
+    Q(j) = sum(x[:, j, a]' * F[j, a] for a in 1:N) + κ * sum((x[:, j, a] - x[:, j, b])' * (F[j, a] - F[j, b]) for a in 1:N for b in (a + 1):N)
+    Φ(j) = sum(f -> sum(abs2, f), F[j, :])
+    @test energy(s) - energy(p) ≈ τ^2 / 24 * sum(3Φ(j) + Q(j) for j in 1:M) / M
 end
 
 @testset "The force of a pair is taken at the minimum image" begin

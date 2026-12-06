@@ -1,6 +1,6 @@
 # 0066: Takahashi-Imada takes the total force of a pair potential, evaluated per slice
 
-Status: accepted; supersedes ADR 0050; the per-slice cache of the forces of 0068 refines it
+Status: accepted; supersedes ADR 0050; the per-slice cache of the forces of 0068 refines it, and 0069 defines the virial estimator that it refuses
 
 ## Context
 
