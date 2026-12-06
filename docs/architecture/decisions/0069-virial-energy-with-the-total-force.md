@@ -6,9 +6,12 @@ Status: accepted; completes ADR 0066
 
 ADR 0066 refused `VirialEnergy` for the Takahashi-Imada action with a pair potential: the
 estimator needs the scaling derivative of the squared total force, which holds the Hessian of
-the total potential energy. ADR 0050 measured that the thermodynamic estimator is why the gain
-of the action falls on a stiff core, where its variance grows with M, so the virial estimator
-is the one that makes the combination worth its cost there.
+the total potential energy. ADR 0050 measured that the variance of the thermodynamic estimator grows with M on a
+stiff core, where the virial estimator of the primitive action pays none. This decision serves
+what ships: a harmonic pair potential and a user pair potential that implements
+`pair_hessian`, for which the exact finite-M references exist. No stiff-core interaction has a
+pair Hessian or a pair virial yet, so the stiff-core gain is future work (#145), not a
+property of this change.
 
 ## Decision
 
@@ -39,7 +42,7 @@ derived in docs/derivations.md §17 from the identity of §9 applied to the slic
 - **The Hessian as a matrix** (`pair_hessian!(H, U, r)`): the interface would be dimension
   dependent and carry a vector, where the scalar U″(r) is all that an isotropic pair potential
   has.
-- **Thermodynamic estimator only.** Left as it was, it keeps the stiff-core variance of 0050.
+- **Thermodynamic estimator only.** Left as it was, it keeps the variance that 0050 found on a stiff core.
 - **A virial estimator evaluated from the cache of pair gradients** (not adopted in 0066):
   there is none.
 
@@ -57,5 +60,9 @@ derived in docs/derivations.md §17 from the identity of §9 applied to the slic
   difference to the thermodynamic energy of the same chain is within the errors added in
   quadrature. Removing the term of the trap Hessian shifts the energy by 7 standard errors,
   the pair Hessian by 33, and both by 42. `test/system/action.jl` checks the estimator against
-  the formula from the positions of a start, and `test/system/interface.jl` the pair Hessian
-  against finite differences of the pair potential.
+  the formula from the positions of a start, `test/system/interface.jl` the pair Hessian
+  against finite differences of the pair potential, and `test/system/virial_total_force.jl`
+  the term for a quartic pair potential in one to three dimensions, where the pair Hessian is
+  three times the pair gradient and the term is not that of the squared force (for the harmonic
+  pair the two coincide by Euler's theorem, which the harmonic tests cannot tell apart),
+  against a finite-difference scaling derivative of the squared total force.
