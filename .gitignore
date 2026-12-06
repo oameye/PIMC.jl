@@ -75,3 +75,7 @@ benchmark/results/
 
 # juliac output
 build/
+
+# thesis reproduction: raw cluster output stays out, the committed summaries go in
+examples/thesis_runs/
+!examples/thesis_data/**
