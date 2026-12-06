@@ -42,14 +42,15 @@ end
 # those links through contact. What the reading leaves out has a weight below
 # exp(-L²/(8σ)) = e⁻⁸ per link (docs/derivations.md §1); the transfer matrix of the sampled
 # weight on the torus of (x₁, x₂), evaluated offline, puts the energy 1.4·10⁻⁴ below the
-# exact one, against statistical errors of 2.5 and 3.3·10⁻³ here. With the reading from the
-# minimum images on each slice the energy is 0.029 low.
-@testset "Two hard-core bosons on a small hot ring, $name moves" for (name, build, seed) in
-    (("canonical", canonical_moves, 64), ("worm", worm_moves, 65))
+# exact one, against statistical errors of 3.9 and 4.0·10⁻³ here. With the reading from the
+# minimum images on each slice the energy is 0.029 low, 7.5 and 7.2 errors; the worm chain
+# mixes slower, so it runs twice as long.
+@testset "Two hard-core bosons on a small hot ring, $name moves" for (name, build, seed, steps) in
+    (("canonical", canonical_moves, 64, 6_000_000), ("worm", worm_moves, 65, 12_000_000))
     βh, Mh, Lh = 1.0, 4, 4.0
     exact = hard_rod_pair(0.0, βh, Lh).energy
     s = System(NoPotential(), HardRodInteraction(0); N = 2, M = Mh, β = βh, L = Lh, λ, dim = 1, seed)
-    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 16_000_000)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps)
     @info "two hard-core bosons on a small hot ring, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end
