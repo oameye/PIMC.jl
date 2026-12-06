@@ -18,7 +18,6 @@ const λ = 0.5
         @test_throws ArgumentError InverseSquareInteraction(g)
     end
     U = InverseSquareInteraction(1.0)
-    @test is_exact_propagator(U)
     for dim in 1:3
         P = prepare_interaction(U, dim, 0.1, λ)
         @test P isa PIMC.InverseSquarePropagator

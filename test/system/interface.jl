@@ -67,6 +67,8 @@ end
 
 @testset "Interaction contract: $(nameof(typeof(U))), dim = $dim" for (U, dim) in interactions
     τ, λ = 0.1, 0.5
+    # a prepared interaction is its own prepared form for the system it was prepared for
+    @test prepare_interaction(U, dim, τ, λ) === U
     R = interaction_range(U)
     @test R > 0
     # a link that starts at contact has zero weight for a hard core; then a link that ends

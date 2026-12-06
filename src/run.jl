@@ -120,9 +120,8 @@ Observables of closed configurations take their samples in the Z sector only: wh
 is open ([`sector`](@ref)) their scheduled sample is skipped. The G-sector estimators, those
 whose constructor takes the moves, such as [`GreensFunction`](@ref), take every scheduled
 sample, in both sectors, and must have been built with `moves`. Moves that do not act in the
-current sector
-([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref) in the Z
-sector) leave the configuration unchanged and are not counted as attempts.
+current sector ([`Permute`](@ref) in the G sector, [`AdvanceRecede`](@ref) and [`Swap`](@ref)
+in the Z sector) leave the configuration unchanged and are not counted as attempts.
 [`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) act in both. If no move acts
 in the current sector, the run would change nothing, and this throws. It also throws an
 `ArgumentError` when the sector weight of a thermalised [`OpenClose`](@ref) has not settled,

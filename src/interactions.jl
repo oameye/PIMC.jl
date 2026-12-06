@@ -1,9 +1,19 @@
 """
     AbstractInteraction
 
-Pair interaction entering the pair-product action. For two particles whose relative link
+Pair interaction entering the pair-product action. A subtype is one of two kinds.
+
+A specification holds the physical parameters of an interaction independently of the time
+step and implements only [`prepare_interaction`](@ref PIMC.prepare_interaction), which
+returns the prepared interaction for a system's dimension, τ and λ (such as
+[`ContactInteraction`](@ref), [`InverseSquareInteraction`](@ref) and
+[`PairPotentialInteraction`](@ref)). Every other method below is read on the prepared value
+only, so a specification takes their defaults.
+
+A prepared interaction is the one a [`System`](@ref) stores and evaluates; an interaction
+that needs no preparation is its own prepared form. For two particles whose relative link
 goes from `r` on slice j to `r′` on slice j+1 ([`link_geometry`](@ref PIMC.link_geometry)),
-a subtype implements
+it implements
 
 - `pair_action(U, rr, rr′, dd, τ, λ) -> Float64`: ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)], the logarithm
   of the relative pair propagator over its free counterpart, with `rr = |r|²`, `rr′ = |r′|²`
@@ -23,8 +33,8 @@ a subtype implements
   reads as one path of the relative coordinate, and which enables the
   [`TakahashiImada`](@ref) action;
 - optionally `prepare_interaction(U, dim, τ, λ)`, which validates `U` for a system and
-  returns the interaction the sampler evaluates; an interaction that depends on the time
-  step (such as a tabulated propagator) is built here from the system's own τ and λ.
+  returns `U` itself (the default); a prepared interaction tied to one time step (such as a
+  tabulated propagator) throws here when the system's τ or λ differ from its own.
 
 The interface takes squared lengths, so isotropic interactions are dimension-generic and
 evaluation never allocates.
@@ -35,7 +45,8 @@ abstract type AbstractInteraction end
     pair_action(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
 
 ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] for one pair link with |r|² = `rr`, |r′|² = `rr′` and
-|r - r′|² = `dd`. Required for every [`AbstractInteraction`](@ref).
+|r - r′|² = `dd`. Required for every prepared [`AbstractInteraction`](@ref), the value
+[`prepare_interaction`](@ref PIMC.prepare_interaction) returns.
 """
 function pair_action end
 
@@ -43,7 +54,8 @@ function pair_action end
     pair_action_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
 
 ∂τ of [`pair_action`](@ref), used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator.
-Required for every [`AbstractInteraction`](@ref).
+Required for every prepared [`AbstractInteraction`](@ref), the value
+[`prepare_interaction`](@ref PIMC.prepare_interaction) returns.
 """
 function pair_action_derivative end
 
@@ -104,18 +116,21 @@ L ≥ 8√σ, σ = 2λτ, where the images that reading leaves out weigh below e
 pair term needs no correction under the [`TakahashiImada`](@ref) action, which a `System`
 accepts only for such an interaction. A pair potential in the primitive approximation, with
 the link action -τ/2 (U(r) + U(r′)), is not one: it is a function of the separations on each
-slice, and its correction would be the squared total force on every particle. Default
-`false`.
+slice, and its correction would be the squared total force on every particle. Read on the
+prepared interaction ([`prepare_interaction`](@ref PIMC.prepare_interaction)) only, so a
+specification that prepares into an exact propagator does not declare it. Default `false`.
 """
 is_exact_propagator(::AbstractInteraction) = false
 
 """
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
 
-The interaction a [`System`](@ref) of dimension `dim`, time step `τ` and kinetic scale `λ`
-evaluates for `U`, or an `ArgumentError` if `U` cannot describe that system. Called once by
-the `System` constructor. The default returns `U`; an interaction specified independently of
-the time step returns its prepared form, which `System` stores. Preparing once and passing the
+The prepared interaction a [`System`](@ref) of dimension `dim`, time step `τ` and kinetic
+scale `λ` evaluates for `U`, or an `ArgumentError` if `U` cannot describe that system. Called
+once by the `System` constructor, which stores the result and reads every other method of
+the interaction interface on it. The default returns `U`. A specification returns a value of
+another type, which implements the interface; a prepared value returns itself for the system
+it was prepared for, so preparing is idempotent. Preparing once and passing the
 result to several systems shares one immutable setup product between chains.
 """
 prepare_interaction(U::AbstractInteraction, ::Int, ::Float64, ::Float64) = U
@@ -298,8 +313,8 @@ by up to 0.07 of the free peak at `ngrid = 200` and 0.2 at `ngrid = 32` (g0 = 1,
 rmax = 3); with both outside it, by up to 0.004 and 0.011, and by less than 10⁻⁴ once both
 radii exceed √σ/2.
 
-It is an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), so a
-[`System`](@ref) requires a box of side L ≥ 8√σ. The images of the two particles' links
+It prepares into an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)),
+so a [`System`](@ref) requires a box of side L ≥ 8√σ. The images of the two particles' links
 that the reading of a pair link leaves out ([`link_geometry`](@ref PIMC.link_geometry))
 put the energy of two bosons at g0 = 3, a/√σ = 0.25 and four beads above its value with
 every image by 4·10⁻⁶ of itself at L = 8√σ, 1.7·10⁻³ at 6√σ and 2.5 % at 5√σ (rmax = 1.9√σ;
@@ -482,7 +497,6 @@ function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Fl
     return U
 end
 
-is_exact_propagator(::ContactInteraction) = true
 is_exact_propagator(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
 core_radius(U::ContactPropagator) = U.grid.a

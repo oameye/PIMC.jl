@@ -9,7 +9,9 @@ time in the G sector, during thermalisation; during measurement they are frozen.
 
 The set of moves is closed: `Displace`, `Reshape`, `Permute` and the worm moves
 `OpenClose`, `AdvanceRecede` and `Swap` share the system's scratch buffers and their detailed
-balance is tested against exact results, so `AbstractMove` is not an extension point. A move instance holds mutable counters and its tuned size, so it
+balance is tested against exact results, so `AbstractMove` is not an extension point: the
+functions that propose, accept and tune a move are internal. It is public so that a user can
+name it in a signature. A move instance holds mutable counters and its tuned size, so it
 belongs to one chain; give every system its own moves ([`canonical_moves`](@ref),
 [`worm_moves`](@ref)).
 """
@@ -41,8 +43,9 @@ check_tuned(::AbstractMove) = nothing
 Whether `move` acts on configurations of `sector`. A move that does not is skipped by the
 driver there, which is the identity kernel: [`Permute`](@ref) acts on closed configurations
 only, [`AdvanceRecede`](@ref) and [`Swap`](@ref) on an open worm only, and
-[`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) in both sectors. A new move
-type declares its sectors with a method of this function.
+[`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) in both sectors. It is a query
+on the closed set of moves ([`AbstractMove`](@ref PIMC.AbstractMove)), not an extension
+point.
 """
 function is_applicable end
 

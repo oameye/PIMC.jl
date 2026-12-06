@@ -70,7 +70,8 @@ end
     HardCorePotential(a)
 
 A hard core: V(r) = ∞ for r < a and 0 beyond, with a > 0 the closest distance of two
-particles. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
+particles. That one number is the radius of the core of their relative coordinate
+([`core_radius`](@ref PIMC.core_radius)) and the diameter of each particle. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
 three dimensions, whose s-wave scattering length is a, hard disks in two and hard rods of
 length a in one (where [`HardRodInteraction`](@ref) has the exact closed form). A link with
 an end beyond `rmax` is free, which for a core leaves out the reflection of links that reach
@@ -81,7 +82,7 @@ of a link within 10⁻⁴ for a ≥ √σ/4; at a + 4√σ it falls short by up 
 struct HardCorePotential <: AbstractPairPotential
     a::Float64
     function HardCorePotential(a::Real)
-        0 < a < Inf || throw(ArgumentError("the core diameter a must be positive and finite, got $a"))
+        0 < a < Inf || throw(ArgumentError("the closest distance a must be positive and finite, got $a"))
         return new(Float64(a))
     end
 end
@@ -119,8 +120,8 @@ negligible; tail corrections are not applied. Links with an end inside a hard co
 zero weight. A link whose weight ρ/ρ₀ is below e⁻²⁵ (a deep overlap of a soft core) reads
 u = -25 and ∂u/∂τ = 0.
 
-It is an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), so a
-[`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
+It prepares into an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)),
+so a [`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
 core of radius a also a free length L - 2a ≥ 8√σ beside it, as for hard rods of length a.
 """
 struct PairPotentialInteraction{P <: AbstractPairPotential} <: AbstractInteraction
@@ -167,7 +168,6 @@ struct PairPotentialPropagator <: AbstractInteraction
     end
 end
 
-is_exact_propagator(::PairPotentialInteraction) = true
 is_exact_propagator(::PairPotentialPropagator) = true
 # A one-dimensional hard core forbids crossing at any length, so pairs are not pruned there
 # (as for `HardRodInteraction`); the potential still ends at rmax, which `System` requires
