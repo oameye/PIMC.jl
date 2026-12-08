@@ -41,16 +41,16 @@ const TIME_PER_STEP_SEGMENT = 50_000
 # - defaults_N3_M12: the setup a user writes first, the harmonic interaction over all pairs.
 # - lieb_liniger_N4_M16: the one-dimensional contact gas with its exact pair action.
 const EFFICIENCY_SYSTEMS = (
-    (workload = :ring_lattice_N20_M40, moves = worm_moves, observable = ThermodynamicEnergy, percent = 2, thermalise = 100_000),
-    (workload = :contact_N8_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
-    (workload = :helium_N4_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
-    (workload = :grand_canonical_contact_N4_M10, moves = worm_moves, observable = ParticleNumber, percent = 2, thermalise = 150_000),
-    (workload = :lattice_N16_M100, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 300_000),
-    (workload = :defaults_N3_M12, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
-    (workload = :lieb_liniger_N4_M16, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
+    (workload = WORKLOADS.ring_lattice_N20_M40, moves = worm_moves, observable = ThermodynamicEnergy, percent = 2, thermalise = 100_000),
+    (workload = WORKLOADS.contact_N8_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
+    (workload = WORKLOADS.helium_N4_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
+    (workload = WORKLOADS.grand_canonical_contact_N4_M10, moves = worm_moves, observable = ParticleNumber, percent = 2, thermalise = 150_000),
+    (workload = WORKLOADS.lattice_N16_M100, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 300_000),
+    (workload = WORKLOADS.defaults_N3_M12, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
+    (workload = WORKLOADS.lieb_liniger_N4_M16, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
 )
 
-efficiency_label(system) = string(system.workload, system.moves === worm_moves ? ", worm moves" : ", canonical moves")
+efficiency_label(system) = string(nameof(system.workload), system.moves === worm_moves ? ", worm moves" : ", canonical moves")
 
 # The estimate is known to `percent` relative error, resting on at least 200 effective
 # samples, above which the error is calibrated.
@@ -75,7 +75,7 @@ end
 # One chain: the workload built with `seed`, thermalised under its move set, and run to the
 # target. Returns a copy of the thermalised start and the step count.
 function efficiency_chain(system, seed)
-    s, _, _ = getfield(WORKLOADS, system.workload)(; seed)
+    s, _, _ = system.workload(; seed)
     moves = system.moves(s)
     thermalise!(s, moves; steps = system.thermalise)
     start = deepcopy((s, moves))

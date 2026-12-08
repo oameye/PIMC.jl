@@ -13,31 +13,31 @@ using PIMC: observe!
 # (worm_N4_M16: end regrowth through the pair action) and on a momentum grid
 # (worm_free_N4_M8).
 const OBSERVABLE_CASES = (
-    (scenario = "ThermodynamicEnergy", workload = :contact_N8_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
-    (scenario = "ThermodynamicEnergy", workload = :takahashi_lattice_N16_M25, pick = o -> o isa ThermodynamicEnergy, worm = false),
-    (scenario = "ThermodynamicEnergy", workload = :takahashi_pair_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
-    (scenario = "ThermodynamicEnergy", workload = :helium_N4_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
-    (scenario = "ThermodynamicEnergy", workload = :inverse_square_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
-    (scenario = "VirialEnergy", workload = :pair_N2_M10, pick = o -> o isa VirialEnergy, worm = false),
-    (scenario = "VirialEnergy", workload = :takahashi_trap_N2_M8, pick = o -> o isa VirialEnergy, worm = false),
-    (scenario = "VirialEnergy", workload = :takahashi_pair_N3_M8, pick = o -> o isa VirialEnergy, worm = false),
-    (scenario = "Density", workload = :lattice_N16_M100, pick = o -> o isa Density, worm = false),
-    (scenario = "Density", workload = :takahashi_lattice_N16_M25, pick = o -> o isa Density, worm = false),
-    (scenario = "Density", workload = :takahashi_pair_N3_M8, pick = o -> o isa Density, worm = false),
-    (scenario = "PairDistance", workload = :contact_N8_M20, pick = o -> o isa PairDistance, worm = false),
-    (scenario = "PermutationCycles", workload = :lattice_N16_M100, pick = o -> o isa PermutationCycles, worm = false),
-    (scenario = "RotationalSuperfluidFraction", workload = :pair_N2_M10, pick = o -> o isa RotationalSuperfluidFraction, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = STARTS.contact_N8_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = STARTS.takahashi_lattice_N16_M25, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = STARTS.takahashi_pair_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = STARTS.helium_N4_M20, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "ThermodynamicEnergy", workload = STARTS.inverse_square_N3_M8, pick = o -> o isa ThermodynamicEnergy, worm = false),
+    (scenario = "VirialEnergy", workload = STARTS.pair_N2_M10, pick = o -> o isa VirialEnergy, worm = false),
+    (scenario = "VirialEnergy", workload = STARTS.takahashi_trap_N2_M8, pick = o -> o isa VirialEnergy, worm = false),
+    (scenario = "VirialEnergy", workload = STARTS.takahashi_pair_N3_M8, pick = o -> o isa VirialEnergy, worm = false),
+    (scenario = "Density", workload = STARTS.lattice_N16_M100, pick = o -> o isa Density, worm = false),
+    (scenario = "Density", workload = STARTS.takahashi_lattice_N16_M25, pick = o -> o isa Density, worm = false),
+    (scenario = "Density", workload = STARTS.takahashi_pair_N3_M8, pick = o -> o isa Density, worm = false),
+    (scenario = "PairDistance", workload = STARTS.contact_N8_M20, pick = o -> o isa PairDistance, worm = false),
+    (scenario = "PermutationCycles", workload = STARTS.lattice_N16_M100, pick = o -> o isa PermutationCycles, worm = false),
+    (scenario = "RotationalSuperfluidFraction", workload = STARTS.pair_N2_M10, pick = o -> o isa RotationalSuperfluidFraction, worm = false),
     # lattice_N16_M100 lists the global fraction first, takahashi_lattice_N16_M25 has the local profile only
-    (scenario = "WindingSuperfluidFraction", workload = :lattice_N16_M100, pick = o -> o isa WindingSuperfluidFraction, worm = false),
-    (scenario = "WindingSuperfluidFraction, local profile", workload = :takahashi_lattice_N16_M25, pick = o -> o isa WindingSuperfluidFraction, worm = false),
-    (scenario = "ParticleNumber", workload = :grand_canonical_N2_M10, pick = o -> o isa ParticleNumber, worm = false),
-    (scenario = "Compressibility", workload = :grand_canonical_N2_M10, pick = o -> o isa Compressibility, worm = false),
-    (scenario = "GreensFunction", workload = :worm_N4_M16, pick = o -> o isa GreensFunction, worm = true),
-    (scenario = "GreensFunction, momentum grid", workload = :worm_free_N4_M8, pick = o -> o isa GreensFunction{MomentumGrid}, worm = true),
-    (scenario = "OneBodyDensityMatrix", workload = :worm_N4_M16, pick = o -> o isa OneBodyDensityMatrix, worm = true),
-    (scenario = "RegionDensityMatrix", workload = :worm_N4_M16, pick = o -> o isa RegionDensityMatrix, worm = true),
-    (scenario = "RegionDensityMatrix, cells", workload = :worm_free_N4_M8, pick = o -> o isa RegionDensityMatrix, worm = true),
-    (scenario = "CondensateFraction", workload = :worm_free_N4_M8, pick = o -> o isa CondensateFraction, worm = true),
+    (scenario = "WindingSuperfluidFraction", workload = STARTS.lattice_N16_M100, pick = o -> o isa WindingSuperfluidFraction, worm = false),
+    (scenario = "WindingSuperfluidFraction, local profile", workload = STARTS.takahashi_lattice_N16_M25, pick = o -> o isa WindingSuperfluidFraction, worm = false),
+    (scenario = "ParticleNumber", workload = STARTS.grand_canonical_N2_M10, pick = o -> o isa ParticleNumber, worm = false),
+    (scenario = "Compressibility", workload = STARTS.grand_canonical_N2_M10, pick = o -> o isa Compressibility, worm = false),
+    (scenario = "GreensFunction", workload = STARTS.worm_N4_M16, pick = o -> o isa GreensFunction, worm = true),
+    (scenario = "GreensFunction, momentum grid", workload = STARTS.worm_free_N4_M8, pick = o -> o isa GreensFunction{MomentumGrid}, worm = true),
+    (scenario = "OneBodyDensityMatrix", workload = STARTS.worm_N4_M16, pick = o -> o isa OneBodyDensityMatrix, worm = true),
+    (scenario = "RegionDensityMatrix", workload = STARTS.worm_N4_M16, pick = o -> o isa RegionDensityMatrix, worm = true),
+    (scenario = "RegionDensityMatrix, cells", workload = STARTS.worm_free_N4_M8, pick = o -> o isa RegionDensityMatrix, worm = true),
+    (scenario = "CondensateFraction", workload = STARTS.worm_free_N4_M8, pick = o -> o isa CondensateFraction, worm = true),
 )
 
 # The chain of a start stepped on, one step at a time, until it holds an open worm of gap one.
@@ -56,12 +56,12 @@ end
 # Observables / WindingNumber / free bosons, N=256: the winding number of free bosons at M = 4
 # in a box of two thermal steps, where every link has image weight and the winding is a
 # convolution over the N M links.
-function benchmark_observables!(SUITE::BenchmarkGroup, starts)
+function benchmark_observables!(SUITE::BenchmarkGroup)
     for (; scenario, workload, pick, worm) in OBSERVABLE_CASES
-        s, moves, observables = deepcopy(starts[workload])
+        s, moves, observables = deepcopy(workload.start)
         worm && gap_one_worm!(s, moves)
         o = observables[findfirst(pick, observables)]
-        SUITE["Observables"][scenario][string(workload)] = @benchmarkable observe!($o, $s) evals = 100 seconds = 1
+        SUITE["Observables"][scenario][string(nameof(workload.build))] = @benchmarkable observe!($o, $s) evals = 100 seconds = 1
     end
     s = System(NoPotential(); N = 256, M = 4, β = 1.0, L = 2.0, seed = 1234)
     thermalise!(s, (Displace(0.5), Reshape(3), Permute(2)); steps = 2_000)
