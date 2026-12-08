@@ -3,6 +3,36 @@
 # test/scenarios/free_bosons_periodic.jl.
 using PIMC, Test
 using PIMC: observe!
+using Random: Xoshiro
+
+function exact_image_probabilities(Δ, L, c)
+    Δb, Lb, cb = big(Δ), big(L), big(c)
+    nmax = ceil(Int, sqrt(big(200) / (cb * Lb^2))) + 8
+    weights = [exp(-cb * (Δb + n * Lb)^2) for n in -nmax:nmax]
+    norm = sum(weights)
+    return collect(-nmax:nmax), weights ./ norm
+end
+
+function exact_winding_distribution(s, L, λ, β)
+    return setprecision(BigFloat, 256) do
+        x, M = positions(s), nslices(s)
+        Δs = [
+            mod(x[1, j == M ? 1 : j + 1, 1] - x[1, j, 1] + L / 2, L) - L / 2 for j in 1:M
+        ]
+        nearest = round(Int, sum(Δs) / L)
+        c = 1 / (4λ * (β / M))
+        distribution = Dict(0 => BigFloat(1))
+        for Δ in Δs
+            images, probabilities = exact_image_probabilities(Δ, L, c)
+            next = Dict{Int, BigFloat}()
+            for (winding, probability) in distribution, (image, weight) in zip(images, probabilities)
+                next[winding + image] = get(next, winding + image, BigFloat(0)) + probability * weight
+            end
+            distribution = next
+        end
+        return Dict(winding + nearest => probability for (winding, probability) in distribution)
+    end
+end
 
 # ⟨W²⟩ of the current configuration: the mean of two identical samples
 function mean_square_winding(s)
@@ -10,6 +40,53 @@ function mean_square_winding(s)
     observe!(w, s)
     observe!(w, s)
     return estimate(w).mean
+end
+
+@testset "Image-averaged winding agrees with a BigFloat sum for a fixed path" begin
+    setprecision(BigFloat, 256)
+    for (β, seed) in ((1.0, 41), (8.0, 42))
+        M, L, λ, wmax = 4, 2.0, 0.5, 20
+        s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, initial_extent = 0.4)
+        exact = exact_winding_distribution(s, L, λ, β)
+        exact_square = sum(BigFloat(winding^2) * probability for (winding, probability) in exact)
+
+        w, f = WindingNumber(s; wmax), WindingSuperfluidFraction(s)
+        foreach(_ -> (observe!(w, s); observe!(f, s)), 1:2)
+        axis, probabilities = distribution(w)
+        expected = [Float64(get(exact, winding, BigFloat(0))) for winding in axis]
+        expected ./= sum(expected)
+        exact_fraction = L^2 * Float64(exact_square) / (2λ * β)
+
+        @test probabilities ≈ expected rtol = 8eps() atol = 8eps()
+        @test estimate(w).mean ≈ Float64(exact_square) rtol = 8eps()
+        @test estimate(f).mean ≈ exact_fraction rtol = 8eps()
+    end
+end
+
+@testset "Lévy bridge samples periodic endpoint images" begin
+    L, τ, λ, Δ, samples = 2.0, 1.0, 0.5, 0.6, 200_000
+    k = 2π / L
+    exact_mean, exact_second = setprecision(BigFloat, 256) do
+        Lb, τb, λb, Δb, kb = big(L), big(τ), big(λ), big(Δ), big(k)
+        c = 1 / (4λb * τb * 2)
+        nmax = ceil(Int, sqrt(big(200) / (c * Lb^2))) + 8
+        images = -nmax:nmax
+        weights = [exp(-c * (Δb + n * Lb)^2) for n in images]
+        norm = sum(weights)
+        means = [(Δb + n * Lb) / 2 for n in images]
+        mean = exp(-kb^2 * λb * τb / 2) * sum(w * cos(kb * μ) for (w, μ) in zip(weights, means)) / norm
+        second = 0.5 + 0.5 * exp(-2kb^2 * λb * τb) * sum(w * cos(2kb * μ) for (w, μ) in zip(weights, means)) / norm
+        Float64(mean), Float64(second)
+    end
+    bridge, rng = reshape([0.0, 0.0, Δ], 1, 3), Xoshiro(43)
+    values = zeros(samples)
+    for i in eachindex(values)
+        bridge[1, 1], bridge[1, 3] = 0.0, Δ
+        PIMC.levy_bridge!(rng, bridge, L, τ, λ)
+        values[i] = cos(k * bridge[1, 2])
+    end
+    error = sqrt((exact_second - exact_mean^2) / samples)
+    @test abs(sum(values) / samples - exact_mean) < 5error
 end
 
 @testset "A path that never crosses the box has winding number zero" begin
