@@ -31,6 +31,36 @@ end
     end
 end
 
+@testset "Contact pair-product image error at the smallest allowed box" begin
+    λ, τ, g0 = 0.5, 0.1, 1.0
+    σ = 2λ * τ
+    L = 8sqrt(σ)
+    U = prepare_interaction(ContactInteraction(g0; rmax = 1.9sqrt(σ), ngrid = 200), 2, τ, λ)
+    x = 1.8sqrt(σ)
+    rr = x^2
+    free_sum, pair_sum = 0.0, 0.0
+    nearest_weight, nearest_pair = 0.0, 0.0
+    for nx in -3:3, ny in -3:3
+        x′, y′ = -x + nx * L, ny * L
+        rr′ = x′^2 + y′^2
+        dd = (x′ - x)^2 + y′^2
+        weight = exp(-dd / (4σ))
+        pair = exp(pair_action(U, rr, rr′, dd, τ, λ))
+        free_sum += weight
+        pair_sum += weight * pair
+        if nx == 0 && ny == 0
+            nearest_weight, nearest_pair = weight, pair
+        end
+    end
+    P₀ = nearest_weight / free_sum
+    image_averaged_pair = pair_sum / free_sum
+    image_consistent_pair = 1 + P₀ * (nearest_pair - 1)
+    error = abs(nearest_pair - image_averaged_pair)
+    @test image_averaged_pair ≈ image_consistent_pair rtol = 1.0e-12
+    @test 0.82 < P₀ < 0.84
+    @test 0.03 < error < 0.04
+end
+
 # Lowest s-wave levels of two particles in the unit trap (λ = 1/2) from the m = 0 channel of
 # the relative transfer matrix ρ_pair(r, r′; τ) e^{-τ(V(r) + V(r′))/2}, V(r) = r²/4, on a
 # graded radial grid from the hard core to `rhi`.
