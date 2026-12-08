@@ -243,6 +243,17 @@ function trapped_bosons_rotation(β, M, d, N)
     return 1 - I / I_cl, I, I_cl
 end
 
+"""Exact finite-M rotational fraction of two distinguishable particles with a harmonic interaction."""
+function trapped_pair_rotation(β, M, κ)
+    τ = β / M
+    frequencies = (1.0, relative_ω(κ))
+    inertia(ω) = 2β / (2cosh(M * acosh(1 + (τ * ω)^2 / 2)) - 2)
+    classical(ω) = 2 * mode_x2(periodic(M), τ, ω, M, 1.0)
+    I = sum(inertia, frequencies)
+    I_cl = sum(classical, frequencies)
+    return 1 - I / I_cl, I, I_cl
+end
+
 # Takahashi-Imada action (docs/derivations.md §17). In the trap V = r²/2 with λ = 1/2 the
 # effective potential W = V + (τ²λ/12)|∇V|² = a r²/2 with a = 1 + τ²/12 is again harmonic, so
 # every reference above holds with the frequency ω = √a. The frequency depends on τ, which
