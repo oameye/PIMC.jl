@@ -78,8 +78,9 @@ efficiency_workload(workload::Function) = workload
 #   its moves settle after 3·10⁵ steps (ADR 0048).
 # - defaults_N3_M12: the setup a user writes first, the harmonic interaction over all pairs.
 # - lieb_liniger_N4_M16: the one-dimensional contact gas with its exact pair action.
-# - the stiff Gaussian: the two measured 1 % points from ADR 0050, now with `VirialEnergy`
-#   under both actions.
+# - the stiff Gaussian: the two measured 1 % total-error points from ADR 0050, now with
+#   `VirialEnergy` under both actions. The measured finite-M biases leave 0.86 % (primitive)
+#   and 0.72 % (Takahashi-Imada) for the statistical error.
 const EFFICIENCY_SYSTEMS = (
     (workload = :ring_lattice_N20_M40, moves = worm_moves, observable = ThermodynamicEnergy, percent = 2, thermalise = 100_000),
     (workload = :contact_N8_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
@@ -88,8 +89,8 @@ const EFFICIENCY_SYSTEMS = (
     (workload = :lattice_N16_M100, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 300_000),
     (workload = :defaults_N3_M12, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
     (workload = :lieb_liniger_N4_M16, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
-    (workload = stiff_gaussian_primitive_N8_M256, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 1, thermalise = 100_000),
-    (workload = stiff_gaussian_takahashi_imada_N8_M32, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 1, thermalise = 100_000),
+    (workload = stiff_gaussian_primitive_N8_M256, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 0.86, thermalise = 100_000),
+    (workload = stiff_gaussian_takahashi_imada_N8_M32, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 0.72, thermalise = 100_000),
 )
 
 function efficiency_label(system)

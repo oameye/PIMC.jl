@@ -9,9 +9,9 @@ estimator needs the scaling derivative of the squared total force, which holds t
 the total potential energy. ADR 0050 measured that the variance of the thermodynamic estimator grows with M on a
 stiff core, where the virial estimator of the primitive action pays none. This decision serves
 what ships: a harmonic pair potential and a user pair potential that implements
-`pair_hessian`, for which the exact finite-M references exist. No stiff-core interaction has a
-pair Hessian or a pair virial yet, so the stiff-core gain is future work (#145), not a
-property of this change.
+`pair_hessian`, for which the exact finite-M references exist. The stiff-Gaussian efficiency
+comparison deferred to #145 is now measured by the benchmark-only user interaction in
+`benchmark/efficiency.jl`.
 
 ## Decision
 
@@ -64,3 +64,17 @@ derived in docs/derivations.md §17 from the identity of §9 applied to the slic
   three times the pair gradient and the term is not that of the squared force (for the harmonic
   pair the two coincide by Euler's theorem, which the harmonic tests cannot tell apart),
   against a finite-difference scaling derivative of the squared total force.
+- **Stiff-core efficiency.** A user interaction with U(r) = g exp(-r²/2a²), g = 20 and a = 0.25
+  supplies its pair gradient, Hessian and virial. The two measured points from ADR 0050 have
+  estimated finite-M biases of 0.14 % for the primitive action at M = 256 and 0.28 % for
+  Takahashi-Imada at M = 32. The benchmark therefore targets statistical errors of 0.86 % and
+  0.72 %, respectively, for the same 1 % total-error target. On Julia 1.13.4 with 12 threads
+  on an AMD Ryzen 5 5600X, eight chains give:
+
+  | action | steps summed over seeds | time per step | time to target |
+  |---|---:|---:|---:|
+  | primitive, `VirialEnergy`, M = 256 | 1,439,000 | 51.6 µs | 74.3 s |
+  | Takahashi-Imada, `VirialEnergy`, M = 32 | 1,842,000 | 16.7 µs | 30.7 s |
+
+  At these bead counts the virial estimator makes Takahashi-Imada 2.4 times faster to the
+  target. The measured counts and the benchmark implementation are in `benchmark/efficiency.jl`.
