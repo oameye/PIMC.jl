@@ -36,19 +36,28 @@ end
 """
 The total force of every present bead of every slice and its sum of squares, for the
 Takahashi-Imada action with a pair potential (docs/derivations.md §17), owned by one
-[`System`](@ref). Empty without coupled forces. A slice is stale when a mutator has changed
-its beads or which of them are present; `load_forces!` recomputes it from the positions on the
-next read, so a slice that is not stale holds exactly what `trial_force_sum` returns for it,
-which `check_invariants` compares bit for bit.
+[`System`](@ref). Empty without coupled forces. A stale slice is recomputed from its positions
+by `load_forces!` before use. A proposal keeps candidate forces separately and copies them
+here only after acceptance, so rejection leaves the cache unchanged. Incremental updates
+accumulate rounding error, which `check_invariants` allows for when comparing a committed
+slice with a recomputation.
 """
 struct ForceCache
-    forces::Array{Float64, 3}     # dim × M × N, or empty: column p of slice j is the force on bead j of particle p, zero if absent
-    sums::Vector{Float64}         # M, or empty: Σ_p |F_p|² of the slice
-    stale::Vector{Bool}           # M, or empty
+    forces::Array{Float64, 3}          # dim × M × capacity, or empty: force on each bead, zero if absent
+    sums::Vector{Float64}              # M, or empty: Σ_p |F_p|² of the slice
+    stale::Vector{Bool}                # M, or empty
+    proposal_forces::Array{Float64, 3} # dim × M × capacity, or empty: candidate forces
+    proposal_sums::Vector{Float64}     # M, or empty: candidate force sums
+    proposed::Vector{Bool}             # M, or empty: slices with a candidate
 end
 
+const FORCE_CACHE_RTOL = 1.0e-12
+const FORCE_CACHE_ATOL = 2.0e-14
+
 ForceCache(dim::Int, M::Int, N::Int, coupled::Bool) =
-    coupled ? ForceCache(zeros(dim, M, N), zeros(M), fill(true, M)) : ForceCache(zeros(0, 0, 0), zeros(0), fill(true, 0))
+    coupled ?
+    ForceCache(zeros(dim, M, N), zeros(M), fill(true, M), zeros(dim, M, N), zeros(M), fill(false, M)) :
+    ForceCache(zeros(0, 0, 0), zeros(0), fill(true, 0), zeros(0, 0, 0), zeros(0), fill(false, 0))
 
 # The near list starts as the identity: a system that does not prune keeps it, and only the
 # count changes (see mark_near!).
@@ -421,8 +430,8 @@ bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.worm.
 # §17): slice j carries exp(-τ (τ²λ/12) Σ_p |F_p|²) over its present beads, with the total
 # force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) from the present beads q of the same slice. It
 # is a function of the whole slice. The system caches the forces and their sum per slice
-# (`ForceCache`); a move loads a slice with `load_forces!` and edits its beads with
-# `move_bead!`, which updates the forces and the sum in O(N) pair gradients.
+# (`ForceCache`); a move loads a slice with `load_forces!`, edits its beads with `move_bead!`,
+# and saves the candidate force state for an acceptance-time commit, all in O(N) pair gradients.
 
 coupled_forces(s::System) = coupled_forces(s.action, s.interaction)
 
@@ -505,9 +514,8 @@ function trial_force_sum(s::System)
 end
 
 """
-Mark slice `j`, or every slice, of the force cache as stale. Every mutator that changes the
-beads of a slice or which of them are present calls it, so a stale mark is the only way the
-cache learns of a change.
+Mark slice `j`, or every slice, of the force cache as stale while its configuration changes.
+An accepted proposal clears the marks for the slices whose candidate forces it commits.
 """
 function invalidate_forces!(s::System, j::Int)
     coupled_forces(s) || return nothing
@@ -517,16 +525,6 @@ end
 function invalidate_forces!(s::System)
     coupled_forces(s) || return nothing
     fill!(s.force_cache.stale, true)
-    return nothing
-end
-
-# The slices of the beads the worm holds absent: chain positions slice + 1 .. slice + gap - 1
-# from the head, one per slice as gap < M.
-function invalidate_worm_forces!(s::System)
-    coupled_forces(s) || return nothing
-    for k in 1:(s.worm.gap - 1)
-        invalidate_forces!(s, mod1(s.worm.slice + k, s.M))
-    end
     return nothing
 end
 
@@ -558,6 +556,79 @@ function load_forces!(s::System, j::Int)
         end
     end
     return c.sums[j]
+end
+
+"""
+Save the current trial force slice as a proposal candidate. Its sum is recomputed from the
+updated force vectors in the same order as `trial_force_sum`.
+"""
+function propose_forces!(s::System, j::Int)
+    c, F, present = s.force_cache, s.work.forces, s.work.present
+    n = trial_particles(s)
+    total = 0.0
+    # bounds: j ∈ 1:M, p ∈ 1:capacity, d ∈ 1:dim, and all buffers have System shapes
+    @inbounds for p in 1:capacity(s), d in 1:s.dim
+        is_present = p <= n && present[p]
+        f = is_present ? F[d, p] : 0.0
+        c.proposal_forces[d, j, p] = f
+        is_present && (total += f^2)
+    end
+    c.proposal_sums[j] = total
+    c.proposed[j] = true
+    return nothing
+end
+
+"""
+Commit or discard every candidate force slice. This is called after all accepted position,
+permutation and worm updates, so the committed columns correspond to the stored configuration.
+"""
+function finish_force_proposal!(s::System, accepted::Bool)
+    coupled_forces(s) || return nothing
+    c = s.force_cache
+    for j in eachindex(c.proposed)
+        c.proposed[j] || continue
+        if accepted
+            # bounds: proposed slices have candidates in every force-cache column
+            @inbounds for p in 1:capacity(s), d in 1:s.dim
+                c.forces[d, j, p] = c.proposal_forces[d, j, p]
+            end
+            c.sums[j] = c.proposal_sums[j]
+            c.stale[j] = false
+        end
+        c.proposed[j] = false
+    end
+    return nothing
+end
+
+"""
+Exchange the force-cache columns of particles `p` and `q` on slice `j`, including staged
+proposal forces when the proposal has changed that slice. The force sum and stale state are
+unchanged by relabelling.
+"""
+function exchange_force_columns!(s::System, j::Int, p::Int, q::Int)
+    coupled_forces(s) || return nothing
+    c = s.force_cache
+    # bounds: j ∈ 1:M and p,q ∈ 1:capacity by the mutators that call this function
+    @inbounds for d in 1:s.dim
+        c.forces[d, j, p], c.forces[d, j, q] = c.forces[d, j, q], c.forces[d, j, p]
+        if c.proposed[j]
+            c.proposal_forces[d, j, p], c.proposal_forces[d, j, q] =
+                c.proposal_forces[d, j, q], c.proposal_forces[d, j, p]
+        end
+    end
+    return nothing
+end
+
+function exchange_proposal_force_columns!(s::System, j::Int, p::Int, q::Int)
+    coupled_forces(s) || return nothing
+    c = s.force_cache
+    c.proposed[j] || return nothing
+    # bounds: j ∈ 1:M and p,q ∈ 1:capacity by the mutators that call this function
+    @inbounds for d in 1:s.dim
+        c.proposal_forces[d, j, p], c.proposal_forces[d, j, q] =
+            c.proposal_forces[d, j, q], c.proposal_forces[d, j, p]
+    end
+    return nothing
 end
 
 """Σ_p |F_p|² over the present beads of slice `j`, from the cache."""
@@ -858,15 +929,13 @@ end
 Set the worm: head at bead `slice` of particle `head` with `gap` absent links out of at most
 `limit`, or the Z sector for `gap = 0`. A move of an open worm keeps its limit. Moves write
 bead positions before or after through `write_chain!` and `exchange_tails!`; this only
-changes which links are present. A move that makes links absent clears their pair actions
-with `clear_links!`.
+changes which links are present. The force proposal stages the resulting presence changes.
+A move that makes links absent clears their pair actions with `clear_links!`.
 """
 function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.worm.limit)
     0 <= gap <= limit < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap ≤ limit < M"))
     gap == 0 || checkbounds(s.r, :, slice, head)
-    invalidate_worm_forces!(s)
     s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit = gap == 0 ? (0, 0, 0, 0) : (head, slice, gap, limit)
-    invalidate_worm_forces!(s)
     return nothing
 end
 
@@ -1003,7 +1072,8 @@ end
 
 """
 Exchange the worldline tails of particles n1 and n2 from slice `from` to M (none if
-from > M) and their successors in the permutation.
+from > M) and their successors in the permutation. The force-cache columns follow the
+relabelled beads.
 """
 function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     checkbounds(s.r, :, from:s.M, n1)
@@ -1028,12 +1098,11 @@ function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
         s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
     end
     s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
-    # the beads change label from `from` on, and the successor of the worm head, whose beads
-    # the gap may reach, may change
+    # The cache follows the beads as their labels change. The caller commits force candidates
+    # for any positions changed by the proposal.
     for j in from:s.M
-        invalidate_forces!(s, j)
+        exchange_force_columns!(s, j, n1, n2)
     end
-    worm_open(s) && invalidate_forces!(s)
     refresh_bounds!(s, n1)
     refresh_bounds!(s, n2)
     return nothing
@@ -1069,7 +1138,6 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
     end
     s.next[p] = p
     s.count[] = p
-    invalidate_forces!(s)
     refresh_bounds!(s, p)
     return nothing
 end
@@ -1090,8 +1158,9 @@ end
 """
 Free the slot of particle `p`, which no particle links to any more, by moving the last
 particle N into it: its beads, potentials, bound, pair actions, place in the permutation and
-the worm head, if it is on N, take the label `p`, and N falls by one. Labels carry no weight
-(docs/derivations.md §12.8), so the configuration is the same up to its labelling.
+the worm head, if it is on N, take the label `p`, and N falls by one. The force-cache columns
+follow the beads and the freed column is zeroed. Labels carry no weight (docs/derivations.md
+§12.8), so the configuration is the same up to its labelling.
 """
 function relabel_last!(s::System, p::Int)
     last = nparticles(s)
@@ -1121,7 +1190,17 @@ function relabel_last!(s::System, p::Int)
     end
     s.next[last] = last
     s.count[] = last - 1
-    invalidate_forces!(s)
+    c = s.force_cache
+    if coupled_forces(s)
+        for j in 1:s.M
+            p != last && exchange_force_columns!(s, j, p, last)
+            # bounds: j ∈ 1:M, d ∈ 1:dim, and both force arrays are dim × M × capacity
+            @inbounds for d in 1:s.dim
+                c.forces[d, j, last] = 0.0
+                c.proposal_forces[d, j, last] = 0.0
+            end
+        end
+    end
     return nothing
 end
 
@@ -1131,7 +1210,8 @@ Insert a new particle q = N + 1 into the chain at chain position `σ` of particl
 become the beads at chain positions σ..σ + M - 1, one per slice. Particle `a` keeps its beads
 before slice σ and takes the first M - σ + 1 new ones; q takes the remaining σ - 1 new ones
 and, from slice σ on, the beads, links, pair actions and successor that `a` had there, and `a`
-links to q. A worm head among the beads that move to q moves with them; slice and gap stay.
+links to q. The force-cache columns follow the beads from slice σ on. A worm head among the
+beads that move to q moves with them; slice and gap stay.
 Every other pair action of q starts at zero, as for an inserted worldline, and so do those of
 the new links of `a`: the caller commits the pairs it evaluated for the M new links
 (`commit_pairs!`), and every pair it did not list is an exact zero.
@@ -1177,7 +1257,9 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
     s.next[q] = s.next[a]
     s.next[a] = q
     s.count[] = q
-    invalidate_forces!(s)
+    for j in σ:s.M
+        exchange_force_columns!(s, j, a, q)
+    end
     s.worm.gap > 0 && s.worm.head == a && s.worm.slice >= σ && (s.worm.head = q)
     refresh_bounds!(s, a)
     refresh_bounds!(s, q)
@@ -1188,8 +1270,9 @@ end
 Delete the M beads at chain positions `σ`..σ + M - 1 of particle `a`, with 2 ≤ σ ≤ M + 1,
 the inverse of `splice_worldline!`. They span `a` from slice σ and b = next[a] ≠ a before it:
 `a` takes the beads, links, pair actions and successor of b from slice σ on, a worm head on b
-moves to `a` at the same slice, and b leaves (`relabel_last!`). Every deleted link must be
-present; the worm keeps its slice and gap.
+moves to `a` at the same slice, and b leaves (`relabel_last!`). The force-cache columns follow
+the beads from slice σ on. Every deleted link must be present; the worm keeps its slice and
+gap.
 """
 function excise_worldline!(s::System, a::Int, σ::Int)
     1 <= a <= nparticles(s) || throw(ArgumentError("particle $a is not present"))
@@ -1211,6 +1294,9 @@ function excise_worldline!(s::System, a::Int, σ::Int)
         end
     end
     s.next[a] = s.next[b]
+    for j in σ:s.M
+        exchange_force_columns!(s, j, a, b)
+    end
     invalidate_forces!(s)
     s.worm.gap > 0 && s.worm.head == b && (s.worm.head = a)
     refresh_bounds!(s, a)
@@ -1224,7 +1310,8 @@ end
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
-recomputed value bit for bit, so do the cached forces of every slice not marked stale, so does the cached pair action of every pair of present links,
+recomputed value bit for bit, the cached forces of every slice not marked stale agree with
+a recomputation within roundoff, so does the cached pair action of every pair of present links,
 a pair with an absent link holds zero,
 the worldline bounds used for pair pruning are exact, and a
 worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
@@ -1251,9 +1338,13 @@ function check_invariants(s::System)
         for j in 1:s.M
             c.stale[j] && continue
             load_slice!(s, j)
-            c.sums[j] === trial_force_sum(s) || error("cached force sum of slice $j is stale")
+            isapprox(c.sums[j], trial_force_sum(s); rtol = FORCE_CACHE_RTOL, atol = FORCE_CACHE_ATOL) ||
+                error("cached force sum of slice $j is stale")
             for p in 1:nparticles(s), d in 1:s.dim
-                c.forces[d, j, p] === (s.work.present[p] ? s.work.forces[d, p] : 0.0) ||
+                isapprox(
+                    c.forces[d, j, p], s.work.present[p] ? s.work.forces[d, p] : 0.0;
+                    rtol = FORCE_CACHE_RTOL, atol = FORCE_CACHE_ATOL,
+                ) ||
                     error("cached force on bead $j of particle $p is stale")
             end
         end
