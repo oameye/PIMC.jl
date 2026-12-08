@@ -224,15 +224,15 @@ function bin_average(density::AbstractVecOrMat, nbins)
 end
 
 """
-    winding_ladder(V, L, λ, β, M, N; n) -> (; Z, weight, density)
+    winding_ladder(V, L, λ, β, M, N; n, action = Primitive()) -> (; Z, weight, density)
 
 Canonical partition functions `Z[m + 1]` of m = 0..`N` ideal bosons on a ring of length `L`
-in the potential `V(x)` of their coordinate, at `M` beads with the primitive action, and for
+in the potential `V(x)` of their coordinate, at `M` beads with the given action, and for
 each m = 1..N on a grid of `n` points the local superfluid weight `weight[m]` and the bead
 density of one slice `density[m]`, both multiplied by Z_m (docs/derivations.md §14). With X
 the displacement of a link, summed over its periodic images, the twisted links
 
-    T₁(x, y) = e^{-τV(x)/2} Σₙ X ρ₀(X) e^{-τV(y)/2},   T₂ the same with X²,   X = y - x + nL,
+    T₁(x, y) = e^{-τWτ(x)/2} Σₙ X ρ₀(X) e^{-τWτ(y)/2},   T₂ the same with X²,   X = y - x + nL,
 
 give for one cycle of k particles, a ring of kM links, the correlation of its winding with a
 link leaving the bead at x,
@@ -244,13 +244,21 @@ link of one cycle does not correlate with the winding of another, whose mean is 
 reversal. In the canonical cycle expansion, Z_m = (1/m) Σ_k Tr(T^{kM}) Z_{m-k}, so
 Z_m times the local superfluid weight is (M/2λβ) Σ_k Z_{m-k} G_k(x) and Z_m times the bead
 density is Σ_k Z_{m-k} T^{kM}(x, x). Each is a density per grid point: its sum over the grid
-is its integral over the ring.
+is its integral over the ring. For `TakahashiImada`, the transfer matrix uses the effective
+potential and the profile is binned at the shifted bead positions.
 """
-function winding_ladder(V, L, λ, β, M, N; n)
+function winding_ladder(V, L, λ, β, M, N; n, action = Primitive())
     τ = β / M
     x = grid_axis(L, n)
     K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
-    D = Diagonal(exp.(-τ / 2 .* V.(x)))
+    W = map(x) do coordinate
+        if V isa PIMC.AbstractPotential
+            first(bead_terms(action, V, [coordinate], τ, λ))
+        else
+            first(bead_terms(action, V, coordinate, τ, λ))
+        end
+    end
+    D = Diagonal(exp.(-τ / 2 .* W))
     T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
     P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
     Z = canonical_partition_functions(k -> sum(P[k * M + 1][i, i] for i in 1:n), N)
@@ -265,17 +273,40 @@ function winding_ladder(V, L, λ, β, M, N; n)
 end
 
 """
-    winding_profile(V, L, λ, β, M, N, nbins; n) -> (; fraction, profile)
+    winding_profile(V, L, λ, β, M, N, nbins; n, action = Primitive()) -> (; fraction, profile)
 
 Exact winding superfluid fraction of `N` ideal bosons on a ring of length `L` in the
-potential `V(x)` of their coordinate, at `M` beads with the primitive action, and its local
+potential `V(x)` of their coordinate, at `M` beads with the given action, and its local
 fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points: the ratio of the
 bin integrals of the local superfluid weight and of the bead density of
 [`winding_ladder`](@ref); the global fraction is the integral of the weight over N.
 """
-function winding_profile(V, L, λ, β, M, N, nbins; n)
-    (; Z, weight, density) = winding_ladder(V, L, λ, β, M, N; n)
-    return (; fraction = sum(weight[N]) / (N * Z[N + 1]), profile = bin_average(weight[N], nbins) ./ bin_average(density[N], nbins))
+function observed_coordinate(::Primitive, V, x, τ, λ, L)
+    return x
+end
+function observed_coordinate(::TakahashiImada, V::PIMC.AbstractPotential, x, τ, λ, L)
+    gradient = zeros(1)
+    potential_and_gradient!(gradient, V, [x])
+    return mod(x + τ^2 * λ / 6 * gradient[1] + L / 2, L) - L / 2
+end
+
+function winding_profile(V, L, λ, β, M, N, nbins; n, action = Primitive())
+    (; Z, weight, density) = winding_ladder(V, L, λ, β, M, N; n, action)
+    profile = if action isa Primitive
+        bin_average(weight[N], nbins) ./ bin_average(density[N], nbins)
+    else
+        x = grid_axis(L, n)
+        Δ = L / nbins
+        weight_bins, density_bins = zeros(nbins), zeros(nbins)
+        for i in eachindex(x)
+            coordinate = observed_coordinate(action, V, x[i], β / M, λ, L)
+            bin = clamp(floor(Int, (coordinate + L / 2) / Δ) + 1, 1, nbins)
+            weight_bins[bin] += weight[N][i]
+            density_bins[bin] += density[N][i]
+        end
+        weight_bins ./ density_bins
+    end
+    return (; fraction = sum(weight[N]) / (N * Z[N + 1]), profile)
 end
 
 """

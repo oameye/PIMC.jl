@@ -11,5 +11,10 @@ end
 PIMC.potential(V::CosineLattice, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.period)^2
 # x·∇V with dV/dx = (π depth/a) sin(2πx/a)
 PIMC.virial(V::CosineLattice, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.period * sinpi(2 * x[1] / V.period)
+PIMC.has_gradient(::CosineLattice) = true
+function PIMC.potential_and_gradient!(g::AbstractVector{Float64}, V::CosineLattice, x::AbstractVector{Float64})
+    g[1] = π * V.depth / V.period * sinpi(2 * x[1] / V.period)
+    return PIMC.potential(V, x)
+end
 PIMC.check_dimension(::CosineLattice, dim::Int) =
     dim == 1 ? nothing : throw(ArgumentError("CosineLattice is one-dimensional, got dim = $dim"))

@@ -39,6 +39,33 @@ exact(c; n = 64) = winding_profile(x -> PIMC.potential(c.lattice, [x]), L, λ, �
     end
 end
 
+@testset "Takahashi-Imada local winding profile at coarse links" begin
+    lattice = CosineLattice(15.0, 1.0)
+    profiles = [
+        winding_profile(lattice, L, λ, β, M, 1, NBINS; n = 256, action = TakahashiImada()) for M in (32, 64, 128)
+    ]
+    profile_steps = [maximum(abs.(profiles[i].profile .- profiles[i + 1].profile)) for i in 1:2]
+    fraction_steps = [abs(profiles[i].fraction - profiles[i + 1].fraction) for i in 1:2]
+    @info "Takahashi-Imada winding refinement" profile_ratio = profile_steps[1] / profile_steps[2] fraction_ratio = fraction_steps[1] / fraction_steps[2]
+    @test 3.8 < profile_steps[1] / profile_steps[2] < 4.3
+    @test 14 < fraction_steps[1] / fraction_steps[2] < 17
+    profile_grid = winding_profile(lattice, L, λ, β, 64, 1, NBINS; n = 128, action = TakahashiImada())
+    @test maximum(abs.(profile_grid.profile .- profiles[2].profile)) < 3.0e-4
+
+    c = CASES[1]
+    reference_coarse = winding_profile(c.lattice, L, λ, β, c.M, c.N, NBINS; n = 256, action = TakahashiImada())
+    reference = winding_profile(c.lattice, L, λ, β, c.M, c.N, NBINS; n = 512, action = TakahashiImada())
+    @test maximum(abs.(reference_coarse.profile .- reference.profile)) < 1.0e-4
+    rows = replicas(1:24) do seed
+        s = System(c.lattice; c.N, c.M, β, L, λ, dim = 1, action = TakahashiImada(), seed)
+        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 100_000)
+        vcat(distribution(f).mean, estimate(f).mean)
+    end
+    @info "Takahashi-Imada local winding profile" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
+    @test vanishes(rows, vcat(reference.profile, reference.fraction))
+    @test !vanishes(rows, vcat(exact(c).profile, exact(c).fraction))
+end
+
 # Independent chains give the errors of the bins, which the common winding correlates.
 @testset "Local superfluid fraction in a lattice on a ring, N = $(c.N), M = $(c.M)" for c in CASES
     reference = exact(c)

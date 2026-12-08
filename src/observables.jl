@@ -813,8 +813,8 @@ weighted by the density averages to the global fraction, configuration by config
 link is binned at its first bead, as [`Density`](@ref) reads it; locally the fraction can be
 negative, and only that weighted average is the response to moving walls. Under the
 [`TakahashiImada`](@ref) action the beads are binned at the shifted positions that `Density`
-reads; there only the sum rule is tested, and the order in τ of the profile is not
-established.
+reads. A one-particle cosine-lattice reference shows fourth-order convergence of the global
+fraction but only second-order convergence of the local profile.
 """
 struct WindingSuperfluidFraction{P, A}
     total::Vector{Float64}        # dim: link displacement sums of the current sample
