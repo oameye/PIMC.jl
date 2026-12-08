@@ -1,5 +1,6 @@
 using PIMC, Test
 import PIMC: pair_action, pair_action_derivative
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # The contact interaction with its finite range, forwarded through a user-defined type that
 # keeps the default infinite range, so no particle pair is ever skipped: every move lists
@@ -42,6 +43,39 @@ end
 
 U = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.6, ngrid = 24), 2, 2.0 / 16, 0.5)
 
+# X = (r1 + r2)/sqrt(2) and Y = (r1 - r2)/sqrt(2) separate the harmonic and free actions;
+# exchange sends Y to -Y. The box suppresses image and trap-boundary corrections below the
+# numerical grid error. The radial grid resolves the contact core without a Cartesian grid.
+function trapped_contact_pair_partition(U, g0, k, β, M, λ; nr, nangle, extent)
+    τ = β / M
+    rmin = exp(-2π / g0) / sqrt(2)
+    dr = (extent - rmin) / nr
+    radii = range(rmin + dr / 2; step = dr, length = nr)
+    angles = range(0.0; step = 2π / nangle, length = nangle)
+    points = [(r * cos(θ), r * sin(θ)) for θ in angles for r in radii]
+    weights = [r * dr * (2π / nangle) for θ in angles for r in radii]
+    radii2 = [2(x^2 + y^2) for (x, y) in points]
+    potential = [k * (x^2 + y^2) / 2 for (x, y) in points]
+    T = zeros(length(points), length(points))
+    for j in eachindex(points), i in eachindex(points)
+        x, y = points[i]
+        x′, y′ = points[j]
+        dx, dy = x′ - x, y′ - y
+        u = PIMC.pair_action(U, radii2[i], radii2[j], 2(dx^2 + dy^2), τ, λ)
+        T[i, j] = sqrt(weights[i] * weights[j]) * exp(
+            -τ * (potential[i] + potential[j]) / 2 - (dx^2 + dy^2) / (4λ * τ) + u,
+        ) / (4π * λ * τ)
+    end
+    power = T^M
+    identity = sum(power[i, i] for i in eachindex(points))
+    exchanged = sum(
+        power[ir + nr * (mod1(j + nangle ÷ 2, nangle) - 1), ir + nr * (j - 1)]
+            for j in 1:nangle for ir in 1:nr
+    )
+    z_cm = exp(2mode_lnz(periodic(M), τ, sqrt(k)))
+    return z_cm * (identity + exchanged) / 2
+end
+
 @testset "Skipping out-of-range pairs leaves the chain bit-identical ($name, $moves, seed $seed)" for
     (name, build, steps) in (("trap", trap, 5_000), ("box", box, 3_000)),
         moves in (canonical_moves, worm_moves), seed in (11, 12)
@@ -59,6 +93,37 @@ end
     @test pruned == unpruned
     @test all(>(0), pruned.rates)
     @test pruned.N != 12   # worldlines were inserted or removed
+end
+
+@testset "Pruned ContactInteraction preserves grand-canonical stationarity" begin
+    β, M, L, λ, μ, k = 3.0, 3, 12.0, 0.5, 1.5, 1.0
+    τ = β / M
+    g0 = 4.0
+    U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 1.5, ngrid = 48), 2, τ, λ)
+    z2_coarse = trapped_contact_pair_partition(U, g0, k, β, M, λ; nr = 40, nangle = 16, extent = 4.0)
+    z2_fine = trapped_contact_pair_partition(U, g0, k, β, M, λ; nr = 48, nangle = 16, extent = 4.0)
+    @test isapprox(z2_fine, z2_coarse; rtol = 0.02)
+    z2 = z2_fine + (z2_fine - z2_coarse) / ((48 / 40)^2 - 1)
+    z1 = exp(2mode_lnz(periodic(M), τ, sqrt(k)))
+    exact = grand_canonical_weights([1.0, z1, z2], β, μ)
+    exact_N = sum(n * exact[n + 1] for n in 0:2)
+
+    s = System(
+        HarmonicTrap(k), U; N = 1, M, β, L, λ, seed = 63,
+        ensemble = GrandCanonical(μ; capacity = 2),
+    )
+    moves = (
+        Displace(1.0), Reshape(2), OpenClose(2; sector_weight = 0.3, weight = 20),
+        AdvanceRecede(2), Swap(2),
+    )
+    number = ParticleNumber(s)
+    thermalise!(s, moves; steps = 100_000)
+    measure!(s, moves, (number,); steps = 2_000_000, every = 10)
+    probabilities = distribution(number)
+
+    @test PIMC.interaction_range(U) ≈ 1.5
+    @test agrees(estimate(number), exact_N)
+    @test agrees((probabilities.mean[3], probabilities.error[3]), exact[3])
 end
 
 # Long exchange cycles in a dense box, with Displace dominating the chain: a shifted cycle has
