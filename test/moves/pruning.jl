@@ -49,11 +49,18 @@ U = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.6, ngrid = 24), 2,
 function trapped_contact_pair_partition(U, g0, k, β, M, λ; nr, nangle, extent)
     τ = β / M
     rmin = exp(-2π / g0) / sqrt(2)
-    dr = (extent - rmin) / nr
-    radii = range(rmin + dr / 2; step = dr, length = nr)
+    rcut = PIMC.interaction_range(U) / sqrt(2)
+    ncore = round(Int, nr * (rcut - rmin) / (extent - rmin))
+    ntail = nr - ncore
+    dr_core, dr_tail = (rcut - rmin) / ncore, (extent - rcut) / ntail
+    radii = vcat(
+        range(rmin + dr_core / 2; step = dr_core, length = ncore),
+        range(rcut + dr_tail / 2; step = dr_tail, length = ntail),
+    )
+    drs = vcat(fill(dr_core, ncore), fill(dr_tail, ntail))
     angles = range(0.0; step = 2π / nangle, length = nangle)
     points = [(r * cos(θ), r * sin(θ)) for θ in angles for r in radii]
-    weights = [r * dr * (2π / nangle) for θ in angles for r in radii]
+    weights = [r * dr * (2π / nangle) for θ in angles for (r, dr) in zip(radii, drs)]
     radii2 = [2(x^2 + y^2) for (x, y) in points]
     potential = [k * (x^2 + y^2) / 2 for (x, y) in points]
     T = zeros(length(points), length(points))
