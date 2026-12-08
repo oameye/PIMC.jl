@@ -304,7 +304,7 @@ function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, 
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(new, :, i), true)
+        Δ += move_bead!(s, j, p, view(new, :, i), true)
         propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
@@ -325,8 +325,8 @@ function force_change_placed(
         pa, j = chain_bead(s, n1, j0 + i - 1)
         pb, _ = chain_bead(s, n2, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, pa, view(newA, :, i), true)
-        Δ += move_bead!(s, pb, view(newB, :, i), true)
+        Δ += move_bead!(s, j, pa, view(newA, :, i), true)
+        Δ += move_bead!(s, j, pb, view(newB, :, i), true)
         propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
@@ -342,7 +342,7 @@ function force_change_removed(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(s.work.trial, :, p), false)
+        Δ += move_bead!(s, j, p, view(s.work.trial, :, p), false)
         propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
@@ -361,7 +361,7 @@ function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::U
     for i in cols
         j = mod1(j0 + i - 1, s.M)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(new, :, i), true)
+        Δ += move_bead!(s, j, p, view(new, :, i), true)
         propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
@@ -384,7 +384,7 @@ function force_change_shifted(s::System, ncycle::Int)
         # which w.present holds (capacity entries by the System shape invariant)
         @inbounds for c in 1:ncycle
             p = w.cycle[c]
-            Δ += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])
+            Δ += move_bead!(s, j, p, view(w.moved_cycle, :, j, c), w.present[p])
         end
         propose_forces!(s, j)
     end

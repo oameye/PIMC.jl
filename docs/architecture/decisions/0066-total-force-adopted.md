@@ -70,11 +70,8 @@ of main.
 
 ## Not adopted
 
-- **A cache of the pair gradients (dim × N × N × M).** It lowers a proposal from N² to N pair
-  gradients per changed bead and is the step to take if the cost below becomes the limit. It
-  repeats the machinery of the pair cache (0017) in every move, with a trial layer, a commit
-  and the exchange of rows by `Permute`, `Swap` and the splices of the grand-canonical
-  worm. Follow-up in #145.
+- **A cache of the pair gradients (dim × N × N × M).** It was not adopted here; the later
+  scalar pair-gradient cache is recorded in ADR 0070.
 - **A cache of the forces or of the sum per slice.** A sum that is updated term by term does
   not stay equal, bit for bit, to the sum recomputed from the positions, so either
   `check_invariants` takes a tolerance, or every accepted move recomputes the sums of its

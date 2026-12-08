@@ -43,8 +43,6 @@ derived in docs/derivations.md §17 from the identity of §9 applied to the slic
   dependent and carry a vector, where the scalar U″(r) is all that an isotropic pair potential
   has.
 - **Thermodynamic estimator only.** Left as it was, it keeps the variance that 0050 found on a stiff core.
-- **A virial estimator evaluated from the cache of pair gradients** (not adopted in 0066):
-  there is none.
 
 ## Consequences
 
