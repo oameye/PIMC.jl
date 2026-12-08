@@ -55,6 +55,7 @@ end
     if N == 2
         @info "Takahashi-Imada, pair distance at the shifted beads" exact = ti_pair_r2(β, M, 2; κ = 0.0, bosons = true) sampled = estimate(G)
         @test agrees(estimate(G), ti_pair_r2(β, M, 2; κ = 0.0, bosons = true))
+        @test !agrees(estimate(G), exact_pair_r2(β, M, 2; κ = 0.0, bosons = true))
     end
 end
 
