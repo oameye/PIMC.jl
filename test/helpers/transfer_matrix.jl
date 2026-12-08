@@ -37,7 +37,7 @@
 # The functions here use `grand_canonical_weights` and `canonical_partition_functions` of
 # references.jl, which the including file loads.
 using PIMC: Primitive, TakahashiImada, potential, potential_and_gradient!
-using LinearAlgebra: Diagonal, Symmetric, dot, eigen, kron, mul!, transpose!
+using LinearAlgebra: Diagonal, I, Symmetric, dot, eigen, kron, mul!, transpose!, tr
 
 """Cell-centred grid of `n` points on [-L/2, L/2)."""
 grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
@@ -171,6 +171,36 @@ function pair_on_grid(V, U, L, λ, τ, M, n, bosons)
     Z1, ZS = dot(P, T), dot(S, T)
     weight = vec(sum(P .* T; dims = 2)) .+ vec(sum(S .* T; dims = 2))
     return (; energy = -(dot(P, dT) + dot(S, dT)) / (Z1 + ZS), r2 = dot(weight, rr) / (Z1 + ZS), exchange = ZS / (Z1 + ZS))
+end
+
+"""
+    pair_winding_on_ring(V, U, L, λ, τ, M, n)
+
+Exact finite-M mean square total winding of two distinguishable particles on a ring, from the second
+derivative of the twisted transfer matrix. The link twist weights each image by
+`exp(iθX/L)`, where `X` is its displacement, so the second derivative gives the squared
+sum of the two particles' winding numbers. The grid quadrature is extrapolated from `n`
+and `3n/2` points per coordinate.
+"""
+function pair_winding_on_ring(V, U, L, λ, τ, M, n)
+    coarse = pair_winding_grid(V, U, L, λ, τ, M, n)
+    fine = pair_winding_grid(V, U, L, λ, τ, M, 3n ÷ 2)
+    return (9fine - 4coarse) / 5
+end
+
+function pair_winding_grid(V, U, L, λ, τ, M, n)
+    x = grid_axis(L, n)
+    K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
+    q = n^2
+    d = [exp(-τ / 2 * (V(a) + V(b) + U(ring_separation(a - b, L)))) for b in x for a in x]
+    T = d .* kron(K0, K0) .* d'
+    B = d .* (kron(K1, K0) + kron(K0, K1)) .* d' ./ L
+    C = d .* (kron(K2, K0) + 2 * kron(K1, K1) + kron(K0, K2)) .* d' ./ L^2
+    P, P1, P2 = Matrix{Float64}(I, q, q), zeros(q, q), zeros(q, q)
+    for _ in 1:M
+        P2, P1, P = P2 * T + 2 * P1 * B + P * C, P1 * T + P * B, P * T
+    end
+    return tr(P2) / tr(P)
 end
 
 """

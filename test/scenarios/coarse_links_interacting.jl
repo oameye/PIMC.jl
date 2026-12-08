@@ -64,3 +64,24 @@ end
         bosons && @test agrees(estimate(C), exact.exchange)
     end
 end
+
+@testset "Winding superfluid fraction with an interacting pair" begin
+    β, L, λ, M, N, κ = 1.0, 2.0, 0.5, 4, 2, 30.0
+    V(x) = 0.0
+    U(r) = κ * r^2 / 2
+    exact_winding2 = pair_winding_on_ring(V, U, L, λ, β / M, M, 12)
+    coarse_winding2 = pair_winding_on_ring(V, U, L, λ, β / M, M, 8)
+    free_winding2 = 2 * first(free_boson_winding(β, L, λ, 1, 1))
+    reference_free_winding2 = pair_winding_on_ring(V, r -> 0.0, L, λ, β / M, M, 12)
+    exact = L^2 * exact_winding2 / (2 * λ * β * N)
+    free = L^2 * free_winding2 / (2 * λ * β * N)
+    # the error of the fraction is 0.015, which puts the ideal fraction 11 errors away
+    s = System(NoPotential(), HarmonicInteraction(κ); N, M, β, L, λ, dim = 1, seed = 57)
+    f = sample!(s, (Displace(0.5), Reshape(3)), (WindingSuperfluidFraction(s),); thermalisation = 50_000, steps = 300_000)[1]
+    @info "interacting pair on a ring, winding superfluid fraction" exact_winding2 coarse_winding2 ideal_winding2 = free_winding2 exact_fraction = exact sampled = estimate(f) ideal_fraction = free
+    @test abs(exact_winding2 - coarse_winding2) < 1.0e-5
+    @test reference_free_winding2 ≈ free_winding2 atol = 1.0e-10
+    @test abs(exact_winding2 - free_winding2) > 0.05
+    @test agrees(estimate(f), exact)
+    @test !agrees(estimate(f), free)
+end
