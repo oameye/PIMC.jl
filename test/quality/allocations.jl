@@ -45,6 +45,7 @@ end
         @test (@test_noalloc measure!(s, alone, (); steps = 100); true)
     end
     for m in measurements
+        @test (@test_noalloc sample_count(m); true)
         @test (@test_noalloc observe!(m, s); true)
     end
     @test (@test_noalloc measure!(s, moves, measurements; steps = 100); true)

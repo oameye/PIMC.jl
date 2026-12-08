@@ -1976,3 +1976,29 @@ function observe!(f::CondensateFraction, s::System)
 end
 
 estimate(f::CondensateFraction) = estimate(f.acc)
+
+"""
+    sample_count(o)
+
+Number of samples accumulated by observable `o`, not the effective number of independent
+samples. A sample counts when `observe!` records it; a scheduled sample skipped by
+`measure!` because an observable does not observe the current sector does not count. A
+G-sector estimator counts samples from both sectors, including samples that add zero to its
+numerator or denominator.
+"""
+function sample_count end
+
+sample_count(e::ThermodynamicEnergy) = length(e.acc)
+sample_count(e::VirialEnergy) = length(e.acc)
+sample_count(h::Density) = length(h.acc)
+sample_count(g::PairDistance) = length(g.acc)
+sample_count(c::PermutationCycles) = length(c.acc)
+sample_count(w::WindingNumber) = length(w.acc)
+sample_count(f::WindingSuperfluidFraction) = length(f.acc)
+sample_count(f::RotationalSuperfluidFraction) = length(f.acc)
+sample_count(n::ParticleNumber) = length(n.profile)
+sample_count(k::Compressibility) = length(k.moments)
+sample_count(o::GreensFunction) = length(o.profile)
+sample_count(o::OneBodyDensityMatrix) = length(o.profile)
+sample_count(o::RegionDensityMatrix) = length(o.matrix)
+sample_count(f::CondensateFraction) = length(f.acc)

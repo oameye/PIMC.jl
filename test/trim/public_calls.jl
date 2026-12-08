@@ -38,6 +38,7 @@ function exercise(s, moves, observables; steps = 2_000)
     # the rule reads the move counters, which exist whatever the samples of the observables
     measure!(s, moves, observables, Until(o -> attempts(first(moves)) > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
     for o in observables
+        sample_count(o)
         observe!(o, s)
         hasmethod(estimate, Tuple{typeof(o)}) && read_out(estimate, o)
         hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
