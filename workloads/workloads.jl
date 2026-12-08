@@ -260,7 +260,8 @@ function hard_spheres_N8_M12(; seed::Integer = 1234)
 end
 
 # Every interaction the package exports, in each dimension where its pair action takes its own
-# branch: the trim trace builds systems of them in both ensembles (test/trim/public_calls.jl),
+# branch: the trim trace prepares one per prepared type and covers it pairwise with the other
+# factors of a system (test/trim/public_calls.jl),
 # the extension contract checks them (test/system/interface.jl) and the allocation gate proves
 # their pair action allocation-free (test/quality/allocations.jl). A new interaction enters
 # here. The tables are coarse, so that preparing them stays short.
