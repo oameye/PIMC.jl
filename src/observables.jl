@@ -989,9 +989,10 @@ stored coordinates are wrapped, and no link may have weight in another periodic 
 constructor throws an `ArgumentError` unless the potential confines
 ([`is_confining`](@ref PIMC.is_confining)), `dim ≥ 2`, and the half side L/2 is at least six
 thermal cloud sizes of one particle ([`cloud_size`](@ref PIMC.cloud_size), which the
-potential must implement). That bound is necessary, not sufficient: a repulsive interaction
-widens the cloud, and the box must then be chosen larger by the user. A system in a periodic
-box takes [`WindingSuperfluidFraction`](@ref).
+potential must implement), and the potential is invariant under rotation about the origin
+([`is_rotation_invariant`](@ref PIMC.is_rotation_invariant)). That bound is necessary, not
+sufficient: a repulsive interaction widens the cloud, and the box must then be chosen larger
+by the user. A system in a periodic box takes [`WindingSuperfluidFraction`](@ref).
 
 `estimate(f)` returns the fraction, a ratio of two averages, with its error.
 `distribution(f)` returns the local fraction ρ_s(r)/ρ(r) at the centres of `nbins` bins of
@@ -1019,6 +1020,7 @@ end
 function check_observable(::RotationalSuperfluidFraction, s::System)
     check_cloud_in_box(s, "area estimator")
     s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
+    is_rotation_invariant(s.potential) || throw(ArgumentError("the area estimator needs a potential invariant under rotation about the origin"))
     return nothing
 end
 
