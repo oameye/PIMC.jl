@@ -292,7 +292,7 @@ end
     # link, against the truncation of the difference
     τ, ϵ = 0.1, 1.0e-5
     U = prepare_interaction(InverseSquareInteraction(1.5), d, τ, λ)
-    for (r, r′, c) in ((0.1, 0.2, 1.0), (0.5, 0.05, 1.0), (0.4, 0.4, -0.5), (1.0, 1.3, 0.2), (2.0, 2.1, 0.9), (1.0, 0.9, -1.0), (0.02, 0.03, 0.0))
+    for (r, r′, c) in ((0.1, 0.2, 1.0), (0.5, 0.05, 1.0), (0.4, 0.4, -0.5), (1.0, 1.3, 0.2), (2.0, 2.1, 0.9), (1.0, 0.9, -1.0), (0.02, 0.03, 0.0), (5.0, 5.0, 1.0))
         d == 1 && c < 1 && continue   # a crossing link has zero weight in one dimension
         args = (r^2, r′^2, r^2 + r′^2 - 2r * r′ * c)
         fd = (pair_action(U, args..., τ + ϵ, λ) - pair_action(U, args..., τ - ϵ, λ)) / 2ϵ

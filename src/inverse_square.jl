@@ -267,7 +267,8 @@ end
 # ρ/ρ₀ and, if `derivative`, ∂(ρ/ρ₀)/∂z at fixed c, in d = 2 or 3 dimensions (see
 # `InverseSquareInteraction`): A e^{z(1 - c)} Σ_ℓ w_ℓ Q_ℓ(c) Ĩ_νℓ(z) with Q_ℓ = T_ℓ,
 # w_ℓ = 2 - δ_ℓ0 and A = 1 for d = 2, and Q_ℓ = P_ℓ, w_ℓ = 2ℓ + 1 and A = √(π/(2z)) for
-# d = 3. With μ = (d - 2)/2, ∂_z [A e^{z(1 - c)} Ĩ_ν] = A e^{z(1 - c)} [Ĩ_{ν+1} + ((ν - μ)/z - c) Ĩ_ν].
+# d = 3. With μ = (d - 2)/2 and s = z d/dz[√z Ĩ_ν]/√z, the derivative is
+# ∂_z [A e^{z(1 - c)} Ĩ_ν] = A e^{z(1 - c)} [s/z + (1 - (μ + 1/2)/z - c) Ĩ_ν].
 # |Q_ℓ| ≤ 1, so w_ℓ Ĩ_νℓ bounds each term; past ℓ + μ = √z the bounds fall faster than
 # geometrically, and the sum stops at the first one at most 10⁻¹⁷ of their running sum. It
 # stops for every finite z > 0 and finite γ, which `prepare_interaction` requires: at fixed z
@@ -283,10 +284,10 @@ function partial_wave_sum(dim::Int, γ::Float64, z::Float64, spread::Float64, de
     ℓ = 0
     while true
         ν = sqrt((ℓ + μ)^2 + γ)
-        I = scaled_besseli(ν, z)
+        I, slope = scaled_besseli_slope(ν, z)
         w = dim == 2 ? (ℓ == 0 ? 1.0 : 2.0) : 2ℓ + 1.0
         S += w * Q * I
-        derivative && (dS += w * Q * (scaled_besseli(ν + 1, z) + ((ν - μ) / z - c) * I))
+        derivative && (dS += w * Q * (slope / z + (1 - (μ + 0.5) / z - c) * I))
         magnitude += w * I
         ℓ + μ >= sqrt(z) && w * I <= 1.0e-17 * magnitude && break
         Qnext = dim == 2 ? (ℓ == 0 ? c : 2c * Q - Qprev) : ((2ℓ + 1) * c * Q - ℓ * Qprev) / (ℓ + 1)
