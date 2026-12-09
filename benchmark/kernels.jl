@@ -42,10 +42,12 @@ function benchmark_kernels!(SUITE::BenchmarkGroup)
     core = prepare_interaction(PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.0, ngrid = 16, nangle = 8, nsquare = 4), 3, 0.125, 0.5)
     SUITE["Kernels"]["pair_action"]["PairPotentialPropagator, hard core"] =
         @benchmarkable pair_action($core, 0.49, 0.64, 0.04, 0.125, 0.5) evals = 1000 seconds = 1
-    # the partial-wave sum of the inverse-square interaction in three dimensions at
-    # z = r r′/2σ = 100, about √z = 10 partial waves
+    # the partial-wave sum of the inverse-square interaction in three dimensions at the
+    # routine benchmark point and at the z = 245 point from the large-z cost issue
     isq = prepare_interaction(InverseSquareInteraction(1.0), 3, 0.125, 0.5)
-    SUITE["Kernels"]["pair_action"]["InverseSquarePropagator, d=3, z=100"] =
-        @benchmarkable pair_action($isq, 25.0, 25.0, 0.04, 0.125, 0.5) evals = 1000 seconds = 1
+    for (z, rr) in ((100, 25.0), (245, 61.25))
+        SUITE["Kernels"]["pair_action"]["InverseSquarePropagator, d=3, z=$z"] =
+            @benchmarkable pair_action($isq, $rr, $rr, 0.04, 0.125, 0.5) evals = 1000 seconds = 1
+    end
     return SUITE
 end
