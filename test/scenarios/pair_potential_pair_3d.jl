@@ -50,6 +50,7 @@ end
 @testset "Hard spheres in a trap, bosons, $name moves" for (name, build, seed) in (
         ("canonical", canonical_moves, 73),
         ("Permute-dominated", s -> (Displace(1.0), Reshape(4), Permute(4; weight = 20)), 74),
+        ("worm", worm_moves, 75),
     )
     E, C = trapped_run(build, seed)
     @info "Hard spheres in a trap, bosons, $name moves" ref E C
