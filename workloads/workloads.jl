@@ -74,6 +74,12 @@ function worm_free_N4_M8(; seed::Integer = 1234)
         )
 end
 
+function oscillator_N1_M8(; seed::Integer = 1234)
+    s = System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 3.0, dim = 3, seed)
+    moves = (Displace(0.5), Reshape(3), OpenClose(7; sector_weight = 0.3), AdvanceRecede(2), Swap(2))
+    return s, moves, (ThermodynamicEnergy(s), RegionDensityMatrix(s, moves, OscillatorBasis(; length = 1.0, nmax = 1)))
+end
+
 # Worm moves on a hard-core gas with a finite range: open links next to pruned pairs.
 function worm_contact_N4_M12(; seed::Integer = 1234)
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
@@ -281,7 +287,7 @@ const WORKLOADS = (;
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
     helium_N4_M20, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
-    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8,
+    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8,
 )
 
 """A workload after `steps` thermalisation steps."""
