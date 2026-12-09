@@ -36,6 +36,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
+      - name: Record runner hardware
+        run: |
+          echo "Runner image: $ImageOS $ImageVersion"
+          lscpu
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
