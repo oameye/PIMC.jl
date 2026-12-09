@@ -5,6 +5,7 @@
 # The system is one of test/observables/worm_estimators.jl, on which Close is bounded (§12.5),
 # so the spread of independent replicas is an error bar.
 using PIMC, Test
+using LinearAlgebra: tr
 using PIMC: observe!
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
@@ -88,6 +89,19 @@ end
     one = RegionDensityMatrix(line, moves)
     measure!(line, moves, (one,); steps = 2_000, every = 1)
     @test size(distribution(one).mean) == (140, 140)
+    two = RegionDensityMatrix(line, moves, Cells(2))
+    measure!(line, moves, (two,); steps = 20_000, every = 1)
+    spectrum = occupations(two)
+    leading = natural_orbital(two)
+    @test length(spectrum.mean) == length(spectrum.error) == 2
+    @test spectrum.mean ≈ sort(spectrum.mean; rev = true)
+    @test spectrum.mean[1] ≈ leading.fraction && spectrum.error[1] ≈ leading.error
+    @test sum(spectrum.mean) ≈ tr(distribution(two).mean)
+    @test all(isfinite, spectrum.error) && all(>=(0), spectrum.error)
+    c = coherence(two, 1, 2)
+    @test isfinite(c.mean) && isfinite(c.error) && c.error >= 0
+    @test coherence(two, 1, 1) == (; mean = 1.0, error = 0.0)
+    @test_throws ArgumentError coherence(two, 0, 1)
 end
 
 # When every closed sample with particles lies in one block, leaving that block out leaves no

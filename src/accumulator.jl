@@ -380,7 +380,8 @@ end
 npoints(acc::HistogramAccumulator) = size(acc.numerators, 1)
 
 """
-Delete-one-block jackknife of a scalar function `f(R)` of the vector R of point ratios
+Delete-one-block jackknife of a function `f(R)`, a number or a vector of numbers taken
+element by element, of the vector R of point ratios
 ⟨aᵢ⟩/⟨bᵢ⟩ of `acc`, over its k complete blocks (samples of the block being filled are left
 out). With θ = f(R) of all k blocks and θ₍ₗ₎ = f(R₍ₗ₎) of the k - 1 others, returns
 `(; mean, error)` with the bias-corrected mean k θ - (k - 1) θ̄ and the error
@@ -398,15 +399,14 @@ function jackknife(f::F, acc::HistogramAccumulator) where {F}
     size(B, 1) == 1 && b[1] == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
     R = similar(a)
     θ = f(block_ratios!(R, a, b))
-    leftout = zeros(k)
-    for l in 1:k
+    leftout = map(1:k) do l
         rest = b .- view(B, :, l)
         size(B, 1) == 1 && rest[1] == 0 &&
             throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
-        leftout[l] = f(block_ratios!(R, a .- view(A, :, l), rest))
+        f(block_ratios!(R, a .- view(A, :, l), rest))
     end
     θ̄ = sum(leftout) / k
-    return (; mean = k * θ - (k - 1) * θ̄, error = sqrt((k - 1) / k * sum(abs2, leftout .- θ̄)))
+    return (; mean = k .* θ .- (k - 1) .* θ̄, error = sqrt.((k - 1) / k .* sum(x -> abs2.(x .- θ̄), leftout)))
 end
 
 """Fill `R` with the ratios aᵢ/b_j, j = 1 for a shared denominator and i otherwise, and 0 where b_j = 0."""

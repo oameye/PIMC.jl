@@ -1946,6 +1946,41 @@ function natural_orbital(o::RegionDensityMatrix)
 end
 
 """
+    occupations(ρ::RegionDensityMatrix) -> (; mean, error)
+
+All eigenvalues of the matrix returned by `distribution(ρ)`, in descending order, and their
+delete-one-block jackknife errors. Each eigenvalue is bias-corrected by its jackknife. Errors
+are reliable when the eigenvalue is separated from its neighbours by more than their errors;
+degenerate occupations are not smooth functions of the matrix and their errors are not
+calibrated. Throws an `ArgumentError` under the same conditions as [`natural_orbital`](@ref).
+"""
+function occupations(o::RegionDensityMatrix)
+    K = length(o.scale)
+    return jackknife(ratios -> reverse(eigvals(Symmetric(unpacked(ratios, K)))), o.matrix)
+end
+
+"""
+    coherence(ρ::RegionDensityMatrix, k, l) -> (; mean, error)
+
+The phase coherence ρₖₗ/√(ρₖₖρₗₗ) between regions `k` and `l`, and its delete-one-block
+jackknife error. Region indices must be between one and the number of regions; equal indices
+have coherence one and zero error. For distinct regions, throws an `ArgumentError` if either
+occupation is zero in the full estimate or in any delete-one-block estimate.
+"""
+function coherence(o::RegionDensityMatrix, k::Integer, l::Integer)
+    K = length(o.scale)
+    1 <= k <= K && 1 <= l <= K || throw(ArgumentError("region indices must be between 1 and $K, got ($k, $l)"))
+    k == l && return (; mean = 1.0, error = 0.0)
+    result = jackknife(o.matrix) do ratios
+        ρ = unpacked(ratios, K)
+        denominator = sqrt(ρ[k, k] * ρ[l, l])
+        denominator > 0 || throw(ArgumentError("coherence is undefined when either region has zero occupation"))
+        return ρ[k, l] / denominator
+    end
+    return result
+end
+
+"""
     CondensateFraction(s, moves)
 
 Condensate fraction of a system in a periodic box, the occupation of the zero-momentum mode
