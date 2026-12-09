@@ -26,8 +26,9 @@ it implements
   its derivative are exactly zero whenever |r| > R or |r′| > R, unless the action is `-Inf`
   at the other end (default `Inf`). A finite range lets the
   moves skip particle pairs whose worldlines are provably farther apart;
-- optionally `pair_virial(U, rr)` together with `has_virial(U) = true`, which enables
-  [`VirialEnergy`](@ref);
+- optionally `pair_virial(U, rr)` for a primitive pair potential, or `pair_action_virial(U,
+  rr, rr′, dd, τ, λ)` together with `has_pair_action_virial(U) = true` for an exact pair
+  propagator. Either enables [`VirialEnergy`](@ref) when `has_virial(U) = true`;
 - optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
   two-body propagator over one time step, which [`link_geometry`](@ref PIMC.link_geometry)
   reads as one path of the relative coordinate, or `pair_gradient(U, rr)` together with
@@ -70,6 +71,16 @@ U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. Implemented together
 `has_virial(U) = true`.
 """
 function pair_virial end
+
+"""
+    pair_action_virial(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
+
+The pair-link contribution to [`VirialEnergy`](@ref), for a link of the relative coordinate
+with squared lengths `rr`, `rr′` and `dd`. Implement this for an exact pair propagator when
+its virial contribution depends on the whole link rather than a single-slice pair separation.
+Declare `has_pair_action_virial(U) = true` and `has_virial(U) = true`.
+"""
+function pair_action_virial end
 
 """
     pair_gradient(U::AbstractInteraction, rr) -> Float64
@@ -121,9 +132,19 @@ interaction_range(::AbstractInteraction) = Inf
 potential_range(U::AbstractInteraction) = interaction_range(U)
 
 """
+    has_pair_action_virial(U::AbstractInteraction) -> Bool
+
+Whether `U` implements [`pair_action_virial`](@ref), the link contribution used by
+[`VirialEnergy`](@ref) for an exact pair propagator. Default `false`.
+"""
+has_pair_action_virial(::AbstractInteraction) = false
+
+"""
     has_virial(U::AbstractInteraction) -> Bool
 
-Whether `U` implements [`pair_virial`](@ref), as required by [`VirialEnergy`](@ref).
+Whether `U` implements either [`pair_virial`](@ref) for a primitive pair potential or
+[`pair_action_virial`](@ref) for an exact pair propagator, as required by
+[`VirialEnergy`](@ref).
 Default `false`.
 """
 has_virial(::AbstractInteraction) = false
@@ -631,6 +652,9 @@ struct LiebLinigerInteraction <: AbstractInteraction
     end
 end
 
+has_virial(::LiebLinigerInteraction) = true
+has_pair_action_virial(::LiebLinigerInteraction) = true
+
 function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::Float64)
     dim == 1 || throw(ArgumentError("LiebLinigerInteraction needs dim = 1, got $dim"))
     return U
@@ -721,6 +745,21 @@ function pair_action_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ
     return 2λ * dF / F                   # ∂σ/∂τ = 2λ
 end
 
+# Under a uniform scale of the endpoints, the exact propagator's dimensionless variables
+# transform as τ → τ/a² and g → ag. The τ derivative cancels the kinetic virial, leaving the
+# pair-link term -g/(2τ) ∂g ln(ρ/ρ₀). With q = √π erfcx(w + u), q′ = -2h, and
+# F = ρ/ρ₀ = -expm1(-a) + E(h + u q), this derivative is evaluated without differencing.
+function pair_action_virial(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
+    w = U.g / (4λ) * sqrt(σ)
+    u = (sqrt(rr) + sqrt(rr′)) / (2 * sqrt(σ))
+    q, h, _ = reflection_terms(w + u)
+    E = exp(-a)
+    F = -expm1(-a) + E * (h + u * q)
+    return E * w * (q - 2w * h) / (2τ * F)
+end
+
 """
     HardRodInteraction(a)
 
@@ -763,6 +802,9 @@ struct HardRodInteraction <: AbstractInteraction
     end
 end
 
+has_virial(::HardRodInteraction) = true
+has_pair_action_virial(::HardRodInteraction) = true
+
 function prepare_interaction(U::HardRodInteraction, dim::Int, ::Float64, ::Float64)
     dim == 1 || throw(ArgumentError("HardRodInteraction needs dim = 1, got $dim"))
     return U
@@ -803,4 +845,17 @@ function pair_action_derivative(U::HardRodInteraction, rr, rr′, dd, τ, λ)
     b = rod_exponent(U.a, rr, rr′, dd, σ)
     b > 0 || return 0.0
     return 2λ / σ * wall_log_derivative(b)
+end
+
+# A dilation of endpoints at fixed rod length is equivalent to τ → τ/a² and a → a/a. The
+# τ derivative cancels the kinetic virial, leaving a/(2τ) ∂a ln(ρ/ρ₀). A point hard core has
+# no length scale and contributes zero.
+function pair_action_virial(U::HardRodInteraction, rr, rr′, dd, τ, λ)
+    U.a == 0 && return 0.0
+    rr + rr′ > dd || return 0.0
+    gap, gap′ = sqrt(rr) - U.a, sqrt(rr′) - U.a
+    gap > 0 && gap′ > 0 || return 0.0
+    σ = 2λ * τ
+    b = gap * gap′ / σ
+    return -U.a * (gap + gap′) / (2τ * σ * expm1(b))
 end
