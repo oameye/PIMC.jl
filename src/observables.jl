@@ -1728,8 +1728,8 @@ Base.:(==)(a::Shell, b::Shell) = a.centre == b.centre && a.rmin == b.rmin && a.r
 Base.hash(a::Shell, h::UInt) = hash(a.rmax, hash(a.rmin, hash(a.centre, hash(Shell, h))))
 
 """
-    RegionDensityMatrix(s, moves)
-    RegionDensityMatrix(s, moves, regions)
+    RegionDensityMatrix(s, moves; regrowths = 4)
+    RegionDensityMatrix(s, moves, regions; regrowths = 4)
 
 One-body density matrix between disjoint regions A_k of the box, in the orthonormal basis of
 their indicator functions φ_k = 1_{A_k}/√|A_k|, per particle:
@@ -1760,16 +1760,19 @@ ensemble averages Σₙ P(n) ρₙ,kl / Σₙ P(n) n. The head and the tail carr
 e^{-τV} and are read as stored, also under [`TakahashiImada`](@ref), with the bias of order τ
 against the equal-time continuum matrix that `OneBodyDensityMatrix` states. A sample adds to
 the element of the regions of its head and its tail, symmetrised, because the path-integral
-G is symmetric in x and y.
+G is symmetric in x and y. For a gap of one link, `regrowths` further positions of each end
+are drawn from the free link and weighted by the potential and pair action, as in
+[`OneBodyDensityMatrix`](@ref). The default is four; zero uses the stored ends only. The
+conditional average over candidate pairs is unbiased and reduces variance from end positions.
 
 The matrix holds K(K + 1)/2 points for K regions, 512 bytes each for the error analysis of
 `HistogramAccumulator`. The default grid keeps it at no more than 10⁴ points, about 5 MB:
 140 cells in one dimension, 11 per axis in two, 5 in three. An explicit grid or set of
 shells is used as given up to 10⁶ points, 512 MB, about 1413 regions: `Cells(37)` in two
-dimensions; more throw an `ArgumentError`. Throws an `ArgumentError` unless every shell has the dimension of
-`s`, has rmax ≤ L/2, so that it does not overlap its own image, and is disjoint from the
-others. `moves` must be the tuple the estimator is measured with. `distribution(ρ)` returns
-the matrix with its errors.
+dimensions; more throw an `ArgumentError`. Throws an `ArgumentError` unless every shell has the
+dimension of `s`, has rmax ≤ L/2, so that it does not overlap its own image, and is disjoint
+from the others. `regrowths` must be non-negative. `moves` must be the tuple the estimator is
+measured with. `distribution(ρ)` returns the matrix with its errors.
 """
 struct RegionDensityMatrix{R} <: GSectorEstimator
     worm::OpenClose
@@ -1777,6 +1780,7 @@ struct RegionDensityMatrix{R} <: GSectorEstimator
     L::Float64
     regions::R                     # Cells or Vector{Shell}
     scale::Vector{Float64}         # K: 1/√|A_k|, the normalisation of the indicator functions
+    ends::EndCandidates            # candidates of the head and tail for end regrowth
     matrix::HistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
 end
 
@@ -1789,17 +1793,19 @@ function default_cell_count(dim::Int)
     return nbins
 end
 
-RegionDensityMatrix(s::System, moves::Tuple) = RegionDensityMatrix(s, moves, Cells(default_cell_count(s.dim)))
-RegionDensityMatrix(s::System, moves::Tuple, regions::Cells) = region_density_matrix(s, moves, regions)
-RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}) = region_density_matrix(s, moves, collect(Shell, regions))
+RegionDensityMatrix(s::System, moves::Tuple; regrowths::Integer = 4) =
+    RegionDensityMatrix(s, moves, Cells(default_cell_count(s.dim)); regrowths)
+RegionDensityMatrix(s::System, moves::Tuple, regions::Cells; regrowths::Integer = 4) = region_density_matrix(s, moves, regions, regrowths)
+RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}; regrowths::Integer = 4) = region_density_matrix(s, moves, collect(Shell, regions), regrowths)
 
-function region_density_matrix(s::System, moves::Tuple, regions)
+function region_density_matrix(s::System, moves::Tuple, regions, regrowths::Integer)
+    0 <= regrowths <= typemax(Int) || throw(ArgumentError("regrowths must be between 0 and $(typemax(Int)), got $regrowths"))
     check_regions(regions, s)
     K = region_count(regions, s.dim)
     K * (K + 1) ÷ 2 <= MAX_POINTS ||
         throw(ArgumentError("$K regions make a matrix of $(K * (K + 1) ÷ 2) points, beyond the $MAX_POINTS a histogram holds"))
     scale = [1 / sqrt(region_volume(regions, k, s.dim, s.L)) for k in 1:K]
-    return RegionDensityMatrix(worm_move(moves), s.dim, s.L, regions, scale, HistogramAccumulator(K * (K + 1) ÷ 2))
+    return RegionDensityMatrix(worm_move(moves), s.dim, s.L, regions, scale, EndCandidates(s.dim, Int(regrowths)), HistogramAccumulator(K * (K + 1) ÷ 2))
 end
 
 region_count(c::Cells, dim::Int) = grid_points(c.nbins, dim)
@@ -1861,12 +1867,16 @@ function observe!(o::RegionDensityMatrix, s::System)
     if !worm_open(s)
         add_denominator!(o.matrix, 1, Float64(nparticles(s)))
     elseif worm_gap(s) == 1
-        h, t = worm_head(s), worm_tail(s)
-        k = region_of(o.regions, view(s.r, :, h.slice, :), h.particle, o.L)
-        l = region_of(o.regions, view(s.r, :, t.slice, :), t.particle, o.L)
-        if k > 0 && l > 0
-            weight = worm_sample_weight(o.worm, s) * o.scale[k] * o.scale[l]
-            add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? weight : weight / 2)
+        c = o.ends
+        n = regrow_ends!(c, s)
+        weight = worm_sample_weight(o.worm, s)
+        for i in 1:n, j in 1:n
+            k = region_of(o.regions, c.heads, i, o.L)
+            l = region_of(o.regions, c.tails, j, o.L)
+            if k > 0 && l > 0
+                pair_weight = weight * c.a[i] * c.b[j] * o.scale[k] * o.scale[l]
+                add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? pair_weight : pair_weight / 2)
+            end
         end
     end
     end_sample!(o.matrix)

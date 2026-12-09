@@ -57,6 +57,8 @@ end
     @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(38))
     @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(1371))
     @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(typemax(Int) ÷ 2))
+    @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(2); regrowths = -1)
+    @test_throws ArgumentError RegionDensityMatrix(s, moves, Cells(2); regrowths = BigInt(typemax(Int)) + 1)
     # shells of the wrong dimension, beyond the minimum-image cell, or overlapping
     @test_throws ArgumentError RegionDensityMatrix(s, moves, [Shell([0.0]; rmax = 1.0)])
     @test_throws ArgumentError RegionDensityMatrix(s, moves, [Shell([0.0, 0.0]; rmax = 1.6)])
