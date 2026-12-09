@@ -71,16 +71,17 @@ Considered and not adopted:
 - **Accepting g = 0 or an attractive g in one dimension** (-1/4 < γ < 0 is admissible). g = 0
   is a discontinuous limit (the even wave changes order from -1/2 to 1/2), and the attractive
   side needs a choice of self-adjoint extension; neither is needed for the test role.
-- **A virial pair term.** U + r·∇U/2 = 0 for 1/r², but the virial estimator of the package is
-  for primitive pair potentials; with an exact propagator it needs its own derivation, so
-  `has_virial` stays false.
+- **A generic virial for exact pair propagators.** Each propagator needs a derivation of the
+  scale derivative of its pair action. The inverse-square case is now derived and enabled in
+  ADR 0072; the other exact pair propagators still have no pair virial.
 
 ## Consequences
 
 - The partial waves ℓ ≤ 2 of the package's pair action, projected out by quadrature, reproduce
   the exact eigenvalues t^{2n + νℓ + 1} of the trapped relative chain to 10⁻¹⁰ in one, two and
   three dimensions, and to 10⁻¹⁴ on finer grids. Two trapped particles match the exact
-  finite-M energy and exchange in every dimension, and three Calogero particles the continuum.
+  finite-M energy and exchange in every dimension; the 2D virial estimator also matches the
+  exact finite-M energy (ADR 0072). Three Calogero particles match the continuum.
 - A pair link costs about 0.1 μs in one dimension and 1 to 12 μs in two and three (z from
   0.5 to 250), against 0.1 μs for the contact table. Pairs are not pruned: the interaction
   has no finite range.

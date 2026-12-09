@@ -67,8 +67,8 @@ function pair_action_derivative end
 """
     pair_virial(U::AbstractInteraction, rr) -> Float64
 
-U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. Implemented together with
-`has_virial(U) = true`.
+U(r) + r·∇U(r)/2 at |r|² = `rr` for a pair potential U. An exact propagator may also
+implement this when its pair virial is known. Implemented together with `has_virial(U) = true`.
 """
 function pair_virial end
 

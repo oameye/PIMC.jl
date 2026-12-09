@@ -21,6 +21,7 @@ const OBSERVABLE_CASES = (
     (scenario = "VirialEnergy", workload = :pair_N2_M10, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "VirialEnergy", workload = :takahashi_trap_N2_M8, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "VirialEnergy", workload = :takahashi_pair_N3_M8, pick = o -> o isa VirialEnergy, worm = false),
+    (scenario = "VirialEnergy", workload = :inverse_square_N3_M8, pick = o -> o isa VirialEnergy, worm = false),
     (scenario = "Density", workload = :lattice_N16_M100, pick = o -> o isa Density, worm = false),
     (scenario = "Density", workload = :takahashi_lattice_N16_M25, pick = o -> o isa Density, worm = false),
     (scenario = "Density", workload = :takahashi_pair_N3_M8, pick = o -> o isa Density, worm = false),

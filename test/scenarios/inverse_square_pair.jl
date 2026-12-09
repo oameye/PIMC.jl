@@ -1,9 +1,9 @@
 # Two particles with the inverse-square interaction g/r² in a harmonic trap, in one, two and
-# three dimensions, against the exact finite-M result of the sampled weight: the exact
-# relative propagator with the primitive trap action has the relative spectrum t^{2n + νℓ + 1}
-# per partial wave (`trapped_inverse_square_pair` in test/helpers/inverse_square.jl), so the
-# comparison has no time-step error. In one dimension, three Calogero particles against the
-# continuum spectrum, where the pair product and the trap carry a time-step error.
+# three dimensions. The exact finite-M energy, virial energy and exchange follow from the
+# relative spectrum t^{2n + νℓ + 1} per partial wave (`trapped_inverse_square_pair` in
+# test/helpers/inverse_square.jl), so the comparison has no time-step error. In one dimension,
+# three Calogero particles are checked against the continuum spectrum, where the pair product
+# and the trap carry a time-step error.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -46,6 +46,15 @@ end
     @info "inverse-square pair, d = 2, worm moves" ref E C
     @test agrees(E, ref.energy)
     @test agrees(C, ref.exchange)
+end
+
+@testset "inverse-square pair virial energy in two dimensions" begin
+    ref = trapped_inverse_square_pair(1.0, β, M, 2; bosons = true)
+    s = System(HarmonicTrap(1.0), InverseSquareInteraction(1.0); N = 2, M, β, L = 13.0, λ, dim = 2, seed = 66, initial_extent = 1.0)
+    E, V = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 1_000_000)
+    @info "inverse-square pair virial energy" exact = ref.energy thermodynamic = estimate(E) virial = estimate(V)
+    @test agrees(estimate(E), ref.energy)
+    @test agrees(estimate(V), ref.energy)
 end
 
 # Three Calogero particles, α = 2, in the trap: E = ω(N/2 + α N(N - 1)/2) plus the excitations

@@ -240,8 +240,8 @@ function calogero_N4_M16(; seed::Integer = 1234)
 end
 
 function inverse_square_N3_M8(; seed::Integer = 1234)
-    s = System(HarmonicTrap(1.0), InverseSquareInteraction(1.0); N = 3, M = 8, β = 1.0, L = 12.0, λ = 0.5, dim = 3, seed, initial_extent = 1.5)
-    return s, (Displace(0.5), Reshape(4), Permute(4)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    s = System(HarmonicTrap(1.0), InverseSquareInteraction(1.0); N = 3, M = 8, β = 1.0, L = 13.0, λ = 0.5, dim = 3, seed, initial_extent = 1.5)
+    return s, (Displace(0.5), Reshape(4), Permute(4)), (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # Helium in three dimensions, in kelvin and ångström, with the pair action of the Aziz
