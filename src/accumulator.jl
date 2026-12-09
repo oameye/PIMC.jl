@@ -309,16 +309,55 @@ function estimate(acc::HistogramAccumulator)
         b == 0 && continue
         R = sum(view(A, i, :)) / b
         mean[i] = R
-        # zₗ = Aᵢₗ - R Bᵢₗ sum to zero over all blocks by the definition of R; a block of
-        # length f has variance f times that of a complete one
-        v = 0.0
-        for l in 1:k
-            v += (A[i, l] - R * B[j, l])^2
-        end
-        f > 0 && (v += (A[i, k + 1] - R * B[j, k + 1])^2 / f)
+        v = block_products(A, B, k, f, (i, j, R), (i, j, R))
         error[i] = sqrt((k + f) * v / (observations - 1)) / abs(b)
     end
     return (; mean, error)
+end
+
+# Σₗ zₗ z′ₗ over the blocks, with zₗ = Aᵢₗ - R Bⱼₗ the residual of point i, its denominator
+# row j and ratio R, and z′ that of the second point. The zₗ sum to zero over all blocks by the
+# definition of R; the block being filled, a fraction f of a block, has f times the variance.
+function block_products(A::Matrix{Float64}, B::Matrix{Float64}, k::Int, f::Float64, (i, j, R), (i′, j′, R′))
+    v = 0.0
+    for l in 1:k
+        v += (A[i, l] - R * B[j, l]) * (A[i′, l] - R′ * B[j′, l])
+    end
+    f > 0 && (v += (A[i, k + 1] - R * B[j, k + 1]) * (A[i′, k + 1] - R′ * B[j′, k + 1]) / f)
+    return v
+end
+
+"""
+    covariance(acc::HistogramAccumulator; points)
+
+Batch-means covariance matrix of the selected histogram points, in the order of `points`.
+Each entry is the covariance of the corresponding ratio estimates, including shared or
+pointwise denominator fluctuations. Select only the points needed: the result is a dense
+matrix and its storage grows quadratically with their number. Point indices are checked by
+the accumulator's arrays.
+"""
+function covariance(acc::HistogramAccumulator; points)
+    n = length(acc)
+    n > 1 || throw(ArgumentError("need at least two samples, have $n"))
+    A, B, k = acc.numerators, acc.denominators, acc.complete
+    shared = size(B, 1) == 1
+    shared && sum(view(B, 1, :)) == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
+    f = acc.filling / acc.block_length
+    observations = f > 0 ? k + 1 : k
+    # (point, denominator row, ratio) and the denominator sum of each selected point
+    terms = map(points) do i
+        checkbounds(A, i, 1)
+        j = shared ? 1 : i
+        b = sum(view(B, j, :))
+        (i, j, b == 0 ? 0.0 : sum(view(A, i, :)) / b), b
+    end
+    C = zeros(length(terms), length(terms))
+    for q in eachindex(terms), p in 1:q
+        (x, b), (x′, b′) = terms[p], terms[q]
+        (b == 0 || b′ == 0) && continue
+        C[p, q] = C[q, p] = (k + f) * block_products(A, B, k, f, x, x′) / (observations - 1) / (b * b′)
+    end
+    return C
 end
 
 """

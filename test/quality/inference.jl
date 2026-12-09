@@ -26,5 +26,9 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
             @test_opt target_modules = (PIMC,) estimate(m)
             @test_call target_modules = (PIMC,) estimate(m)
         end
+        if hasmethod(covariance, Tuple{typeof(m)})
+            @test_opt target_modules = (PIMC,) covariance(m; points = 1:2)
+            @test_call target_modules = (PIMC,) covariance(m; points = 1:2)
+        end
     end
 end
