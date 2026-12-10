@@ -33,9 +33,15 @@ The cache is empty without coupled forces.
   `load_forces!` remains the canonical recomputation for a stale slice, including the first
   load.
 - **The invariant** is that a non-stale slice holds the forces and sum of its stored
-  configuration, within the rounding accumulated by incremental updates. The sum and
-  components are checked at relative tolerance 10⁻¹² and absolute tolerance 2·10⁻¹⁴.
-  `check_invariants` compares every non-stale slice with a recomputation.
+  configuration, within the rounding accumulated by incremental updates. That rounding is a
+  multiple of the machine epsilon of the terms that are added and taken away, not of the
+  total, which can be small where large pair terms cancel. `check_invariants` compares every
+  non-stale slice with a recomputation, each component within 10⁻¹² of the largest sum of the
+  magnitudes of the terms of one bead's force on that slice, and the sum within the matching
+  bound. It also checks that no proposal is left staged and that the columns of unused
+  particle slots are zero. `test/moves/force_cache.jl` runs it after every step of `Permute`
+  and of the grand-canonical worm with a pair gradient that depends on the separation, so a
+  remap left out is found at the step that made it.
 - **The proposal.** `load_forces!` copies the cached forces of a slice into `work.forces`, and
   `move_bead!` puts a bead at a new position, present or absent, updates `work.forces` in O(N)
   pair gradients and returns the change of Σ|F|². The functions `force_change_placed`,

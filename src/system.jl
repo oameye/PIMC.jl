@@ -51,8 +51,9 @@ struct ForceCache
     proposed::Vector{Bool}             # M, or empty: slices with a candidate
 end
 
+# Rounding allowed in a committed force, relative to the largest sum of the magnitudes of the
+# terms that make up one bead's force on its slice (`force_term_scale`).
 const FORCE_CACHE_RTOL = 1.0e-12
-const FORCE_CACHE_ATOL = 2.0e-14
 
 ForceCache(dim::Int, M::Int, N::Int, coupled::Bool) =
     coupled ?
@@ -566,7 +567,9 @@ function propose_forces!(s::System, j::Int)
     c, F, present = s.force_cache, s.work.forces, s.work.present
     n = trial_particles(s)
     total = 0.0
-    # bounds: j ∈ 1:M, p ∈ 1:capacity, d ∈ 1:dim, and all buffers have System shapes
+    checkbounds(c.proposal_forces, :, j, :)
+    # bounds: j by the check above; p ∈ 1:capacity, d ∈ 1:dim, and work.forces and
+    # work.present are dim × capacity and capacity by the System shape invariant
     @inbounds for p in 1:capacity(s), d in 1:s.dim
         is_present = p <= n && present[p]
         f = is_present ? F[d, p] : 0.0
@@ -608,7 +611,9 @@ unchanged by relabelling.
 function exchange_force_columns!(s::System, j::Int, p::Int, q::Int)
     coupled_forces(s) || return nothing
     c = s.force_cache
-    # bounds: j ∈ 1:M and p,q ∈ 1:capacity by the mutators that call this function
+    checkbounds(c.forces, :, j, p)
+    checkbounds(c.forces, :, j, q)
+    # bounds: the checks above, and proposal_forces has the shape of forces by the constructor
     @inbounds for d in 1:s.dim
         c.forces[d, j, p], c.forces[d, j, q] = c.forces[d, j, q], c.forces[d, j, p]
         if c.proposed[j]
@@ -623,7 +628,9 @@ function exchange_proposal_force_columns!(s::System, j::Int, p::Int, q::Int)
     coupled_forces(s) || return nothing
     c = s.force_cache
     c.proposed[j] || return nothing
-    # bounds: j ∈ 1:M and p,q ∈ 1:capacity by the mutators that call this function
+    checkbounds(c.proposal_forces, :, j, p)
+    checkbounds(c.proposal_forces, :, j, q)
+    # bounds: the checks above
     @inbounds for d in 1:s.dim
         c.proposal_forces[d, j, p], c.proposal_forces[d, j, q] =
             c.proposal_forces[d, j, q], c.proposal_forces[d, j, p]
@@ -1305,13 +1312,38 @@ function excise_worldline!(s::System, a::Int, σ::Int)
 end
 
 """
+Largest sum, over the present beads of the trial slice, of the magnitudes of the terms of one
+bead's total force: the trap gradient and each pair gradient times its separation. The rounding
+of a force updated term by term is a multiple of the machine epsilon of this scale, whatever the
+size of the total.
+"""
+function force_term_scale(s::System)
+    x, present, g = s.work.trial, s.work.present, s.work.gradient
+    n = trial_particles(s)
+    scale = 0.0
+    for p in 1:n
+        present[p] || continue
+        potential_and_gradient!(g, s.potential, view(x, :, p))
+        magnitude = sqrt(sum(abs2, g))
+        for q in 1:n
+            (q == p || !present[q]) && continue
+            rr = sum(d -> min_image(x[d, p] - x[d, q], s.L)^2, 1:s.dim)
+            magnitude += abs(pair_gradient(s.interaction, rr)) * sqrt(rr)
+        end
+        scale = max(scale, magnitude)
+    end
+    return scale
+end
+
+"""
     check_invariants(s::System) -> true
 
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead equals its
 recomputed value bit for bit, the cached forces of every slice not marked stale agree with
-a recomputation within roundoff, so does the cached pair action of every pair of present links,
+a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
+of unused particle slots are zero, so does the cached pair action of every pair of present links,
 a pair with an absent link holds zero,
 the worldline bounds used for pair pruning are exact, and a
 worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
@@ -1335,16 +1367,19 @@ function check_invariants(s::System)
     end
     if coupled_forces(s)
         c = s.force_cache
+        any(c.proposed) && error("a force proposal was left staged")
         for j in 1:s.M
+            for p in (nparticles(s) + 1):capacity(s), d in 1:s.dim
+                c.forces[d, j, p] === 0.0 || error("cached force of the unused particle slot $p on slice $j is not zero")
+            end
             c.stale[j] && continue
             load_slice!(s, j)
-            isapprox(c.sums[j], trial_force_sum(s); rtol = FORCE_CACHE_RTOL, atol = FORCE_CACHE_ATOL) ||
+            total = trial_force_sum(s)
+            tolerance = FORCE_CACHE_RTOL * force_term_scale(s)
+            abs(c.sums[j] - total) <= 2 * sqrt(nparticles(s) * max(total, c.sums[j])) * tolerance ||
                 error("cached force sum of slice $j is stale")
             for p in 1:nparticles(s), d in 1:s.dim
-                isapprox(
-                    c.forces[d, j, p], s.work.present[p] ? s.work.forces[d, p] : 0.0;
-                    rtol = FORCE_CACHE_RTOL, atol = FORCE_CACHE_ATOL,
-                ) ||
+                abs(c.forces[d, j, p] - (s.work.present[p] ? s.work.forces[d, p] : 0.0)) <= tolerance ||
                     error("cached force on bead $j of particle $p is stale")
             end
         end
