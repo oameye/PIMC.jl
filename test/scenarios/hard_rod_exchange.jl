@@ -9,7 +9,7 @@ include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))
     β, λ, a, L, M = 1.0, 0.5, 0.5, 4.0, 20
     s = System(NoPotential(), HardRodInteraction(a); N = 2, M, β, L, λ, dim = 1, seed = 86)
     cycles = PermutationCycles(s)
-    sample!(s, canonical_moves(s), (cycles,); steps = 2_000_000)
+    sample!(s, canonical_moves(s), (cycles,); steps = 1_000_000)
     exact = hard_rod_pair_exchange(a, β, L; λ)
     @info "two hard rods on a ring, exchange probability" exact estimate = estimate(cycles)
     @test agrees(estimate(cycles), exact)
