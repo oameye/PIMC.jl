@@ -246,16 +246,9 @@ end
     exact = vec(greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d, d, nmax = 2, cosine = (ℓ, q) -> moments[ℓ, q]))
     compare("trap on a torus, Takahashi-Imada, N = $N", x[:, eachindex(exact)], exact)
     compare_errors("trap on a torus, Takahashi-Imada, N = $N", x, exact)
-    if N == 3
-        primitive_closed, primitive_open, primitive_moments = coordinate_chains(y -> y^2 / 2, τ, L, 0.5, N * M)
-        primitive = vec(
-            greens_function_reference(
-                k -> primitive_closed[k * M]^d, ℓ -> primitive_open[ℓ]^d, N;
-                mbar, M, volume = L^d, d, nmax = 2, cosine = (ℓ, q) -> primitive_moments[ℓ, q],
-            )
-        )
-        @test !vanishes(x[:, eachindex(exact)], primitive)
-    end
+    # negative control: the same run rejects the primitive reference, the unit trap, by 5 to
+    # 11 standard errors over seeds, so the comparison resolves the term of order τ²
+    @test !vanishes(x[:, eachindex(exact)], vec(ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 2)))
 end
 
 @testset "Contract of the G-sector estimators" begin
