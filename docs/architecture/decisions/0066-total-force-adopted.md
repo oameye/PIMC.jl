@@ -74,7 +74,7 @@ of main.
   gradients per changed bead and is the step to take if the cost below becomes the limit. It
   repeats the machinery of the pair cache (0017) in every move, with a trial layer, a commit
   and the exchange of rows by `Permute`, `Swap` and the splices of the grand-canonical
-  worm. Follow-up in #145.
+  worm. Measured and rejected in 0070.
 - **A cache of the forces or of the sum per slice.** A sum that is updated term by term does
   not stay equal, bit for bit, to the sum recomputed from the positions, so either
   `check_invariants` takes a tolerance, or every accepted move recomputes the sums of its

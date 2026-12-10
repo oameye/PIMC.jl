@@ -12,7 +12,7 @@ using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, link_geometry, interaction_range, has_virial, is_exact_propagator,
+using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
     pair_potential, core_radius
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
@@ -169,6 +169,7 @@ for (specified, dim, U) in specified_cases
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_virial(U) && pair_virial(U, 0.5)
     has_gradient(U) && pair_gradient(U, 0.5)
+    has_hessian(U) && pair_hessian(U, 0.5)
     interaction_range(U), is_exact_propagator(U)
     link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)
     link_geometry(U, [0.1, 0.0], [0.4, 0.0], [0.0, 0.0], [-0.3, 0.0], zeros(2), 1.0)   # moving apart past the antipode

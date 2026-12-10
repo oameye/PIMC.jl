@@ -63,7 +63,7 @@ The cache is empty without coupled forces.
 ## Not adopted
 
 - **A cache of the pair gradients (dim × N × N × M)** of 0066: it still stands, for the same
-  reasons.
+  reasons, and 0070 measured it.
 - **Eager recomputation in the mutators.** A move that writes a slice twice or a whole
   worldline would recompute it each time; the proposal layer commits its final candidate once.
 
