@@ -5,7 +5,6 @@
 # are large, so that the two actions differ by many standard errors.
 using PIMC, Test
 using PIMC: potential, virial, potential_and_gradient!, hessian!
-using SpecialFunctions: erf
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -55,6 +54,7 @@ end
     if N == 2
         @info "Takahashi-Imada, pair distance at the shifted beads" exact = ti_pair_r2(β, M, 2; κ = 0.0, bosons = true) sampled = estimate(G)
         @test agrees(estimate(G), ti_pair_r2(β, M, 2; κ = 0.0, bosons = true))
+        @test !agrees(estimate(G), exact_pair_r2(β, M, 2; κ = 0.0, bosons = true))
     end
 end
 
@@ -128,32 +128,56 @@ end
     @test !agrees(estimate(Ev), wrong)
 end
 
-@testset "Density at the shifted beads, one particle in the trap" begin
-    # Under the action the beads are Gaussian with the variance of the trap of frequency √a,
-    # a = 1 + τ²/12, and the shifted bead a·x has a² times that variance. The plain bead
-    # density (variance without a²) lies far off.
-    β, M, L, nbins = 2.0, 4, 12.0, 24
+function ti_boson_observable_references(V, L, λ, τ, M, k; n, nbins)
+    x, T, _, P = transfer_operators(p -> bead_terms(TakahashiImada(), V, p, τ, λ), L, λ, τ, M; n, dim = 1)
+    P = P * T
+    P2 = P * P
+    Z = sum(P[i, i] for i in axes(P, 1))^2 + sum(P2[i, i] for i in axes(P2, 1))
+    Δ = L / nbins
+    function observables(scale)
+        positions = mod.(scale .* x .+ L / 2, L) .- L / 2
+        density, r2 = zeros(nbins), 0.0
+        # The equal-time two-boson weight is P(x, x)P(y, y) + P(x, y)².
+        for i in eachindex(x), j in eachindex(x)
+            probability = (P[i, i] * P[j, j] + P[i, j]^2) / Z
+            bi = clamp(floor(Int, (positions[i] + L / 2) / Δ) + 1, 1, nbins)
+            bj = clamp(floor(Int, (positions[j] + L / 2) / Δ) + 1, 1, nbins)
+            density[bi] += probability / Δ
+            density[bj] += probability / Δ
+            d = mod(positions[i] - positions[j] + L / 2, L) - L / 2
+            r2 += probability * d^2
+        end
+        return density, r2
+    end
+    shifted_scale = 1 + τ^2 * λ * k / 6
+    return observables(shifted_scale), observables(1.0)
+end
+
+@testset "Shifted density and pair distance with coarse Takahashi-Imada links" begin
+    β, M, L, λ, k, nbins = 16.0, 8, 3.4, 0.5, 40.0, 24
     τ = β / M
-    a = ti_scale(τ)
-    σ² = a^2 * mode_x2(periodic(M), τ, sqrt(a), M, 1.0)
-    edges = range(-L / 2, L / 2; length = nbins + 1)
-    profile(v) = [(erf(edges[i + 1] / sqrt(2v)) - erf(edges[i] / sqrt(2v))) / (2 * step(edges)) for i in 1:nbins]
-    s = System(HarmonicTrap(1.0); N = 1, M, β, L, dim = 1, action = TakahashiImada(), seed = 60)
+    shifted, unshifted = ti_boson_observable_references(HarmonicTrap(k), L, λ, τ, M, k; n = 1032, nbins)
+    s = System(HarmonicTrap(k); N = 2, M, β, L, λ, dim = 1, action = TakahashiImada(), seed = 60)
     moves = canonical_moves(s)
+    G = PairDistance(s)
     thermalise!(s, moves; steps = 20_000)
     batches = map(1:20) do _
         d = Density(s; nbins)
-        measure!(s, moves, (d,); steps = 100_000)
+        measure!(s, moves, (d, G); steps = 25_000)
         distribution(d).mean
     end
     mean = sum(batches) / length(batches)
     error = sqrt.(sum(b -> (b .- mean) .^ 2, batches) / (length(batches) * (length(batches) - 1)))
-    resolved = findall(>(0.01), profile(σ²))
-    χ²(v) = sum(abs2, (mean[resolved] .- profile(v)[resolved]) ./ error[resolved])
+    resolved = findall(>(0.01), shifted[1])
+    χ²(profile) = sum(abs2, (mean[resolved] .- profile[resolved]) ./ error[resolved])
     dof = length(resolved)
-    @info "Density at the shifted beads" dof χ² = χ²(σ²) χ²_plain = χ²(σ² / a^2)
-    @test χ²(σ²) < dof + 4 * sqrt(2dof)
-    @test χ²(σ² / a^2) > dof + 8 * sqrt(2dof)
+    image_probability = inv(1 + 2sum(exp(-n^2 * L^2 / (4λ * τ)) for n in 1:4))
+    @info "Takahashi-Imada shifted observables with coarse links" dof image_probability max_density_error = maximum(error[resolved]) density_chi2 = χ²(shifted[1]) plain_density_chi2 = χ²(unshifted[1]) pair_distance = estimate(G) exact_pair_distance = shifted[2] plain_pair_distance = unshifted[2]
+    @test image_probability < 0.92
+    @test χ²(shifted[1]) < dof + 4 * sqrt(2dof)
+    @test χ²(unshifted[1]) > dof + 8 * sqrt(2dof)
+    @test agrees(estimate(G), shifted[2])
+    @test !agrees(estimate(G), unshifted[2])
 end
 
 @testset "Contact pair in the trap: the coupling to the trap is corrected" begin
