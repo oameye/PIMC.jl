@@ -16,3 +16,15 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
     @info "rotating trap, $name" exact sampled = estimate(F) deviation = (estimate(F).mean - exact) / estimate(F).error
     @test agrees(estimate(F), exact)
 end
+
+@testset "Rotating distinguishable pair with harmonic interaction" begin
+    β, M, κ = 2.0, 8, 2.0
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = 2, seed = 54)
+    moves = (Displace(1.0), Reshape(4))
+    (F,) = sample!(s, moves, (RotationalSuperfluidFraction(s),); thermalisation = 50_000, steps = 300_000)
+    exact, _, _ = trapped_pair_rotation(β, M, κ)
+    ideal, _, _ = trapped_bosons_rotation(β, M, 2, 1)
+    @info "rotating harmonic pair" exact ideal sampled = estimate(F) deviation = (estimate(F).mean - exact) / estimate(F).error
+    @test agrees(estimate(F), exact)
+    @test !agrees(estimate(F), ideal)
+end
