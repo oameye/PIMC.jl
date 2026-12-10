@@ -12,7 +12,7 @@ The contact propagator locates the table cell once (`table_cell`) and interpolat
 
 ## Measured
 
-Alternating base and candidate processes, BenchmarkTools minimum, Julia 1.13.4, one thread, contact workload: the energy sample 20.5 to 20.8 µs → 16.7 µs, `pair_action_derivative` 26 → 20 ns, `pair_action` unchanged at 22.5 ns, 1000 steps with observables 9.5 to 9.9 ms → 9.2 to 9.3 ms.
+Alternating base and candidate processes, BenchmarkTools minimum, Julia 1.13.4, one thread, contact workload: the energy sample 20.5 to 20.8 µs → 16.7 µs, `pair_action_derivative` 26 → 20 ns, `pair_action` unchanged at 22.5 ns, 1000 steps with observables 9.5 to 9.9 ms → 9.2 to 9.3 ms. A repeat on a second machine (Ryzen 5 5600X) reproduced the energy sample, 20.1 → 16.8 µs, but 1000 measured steps changed by −2 % on `contact_N8_M20` and +0.3 % on `worm_contact_N4_M12`. The decision rests on the faster energy sample, not on an end-to-end speed-up.
 
 ## Not adopted
 
