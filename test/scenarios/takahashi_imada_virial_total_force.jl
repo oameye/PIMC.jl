@@ -13,7 +13,8 @@ const β, M, κ = 4.0, 4, 2.0
 build(N, seed) = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, M, β, L = 200.0, action = TakahashiImada(), seed, initial_extent = 2.0)
 
 # Both estimators have the same expectation. They are measured on one chain, so their
-# difference is compared with the errors added in quadrature, which overstates it.
+# difference is compared with the errors added in quadrature, which overstates its error only
+# when the two are positively correlated. The comparisons with the exact energy do not rely on it.
 function compare(E, Ev, exact, label)
     @info "total force, virial energy, $label" exact thermodynamic = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact)
