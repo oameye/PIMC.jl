@@ -71,9 +71,9 @@ Considered and not adopted:
 - **Accepting g = 0 or an attractive g in one dimension** (-1/4 < γ < 0 is admissible). g = 0
   is a discontinuous limit (the even wave changes order from -1/2 to 1/2), and the attractive
   side needs a choice of self-adjoint extension; neither is needed for the test role.
-- **A generic virial for exact pair propagators.** Each propagator needs a derivation of the
-  scale derivative of its pair action. The inverse-square case is now derived and enabled in
-  ADR 0072; the other exact pair propagators still have no pair virial.
+- **A virial pair term from U + r·∇U/2.** The virial estimator of a primitive pair potential
+  does not apply to an exact propagator. Its link virial is derived in ADR 0072 and provided
+  through the link hook of ADR 0073.
 
 ## Consequences
 

@@ -8,8 +8,8 @@ Status: accepted
 is the slice-local `U + r·∇U/2` of a primitive pair potential. An exact pair propagator
 contributes to the sampled action through both endpoints of a link, so its virial depends on
 `rr`, `rr′`, `dd` and `τ`. The type of the interaction alone does not say whether it has a
-virial: a prepared specification may become an exact propagator, and an exact propagator such
-as the inverse-square interaction may intentionally have no virial estimator.
+virial: a prepared specification may become an exact propagator, and an exact propagator has
+a virial estimator only once its link derivative is derived.
 
 ## Decision
 
@@ -25,15 +25,15 @@ The exact link contribution is
 
 where `u` is the logarithm of the relative propagator divided by the free relative
 propagator. Lieb-Liniger and finite-length hard-rod propagators implement this derivative
-analytically. Exactness alone does not opt an interaction into this hook; the inverse-square
-propagator's slice-local hook remains separate.
+analytically, and the inverse-square propagator returns zero (ADR 0072). Exactness alone does
+not opt an interaction into this hook.
 
 ## Considered and not adopted
 
 - **Overload `pair_virial` with link arguments.** This would give one name two physical
   meanings and make primitive and exact interactions share a misleading contract.
 - **Infer support from `is_exact_propagator`.** Exactness does not imply a supplied estimator,
-  and this would enable the inverse-square case without a derived contribution.
+  and this would enable a propagator without a derived contribution.
 - **Use a finite difference in `VirialEnergy`.** It would add multiple propagator evaluations
   to each measurement and introduce a step-size error. Each exact interaction can derive its
   scaling derivative from its own action.

@@ -77,7 +77,11 @@ end
 
 is_exact_propagator(::InverseSquarePropagator) = true
 has_virial(::InverseSquarePropagator) = true
-pair_virial(::InverseSquarePropagator, rr) = 0.0
+has_pair_action_virial(::InverseSquarePropagator) = true
+# g/r² is homogeneous of degree -2: a dilation of the link endpoints by a leaves the action a
+# function of τ/a², so the scaling and the τ derivative cancel and the link virial vanishes
+# (ADR 0072).
+pair_action_virial(::InverseSquarePropagator, rr, rr′, dd, τ, λ) = 0.0
 
 # Chebyshev coefficients of 1/Γ(1 + x) on [0, 1] in t = 2x - 1, the first one halved,
 # computed in 512-bit arithmetic; the omitted terms are below 10⁻¹⁹.

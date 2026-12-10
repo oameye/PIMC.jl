@@ -2633,9 +2633,9 @@ I′_ν = I_{ν+1} + (ν/z) I_ν, ∂_z[(z/2)^{-μ} e^{z(1 - c)} Ĩ_ν] = (z/2)^
 **Virial.** Under a uniform spatial scaling of both relative-link endpoints by a, c is fixed
 and z scales as a². Thus ∂_{ln a}u = 2z∂_z u = -2τ∂_τu. In the virial estimator the exact
 pair-link contribution is -∂_τu - (∂_{ln a}u)/(2τ), so it vanishes. This agrees with the
-homogeneous-potential virial U + r·∇U/2 = 0 for U = g/r². `VirialEnergy` therefore uses only
-the external-potential term for this interaction, with the usual periodic-image correction
-for the free links.
+homogeneous-potential virial U + r·∇U/2 = 0 for U = g/r². `pair_action_virial` of the
+propagator is therefore zero, and `VirialEnergy` keeps the external-potential term and the
+usual periodic-image correction for the free links.
 
 **Summation.** No closed form exists in two and three dimensions: the orders νℓ are not
 equally spaced, so neither a recurrence in ℓ nor a generating function sums them. The sum is

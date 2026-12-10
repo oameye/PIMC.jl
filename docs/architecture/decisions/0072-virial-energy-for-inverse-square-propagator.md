@@ -4,17 +4,16 @@ Status: accepted
 
 ## Context
 
-`VirialEnergy` requires each interaction to provide the bead-local quantity
-U(r) + r·∇U(r)/2. Exact pair propagators instead contribute a link action
-u(r, r′; τ) = ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)]. A generic virial implementation for them would
-need the scaling derivative of that link action. The inverse-square interaction is
-homogeneous of degree -2, so its physical pair virial vanishes, but the pair-action identity
-must show that this remains the correct estimator contribution at finite τ.
+An exact pair propagator contributes a link action u(r, r′; τ) = ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)],
+and its contribution to `VirialEnergy` is the link virial of ADR 0073,
+-∂_τu - (∂_{ln a}u)/(2τ), with a a uniform scale of both endpoints. The inverse-square
+interaction is homogeneous of degree -2, so its physical pair virial vanishes, but the
+pair-action identity must show that this remains the correct link virial at finite τ.
 
 ## Decision
 
-For `InverseSquarePropagator`, declare `has_virial = true` and return zero from `pair_virial`.
-Under a uniform scaling of both relative-link endpoints by a, the angle c is fixed and
+`InverseSquarePropagator` implements the link hook of ADR 0073: `has_virial` and
+`has_pair_action_virial` are true and `pair_action_virial` returns zero. Under a uniform scaling of both relative-link endpoints by a, the angle c is fixed and
 z = |r||r′|/(2σ) scales as a². Hence
 
     ∂_{ln a} u = 2z ∂_z u = -2τ ∂_τ u.
@@ -29,9 +28,11 @@ against the exact finite-M spectrum.
 
 ## Not adopted
 
-- A generic exact-propagator virial interface. The scale derivative depends on the propagator
-  and is not determined by the existing time derivative alone. Other exact propagators remain
-  unavailable to `VirialEnergy` until their own pair-link derivations are made.
+- `pair_virial(U, rr) = 0`. The value agrees, but `pair_virial` is the bead quantity
+  U + r·∇U/2 of a primitive pair potential, and the interface test checks it against the
+  potential read from the link action at r = r′, which an exact propagator does not obey.
+  The link hook keeps one meaning per name (ADR 0073), and its interface test checks the zero
+  against a finite difference of the action under endpoint scaling.
 - Numerical differentiation of the pair action under coordinate scaling. It adds hot-path
   evaluations and a step-size error to an estimator whose physical virial is known exactly.
 
