@@ -65,3 +65,21 @@ function hard_rod_pair(a, β, L; λ = 0.5)
     end
     return (; Z, energy = S / Z)
 end
+
+"""Exact probability of a two-hard-rod exchange on a ring, from the boson and fermion traces."""
+function hard_rod_pair_exchange(a, β, L; λ = 0.5)
+    Emax = 46 / β
+    bosons, fermions = 0.0, 0.0
+    jmax = ceil(Int, sqrt(Emax / (2λ)) * (L - 2a) / π) + 1
+    nmax = ceil(Int, sqrt(2Emax / λ) * L / (2π)) + 1
+    for j in 1:jmax, n in (-nmax):nmax
+        q, K = π * j / (L - 2a), 2π * n / L
+        weight = exp(-β * λ * (K^2 / 2 + 2q^2))
+        if isodd(n + j + 1)
+            fermions += weight
+        else
+            bosons += weight
+        end
+    end
+    return (bosons - fermions) / (bosons + fermions)
+end
