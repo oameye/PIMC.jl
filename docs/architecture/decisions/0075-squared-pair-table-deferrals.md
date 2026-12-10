@@ -1,4 +1,4 @@
-# 0070. Keep the squared pair-table accuracy limits explicit
+# 0075. Keep the squared pair-table accuracy limits explicit
 
 **Status:** Accepted
 
