@@ -91,9 +91,9 @@ function coordinate_chains(V, τ, L, λ, links; n = 240, images = 6, harmonics =
     return closed, open, cosine
 end
 
-# Unit trap with λ = 1/2 in a periodic box of side L: the potential acts on the wrapped
-# coordinate, V = x²/2 on [-L/2, L/2).
-ring_trap_chains(τ, L, links; kwargs...) = coordinate_chains(x -> x^2 / 2, τ, L, 0.5, links; kwargs...)
+# Trap of stiffness a, by default the unit trap, with λ = 1/2 in a periodic box of side L: the
+# potential acts on the wrapped coordinate, V = a x²/2 on [-L/2, L/2).
+ring_trap_chains(τ, L, links; stiffness = 1.0, kwargs...) = coordinate_chains(x -> stiffness * x^2 / 2, τ, L, 0.5, links; kwargs...)
 
 function ring_trap_sector_probability(β, M, L, d, N; n = 240, kwargs...)
     τ = β / M
@@ -208,9 +208,9 @@ function greens_function_reference(
     return [sum(W[g, k] * sum(moment(n, k * M - g) for n in row) / length(row) for k in 1:N) / volume for row in rows, g in 1:mbar]
 end
 
-"""Green's function of the unit trap on the torus at the shells of |n| ≤ `nmax` and the gaps 1..`mbar`, as `greens_function_reference`."""
-function ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 0, n = 240)
-    closed, open, moments = ring_trap_chains(β / M, L, N * M; n, harmonics = max(nmax, 1))
+"""Green's function of the trap `stiffness` x²/2 on the torus at the shells of |n| ≤ `nmax` and the gaps 1..`mbar`, as `greens_function_reference`."""
+function ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 0, n = 240, stiffness = 1.0)
+    closed, open, moments = ring_trap_chains(β / M, L, N * M; n, harmonics = max(nmax, 1), stiffness)
     return greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d, d, nmax, cosine = (ℓ, q) -> moments[ℓ, q])
 end
 
