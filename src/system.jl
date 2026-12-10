@@ -546,7 +546,8 @@ function load_forces!(s::System, j::Int)
         # c.forces is dim × M × capacity by the constructor; work.forces and work.present are
         # dim × capacity and capacity
         @inbounds for p in 1:n, d in 1:s.dim
-            c.forces[d, j, p] = present[p] ? F[d, p] : 0.0
+            present[p] || (F[d, p] = 0.0)
+            c.forces[d, j, p] = F[d, p]
         end
         c.sums[j] = total
         c.stale[j] = false
