@@ -2,15 +2,16 @@ version: 2
 enable-beta-ecosystems: true
 updates:
   - package-ecosystem: "julia"
+    # The root workspace covers test, test/quality, examples and benchmark.
     directories:
       - "/"
-      - "/test"
-      - "/test/quality"
-      - "/benchmark"
-      - "/examples"
       - "/examples/trim"
     schedule:
       interval: "weekly"
+    groups:
+      julia:
+        patterns:
+          - "*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
