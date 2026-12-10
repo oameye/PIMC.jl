@@ -16,6 +16,9 @@ endif
 # Tool versions, as Pkg version specifiers (a major, or major.minor below 1.0).
 RUNIC_VERSION ?= 1
 TRIMTRACE_VERSION ?= 1
+# TrimTrace develops this checkout into its environment, so each checkout keeps its own:
+# parallel worktrees sharing one would trace each other's package.
+TRIMTRACE_ENV ?= build/trimtrace-env
 JULIAC_VERSION ?= 0.3
 
 .PHONY: test test-serial quality gates trim trim-exe benchmark format deps update help
@@ -42,8 +45,8 @@ gates: ## Print the gate list as a JSON array (the CI matrix reads it)
 
 trim: ## Record the public calls of test/trim/public_calls.jl and compile them with --trim=safe (TrimTrace)
 	$(JULIA) --project=test -e 'using Pkg; Pkg.instantiate()'
-	$(JULIA) --project=@trimtrace -e 'using Pkg; Pkg.add(name="TrimTrace", version="$(TRIMTRACE_VERSION)"); Pkg.develop(path=".")'
-	$(JULIA) --project=@trimtrace -e 'using TrimTrace, PIMC; \
+	$(JULIA) --project=$(TRIMTRACE_ENV) -e 'using Pkg; Pkg.add(name="TrimTrace", version="$(TRIMTRACE_VERSION)"); Pkg.develop(path=".")'
+	$(JULIA) --project=$(TRIMTRACE_ENV) -e 'using TrimTrace, PIMC; \
 	    allow = isfile("test/trim-allow.txt") ? "test/trim-allow.txt" : String[]; \
 	    r = record_and_check(PIMC; allow, test_file = "test/trim/public_calls.jl", workdir = mkpath("build/trimtrace")); \
 	    display(r); passed(r) || exit(1)'
