@@ -96,7 +96,9 @@ end
     @test length(spectrum.mean) == length(spectrum.error) == 2
     @test spectrum.mean ≈ sort(spectrum.mean; rev = true)
     @test spectrum.mean[1] ≈ leading.fraction && spectrum.error[1] ≈ leading.error
-    @test sum(spectrum.mean) ≈ tr(distribution(two).mean)
+    # the eigenvalues sum to the jackknife of the trace, which differs from the trace of the
+    # matrix of all samples by its bias correction, a fraction of the error
+    @test sum(spectrum.mean) ≈ tr(distribution(two).mean) atol = minimum(spectrum.error)
     @test all(isfinite, spectrum.error) && all(>=(0), spectrum.error)
     c = coherence(two, 1, 2)
     @test isfinite(c.mean) && isfinite(c.error) && c.error >= 0
