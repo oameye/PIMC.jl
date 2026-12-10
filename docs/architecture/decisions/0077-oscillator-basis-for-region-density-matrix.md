@@ -1,4 +1,4 @@
-# 0068: Smooth oscillator basis for the one-body density matrix
+# 0077: Smooth oscillator basis for the one-body density matrix
 
 ## Context
 

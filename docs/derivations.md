@@ -1215,7 +1215,7 @@ estimator built with another `OpenClose` than the one it runs with.
   S_kl = ∫ φ_k(x) φ_l(x) dx and A_kl = ∫∫ φ_k(x) G_M(x, y; τ) φ_l(y) dx dy/⟨N⟩. The
   occupations are the generalized eigenvalues of A v = λ S v, equivalently the eigenvalues
   of S^{-1/2} A S^{-1/2}; this makes them independent of the chosen coordinates in the same
-  function span (ADR 0068).
+  function span (ADR 0077).
 
   Its largest eigenvalue λ₀ is that of the one-step matrix G_M/⟨N⟩ within the span of the
   regions. By the Rayleigh-Ritz principle it is at most the largest eigenvalue of the full
