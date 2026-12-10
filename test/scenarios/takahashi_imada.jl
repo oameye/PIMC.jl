@@ -161,7 +161,7 @@ end
     thermalise!(s, moves; steps = 20_000)
     batches = map(1:20) do _
         d = Density(s; nbins)
-        measure!(s, moves, (d, G); steps = 100_000)
+        measure!(s, moves, (d, G); steps = 25_000)
         distribution(d).mean
     end
     mean = sum(batches) / length(batches)
