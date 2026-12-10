@@ -293,17 +293,17 @@ function virial_energy(s::System)
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-        if has_pair_action_virial(s.interaction)
-            p′, j′ = successor(s, p, j)
-            q′, _ = successor(s, q, j)
-            rr, rr′, dd = link_geometry(
-                s.interaction,
-                view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
-            )
-            total += pair_action_virial(s.interaction, rr, rr′, dd, s.τ, s.λ)
-        else
-            total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
-        end
+            if has_pair_action_virial(s.interaction)
+                p′, j′ = successor(s, p, j)
+                q′, _ = successor(s, q, j)
+                rr, rr′, dd = link_geometry(
+                    s.interaction,
+                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+                )
+                total += pair_action_virial(s.interaction, rr, rr′, dd, s.τ, s.λ)
+            else
+                total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+            end
         end
     end
     total += force_virial(s)
