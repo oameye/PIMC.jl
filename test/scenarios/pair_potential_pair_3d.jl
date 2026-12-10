@@ -5,7 +5,8 @@
 # energy as a difference of ln Z over tables prepared at τ ± ϵ, so the sampled
 # `ThermodynamicEnergy` also checks the three-dimensional derivative table. Distinguishable
 # particles are sampled without `Permute`, with `Displace` or `Reshape` dominating; bosons
-# with the canonical set and with `Permute` dominating.
+# with the canonical set, with `Permute` dominating, and with the worm moves, whose closed
+# configurations carry the same weight.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
