@@ -114,10 +114,12 @@ end
 
 @testset "Trapped lattice, one particle, virial and thermodynamic energy" begin
     # five periods of the lattice; the half side is six cloud sizes of the trap (0.81)
+    # At n = 56 the energy differs from n = 72 by 5.5e-6, below 1/100 of the run's 4.4e-3 error;
+    # n = 64 differs from 72 by 1.2e-6.
     β, M, L, λ = 2.0, 4, 10.0, 0.5
     V = TrappedLattice(HarmonicTrap(1.0), OpticalLattice(-2.0, lattice_angles(1); scale = 0.5))
-    exact = transfer_matrix(V, L, λ, β / M, M; n = 50, dim = 2, action = TakahashiImada()).energy
-    wrong = transfer_matrix(V, L, λ, β / M, M; n = 50, dim = 2, action = Primitive()).energy
+    exact = transfer_matrix(V, L, λ, β / M, M; n = 56, dim = 2, action = TakahashiImada()).energy
+    wrong = transfer_matrix(V, L, λ, β / M, M; n = 56, dim = 2, action = Primitive()).energy
     s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed = 59)
     E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 1_000_000)
     @info "Trapped lattice, Takahashi-Imada" exact primitive = wrong energy = estimate(E) virial = estimate(Ev)
