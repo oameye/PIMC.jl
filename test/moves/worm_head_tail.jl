@@ -61,9 +61,9 @@ function head_tail_sample(build, moves; mbar, L, replicas = 24, samples = 40_000
     )
 end
 
-# The file makes 90 comparisons, each with an error from 24 replicas, so a deviation follows
-# Student's t with 23 degrees of freedom: a 1 % chance of any false alarm needs 4.7 errors per
-# comparison, and 5 are allowed.
+# The file makes 186 comparisons, 90 against exact values and 96 contrasts of the head
+# marginals, each with an error from 24 replicas, so a deviation follows Student's t with 23
+# degrees of freedom: 5 errors per comparison allowed give a 1 % chance of any false alarm.
 function compare(name, sampled, exact; nσ = 5)
     P, c = sampled.P, sampled.c
     Pexact, cexact = exact
@@ -72,10 +72,7 @@ function compare(name, sampled, exact; nσ = 5)
     @test all(agrees(P[g], Pexact[g]; nσ) for g in eachindex(P))
     @test all(agrees(c[i], cexact[i]; nσ) for i in eachindex(c))
     for head in (sampled.particles, sampled.slices)
-        if size(head, 2) > 1
-            centered = head .- sum(head; dims = 2) ./ size(head, 2)
-            @test vanishes(centered)
-        end
+        size(head, 2) > 1 && @test uniform(head; nσ)
     end
     return pulls
 end
