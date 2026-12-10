@@ -25,44 +25,6 @@ const EFFICIENCY_CHUNK = 1_000
 const EFFICIENCY_MAX_STEPS = 50_000_000
 const TIME_PER_STEP_SEGMENT = 50_000
 
-struct StiffGaussianInteraction <: PIMC.AbstractInteraction
-    g::Float64
-    a::Float64
-end
-
-stiff_gaussian_potential(U::StiffGaussianInteraction, rr) = U.g * exp(-rr / (2 * U.a^2))
-
-PIMC.pair_action(U::StiffGaussianInteraction, rr, rrp, dd, τ, λ) =
-    -τ / 2 * (stiff_gaussian_potential(U, rr) + stiff_gaussian_potential(U, rrp))
-PIMC.pair_action_derivative(U::StiffGaussianInteraction, rr, rrp, dd, τ, λ) =
-    -1 / 2 * (stiff_gaussian_potential(U, rr) + stiff_gaussian_potential(U, rrp))
-PIMC.pair_virial(U::StiffGaussianInteraction, rr) =
-    stiff_gaussian_potential(U, rr) * (1 - rr / (2 * U.a^2))
-PIMC.has_virial(::StiffGaussianInteraction) = true
-PIMC.pair_gradient(U::StiffGaussianInteraction, rr) =
-    -stiff_gaussian_potential(U, rr) / U.a^2
-PIMC.has_gradient(::StiffGaussianInteraction) = true
-PIMC.pair_hessian(U::StiffGaussianInteraction, rr) =
-    stiff_gaussian_potential(U, rr) * (rr / U.a^4 - 1 / U.a^2)
-PIMC.has_hessian(::StiffGaussianInteraction) = true
-
-stiff_gaussian_moves(s) = (Displace(1.0), Reshape(5), Permute(5))
-
-function stiff_gaussian_system(M, action; seed)
-    U = StiffGaussianInteraction(20.0, 0.25)
-    s = System(HarmonicTrap(1.0), U; N = 8, M, β = 4.0, L = 16.0, λ = 0.5, dim = 2, action, seed, initial_extent = 2.0)
-    moves = stiff_gaussian_moves(s)
-    return s, moves, (VirialEnergy(s),)
-end
-
-stiff_gaussian_primitive_N8_M256(; seed::Integer = 1234) =
-    stiff_gaussian_system(256, Primitive(); seed)
-stiff_gaussian_takahashi_imada_N8_M32(; seed::Integer = 1234) =
-    stiff_gaussian_system(32, TakahashiImada(); seed)
-
-efficiency_workload(workload::Symbol) = getfield(WORKLOADS, workload)
-efficiency_workload(workload::Function) = workload
-
 # The Efficiency systems: the workload, the default move set it runs, the observable brought
 # to `percent` relative error, and the thermalisation steps under that move set, after which
 # the move sizes have settled.
@@ -78,9 +40,6 @@ efficiency_workload(workload::Function) = workload
 #   its moves settle after 3·10⁵ steps (ADR 0048).
 # - defaults_N3_M12: the setup a user writes first, the harmonic interaction over all pairs.
 # - lieb_liniger_N4_M16: the one-dimensional contact gas with its exact pair action.
-# - the stiff Gaussian: the two measured 1 % total-error points from ADR 0050, now with
-#   `VirialEnergy` under both actions. The measured finite-M biases leave 0.86 % (primitive)
-#   and 0.72 % (Takahashi-Imada) for the statistical error.
 const EFFICIENCY_SYSTEMS = (
     (workload = :ring_lattice_N20_M40, moves = worm_moves, observable = ThermodynamicEnergy, percent = 2, thermalise = 100_000),
     (workload = :contact_N8_M20, moves = worm_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
@@ -89,16 +48,9 @@ const EFFICIENCY_SYSTEMS = (
     (workload = :lattice_N16_M100, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 300_000),
     (workload = :defaults_N3_M12, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
     (workload = :lieb_liniger_N4_M16, moves = canonical_moves, observable = ThermodynamicEnergy, percent = 1, thermalise = 100_000),
-    (workload = stiff_gaussian_primitive_N8_M256, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 0.86, thermalise = 100_000),
-    (workload = stiff_gaussian_takahashi_imada_N8_M32, moves = stiff_gaussian_moves, observable = VirialEnergy, percent = 0.72, thermalise = 100_000),
 )
 
-function efficiency_label(system)
-    if system.workload isa Function
-        return string(nameof(system.workload))
-    end
-    return string(system.workload, system.moves === worm_moves ? ", worm moves" : ", canonical moves")
-end
+efficiency_label(system) = string(system.workload, system.moves === worm_moves ? ", worm moves" : ", canonical moves")
 
 # The estimate is known to `percent` relative error, resting on at least 200 effective
 # samples, above which the error is calibrated.
@@ -123,7 +75,7 @@ end
 # One chain: the workload built with `seed`, thermalised under its move set, and run to the
 # target. Returns a copy of the thermalised start and the step count.
 function efficiency_chain(system, seed)
-    s, _, _ = efficiency_workload(system.workload)(; seed)
+    s, _, _ = getfield(WORKLOADS, system.workload)(; seed)
     moves = system.moves(s)
     thermalise!(s, moves; steps = system.thermalise)
     start = deepcopy((s, moves))

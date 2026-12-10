@@ -11,29 +11,10 @@ PIMC.pair_action_derivative(U::CountedHarmonic, rr, rr′, dd, τ, λ) = -U.κ /
 PIMC.has_gradient(::CountedHarmonic) = true
 PIMC.pair_gradient(U::CountedHarmonic, rr) = (U.gradient_calls[] += 1; U.κ)
 
-struct CountedQuartic <: PIMC.AbstractInteraction
-    a::Float64
-    gradient_calls::Base.RefValue{Int}
-end
-
-PIMC.pair_action(U::CountedQuartic, rr, rr′, dd, τ, λ) = -τ * U.a * (rr^2 + rr′^2) / 8
-PIMC.pair_action_derivative(U::CountedQuartic, rr, rr′, dd, τ, λ) = -U.a * (rr^2 + rr′^2) / 8
-PIMC.has_gradient(::CountedQuartic) = true
-PIMC.pair_gradient(U::CountedQuartic, rr) = (U.gradient_calls[] += 1; U.a * rr)
-
 function counted_system(seed)
     U = CountedHarmonic(0.5, Ref(0))
     s = System(
         HarmonicTrap(1.0), U; N = 2, M = 4, β = 2.0, L = 100.0,
-        action = TakahashiImada(), seed, initial_extent = 1.0,
-    )
-    return s, U
-end
-
-function counted_quartic_system(seed)
-    U = CountedQuartic(0.2, Ref(0))
-    s = System(
-        HarmonicTrap(1.0), U; N = 3, M = 4, β = 2.0, L = 100.0,
         action = TakahashiImada(), seed, initial_extent = 1.0,
     )
     return s, U
@@ -48,19 +29,7 @@ end
         measure!(s, (move,), (); steps = 2)
 
         @test acceptance_rate(move) == 1
-        @test U.gradient_calls[] == 2 * (2 - 1) * 4
-        @test PIMC.check_invariants(s)
-    end
-
-    @testset "accepted displacements reuse cached nonconstant pair gradients" begin
-        s, U = counted_quartic_system(2)
-        PIMC.observe!(ThermodynamicEnergy(s), s)
-        U.gradient_calls[] = 0
-        move = Displace(0.001)
-        measure!(s, (move,), (); steps = 2)
-
-        @test acceptance_rate(move) == 1
-        @test U.gradient_calls[] == 2 * (3 - 1) * 4
+        @test U.gradient_calls[] == 2 * 2 * (2 - 1) * 4
         @test PIMC.check_invariants(s)
     end
 

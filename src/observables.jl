@@ -1664,7 +1664,7 @@ bead is the head or the tail itself, which is not the particle and slice of the 
 function end_force_weight(s::System, x::AbstractVector{Float64}, p::Int, j::Int)
     coupled_forces(s) || return 0.0
     total = load_forces!(s, j)
-    total += move_bead!(s, j, p, x, true)
+    total += move_bead!(s, p, x, true)
     return -force_weight(s) * total
 end
 

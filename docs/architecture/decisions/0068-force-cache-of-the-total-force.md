@@ -15,8 +15,7 @@ price of those two sums.
 Moving a bead p from x to x′ changes F_p, and for every other present bead q only the pair
 term of p: F_q′ = F_q + ∇U(x_q - x_p′) - ∇U(x_q - x_p). The change of Σ|F|² is therefore a
 sum over N beads of the old forces and two pair gradients each, provided the old forces are
-known. ADR 0070 extends this cache with the scalar pair-gradient coefficients, so a proposal
-computes only the new coefficient for each neighbor.
+known.
 
 ## Decision
 
@@ -63,8 +62,8 @@ The cache is empty without coupled forces.
 
 ## Not adopted
 
-- **The vector pair gradients (dim × N × N × M)** of 0066: storing the scalar coefficient
-  `U′(r)/r` is sufficient because the pair force is radial.
+- **A cache of the pair gradients (dim × N × N × M)** of 0066: it still stands, for the same
+  reasons, and 0070 measured it.
 - **Eager recomputation in the mutators.** A move that writes a slice twice or a whole
   worldline would recompute it each time; the proposal layer commits its final candidate once.
 
@@ -79,9 +78,8 @@ The cache is empty without coupled forces.
 - Proposal random draws and acceptance formulas are unchanged. Incremental cached forces can
   differ in their last bits from a fresh recomputation, so golden chains need not be bit
   identical; recorded references are not re-recorded for this cache optimization.
-- Memory: two dim × M × capacity force arrays and two capacity × capacity × M pair-gradient
-  arrays per system under coupled forces, plus one capacity × capacity recomputation buffer;
-  nothing otherwise.
+- Memory: two dim × M × capacity force arrays per system under coupled forces, nothing
+  otherwise.
 - A new position or presence mutation must either commit its proposal force slices or mark
   them stale; `check_invariants` checks every committed slice in move tests and exact finite-M
   tests check the transition weights.

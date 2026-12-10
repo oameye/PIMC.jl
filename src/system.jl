@@ -31,7 +31,6 @@ struct Workspace
     trial::Matrix{Float64}        # dim × N, or empty without coupled forces: the beads of one slice as a proposal leaves them (see load_slice!)
     present::Vector{Bool}         # N, or empty: which beads of that slice are present
     forces::Matrix{Float64}       # dim × N, or empty: the total force on each of them
-    pair_gradients::Matrix{Float64} # N × N, or empty: scratch for a full slice-force recomputation
 end
 
 """
@@ -39,10 +38,9 @@ The total force of every present bead of every slice and its sum of squares, for
 Takahashi-Imada action with a pair potential (docs/derivations.md §17), owned by one
 [`System`](@ref). Empty without coupled forces. A stale slice is recomputed from its positions
 by `load_forces!` before use. A proposal keeps candidate forces separately and copies them
-here only after acceptance, so rejection leaves the cache unchanged. It also caches the pair
-gradient coefficient `U′(r)/r` for each pair on each slice. Incremental force updates accumulate
-rounding error, which `check_invariants` allows for when comparing a committed slice with a
-recomputation.
+here only after acceptance, so rejection leaves the cache unchanged. Incremental updates
+accumulate rounding error, which `check_invariants` allows for when comparing a committed
+slice with a recomputation.
 """
 struct ForceCache
     forces::Array{Float64, 3}          # dim × M × capacity, or empty: force on each bead, zero if absent
@@ -51,9 +49,6 @@ struct ForceCache
     proposal_forces::Array{Float64, 3} # dim × M × capacity, or empty: candidate forces
     proposal_sums::Vector{Float64}     # M, or empty: candidate force sums
     proposed::Vector{Bool}             # M, or empty: slices with a candidate
-    pair_gradients::Array{Float64, 3}  # capacity × capacity × M, zero for absent pairs
-    proposal_pair_gradients::Array{Float64, 3} # staged rows, capacity × capacity × M
-    pair_gradient_proposed::Matrix{Bool} # capacity × M: staged rows
 end
 
 # Rounding allowed in a committed force, relative to the largest sum of the magnitudes of the
@@ -62,14 +57,8 @@ const FORCE_CACHE_RTOL = 1.0e-12
 
 ForceCache(dim::Int, M::Int, N::Int, coupled::Bool) =
     coupled ?
-    ForceCache(
-        zeros(dim, M, N), zeros(M), fill(true, M), zeros(dim, M, N), zeros(M), fill(false, M),
-        zeros(N, N, M), zeros(N, N, M), fill(false, N, M),
-    ) :
-    ForceCache(
-        zeros(0, 0, 0), zeros(0), fill(true, 0), zeros(0, 0, 0), zeros(0), fill(false, 0),
-        zeros(0, 0, 0), zeros(0, 0, 0), fill(false, 0, 0),
-    )
+    ForceCache(zeros(dim, M, N), zeros(M), fill(true, M), zeros(dim, M, N), zeros(M), fill(false, M)) :
+    ForceCache(zeros(0, 0, 0), zeros(0), fill(true, 0), zeros(0, 0, 0), zeros(0), fill(false, 0))
 
 # The near list starts as the identity: a system that does not prune keeps it, and only the
 # count changes (see mark_near!).
@@ -80,7 +69,6 @@ Workspace(dim::Int, M::Int, N::Int, cached::Bool, coupled::Bool) = Workspace(
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
     zeros(dim, coupled ? N : 0), fill(true, coupled ? N : 0), zeros(dim, coupled ? N : 0),
-    zeros(coupled ? N : 0, coupled ? N : 0),
 )
 
 """
@@ -483,11 +471,9 @@ separation taken at its minimum image. Columns of absent beads are not written.
 """
 function slice_forces!(s::System)
     x, present, F, g = s.work.trial, s.work.present, s.work.forces, s.work.gradient
-    pair_gradients = s.work.pair_gradients
     n = trial_particles(s)
-    fill!(pair_gradients, 0.0)
     # bounds: here and below p, q ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and the three buffers are
-    # dim × capacity, capacity, dim × capacity and capacity × capacity by the System shape invariant
+    # dim × capacity, capacity and dim × capacity by the System shape invariant
     @inbounds for p in 1:n
         present[p] || continue
         potential_and_gradient!(g, s.potential, view(x, :, p))
@@ -506,8 +492,6 @@ function slice_forces!(s::System)
                 rr += Δ^2
             end
             u = pair_gradient(s.interaction, rr)
-            pair_gradients[p, q] = u
-            pair_gradients[q, p] = u
             for d in 1:s.dim
                 F[d, p] += u * g[d]
                 F[d, q] -= u * g[d]
@@ -554,12 +538,6 @@ function load_forces!(s::System, j::Int)
     c = s.force_cache
     load_slice!(s, j)
     n = trial_particles(s)
-    if !c.proposed[j]
-        # bounds: j ∈ 1:M and the staging mask is capacity × M by the constructor
-        @inbounds for p in 1:capacity(s)
-            c.pair_gradient_proposed[p, j] = false
-        end
-    end
     if c.stale[j]
         total = trial_force_sum(s)
         F, present = s.work.forces, s.work.present
@@ -569,10 +547,6 @@ function load_forces!(s::System, j::Int)
         @inbounds for p in 1:n, d in 1:s.dim
             present[p] || (F[d, p] = 0.0)
             c.forces[d, j, p] = F[d, p]
-        end
-        # bounds: both pair-gradient matrices are capacity × capacity × M by the constructor
-        @inbounds for q in 1:capacity(s), p in 1:capacity(s)
-            c.pair_gradients[p, q, j] = s.work.pair_gradients[p, q]
         end
         c.sums[j] = total
         c.stale[j] = false
@@ -607,16 +581,6 @@ function propose_forces!(s::System, j::Int)
     return nothing
 end
 
-function exchange_pair_gradient_columns!(gradients::Array{Float64, 3}, j::Int, p::Int, q::Int)
-    # bounds: j ∈ 1:M and p,q are cache columns by the mutators that call this function
-    @inbounds for r in axes(gradients, 1)
-        (r == p || r == q) && continue
-        gradients[r, p, j], gradients[r, q, j] = gradients[r, q, j], gradients[r, p, j]
-        gradients[p, r, j], gradients[q, r, j] = gradients[q, r, j], gradients[p, r, j]
-    end
-    return nothing
-end
-
 """
 Commit or discard every candidate force slice. This is called after all accepted position,
 permutation and worm updates, so the committed columns correspond to the stored configuration.
@@ -625,36 +589,14 @@ function finish_force_proposal!(s::System, accepted::Bool)
     coupled_forces(s) || return nothing
     c = s.force_cache
     for j in eachindex(c.proposed)
-        if !c.proposed[j]
-            # bounds: the row mask is capacity × M by the constructor
-            @inbounds for p in 1:capacity(s)
-                c.pair_gradient_proposed[p, j] = false
-            end
-            continue
-        end
+        c.proposed[j] || continue
         if accepted
             # bounds: proposed slices have candidates in every force-cache column
             @inbounds for p in 1:capacity(s), d in 1:s.dim
                 c.forces[d, j, p] = c.proposal_forces[d, j, p]
             end
-            # bounds: the pair-gradient arrays and row mask have capacity × capacity × M and
-            # capacity × M shapes by the constructor
-            @inbounds for p in 1:capacity(s)
-                if c.pair_gradient_proposed[p, j]
-                    for q in 1:capacity(s)
-                        c.pair_gradients[p, q, j] = c.proposal_pair_gradients[p, q, j]
-                        c.pair_gradients[q, p, j] = c.proposal_pair_gradients[q, p, j]
-                    end
-                end
-                c.pair_gradient_proposed[p, j] = false
-            end
             c.sums[j] = c.proposal_sums[j]
             c.stale[j] = false
-        else
-            # bounds: the row mask is capacity × M by the constructor
-            @inbounds for p in 1:capacity(s)
-                c.pair_gradient_proposed[p, j] = false
-            end
         end
         c.proposed[j] = false
     end
@@ -679,12 +621,6 @@ function exchange_force_columns!(s::System, j::Int, p::Int, q::Int)
                 c.proposal_forces[d, j, q], c.proposal_forces[d, j, p]
         end
     end
-    exchange_pair_gradient_columns!(c.pair_gradients, j, p, q)
-    if c.proposed[j]
-        exchange_pair_gradient_columns!(c.proposal_pair_gradients, j, p, q)
-        c.pair_gradient_proposed[p, j], c.pair_gradient_proposed[q, j] =
-            c.pair_gradient_proposed[q, j], c.pair_gradient_proposed[p, j]
-    end
     return nothing
 end
 
@@ -699,9 +635,6 @@ function exchange_proposal_force_columns!(s::System, j::Int, p::Int, q::Int)
         c.proposal_forces[d, j, p], c.proposal_forces[d, j, q] =
             c.proposal_forces[d, j, q], c.proposal_forces[d, j, p]
     end
-    exchange_pair_gradient_columns!(c.proposal_pair_gradients, j, p, q)
-    c.pair_gradient_proposed[p, j], c.pair_gradient_proposed[q, j] =
-        c.pair_gradient_proposed[q, j], c.pair_gradient_proposed[p, j]
     return nothing
 end
 
@@ -713,22 +646,22 @@ function force_sum(s::System, j::Int)
 end
 
 """
-Put particle `p` of slice `j` loaded by `load_forces!` at `x`, present if `now`, and update
+Put particle `p` of the loaded slice (`load_forces!`) at `x`, present if `now`, and update
 `work.forces` to the forces of the new slice in O(N) pair gradients: the force on every other
-present bead changes by the cached pair gradient at its old position, taken away, and the newly
-computed pair gradient at its new one, added. Returns the change of Σ_q |F_q|² over the present
-beads. Calls follow each other for several beads of one slice.
+present bead changes by the pair gradient of the bead at its old position, taken away, and at
+its new one, added, and the force on `p` is computed afresh. Returns the change of
+Σ_q |F_q|² over the present beads. Calls follow each other for several beads of one slice.
 """
-function move_bead!(s::System, j::Int, p::Int, x::AbstractVector{Float64}, now::Bool)
+function move_bead!(s::System, p::Int, x::AbstractVector{Float64}, now::Bool)
     checkbounds(s.work.trial, 1:s.dim, p)
     checkbounds(x, 1:s.dim)
     xs, present, F, g = s.work.trial, s.work.present, s.work.forces, s.work.gradient
-    c = s.force_cache
     n, L, U, dim = trial_particles(s), s.L, s.interaction, s.dim
     was = present[p]
     Δ = 0.0
-    # bounds: j ∈ 1:M, p,q ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and all workspace and cache shapes
-    # follow from the System constructor; x has dim entries by the check above
+    # bounds: p, q ∈ 1:n ⊆ 1:capacity, d ∈ 1:dim, and work.trial, work.present, work.forces and
+    # work.gradient are dim × capacity, capacity, dim × capacity and dim by the System shape
+    # invariant; x has dim entries by the check above
     if was
         @inbounds for d in 1:dim
             Δ -= F[d, p]^2
@@ -737,18 +670,13 @@ function move_bead!(s::System, j::Int, p::Int, x::AbstractVector{Float64}, now::
     now && potential_and_gradient!(g, s.potential, x)
     @inbounds for q in 1:n
         (q == p || !present[q]) && continue
-        rn = 0.0
+        ro, rn = 0.0, 0.0
         for d in 1:dim
+            ro += min_image(xs[d, q] - xs[d, p], L)^2
             rn += min_image(xs[d, q] - x[d], L)^2
         end
-        uo = 0.0
-        if was
-            uo = c.pair_gradient_proposed[p, j] || c.pair_gradient_proposed[q, j] ?
-                c.proposal_pair_gradients[p, q, j] : c.pair_gradients[p, q, j]
-        end
+        uo = was ? pair_gradient(U, ro) : 0.0
         un = now ? pair_gradient(U, rn) : 0.0
-        c.proposal_pair_gradients[p, q, j] = un
-        c.proposal_pair_gradients[q, p, j] = un
         for d in 1:dim
             # the force on q from p is u (x_q - x_p), the separation at its minimum image
             Δq = min_image(xs[d, q] - x[d], L)
@@ -759,13 +687,6 @@ function move_bead!(s::System, j::Int, p::Int, x::AbstractVector{Float64}, now::
             g[d] -= un * Δq
         end
     end
-    @inbounds for q in 1:capacity(s)
-        if q == p || q > n || !present[q]
-            c.proposal_pair_gradients[p, q, j] = 0.0
-            c.proposal_pair_gradients[q, p, j] = 0.0
-        end
-    end
-    c.pair_gradient_proposed[p, j] = true
     @inbounds for d in 1:dim
         xs[d, p] = x[d]
         F[d, p] = now ? g[d] : 0.0
@@ -1222,14 +1143,6 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
             s.pairs[p, q, j] = 0.0
         end
     end
-    if coupled_forces(s)
-        c = s.force_cache
-        # bounds: p ∈ 1:capacity, j ∈ 1:M and q ∈ 1:capacity; arrays are capacity × capacity × M
-        @inbounds for j in 1:s.M, q in 1:capacity(s)
-            c.pair_gradients[p, q, j] = 0.0
-            c.pair_gradients[q, p, j] = 0.0
-        end
-    end
     s.next[p] = p
     s.count[] = p
     refresh_bounds!(s, p)
@@ -1293,14 +1206,6 @@ function relabel_last!(s::System, p::Int)
                 c.forces[d, j, last] = 0.0
                 c.proposal_forces[d, j, last] = 0.0
             end
-            # bounds: j ∈ 1:M and pair-gradient arrays are capacity × capacity × M
-            @inbounds for q in 1:capacity(s)
-                c.pair_gradients[last, q, j] = 0.0
-                c.pair_gradients[q, last, j] = 0.0
-                c.proposal_pair_gradients[last, q, j] = 0.0
-                c.proposal_pair_gradients[q, last, j] = 0.0
-            end
-            c.pair_gradient_proposed[last, j] = false
         end
     end
     return nothing
@@ -1476,10 +1381,6 @@ function check_invariants(s::System)
             for p in 1:nparticles(s), d in 1:s.dim
                 abs(c.forces[d, j, p] - (s.work.present[p] ? s.work.forces[d, p] : 0.0)) <= tolerance ||
                     error("cached force on bead $j of particle $p is stale")
-            end
-            for p in 1:capacity(s), q in 1:capacity(s)
-                c.pair_gradients[p, q, j] === s.work.pair_gradients[p, q] ||
-                    error("cached pair gradient of particles $p and $q on slice $j is stale")
             end
         end
     end
