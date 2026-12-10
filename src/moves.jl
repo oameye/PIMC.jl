@@ -305,6 +305,7 @@ function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, 
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
         Δ += move_bead!(s, p, view(new, :, i), true)
+        propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
 end
@@ -326,6 +327,7 @@ function force_change_placed(
         load_forces!(s, j)
         Δ += move_bead!(s, pa, view(newA, :, i), true)
         Δ += move_bead!(s, pb, view(newB, :, i), true)
+        propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
 end
@@ -341,6 +343,7 @@ function force_change_removed(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
         Δ += move_bead!(s, p, view(s.work.trial, :, p), false)
+        propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
 end
@@ -359,6 +362,7 @@ function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::U
         j = mod1(j0 + i - 1, s.M)
         load_forces!(s, j)
         Δ += move_bead!(s, p, view(new, :, i), true)
+        propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
 end
@@ -382,6 +386,7 @@ function force_change_shifted(s::System, ncycle::Int)
             p = w.cycle[c]
             Δ += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])
         end
+        propose_forces!(s, j)
     end
     return -force_weight(s) * Δ
 end
@@ -528,6 +533,7 @@ function attempt!(move::Displace, s::System)
             commit_worldline_pairs!(s, p, c)
         end
     end
+    finish_force_proposal!(s, accepted)
     @inbounds for c in 1:ncycle # bounds: see above
         w.incycle[w.cycle[c]] = false
     end
@@ -604,10 +610,13 @@ function attempt!(move::Reshape, s::System)
         end
     end
 
-    metropolis(rng, logratio) || return false
-    write_chain!(s, new, w.pot_a, p0, j0, m)
-    commit_pairs!(s, p0, j0, m, 1, 0, 0, 1)
-    return true
+    accepted = metropolis(rng, logratio)
+    if accepted
+        write_chain!(s, new, w.pot_a, p0, j0, m)
+        commit_pairs!(s, p0, j0, m, 1, 0, 0, 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 function tune!(move::Reshape, s::System)
@@ -712,16 +721,25 @@ function attempt!(move::Permute, s::System)
         end
     end
 
-    metropolis(rng, logratio) || return false
-    # chains n₁ and n₂ continue along each other's old tails from the end bead onward
-    exchange_tails!(s, n1, n2, jm)
-    write_chain!(s, newA, w.pot_a, n1, j0, m)
-    write_chain!(s, newB, w.pot_b, n2, j0, m)
-    # the window lies before slice jm, or past slice M on rows that were not exchanged
-    commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
-    commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
-    commit_mutual_pairs!(s, n1, n2, j0, m)
-    return true
+    accepted = metropolis(rng, logratio)
+    if accepted
+        # chains n₁ and n₂ continue along each other's old tails from the end bead onward
+        succ1, succ2 = s.next[n1], s.next[n2]
+        exchange_tails!(s, n1, n2, jm)
+        if jm > s.M
+            for j in 1:(jm - s.M - 1)
+                exchange_proposal_force_columns!(s, j, succ1, succ2)
+            end
+        end
+        write_chain!(s, newA, w.pot_a, n1, j0, m)
+        write_chain!(s, newB, w.pot_b, n2, j0, m)
+        # the window lies before slice jm, or past slice M on rows that were not exchanged
+        commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
+        commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
+        commit_mutual_pairs!(s, n1, n2, j0, m)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -969,10 +987,13 @@ function open_worm!(move::OpenClose, s::System)
     # inverse of the close ratio: removed beads and links leave the weight
     logratio = -log_close_weight(s, move, mbar, g, logρ) + s.τ * cached_potential(s, p, j, 2:g) -
         cached_window_action(s, p, j, g) + force_change_removed(s, p, j, 2:g)
-    metropolis(rng, logratio) || return false
-    set_worm!(s, p, j, g, mbar)
-    clear_links!(s, p, j, g)
-    return true
+    accepted = metropolis(rng, logratio)
+    if accepted
+        set_worm!(s, p, j, g, mbar)
+        clear_links!(s, p, j, g)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # The open worm owns its largest gap m̄, which also enters C; g ≤ m̄ holds by construction.
@@ -984,11 +1005,14 @@ function close_worm!(move::OpenClose, s::System)
     logρ = free_log_propagator(s, view(new, :, 1), view(new, :, g + 1), g * s.τ)
     logratio = log_close_weight(s, move, mbar, g, logρ) + new_potential!(w.pot_a, s, new, 2:g) +
         window_pair_action(s, new, p, j, g) + force_change_placed(s, new, p, j, 2:g)
-    metropolis(s.rng, logratio) || return false
-    write_chain!(s, new, w.pot_a, p, j, g)
-    set_worm!(s, 0, 0, 0)
-    commit_pairs!(s, p, j, g, 1, 0, 0, 1)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        write_chain!(s, new, w.pot_a, p, j, g)
+        set_worm!(s, 0, 0, 0)
+        commit_pairs!(s, p, j, g, 1, 0, 0, 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 """
@@ -1088,12 +1112,15 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     free_walk!(rng, walk, s.L, s.τ, s.λ)
     logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links) + force_change_inserted(s, w.bridge_a, jt, 1:(links + 1))
-    metropolis(rng, logratio) || return false
-    insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
-    p = nparticles(s)
-    set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
-    commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
-    return true
+    accepted = metropolis(rng, logratio)
+    if accepted
+        insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
+        p = nparticles(s)
+        set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
+        commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # Remove (G, N + 1 → Z, N), the inverse of insert: an open worldline of its own leaves with
@@ -1108,11 +1135,14 @@ function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     tail = view(s.r, :, jt, p)
     logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s), tail_density(s.potential, s), tail) +
         s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
-        cached_window_action(s, p, jt, links) + force_change_removed(s, p, jt, 1:(links + 1))
-    metropolis(s.rng, logratio) || return false
-    set_worm!(s, 0, 0, 0)
-    remove_worldline!(s, p)
-    return true
+        cached_window_action(s, p, jt, links) + force_change_removed(s, p, jt, 1:s.M)
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        set_worm!(s, 0, 0, 0)
+        remove_worldline!(s, p)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 """
@@ -1221,13 +1251,16 @@ function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     new, j0 = at_head ? (2:(M + 1), σ - 1) : (1:M, σ)
     logratio = s.β * ensemble.μ + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, new) +
         new_worldline_pair_action(s, w.bridge_a, mod1(j0, M), M) + force_change_inserted(s, w.bridge_a, j0, new)
-    metropolis(s.rng, logratio) || return false
-    q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
-    at_head && set_worm!(s, q, σ - 1, s.worm.gap)
-    p0, j0′ = chain_bead(s, a, j0)
-    # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
-    commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
+        at_head && set_worm!(s, q, σ - 1, s.worm.gap)
+        p0, j0′ = chain_bead(s, a, j0)
+        # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
+        commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # Recede by a whole worldline (G, n → G, n - 1), the inverse of the advance: the M links and
@@ -1249,10 +1282,13 @@ function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     p0, j0 = chain_bead(s, a, at_head ? σ - 1 : σ)   # first removed link
     logratio = -s.β * ensemble.μ + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
         cached_window_action(s, p0, j0, s.M) + force_change_removed(s, a, σ, 1:s.M)
-    metropolis(s.rng, logratio) || return false
-    excise_worldline!(s, a, σ)
-    at_head && clear_links!(s, s.worm.head, s.worm.slice, 1)   # the link out of the new head
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        excise_worldline!(s, a, σ)
+        at_head && clear_links!(s, s.worm.head, s.worm.slice, 1)   # the link out of the new head
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 function advance_worm!(s::System, k::Int)
@@ -1266,12 +1302,15 @@ function advance_worm!(s::System, k::Int)
     free_walk!(s.rng, walk, s.L, s.τ, s.λ)
     logratio = new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k) +
         force_change_placed(s, w.bridge_a, p, j, 2:(k + 1))
-    metropolis(s.rng, logratio) || return false
-    write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
-    p′, j′ = chain_bead(s, p, j + k)
-    set_worm!(s, p′, j′, g - k)
-    commit_pairs!(s, p, j, k, 1, 0, 0, 1)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
+        p′, j′ = chain_bead(s, p, j + k)
+        set_worm!(s, p′, j′, g - k)
+        commit_pairs!(s, p, j, k, 1, 0, 0, 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 function recede_worm!(s::System, k::Int)
@@ -1281,10 +1320,13 @@ function recede_worm!(s::System, k::Int)
     p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
     logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k) +
         force_change_removed(s, p′, j′, 2:(k + 1))
-    metropolis(s.rng, logratio) || return false
-    set_worm!(s, p′, j′, g + k)
-    clear_links!(s, p′, j′, k)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        set_worm!(s, p′, j′, g + k)
+        clear_links!(s, p′, j′, k)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # The tail grows backwards in imaginary time: the k absent beads before it are filled by a
@@ -1306,11 +1348,14 @@ function advance_tail!(s::System, k::Int)
     p0, j0 = chain_bead(s, p, j + g - k)
     logratio = new_potential!(w.pot_a, s, w.bridge_a, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k) +
         force_change_placed(s, w.bridge_a, p0, j0, 1:k)
-    metropolis(s.rng, logratio) || return false
-    write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
-    set_worm!(s, p, j, g - k)
-    commit_pairs!(s, p0, j0, k, 1, 0, 0, 1)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
+        set_worm!(s, p, j, g - k)
+        commit_pairs!(s, p0, j0, k, 1, 0, 0, 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 function recede_tail!(s::System, k::Int)
@@ -1319,10 +1364,13 @@ function recede_tail!(s::System, k::Int)
     pt, jt = chain_bead(s, p, j + g)   # the tail and the k - 1 beads after it leave
     logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k) +
         force_change_removed(s, pt, jt, 1:k)
-    metropolis(s.rng, logratio) || return false
-    set_worm!(s, p, j, g + k)
-    clear_links!(s, pt, jt, k)
-    return true
+    accepted = metropolis(s.rng, logratio)
+    if accepted
+        set_worm!(s, p, j, g + k)
+        clear_links!(s, pt, jt, k)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 """
@@ -1399,15 +1447,18 @@ function attempt!(move::Swap, s::System)
         end
     end
 
-    metropolis(rng, logratio) || return false
-    # the head's chain takes over d's chain from slice j+1, d takes over the gap and the tail
-    exchange_tails!(s, p, d, j + 1)
-    write_chain!(s, new, w.pot_a, p, j, m)
-    set_worm!(s, d, j, g)
-    clear_links!(s, d, j, 1)   # the link out of the new head
-    # the proposal saw the head's tail as particle p and the window as particle d
-    commit_pairs!(s, p, j, m, 1, p, d, j + 1)
-    return true
+    accepted = metropolis(rng, logratio)
+    if accepted
+        # the head's chain takes over d's chain from slice j+1, d takes over the gap and the tail
+        exchange_tails!(s, p, d, j + 1)
+        write_chain!(s, new, w.pot_a, p, j, m)
+        set_worm!(s, d, j, g)
+        clear_links!(s, d, j, 1)   # the link out of the new head
+        # the proposal saw the head's tail as particle p and the window as particle d
+        commit_pairs!(s, p, j, m, 1, p, d, j + 1)
+    end
+    finish_force_proposal!(s, accepted)
+    return accepted
 end
 
 # ---------------------------------------------------------------------------------------------
