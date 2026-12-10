@@ -48,13 +48,14 @@ vanishes(x::AbstractMatrix, expected = 0.0; nσ = 5) = largest_deviation(x, expe
     contrasts(a) -> Vector{Float64}
 
 Deviations of the entries of `a` from their mean, followed by the cosine and sine of its
-first two harmonics in the index. All of them have zero expectation when the entries of `a`
-have equal expectations; the deviations find one entry that differs, the harmonics a slow
-trend along the index.
+first two harmonics in the index, of those below n/2: harmonic n is the mean itself, and the
+sine of harmonic n/2 vanishes up to rounding, whose error is no measure of it. All of them
+have zero expectation when the entries of `a` have equal expectations; the deviations find one
+entry that differs, the harmonics a slow trend along the index.
 """
 function contrasts(a::AbstractVector)
     n, mean = length(a), sum(a) / length(a)
-    return vcat(a .- mean, [sum(a[j] * f(2π * k * (j - 1) / n) for j in 1:n) / n for k in 1:2 for f in (cos, sin)])
+    return vcat(a .- mean, [sum(a[j] * f(2π * k * (j - 1) / n) for j in 1:n) / n for k in 1:min(2, (n - 1) ÷ 2) for f in (cos, sin)])
 end
 
 """

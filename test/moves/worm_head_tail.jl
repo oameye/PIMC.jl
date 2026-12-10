@@ -1,7 +1,9 @@
 # The G-sector conditional distribution of the worm (docs/derivations.md §12.6): the gap
-# distribution P(g | G) and the Fourier moments c_q(g) = ⟨cos(2πq(h_a - t_a)/L)⟩ of the
-# head-tail displacement, sampled through worm_head, worm_tail and worm_gap, against their
-# exact finite-M values for ideal bosons (test/helpers/worm_references.jl).
+# distribution P(g | G), the Fourier moments c_q(g) = ⟨cos(2πq(h_a - t_a)/L)⟩ of the head-tail
+# displacement, and the head's particle and slice marginals. The first two are sampled through
+# worm_head, worm_tail and worm_gap against their exact finite-M values for ideal bosons
+# (test/helpers/worm_references.jl); the marginals are uniform by particle-label and time-translation
+# symmetry.
 #
 # No observable reads the Fourier moments of the head-tail displacement, so the chain is
 # driven by short measure! calls and the worm is read between them. The systems are those of
@@ -20,40 +22,58 @@ Gap distribution and Fourier moments of the head-tail displacement over the G sa
 function head_tail_sample(build, moves; mbar, L, replicas = 24, samples = 40_000, thermalisation = 0)
     harmonics = 2
     Ps, cs = zeros(mbar, replicas), zeros(mbar, harmonics, replicas)
+    first_system = build(1)
+    head_particles = zeros(replicas, nparticles(first_system))
+    head_slices = zeros(replicas, nslices(first_system))
     for r in 1:replicas
-        s = build(r)
+        s = r == 1 ? first_system : build(r)
         mv = moves(s)
         thermalisation > 0 && thermalise!(s, mv; steps = thermalisation)
         measure!(s, mv, (); steps = 20_000)
         x, d = positions(s), size(positions(s), 1)
         counts, sums = zeros(mbar), zeros(mbar, harmonics)
+        particle_counts, slice_counts = zeros(nparticles(s)), zeros(nslices(s))
         for _ in 1:samples
             measure!(s, mv, (); steps = 5)
             sector(s) == Sector.G || continue
             h, t, g = worm_head(s), worm_tail(s), worm_gap(s)
             counts[g] += 1
+            particle_counts[h.particle] += 1
+            slice_counts[h.slice] += 1
             for q in 1:harmonics, a in 1:d
                 sums[g, q] += cos(2π * q * (x[a, h.slice, h.particle] - x[a, t.slice, t.particle]) / L) / d
             end
         end
-        Ps[:, r] = counts ./ sum(counts)
+        nopen = sum(counts)
+        nopen > 0 || error("the chain of seed $r took no G-sector samples in $samples observations")
+        Ps[:, r] = counts ./ nopen
         cs[:, :, r] = sums ./ counts
+        head_particles[r, :] = particle_counts ./ nopen
+        head_slices[r, :] = slice_counts ./ nopen
     end
     P, σP = replica_estimates(permutedims(Ps))
     c, σc = replica_estimates(permutedims(reshape(cs, :, replicas)))
-    return collect(zip(P, σP)), reshape(collect(zip(c, σc)), mbar, harmonics)
+    return (;
+        P = collect(zip(P, σP)),
+        c = reshape(collect(zip(c, σc)), mbar, harmonics),
+        particles = head_particles,
+        slices = head_slices,
+    )
 end
 
-# The file makes 90 comparisons, each with an error from 24 replicas, so a deviation follows
-# Student's t with 23 degrees of freedom: a 1 % chance of any false alarm needs 4.7 errors per
-# comparison, and 5 are allowed.
+# The file makes 186 comparisons, 90 against exact values and 96 contrasts of the head
+# marginals, each with an error from 24 replicas, so a deviation follows Student's t with 23
+# degrees of freedom: 5 errors per comparison allowed give a 1 % chance of any false alarm.
 function compare(name, sampled, exact; nσ = 5)
-    P, c = sampled
+    P, c = sampled.P, sampled.c
     Pexact, cexact = exact
     pulls = vcat([(P[g][1] - Pexact[g]) / P[g][2] for g in eachindex(P)], vec([(c[i][1] - cexact[i]) / c[i][2] for i in eachindex(c)]))
     @info "head-to-tail, $name" exact_gap = repr(round.(Pexact; sigdigits = 4)) exact_moments = repr(round.(cexact; sigdigits = 4)) pulls = repr(round.(pulls; digits = 2))
     @test all(agrees(P[g], Pexact[g]; nσ) for g in eachindex(P))
     @test all(agrees(c[i], cexact[i]; nσ) for i in eachindex(c))
+    for head in (sampled.particles, sampled.slices)
+        size(head, 2) > 1 && @test uniform(head; nσ)
+    end
     return pulls
 end
 
