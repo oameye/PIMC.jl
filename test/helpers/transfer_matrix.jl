@@ -37,7 +37,7 @@
 # The functions here use `grand_canonical_weights` and `canonical_partition_functions` of
 # references.jl, which the including file loads.
 using PIMC: Primitive, TakahashiImada, potential, potential_and_gradient!
-using LinearAlgebra: Diagonal, dot, kron, mul!, transpose!
+using LinearAlgebra: Diagonal, Symmetric, dot, eigen, kron, mul!, transpose!
 
 """Cell-centred grid of `n` points on [-L/2, L/2)."""
 grid_axis(L, n) = range(-L / 2 + L / 2n; step = L / n, length = n)
@@ -246,6 +246,28 @@ bin integrals of the local superfluid weight and of the bead density of
 function winding_profile(V, L, λ, β, M, N, nbins; n)
     (; Z, weight, density) = winding_ladder(V, L, λ, β, M, N; n)
     return (; fraction = sum(weight[N]) / (N * Z[N + 1]), profile = bin_average(weight[N], nbins) ./ bin_average(density[N], nbins))
+end
+
+"""
+    band_effective_mass_ratio(V, L, λ, τ; n)
+
+The zero-temperature ratio `m/m*` from the curvature of the largest eigenvalue of the
+one-step transfer matrix under a twist across one period of length `L`. The twist
+derivatives use the first and second link-displacement moments.
+"""
+function band_effective_mass_ratio(V, L, λ, τ; n)
+    x = grid_axis(L, n)
+    K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
+    d = exp.(-τ / 2 .* [potential_at(V, [a]) for a in x])
+    T = d .* K0 .* d'
+    B = d .* K1 .* d' ./ L
+    C = d .* K2 .* d' ./ L^2
+    eigenvalues, vectors = eigen(Symmetric(T))
+    λ0, v = eigenvalues[end], vectors[:, end]
+    # Second-order eigenvalue perturbation for T'(0) = iB and T''(0) = -C.
+    curvature = -dot(v, C * v) + 2sum(abs2(dot(vectors[:, j], B * v)) / (λ0 - eigenvalues[j]) for j in 1:(n - 1))
+    # E''(0) = -curvature/(τλ0), and the crystal momentum is θ/L.
+    return -L^2 * curvature / (2λ * τ * λ0)
 end
 
 """
