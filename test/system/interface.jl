@@ -121,4 +121,11 @@ end
             @test pair_gradient(U, r^2) * r ≈ (Upot((r + h)^2) - Upot((r - h)^2)) / 2h atol = 1.0e-8 rtol = 1.0e-6
         end
     end
+    if PIMC.has_hessian(U)
+        # the second radial derivative: the Hessian along the separation
+        h = 1.0e-4
+        for r in (0.3, 0.8, 1.4)
+            @test PIMC.pair_hessian(U, r^2) ≈ (Upot((r + h)^2) - 2Upot(r^2) + Upot((r - h)^2)) / h^2 atol = 1.0e-5 rtol = 1.0e-5
+        end
+    end
 end

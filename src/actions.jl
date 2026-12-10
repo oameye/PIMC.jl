@@ -77,7 +77,7 @@ potential `V` and the interaction `U`. Called by the [`VirialEnergy`](@ref) cons
 """
 check_virial(::Primitive, ::AbstractPotential, ::AbstractInteraction) = nothing
 function check_virial(action::TakahashiImada, V::AbstractPotential, U::AbstractInteraction)
-    coupled_forces(action, U) && throw(ArgumentError("the virial estimator is not defined under TakahashiImada with a pair potential: it would need the Hessian of the total potential energy"))
     has_hessian(V) || throw(ArgumentError("the virial estimator under TakahashiImada needs the Hessian of the potential: implement PIMC.hessian! and declare PIMC.has_hessian(V) = true"))
+    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under TakahashiImada with a pair potential needs its Hessian: implement PIMC.pair_hessian and declare PIMC.has_hessian(U) = true"))
     return nothing
 end
