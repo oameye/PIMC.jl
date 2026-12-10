@@ -91,8 +91,8 @@ function coordinate_chains(V, τ, L, λ, links; n = 240, images = 6, harmonics =
     return closed, open, cosine
 end
 
-# Unit trap with λ = 1/2 in a periodic box of side L: the potential acts on the wrapped
-# coordinate, V = x²/2 on [-L/2, L/2).
+# Trap of stiffness a, by default the unit trap, with λ = 1/2 in a periodic box of side L: the
+# potential acts on the wrapped coordinate, V = a x²/2 on [-L/2, L/2).
 ring_trap_chains(τ, L, links; stiffness = 1.0, kwargs...) = coordinate_chains(x -> stiffness * x^2 / 2, τ, L, 0.5, links; kwargs...)
 
 function ring_trap_sector_probability(β, M, L, d, N; n = 240, kwargs...)
