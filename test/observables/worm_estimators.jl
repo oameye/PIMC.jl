@@ -242,8 +242,7 @@ end
     build(seed) = System(HarmonicTrap(1.0); N, M, β, L, dim = d, λ = 0.5, action = TakahashiImada(), seed)
     moves(s) = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
     x = estimator_replicas(build, moves, seeds(base); nmax = 2)
-    closed, open, moments = coordinate_chains(y -> ti_scale(τ) * y^2 / 2, τ, L, 0.5, N * M)
-    exact = vec(greens_function_reference(k -> closed[k * M]^d, ℓ -> open[ℓ]^d, N; mbar, M, volume = L^d, d, nmax = 2, cosine = (ℓ, q) -> moments[ℓ, q]))
+    exact = vec(ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 2, stiffness = ti_scale(τ)))
     compare("trap on a torus, Takahashi-Imada, N = $N", x[:, eachindex(exact)], exact)
     compare_errors("trap on a torus, Takahashi-Imada, N = $N", x, exact)
     # negative control: the same run rejects the primitive reference, the unit trap, by 5 to
