@@ -1,4 +1,4 @@
-# Table "accaptance ratios" of arXiv:2406.03959 (Ch. 5): acceptance of the Markov-chain moves
+# Table "acceptance ratios" of arXiv:2406.03959 (Ch. 5): acceptance of the Markov-chain moves
 # for N = 5 ideal bosons in the two-dimensional unit trap at T = 1 with J = 100 beads (thesis:
 # centre of mass 0.637, reshape 0.740, permutation 0.340). The package tunes the size of every
 # move during thermalisation towards its own target rate and freezes it for the measurement;
