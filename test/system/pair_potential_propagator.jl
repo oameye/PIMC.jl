@@ -140,8 +140,8 @@ end
     @test err < 1.0e-5
 end
 
-# A table node that crosses t = 20 used to switch abruptly from the partial-wave sum to its
-# continuation. This helium link sits on an angular node and crosses that cutoff as τ changes.
+# This helium link sits on an angular node at t = 20, which crosses the angle cutoff as τ
+# changes: the blend keeps the action and its τ-derivative continuous there (ADR 0078).
 @testset "The action derivative is continuous at the angle cutoff" begin
     λhe, nangle, ngrid = 6.0596, 32, 100
     η = 25 / (nangle - 1)

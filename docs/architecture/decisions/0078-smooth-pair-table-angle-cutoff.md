@@ -1,6 +1,6 @@
-# 0069. Smooth the squared pair-table angle cutoff
+# 0078: Smooth the squared pair-table angle cutoff
 
-**Status:** Accepted
+Status: accepted
 
 ## Context
 
@@ -21,11 +21,11 @@ smoothstep. Include the derivative of the blend weight in the stored `τ`-deriva
 the cutoff, continue from the two immediately preceding angle entries so the continuation
 anchor does not change discretely when `τ` moves.
 
-## Alternatives
+## Not adopted
 
-- Removing the cutoff evaluates the cancelling partial-wave sum at larger `t`, where rounding
+- **Removing the cutoff.** It evaluates the cancelling partial-wave sum at larger `t`, where rounding
   grows as `exp(t)` and the result is not resolved.
-- Moving the cutoff changes where the discontinuity occurs but does not remove it.
+- **Moving the cutoff.** It changes where the discontinuity occurs but does not remove it.
 
 The smooth transition keeps the current cutoff and its free-link weight bound while making
 the table action and its `τ`-derivative continuous at the cutoff. It does not improve the
@@ -34,6 +34,6 @@ partial-wave sum's absolute accuracy near `t = 20`.
 ## Validation
 
 For the default helium grid, the table derivative at a node crossing is -51.969, against
--51.914 from a centered difference with step `10⁻³τ`. The absolute difference is 0.056,
-compared with the discontinuous pre-change result. The pair weight at the affected link is
-about 1.5·10⁻¹⁰ of the shortest link between the same radii.
+-51.914 from a centred difference with step `10⁻³τ`. Without the blend the same comparison
+gives 8.6 against -2367, the jump of the action divided by the step. The pair weight at the
+affected link is about 1.5·10⁻¹⁰ of the shortest link between the same radii.
