@@ -3,6 +3,11 @@
 # weights, with the permutation cycles, the periodic images and the gap range in the
 # reference (test/helpers/worm_references.jl, checked in test/moves/worm_references.jl).
 #
+# The gap-limited tests of m̄ = 2 and 3 take 10⁴ samples and the free-torus tests of sector
+# weights 0.3 and 0.5 take 2·10⁴, against 4·10⁴ for the others: at those numbers the reference
+# for a gap range m̄ ± 1 lies 16 or more errors away, and on the free torus that for one boson
+# fewer 9 or more.
+#
 # Every system here lives on a torus on which the inverse acceptance of Close is bounded by a
 # small number (§12.5), so that sojourns in G have all their moments and the replica spread
 # is an error bar. In an unbounded trap it is not, which makes a precise comparison
@@ -42,22 +47,22 @@ end
 
 # The worm records the largest gap m̄ of OpenClose and no move exceeds it: with OpenClose and
 # Reshape alone, and with every worm move on two and three bosons.
-@testset "G-sector fraction of $N bosons with gaps limited to m̄ = $mbar" for (N, mbar, full, seed) in
-    ((1, 2, false, 6000), (1, 4, false, 7000), (2, 3, true, 7500), (3, 2, true, 7700))
+@testset "G-sector fraction of $N bosons with gaps limited to m̄ = $mbar" for (N, mbar, full, seed, samples) in
+    ((1, 2, false, 6000, 10_000), (1, 4, false, 7000, 40_000), (2, 3, true, 7500, 10_000), (3, 2, true, 7700, 10_000))
     w = 0.2
     moves() = full ? (OpenClose(mbar; sector_weight = w), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5)) :
         (OpenClose(mbar; sector_weight = w), Reshape(3))
-    g = g_fraction(r -> ring_trap(N, seed + r), moves)
+    g = g_fraction(r -> ring_trap(N, seed + r), moves; samples)
     exact = ring_trap_sector_probability(β, M, L, d, N; sector_weight = w, mbar)
     @info "G-sector fraction, limited gaps" N mbar exact sampled = g pull = (g[1] - exact) / g[2]
     @test agrees(g, exact)
 end
 
-@testset "G-sector fraction of $N free bosons on the torus, sector weight $w" for (N, w, seed) in
-    ((1, 0.3, 8000), (3, 0.1, 9000), (3, 0.5, 10000))
+@testset "G-sector fraction of $N free bosons on the torus, sector weight $w" for (N, w, seed, samples) in
+    ((1, 0.3, 8000, 20_000), (3, 0.1, 9000, 40_000), (3, 0.5, 10000, 20_000))
     β, M, L, λ = 1.0, 4, 2.5, 0.5
     moves() = (OpenClose(M - 1; sector_weight = w), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    g = g_fraction(r -> System(NoPotential(); N, M, β, L, λ, seed = seed + r), moves)
+    g = g_fraction(r -> System(NoPotential(); N, M, β, L, λ, seed = seed + r), moves; samples)
     exact = free_sector_probability(β, M, L, λ, d, N; sector_weight = w, mbar = M - 1)
     @info "G-sector fraction, free torus" N w exact sampled = g pull = (g[1] - exact) / g[2]
     @test agrees(g, exact)
