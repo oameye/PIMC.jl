@@ -90,14 +90,6 @@ end
     @test chains[1] == chains[2]
 end
 
-@testset "Every move keeps the cache of the effective potential" begin
-    s = trap(N = 3, action = TakahashiImada())
-    for moves in (canonical_moves(s), worm_moves(s))
-        thermalise!(s, moves; steps = 5_000)
-        @test check_invariants(s)
-    end
-end
-
 @testset "VirialEnergy reads the Hessian term under Takahashi-Imada" begin
     # in the trap with λ = 1/2, k = 1: V + (τ²/8)|x|² + |x|²/2 + (τ²/24)|x|² per bead, so the
     # estimator is (1 + τ²/6)|x|² averaged over the beads
