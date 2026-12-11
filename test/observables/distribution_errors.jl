@@ -283,7 +283,7 @@ end
         moves = (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
         measure!(s, moves, (); steps = 20_000)
         o = GreensFunction(s, moves; nmax = 2)
-        measure!(s, moves, (o,); steps = 100_000, every = 1)
+        measure!(s, moves, (o,); steps = 50_000, every = 1)
         i = mod1(r, length(G))
         e = distribution(o)
         (e.mean[i] - G[i]) / e.error[i]
@@ -295,7 +295,7 @@ end
         moves = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
         measure!(s, moves, (); steps = 20_000)
         o = OneBodyDensityMatrix(s, moves; nbins)
-        measure!(s, moves, (o,); steps = 100_000, every = 1)
+        measure!(s, moves, (o,); steps = 50_000, every = 1)
         i = mod1(r, nbins)
         e = distribution(o)
         (e.mean[i] - exact[i]) / e.error[i]

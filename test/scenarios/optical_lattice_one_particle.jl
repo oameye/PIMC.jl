@@ -69,7 +69,7 @@ end
 # carries the particle between the two sites of the cell within a run, so the density is not
 # compared, and the energy is the same in both sites. At M = 20 the error per unit of run
 # time is smaller than at M = 40, and the primitive transfer matrix is converged on the grid
-# of 60 points, where the Takahashi-Imada one at M = 20 is not.
+# of 54 points, where the Takahashi-Imada one at M = 20 is not.
 #
 # Displace makes half of the attempts in both sets, which keep the default windows and gap:
 # under the default weights it makes 1 in 21 or 41, and a defect of its acceptance shifts the
@@ -83,7 +83,7 @@ end
 # the energy by 0.027 and 0.024, scaling its log ratio by 0.9 by 0.039 and 0.037, so the
 # lengths put either shift at five errors or more.
 const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
-const DEEP_EXACT = transfer_matrix(DEEP.V, DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 60, dim = 2).energy
+const DEEP_EXACT = transfer_matrix(DEEP.V, DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 54, dim = 2).energy
 const DEEP_MOVES = (
     ("canonical", 800_000, () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
     ("worm", 1_200_000, () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),

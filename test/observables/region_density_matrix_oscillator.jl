@@ -43,7 +43,7 @@ end
 
     build(seed) = System(HarmonicTrap(1.0); N = 1, M, β, L, λ, dim = 3, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    rows = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, basis),), 67_000 .+ (1:24))
+    rows = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, basis),), 67_000 .+ (1:24); steps = 500_000)
     K = size(exact, 1)
     P = length(upper(exact))
     μ, σ = replica_estimates(rows[:, 1:(P + 1)])
