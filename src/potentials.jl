@@ -89,6 +89,14 @@ cloud. Default `false`.
 is_confining(::AbstractPotential) = false
 
 """
+    is_rotation_invariant(V::AbstractPotential) -> Bool
+
+Whether `V` is invariant under every rotation of the first two coordinates about the origin.
+[`RotationalSuperfluidFraction`](@ref) requires this symmetry. Default `false`.
+"""
+is_rotation_invariant(::AbstractPotential) = false
+
+"""
     cloud_size(V::AbstractPotential, λ, β) -> Float64
 
 Standard deviation of one coordinate of a single particle in `V` at inverse temperature `β`
@@ -122,6 +130,7 @@ struct NoPotential <: AbstractPotential end
 
 potential(::NoPotential, x::AbstractVector{Float64}) = 0.0
 virial(::NoPotential, x::AbstractVector{Float64}) = 0.0
+is_rotation_invariant(::NoPotential) = true
 potential_and_gradient!(g::AbstractVector{Float64}, ::NoPotential, x::AbstractVector{Float64}) = (fill!(g, 0.0); 0.0)
 hessian!(H::AbstractMatrix{Float64}, ::NoPotential, x::AbstractVector{Float64}) = fill!(H, 0.0)
 has_gradient(::NoPotential) = true
@@ -138,6 +147,7 @@ struct HarmonicTrap <: AbstractPotential
 end
 
 is_confining(V::HarmonicTrap) = V.k > 0
+is_rotation_invariant(::HarmonicTrap) = true
 # ⟨x²⟩ = (ħ/2mω) coth(βħω/2) with ħω = √(2λk) and ħ/mω = √(2λ/k)
 cloud_size(V::HarmonicTrap, λ::Float64, β::Float64) =
     V.k > 0 && λ > 0 && β > 0 ? sqrt(sqrt(2λ / V.k) / (2 * tanh(β * sqrt(2λ * V.k) / 2))) : Inf

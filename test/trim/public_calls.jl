@@ -10,7 +10,7 @@
 # (workloads/workloads.jl), `INTERACTIONS` or a call below.
 using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
-using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, cloud_size,
+using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
     pair_potential, core_radius
@@ -155,7 +155,7 @@ OpticalLattice(4.0, [2π, 0.0, -2π], [0.0, 2π, 0.0])
 # The extension interface: what a user potential or interaction implements, on the shipped ones.
 x, g, H = [0.3, -0.2], zeros(2), zeros(2, 2)
 for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(25)), OpticalLattice(4.0, [2π * k / 3 for k in 0:2]))
-    potential(V, x), virial(V, x), is_confining(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
+    potential(V, x), virial(V, x), is_confining(V), is_rotation_invariant(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
     has_gradient(V) && potential_and_gradient!(g, V, x)
     has_hessian(V) && hessian!(H, V, x)
     V isa OpticalLattice && is_inversion_symmetric(V)
