@@ -7,7 +7,7 @@ estimators (§12), the grand-canonical worm and the compressibility (§12.8), th
 per particle in the grand-canonical ensemble (§12.9), the whole worldlines that the worm gains
 and loses inside exchange cycles (§12.10), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
-fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
+fourth-order action (§17) and the static structure factor (§21). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
@@ -2992,3 +2992,72 @@ disks and spheres; the box checks; dense hard-sphere starts),
 pair and hard rods, each move dominating) and `test/scenarios/pair_potential_pair_3d.jl` (two
 hard spheres in a three-dimensional trap), against the exact finite-M transfer matrix of the
 relative coordinate with the same table.
+
+## 21. Static structure factor (`StructureFactor`)
+
+**Definition.** On one time slice of a configuration of N particles at positions rᵢ, the density
+mode at the wavevector q = 2πn/L of the torus, n an integer vector, is ρ_q = Σᵢ e^{iq·rᵢ}.
+The static structure factor and its connected part are
+
+    S(q) = ⟨|ρ_q|²⟩/⟨N⟩ ,    S_c(q) = (⟨|ρ_q|²⟩ - |⟨ρ_q⟩|²)/⟨N⟩ ,
+
+with the averages over the ensemble and over the M slices of the path. Every slice has the
+distribution of the equal-time density operator, e^{-βH} read at one imaginary time, which a
+cyclic shift of the beads maps onto any other, so the slice average has the expectation of one
+slice and a smaller variance. In momentum space ρ_q = Σ_k a†_{k+q} a_k and S(q) is the Fourier transform of the
+pair correlation: ⟨|ρ_q|²⟩ = ⟨N⟩ + ∫∫ ρ₂(r, r′) e^{iq·(r - r′)}. At q = 0, ρ_0 = N, so S(0) = ⟨N²⟩/⟨N⟩ and
+S_c(0) = (⟨N²⟩ - ⟨N⟩²)/⟨N⟩, which is zero at fixed N and equals ⟨N⟩ κ_T/(βV) in the
+grand-canonical ensemble (§12.8). In a state that keeps the translations
+of the box, ⟨ρ_q⟩ = 0 for q ≠ 0 and S_c = S; in a lattice or a trap ⟨ρ_q⟩ is the Fourier
+component of the density and S_c removes its Bragg peaks.
+
+**Ratio of averages.** As in §12.9, the denominator depends on N, so the estimate is the ratio
+of the two ensemble averages, not the average of the per-sample ratios. In the
+grand-canonical ensemble a configuration then counts with its number of particles. At fixed N
+the two agree. S_c is a function of four means, ⟨|ρ_q|²⟩, ⟨Re ρ_q⟩, ⟨Im ρ_q⟩ and ⟨N⟩, and the histogram of the observable (§16) holds them as ratios of block
+sums, so the value and its error are the delete-one-block jackknife of that function. The
+shell mean of S_c averages the function of the vectors of the shell, each with its own
+⟨ρ_q⟩, as |⟨ρ_q⟩|² of the shell mean would not be the mean of the |⟨ρ_q⟩|².
+
+**Cost.** For each slice the factors e^{2πi m x_a/L}, m = -nmax..nmax, of every coordinate
+and particle are formed by powers of one exponential, as for the plane waves of the Green's
+function (§12.7), and ρ_q is the sum over the particles of the product of the d factors of
+the vector n: O(N d) per vector and slice, O(N M) per vector and sample, with no allocation.
+The plane waves have the period L of the box, so no image of a position needs choosing. Under
+`TakahashiImada` the beads are read at the shifted positions of `Density`.
+
+**Finite-M exactness.** The sampled weight of a slice is the weight of the path, and the
+average of any function of one slice over it is exact at finite M whenever the weight is,
+whatever M. This holds for the references of the tests:
+
+- Ideal bosons: free links are sampled exactly, so the distribution of a slice is that of the
+  density matrix of the ideal gas, and with the cycle expansion of §11 only the occupation
+  numbers enter. For q ≠ 0, ⟨|ρ_q|²⟩ = N + Σ_k ⟨n_k n_{k+q}⟩ for a number state, since
+  a†_{k+q} a_k a†_{k′-q} a_{k′} has diagonal part n_k n_{k+q} for k′ = k + q and n_{k+q} from the commutator.
+  In the canonical ensemble of n particles the probability that the modes k and k′ hold at
+  least m and m′ is x_k^m x_{k′}^{m′} Z_{n-m-m′}/Z_n with x_k = e^{-βλ(2πk/L)²} and Z_n the
+  partition function of §11 (the generating function Π_k (1 - z x_k)^{-1} with z^m x_k^m the
+  weight of m particles raised from the vacuum into k), so that
+  n_k n_{k′} = Σ_{m,m′≥1} 1[n_k ≥ m] 1[n_{k′} ≥ m′] gives
+  Σ_k ⟨n_k n_{k+q}⟩ = Σ_k Σ_{m,m′≥1} x_k^m x_{k+q}^{m′} Z_{n-m-m′}/Z_n, with Z_j = 0 for j < 0.
+  In the grand-canonical ensemble restricted to N ≤ capacity the averages weigh the numbers n
+  with P(n) ∝ e^{βμn} Z_n, as in §12.9, and S = Σₙ P(n) ⟨|ρ_q|²⟩ₙ/Σₙ P(n) n.
+- One particle: |ρ_q|² = 1, so S = 1 exactly, and S_c = 1 - |⟨e^{iq·r}⟩|² with the bead density
+  of the transfer matrix of the test helpers.
+- Two hard points on a ring (the Tonks gas at N = 2): the exact pair propagator of §18 makes the
+  slice distribution that of the continuum. With x = x₁ - x₂ ∈ (0, L) the eigenstates are
+  e^{iKX} sin(πjx/L), K = 2πn/L, n + j + 1 even for bosons (`hard_rod_pair`), and
+  |ρ_q|² = 2 + 2 cos(qx) depends on x alone. In the state j, ⟨cos(2πmx/L)⟩ = -δ_{jm}/2 for
+  m ≥ 1, so S(2πm/L) = 1 - P(j = m)/2 with P(j) the thermal probability of the relative
+  quantum number. The pair propagator of the package leaves out the images of the relative
+  coordinate beyond the check of the box side (§18), so the reference needs a ring that
+  holds many thermal widths; the test uses L = 4 at βλ = 1/4, where the deviation from it is
+  below the statistical errors, and one of 3 shows it at 5σ.
+
+For more than two hard points, the continuum S(q) of free fermions at finite temperature is
+not the finite-M value of the sampled weight, which contains the product of pair propagators:
+no test uses it.
+
+**Validated by** `test/observables/structure_factor.jl`: one particle in a periodic well, ideal
+bosons canonical (N = 2, 3) and grand-canonical (μ = 0, -1, capacity 4), and two hard points,
+each against the references above.
