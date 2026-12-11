@@ -1980,8 +1980,14 @@ function add_ends!(o::RegionDensityMatrix, p::PreparedOscillator, n::Int, weight
     fill!(p.head, 0.0)
     fill!(p.tail, 0.0)
     for i in 1:n
-        p.head .+= c.a[i] .* oscillator_values!(p, view(c.heads, :, i))
-        p.tail .+= c.b[i] .* oscillator_values!(p, view(c.tails, :, i))
+        φ = oscillator_values!(p, view(c.heads, :, i))
+        for k in eachindex(p.head, φ)
+            p.head[k] += c.a[i] * φ[k]
+        end
+        φ = oscillator_values!(p, view(c.tails, :, i))
+        for k in eachindex(p.tail, φ)
+            p.tail[k] += c.b[i] * φ[k]
+        end
     end
     for l in eachindex(p.head), k in 1:l
         add_numerator!(o.matrix, packed_index(k, l), weight * (p.head[k] * p.tail[l] + p.head[l] * p.tail[k]) / 2)
