@@ -1203,6 +1203,10 @@ estimator built with another `OpenClose` than the one it runs with.
   e^{-τV} (e^{-τK} e^{-τV})^ℓ is a symmetric operator. A worm whose ends lie in regions k ≠ l
   therefore adds half its weight to element (k, l) of the packed upper triangle, and one with
   both ends in region k its full weight to (k, k); an end outside every region adds nothing.
+  At gap one, `RegionDensityMatrix` averages this same symmetrised product over the
+  independently regrown head and tail candidates with weights aᵢbⱼ. Since the indicator
+  factors depend on one end each, the conditional average is exactly the regrowth estimator
+  derived below; the shared denominator and symmetrisation are unchanged.
   The matrix is positive semidefinite in expectation, its elements are ratios with the
   shared denominator of `OneBodyDensityMatrix`, and the off-diagonal element of two regions
   measures their phase coherence, |ρ_kl| ≤ √(ρ_kk ρ_ll) by Cauchy-Schwarz.
