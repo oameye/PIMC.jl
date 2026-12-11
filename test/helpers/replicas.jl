@@ -89,8 +89,15 @@ Entries that are the same in every chain carry no information and are left out.
 function smallest_tail(samples)
     R = length(samples)
     mean, error = replica_estimates(replicas(vec, samples))
-    tails = [student_tail(m / e, R - 1) for (m, e) in zip(mean, error) if e > 0]
-    return minimum(tails), length(tails)
+    smallest, count = 1.0, 0
+    for i in eachindex(mean, error)
+        if error[i] > 0
+            smallest = min(smallest, student_tail(mean[i] / error[i], R - 1))
+            count += 1
+        end
+    end
+    count > 0 || throw(ArgumentError("no non-constant entries in samples"))
+    return smallest, count
 end
 
 """
