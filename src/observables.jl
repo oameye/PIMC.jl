@@ -612,7 +612,7 @@ function coordinate_mean_square_winding(sink, s::System, d::Int, nearest::Int)
     @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: d checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         p′, j′ = successor(s, p, j)
         Δ = min_image(s.r[d, j′, p′] - s.r[d, j, p], s.L)
-        first, second = image_moments(Δ, s.L, c)
+        first, second, _ = image_moments(Δ, s.L, c)
         shift += first - Δ
         variance += second - first^2
         record_link!(sink, d, link_index(s, p, j), first, second - first^2)

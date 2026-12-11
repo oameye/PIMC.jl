@@ -123,25 +123,28 @@ segment of its paths spans more than β, so its image sums are complete.
 end
 
 """
-First and second moments, ⟨Δ + nL⟩ and ⟨(Δ + nL)²⟩, over the images n of a minimum-image
-coordinate difference Δ, weighted by the Gaussian exp(-c (Δ + nL)²): the mean displacement
-and squared length a link of the torus propagator has given its end points. They are Δ and
-Δ² when the other images vanish, and the sum stops once a term no longer changes the total
-weight.
+First and second moments, ⟨Δ + nL⟩ and ⟨(Δ + nL)²⟩, and the virial excess
+⟨nL (Δ + nL)⟩ over the images n of a minimum-image coordinate difference Δ, weighted by the
+Gaussian exp(-c (Δ + nL)²). They are the mean displacement, squared length and the part of
+the squared length absent from the virial. With no other images they are Δ, Δ² and zero; the
+sum stops once no image changes the weight or any numerator.
 """
 function image_moments(Δ::Float64, L::Float64, c::Float64)
-    images_vanish(abs(Δ), L, c) && return Δ, Δ^2
-    weight, first, square = 1.0, Δ, Δ^2
+    images_vanish(abs(Δ), L, c) && return Δ, Δ^2, 0.0
+    weight, first, square, excess = 1.0, Δ, Δ^2, 0.0
     images = first_images(Δ, L, c)
     for n in 1:MAX_IMAGES
         up, down = images.up, images.down
-        weight + up + down == weight && break
-        weight += up + down
-        first += up * (Δ + n * L) + down * (Δ - n * L)
-        square += up * (Δ + n * L)^2 + down * (Δ - n * L)^2
+        X₊, X₋ = Δ + n * L, Δ - n * L
+        # the excess is summed as nL(Δ + nL) image by image: the difference ⟨X²⟩ - Δ⟨X⟩ of two
+        # nearly equal moments loses its digits when the other images are faint
+        sums = (weight, first, square, excess)
+        next = sums .+ (up + down, up * X₊ + down * X₋, up * X₊^2 + down * X₋^2, n * L * (up * X₊ - down * X₋))
+        next == sums && break
+        weight, first, square, excess = next
         images = next_images(images)
     end
-    return first / weight, square / weight
+    return first / weight, square / weight, excess / weight
 end
 
 """
@@ -159,9 +162,9 @@ function link_image_moments(x::AbstractVector{Float64}, y::AbstractVector{Float6
     square, excess = 0.0, 0.0
     @inbounds for d in eachindex(x, y) # bounds: eachindex checks that x and y share their axes
         Δ = min_image(x[d] - y[d], L)
-        first, second = image_moments(Δ, L, c)
+        _, second, image_excess = image_moments(Δ, L, c)
         square += second
-        excess += second - Δ * first
+        excess += image_excess
     end
     return square, excess
 end
