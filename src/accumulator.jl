@@ -601,7 +601,7 @@ is deleted together, so that the correlation of the histograms enters the error.
 have the same block length and number of complete blocks, which histograms filled by the same
 number of samples have; otherwise an `ArgumentError` is thrown.
 """
-function jackknife(f::F, accs::HistogramAccumulator...) where {F}
+function jackknife(f::F, accs::Vararg{HistogramAccumulator, N}) where {F, N}
     k = first(accs).state[HIST_COMPLETE]
     bl = first(accs).state[HIST_BLOCK_LENGTH]
     all(acc -> acc.state[HIST_COMPLETE] == k && acc.state[HIST_BLOCK_LENGTH] == bl, accs) ||
