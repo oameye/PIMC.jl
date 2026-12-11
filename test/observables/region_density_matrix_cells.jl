@@ -14,6 +14,12 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "region_matrix.jl"))
 
+# Steps per replica. The Penrose-Onsager fraction of every system below lies 0.026 to 0.080 from
+# the nearest wrong value, its quotient by the trace of the matrix (0.026 to 0.049) or G(τ)/N
+# (0.046 to 0.080): at this length the replica error of the fraction is 0.0034 to 0.0043 in
+# the trap and 0.0019 to 0.0043 elsewhere, which puts the wrong values 9 to 20 errors away.
+const steps = 500_000
+
 cells(L, nbins) = (x, dx) -> region_projector(cell_member(L, nbins), x, dx, nbins)
 worm_set(mbar) = s -> (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), Swap(3), Reshape(3), Displace(0.5))
 
@@ -30,7 +36,7 @@ worm_set(mbar) = s -> (OpenClose(mbar; sector_weight = 0.2), AdvanceRecede(2), S
     w = fill(sqrt((L / nbins)^d / L^d), nbins^d)
     @test dot(w, exact * w) ≈ ring_trap_greens_function(β, M, L, d, N; mbar = 1)[1] / N
     @test largest_eigenvalue(exact) - dot(w, exact * w) > 0.03
-    x = region_replicas(build, worm_set(5), (s, mv) -> (RegionDensityMatrix(s, mv, Cells(nbins)),), seeds(base))
+    x = region_replicas(build, worm_set(5), (s, mv) -> (RegionDensityMatrix(s, mv, Cells(nbins)),), seeds(base); steps)
     compare_matrix("trap on a torus, d = $d, N = $N", x, exact)
 end
 
@@ -46,7 +52,7 @@ end
     uniform = fill(1 / sqrt(K), K)
     observables(s, mv) = (RegionDensityMatrix(s, mv, Cells(nbins)), CondensateFraction(s, mv))
     extra(o) = [estimate(o[2]).mean, abs(dot(natural_orbital(o[1]).orbital, uniform))]
-    x = region_replicas(build, moves, observables, seeds(base); extra)
+    x = region_replicas(build, moves, observables, seeds(base); extra, steps)
     exact = region_matrix_reference(y -> 0.0, β, M, L, λ, N, d, cells(L, nbins))
     n₀ = free_greens_function(β, M, L, λ, d, N; mbar = 1)[1] / N
     @test largest_eigenvalue(exact) ≈ n₀
@@ -64,7 +70,7 @@ end
     β, M, L, λ, capacity, nbins = 1.0, 4, 2.5, 0.5, 4, 5
     build(seed) = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, Cells(nbins)),), seeds(base))
+    x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, Cells(nbins)),), seeds(base); steps)
     Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z, capacity)
     P = grand_canonical_weights(Z, β, μ)
     N = sum(P[n + 1] * n for n in 0:capacity)

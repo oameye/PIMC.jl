@@ -189,12 +189,13 @@ end
 # with a strong harmonic attraction against the transfer matrix of the pair
 # (`pair_density_matrix`). The grid error is of second order in the spacing, so the reference
 # is extrapolated from 20 and 40 points per coordinate, which agrees with the extrapolation
-# from 40 and 60 points to 3·10⁻⁶.
+# from 40 and 60 points to 3·10⁻⁶. Without the pair weights the largest deviation over the bins is
+# 20 errors at 4·10⁵ steps and 14 at the 2·10⁵ used here.
 @testset "One-body density matrix of two bosons on a ring with a harmonic attraction" begin
     β, M, L, λ, κ, nbins = 1.0, 4, 2.5, 0.5, 10.0, 10
     build(seed) = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    x = estimator_replicas(build, moves, seeds(46_000); nbins)
+    x = estimator_replicas(build, moves, seeds(46_000); nbins, steps = 200_000)
     coarse, fine = (pair_density_matrix(y -> 0.0, r -> κ * r^2 / 2, β, M, L, λ; nbins, n) for n in (20, 40))
     compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], richardson(fine, coarse))
 end
@@ -203,20 +204,22 @@ end
 # hand: there both agree with the estimators of the stored ends (regrowths = 0). The two come
 # from independent replicas and both are unbiased, so the difference of their replica means has
 # zero mean, with the errors of the two added in quadrature. The strong harmonic attraction
-# makes the pair weights matter: without them the regrown n(0) is low by a quarter, 13 errors,
-# and G(k, τ) at |n| = 1 is off by 44 errors. The contact interaction gives candidates inside
-# the hard core, of weight zero; its box is the smallest a pair propagator takes at this τ,
-# L = 8√(2λτ) = 4. At the gap M - 1 the links of the two ends lie on one slice and couple
+# makes the pair weights matter: at 4·10⁵ steps, without them the regrown n(0) is low by a
+# quarter, 13 errors, and G(k, τ) at |n| = 1 is off by 44 errors; at the 2·10⁵ steps used for
+# it the largest deviation over the values is 29 errors, and over the bins of n(r) 9. Without
+# them the contact interaction is off by 8 errors at 4·10⁵ steps, which it keeps. The contact
+# interaction gives candidates inside the hard core, of weight zero; its box is the smallest a
+# pair propagator takes at this τ, L = 8√(2λτ) = 4. At the gap M - 1 the links of the two ends lie on one slice and couple
 # through the pair action, so the stored ends are used there.
-@testset "End regrowth of G(k, gτ) and n(r) agrees with the stored ends, $name" for (name, U, L, base) in
-    (("harmonic attraction", HarmonicInteraction(10.0), 2.5, 38_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 4.0, 42_000))
+@testset "End regrowth of G(k, gτ) and n(r) agrees with the stored ends, $name" for (name, U, L, base, steps) in
+    (("harmonic attraction", HarmonicInteraction(10.0), 2.5, 38_000, 200_000), ("contact interaction", ContactInteraction(3.0; rmax = 1.2, ngrid = 32), 4.0, 42_000, 400_000))
     β, M, λ, nbins, nmax = 1.0, 4, 0.5, 10, 2
     shells, columns = 4, 4 * (M - 1) # |n|² = 0, 1, 2, 4 at the gaps g = 1..M - 1
     build(seed) = System(NoPotential(), U; N = 3, M, β, L, λ, dim = 2, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     values = 1:(columns + nbins)
-    regrown = estimator_replicas(build, moves, seeds(base); nmax, nbins)[:, values]
-    stored = estimator_replicas(build, moves, seeds(base + 1_000); nmax, nbins, regrowths = 0)[:, values]
+    regrown = estimator_replicas(build, moves, seeds(base); nmax, nbins, steps)[:, values]
+    stored = estimator_replicas(build, moves, seeds(base + 1_000); nmax, nbins, regrowths = 0, steps)[:, values]
     compare("$name, regrown - stored", regrown .- stored, zeros(length(values)))
     # The regrowth lowers the variance pooled over the bins of n(r), by 5 to 7 here, and over
     # the values of G at k ≠ 0 and g ≤ M - 2, by 3.4 to 5. A ratio of two variances from 24
