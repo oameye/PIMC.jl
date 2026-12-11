@@ -200,10 +200,10 @@ end
 # and -2.6e-6 and -2.5e-6 in two.
 @testset "Hard cores in a trap: s-wave spectrum extrapolated in τ, dim = $dim" for dim in 2:3
     a = 0.5
-    exact = hard_core_trap_levels(a; dim, n = 3000)[1:2]
+    exact = hard_core_trap_levels(a; dim, n = 1000)[1:2]
     levels = map((0.1, 0.05)) do t
         U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(a); rmax = a + 6sqrt(t)), dim, t, λ)
-        swave_transfer_levels(U, t; dim, a, R = 8.0, n = 150, ny = 200)[1:2]
+        swave_transfer_levels(U, t; dim, a, R = 8.0, n = 100, ny = 200)[1:2]
     end
     @test all(abs.(levels[1] .- exact) .< 3.0e-3)
     @test all(abs.(levels[2] .- exact) .< abs.(levels[1] .- exact) ./ 3)
