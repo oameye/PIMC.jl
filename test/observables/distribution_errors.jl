@@ -9,10 +9,12 @@
 # and the same test rejects them.
 using PIMC, Test
 using PIMC: HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!
+using LinearAlgebra: diag
 using Random: Xoshiro, randn
 using SpecialFunctions: erf
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
+include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 @testset "HistogramAccumulator contract" begin
     @test_throws ArgumentError HistogramAccumulator(0)
@@ -72,6 +74,57 @@ include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
     @test_throws ArgumentError Density(s; nbins = 101)
     @test_throws ArgumentError WindingSuperfluidFraction(s, Cells(101))
     @test_throws ArgumentError Density(s; nbins = typemax(Int) ÷ 2)
+end
+
+@testset "Histogram covariance" begin
+    acc = HistogramAccumulator(2)
+    for (a, b) in ((1.0, 4.0), (2.0, 3.0), (3.0, 2.0), (4.0, 1.0))
+        add_numerator!(acc, 1, a)
+        add_numerator!(acc, 2, b)
+        add_denominator!(acc, 1, 1.0)
+        end_sample!(acc)
+    end
+    C = covariance(acc; points = [2, 1])
+    @test C ≈ [5 / 12 -5 / 12; -5 / 12 5 / 12]
+    @test C == transpose(C)
+    @test diag(C) ≈ estimate(acc).error[[2, 1]] .^ 2
+    @test_throws BoundsError covariance(acc; points = [3])
+
+    acc = HistogramAccumulator(2; denominators = 2)
+    for t in 1:11
+        add_numerator!(acc, 1, Float64(t + isodd(t)))
+        add_numerator!(acc, 2, Float64(2t - isodd(t)))
+        add_denominator!(acc, 1, Float64(t))
+        add_denominator!(acc, 2, Float64(2t))
+        end_sample!(acc)
+    end
+    C = covariance(acc; points = [1, 2])
+    @test diag(C) ≈ estimate(acc).error .^ 2
+    @test C ≈ transpose(C)
+
+    s = System(NoPotential(); N = 1, M = 4, β = 1.0, L = 2.0, seed = 2)
+    d = Density(s; nbins = 2)
+    observe!(d, s)
+    observe!(d, s)
+    C = covariance(d; points = [1, 4])
+    @test size(C) == (2, 2)
+    @test diag(C) ≈ distribution(d).error[[1, 4]] .^ 2
+end
+
+# The points of `covariance` are the linear indices of `distribution(o).mean`, whatever the
+# shape or storage of the distribution: the two worm workloads hold the matrices of
+# GreensFunction and of RegionDensityMatrix, which is stored packed, in shells and in cells.
+@testset "Covariance reads the points of the distribution: $(nameof(build))" for build in (WORKLOADS.worm_N4_M16, WORKLOADS.worm_free_N4_M8)
+    s, moves, observables = build()
+    measure!(s, moves, observables; steps = 300)
+    for o in observables
+        hasmethod(covariance, Tuple{typeof(o)}) && sample_count(o) > 1 || continue
+        (; error) = distribution(o)
+        points = unique([1, length(error), (length(error) + 1) ÷ 2, min(2, length(error))])
+        C = covariance(o; points)
+        @test C == transpose(C)
+        @test diag(C) ≈ vec(error)[points] .^ 2
+    end
 end
 
 # The default grid of Density holds at most 10⁴ points, whatever the dimension, so that its 64

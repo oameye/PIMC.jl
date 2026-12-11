@@ -31,7 +31,7 @@ export thermalise!, measure!, Until, to_sector!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, natural_orbital
-export estimate, distribution, sample_count
+export estimate, distribution, sample_count, covariance
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator

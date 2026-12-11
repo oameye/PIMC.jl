@@ -23,7 +23,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `system.jl` | the configuration, its ensemble and sector, and every write to it; `positions` and `permutation` are read-only views |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) |
-| `observables.jl` | estimators, and the check that an observable fits a system |
+| `observables.jl` | estimators, distribution covariance, and the check that an observable fits a system |
 | `run.jl` | the driver: move selection, observation schedule, argument validation |
 
 ```

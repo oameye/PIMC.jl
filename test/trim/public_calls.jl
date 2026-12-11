@@ -42,6 +42,7 @@ function exercise(s, moves, observables; steps = 2_000)
         observe!(o, s)
         hasmethod(estimate, Tuple{typeof(o)}) && read_out(estimate, o)
         hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
+        hasmethod(covariance, Tuple{typeof(o)}) && read_out(o -> covariance(o; points = 1:2), o)
         hasmethod(natural_orbital, Tuple{typeof(o)}) && read_out(natural_orbital, o)
     end
     for m in moves

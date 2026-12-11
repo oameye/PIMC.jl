@@ -415,6 +415,16 @@ error, is [`estimate`](@ref).
 function distribution end
 
 """
+    covariance(o; points)
+
+Covariance matrix of selected points of `distribution(o)`, in the order of `points`. The
+matrix includes correlations from shared configurations, histogram normalisation and any
+pointwise denominators. Select only points needed for a fit because storage grows
+quadratically with their number.
+"""
+function covariance end
+
+"""
     distribution(d::Density) -> (; axis, mean, error)
 
 Bin centres along each coordinate (the same for every dimension) and the number density on
@@ -2004,3 +2014,21 @@ sample_count(o::GreensFunction) = length(o.profile)
 sample_count(o::OneBodyDensityMatrix) = length(o.profile)
 sample_count(o::RegionDensityMatrix) = length(o.matrix)
 sample_count(f::CondensateFraction) = length(f.acc)
+
+covariance(o::Density; points) = covariance(o.acc; points)
+covariance(o::PairDistance; points) = covariance(o.profile; points)
+covariance(o::PermutationCycles; points) = covariance(o.profile; points)
+covariance(o::WindingNumber; points) = covariance(o.profile; points)
+covariance(o::WindingSuperfluidFraction{LocalWinding}; points) = covariance(o.profile.profile; points)
+covariance(o::RotationalSuperfluidFraction; points) = covariance(o.profile; points)
+covariance(o::ParticleNumber; points) = covariance(o.profile; points)
+covariance(o::GreensFunction; points) = covariance(o.profile; points)
+covariance(o::OneBodyDensityMatrix; points) = covariance(o.profile; points)
+# the matrix is stored as its upper triangle: point (k, l) of the K × K matrix is entry
+# packed_index(min(k, l), max(k, l)) of the accumulator
+function covariance(o::RegionDensityMatrix; points)
+    K = length(o.scale)
+    entries = CartesianIndices((K, K))
+    stored = [packed_index(minmax(Tuple(entries[p])...)...) for p in points]
+    return covariance(o.matrix; points = stored)
+end
