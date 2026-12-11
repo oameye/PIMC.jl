@@ -70,10 +70,18 @@ samples spaced below τ.
 
 ## Validation
 
-Bulk ⁴He as above, the interval chosen by `thermalise!`:
+Bulk ⁴He as above, κ in 10⁻⁴, the interval chosen by `thermalise!` in brackets. Runs on
+shared Cascade Lake nodes, where κ scatters by about ±15 % between runs.
 
-| N | ensemble | sampling_interval | κ at every = 10 | κ tuned |
+| N | ensemble | every = 100 | every = 1000 | tuned |
 |---|---|---|---|---|
-| 16 | canonical | 1048 | 2.7·10⁻³ | pending |
-| 16 | grand canonical | 1184 | 2.1·10⁻³ | pending |
-| 32 | canonical | 2089 | — | pending |
+| 16 | canonical | 50 to 62 | 56 to 60 | 49 (910) |
+| 16 | grand canonical | 55 to 60 | 47 to 51 | 51 (1069) |
+| 32 | canonical | 5.3 | 7.1 | 7.5 (2089) |
+| 32 | grand canonical | 2.5 | 4.0 | 4.0 (2265) |
+| 64 | canonical | 0.38 | 0.66 | 1.05 (4062) |
+
+At `every = 10` the N = 16 runs reach 27 (canonical) and 21 (grand canonical). The tuned
+interval matches the best fixed one at N = 16 and 32 and beats it by 1.6 at N = 64. For
+N = 16 canonical it chose 910 steps, against k* = 915 from the measured sample cost of
+19 steps and τ = 2600 steps.
