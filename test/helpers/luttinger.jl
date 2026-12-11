@@ -3,7 +3,7 @@
 # package's fit.
 
 """
-    hard_point_zero_modes(β, L, μ; capacity, wmax, λ = 0.5) -> (; N, PN, W, PW)
+    hard_point_zero_modes(β, L, μ; capacity, wmax, λ = 0.5) -> (; N, pN, W, pW)
 
 Exact continuum distributions of the particle number N = 0..`capacity` and of the winding
 number W = -`wmax`..`wmax` of hard points (the Tonks gas) on a ring of length `L`, in the
@@ -32,8 +32,8 @@ function hard_point_zero_modes(β, L, μ; capacity, wmax, λ = 0.5)
         Ξ[i] += exp(β * μ * N) * e[N + 1]
         i == 1 && (weights[N + 1] = exp(β * μ * N) * e[N + 1])
     end
-    PW = [sum(Ξ[i] * cos(θs[i] * W) for i in 1:grid) for W in (-wmax):wmax]
-    return (; N = 0:capacity, PN = weights ./ sum(weights), W = (-wmax):wmax, PW = PW ./ sum(PW))
+    pW = [sum(Ξ[i] * cos(θs[i] * W) for i in 1:grid) for W in (-wmax):wmax]
+    return (; N = 0:capacity, pN = weights ./ sum(weights), W = (-wmax):wmax, pW = pW ./ sum(pW))
 end
 
 """

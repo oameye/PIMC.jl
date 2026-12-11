@@ -19,12 +19,12 @@ const β, L, μ, λ, M, capacity, wmax = 1.7, 3.0, 4.5, 0.5, 34, 10, 6
 
 @testset "The exact distributions give K = 1 to the accuracy of the zero-mode form" begin
     exact = hard_point_zero_modes(β, L, μ; capacity, wmax)
-    @test sum(exact.PN) ≈ 1 && sum(exact.PW) ≈ 1
-    a = discrete_gaussian_fit(exact.N, exact.PN; shifted = true).a
-    b = discrete_gaussian_fit(exact.W, exact.PW; shifted = false).a
+    @test sum(exact.pN) ≈ 1 && sum(exact.pW) ≈ 1
+    a = discrete_gaussian_fit(exact.N, exact.pN; shifted = true).a
+    b = discrete_gaussian_fit(exact.W, exact.pW; shifted = false).a
     @test π / (2 * sqrt(a * b)) ≈ 1 atol = 0.02
-    variance = sum(exact.PN .* exact.N .^ 2) - sum(exact.PN .* exact.N)^2
-    @test abs(π * sqrt(sum(exact.PW .* exact.W .^ 2) * variance) - 1) > 0.1
+    variance = sum(exact.pN .* exact.N .^ 2) - sum(exact.pN .* exact.N)^2
+    @test abs(π * sqrt(sum(exact.pW .* exact.W .^ 2) * variance) - 1) > 0.1
 end
 
 # Eight chains of 1.5·10⁶ steps. The pulls of K are over the spread of the chains; the mean
@@ -32,8 +32,8 @@ end
 # independent samples would not match: the effective sample size of N is about 3·10⁴.
 @testset "Tonks gas on a ring: K from the zero modes, M = $M" begin
     exact = hard_point_zero_modes(β, L, μ; capacity, wmax)
-    a = discrete_gaussian_fit(exact.N, exact.PN; shifted = true).a
-    b = discrete_gaussian_fit(exact.W, exact.PW; shifted = false).a
+    a = discrete_gaussian_fit(exact.N, exact.pN; shifted = true).a
+    b = discrete_gaussian_fit(exact.W, exact.pW; shifted = false).a
     reference = π / (2 * sqrt(a * b))
     rows = replicas(1:8) do seed
         s = System(NoPotential(), HardRodInteraction(0.0); N = 3, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
