@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796996156383,
+  "lastUpdate": 1796996499032,
   "repoUrl": "https://github.com/oameye/PIMC.jl",
   "entries": {
     "PIMC.jl benchmarks": [
@@ -71764,6 +71764,706 @@ window.BENCHMARK_DATA = {
             "value": 359293,
             "unit": "ns",
             "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Orjan Ameye",
+            "username": "oameye",
+            "email": "orjan.ameye@hotmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "914aa4111ce178b2feb1286b6e13d0a19269dcff",
+          "message": "Enable virial energy for inverse-square pairs (#145) (#204)\n\n* Enable virial energy for inverse-square pairs (#145)\n\n* Inverse-square virial through the link hook of ADR 0073\n\npair_virial is the bead quantity of a primitive pair potential, and the\ninterface test reads it against the potential at r = r′, which the exact\npropagator does not obey. The zero link virial of ADR 0072 is now\npair_action_virial, checked against a finite difference of the action\nunder endpoint scaling.\n\n* Check the inverse-square virial in the existing 2D and 3D runs instead of a separate chain",
+          "timestamp": "2026-12-11T13:30:54Z",
+          "url": "https://github.com/oameye/PIMC.jl/commit/914aa4111ce178b2feb1286b6e13d0a19269dcff"
+        },
+        "date": 1796996498206,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Efficiency/Steps to target/ring_lattice_N20_M40, worm moves",
+            "value": 11011000,
+            "unit": "steps",
+            "extra": "seeds=1426000,1482000,1087000,1315000,1569000,1446000,1681000,1005000\nerror=653598.3\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/ring_lattice_N20_M40, worm moves",
+            "value": 7034.674819999999,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/ring_lattice_N20_M40, worm moves",
+            "value": 77.45880444302,
+            "unit": "s",
+            "extra": "seeds=1426000,1482000,1087000,1315000,1569000,1446000,1681000,1005000\nerror=653598.3\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/contact_N8_M20, worm moves",
+            "value": 4248000,
+            "unit": "steps",
+            "extra": "seeds=505000,433000,641000,538000,604000,475000,504000,548000\nerror=190973.4\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/contact_N8_M20, worm moves",
+            "value": 3180.11318,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/contact_N8_M20, worm moves",
+            "value": 13.509120788639999,
+            "unit": "s",
+            "extra": "seeds=505000,433000,641000,538000,604000,475000,504000,548000\nerror=190973.4\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/helium_N4_M20, worm moves",
+            "value": 42835000,
+            "unit": "steps",
+            "extra": "seeds=4685000,7224000,5267000,6037000,4382000,4713000,5472000,5055000\nerror=2.5917469e6\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/helium_N4_M20, worm moves",
+            "value": 1296.18762,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/helium_N4_M20, worm moves",
+            "value": 55.5221967027,
+            "unit": "s",
+            "extra": "seeds=4685000,7224000,5267000,6037000,4382000,4713000,5472000,5055000\nerror=2.5917469e6\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 2040000,
+            "unit": "steps",
+            "extra": "seeds=212000,251000,253000,256000,296000,230000,276000,266000\nerror=73585.7\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/grand_canonical_contact_N4_M10, worm moves",
+            "value": 2024.5212400000003,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 4.1300233296,
+            "unit": "s",
+            "extra": "seeds=212000,251000,253000,256000,296000,230000,276000,266000\nerror=73585.7\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/lattice_N16_M100, canonical moves",
+            "value": 5803000,
+            "unit": "steps",
+            "extra": "seeds=579000,738000,676000,624000,840000,1045000,636000,665000\nerror=429261.0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/lattice_N16_M100, canonical moves",
+            "value": 3859.5431800000006,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/lattice_N16_M100, canonical moves",
+            "value": 22.39692907354,
+            "unit": "s",
+            "extra": "seeds=579000,738000,676000,624000,840000,1045000,636000,665000\nerror=429261.0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/defaults_N3_M12, canonical moves",
+            "value": 1509000,
+            "unit": "steps",
+            "extra": "seeds=185000,182000,178000,177000,168000,198000,175000,246000\nerror=70068.3\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/defaults_N3_M12, canonical moves",
+            "value": 479.60517999999996,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/defaults_N3_M12, canonical moves",
+            "value": 0.72372421662,
+            "unit": "s",
+            "extra": "seeds=185000,182000,178000,177000,168000,198000,175000,246000\nerror=70068.3\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 16837000,
+            "unit": "steps",
+            "extra": "seeds=2786000,2253000,2294000,1639000,2171000,1782000,2130000,1782000\nerror=1.0431709e6\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/lieb_liniger_N4_M16, canonical moves",
+            "value": 3101.16336,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 52.214287492320004,
+            "unit": "s",
+            "extra": "seeds=2786000,2253000,2294000,1639000,2171000,1782000,2130000,1782000\nerror=1.0431709e6\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=32",
+            "value": 332.882,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/ContactPropagator",
+            "value": 23.594,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/HarmonicInteraction",
+            "value": 2.704,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/InverseSquarePropagator, d=3, z=100",
+            "value": 7670.949,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator",
+            "value": 67.99,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator, hard core",
+            "value": 87.84,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/ContactPropagator",
+            "value": 21.571,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/HarmonicInteraction",
+            "value": 2.704,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/PairPotentialPropagator",
+            "value": 67.159,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, ring lattice n=25",
+            "value": 40.109,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, three beams (full sum)",
+            "value": 37.906,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, ring lattice n=25",
+            "value": 53.218,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, three beams (full sum)",
+            "value": 43.184,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=0.1, 100 pairs",
+            "value": 8388.252,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=80.0, 100 pairs",
+            "value": 2700.395,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/grand_canonical_N2_M10",
+            "value": 116432,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/helium_N4_M20",
+            "value": 215699,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_N4_M16",
+            "value": 93769,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_contact_N4_M12",
+            "value": 166707,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/contact_N8_M20",
+            "value": 15679123,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/hardcore_N16_M20",
+            "value": 60698190,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/helium_N4_M20",
+            "value": 5046717,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/inverse_square_N3_M8",
+            "value": 110105314,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/takahashi_lattice_N16_M25",
+            "value": 5812522,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/takahashi_pair_N3_M8",
+            "value": 1157222,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/worm_N4_M16",
+            "value": 1289899,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/grand_canonical_N2_M10",
+            "value": 195368,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/helium_N4_M20",
+            "value": 473478,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/takahashi_grand_canonical_pair_N2_M8",
+            "value": 320825,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/worm_N4_M16",
+            "value": 256489,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/worm_contact_N4_M12",
+            "value": 409816,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/contact_N8_M20",
+            "value": 2477887,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/helium_N4_M20",
+            "value": 802978,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/pair_N2_M10",
+            "value": 317249,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/contact_N8_M20",
+            "value": 4226513,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/helium_N4_M20",
+            "value": 1089482,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_lattice_N16_M25",
+            "value": 534391,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_pair_N3_M8",
+            "value": 582642,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/worm_N4_M16",
+            "value": 483325,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/grand_canonical_N2_M10",
+            "value": 270560,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/helium_N4_M20",
+            "value": 1075431,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/worm_N4_M16",
+            "value": 675108,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/worm_contact_N4_M12",
+            "value": 994781,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/Compressibility/grand_canonical_N2_M10",
+            "value": 13.72,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/CondensateFraction/worm_free_N4_M8",
+            "value": 58.18,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/Density/lattice_N16_M100",
+            "value": 7176.02,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/Density/takahashi_lattice_N16_M25",
+            "value": 16970.41,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/Density/takahashi_pair_N3_M8",
+            "value": 448.96,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/GreensFunction/worm_N4_M16",
+            "value": 49.87,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/GreensFunction, momentum grid/worm_free_N4_M8",
+            "value": 1708.23,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/OneBodyDensityMatrix/worm_N4_M16",
+            "value": 863.58,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/PairDistance/contact_N8_M20",
+            "value": 4147.54,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ParticleNumber/grand_canonical_N2_M10",
+            "value": 9.11,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
+            "value": 41.56,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix/worm_N4_M16",
+            "value": 579.76,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, cells/worm_free_N4_M8",
+            "value": 526.28,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, oscillator basis/oscillator_N1_M8",
+            "value": 863.68,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/RotationalSuperfluidFraction/pair_N2_M10",
+            "value": 223.93,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
+            "value": 18534.62,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/helium_N4_M20",
+            "value": 3347.96,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/inverse_square_N3_M8",
+            "value": 151057.51,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_lattice_N16_M25",
+            "value": 15518.96,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_pair_N3_M8",
+            "value": 219.53,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/inverse_square_N3_M8",
+            "value": 207.3,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/pair_N2_M10",
+            "value": 194.09,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_pair_N3_M8",
+            "value": 960.02,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_trap_N2_M8",
+            "value": 535.29,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/WindingNumber/free bosons, N=256",
+            "value": 4872741.27,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/lattice_N16_M100",
+            "value": 5228.03,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction, local profile/takahashi_lattice_N16_M25",
+            "value": 20991.06,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=16",
+            "value": 838431,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=256",
+            "value": 5884767,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=16",
+            "value": 1552828,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=256",
+            "value": 70357887,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=64",
+            "value": 9746252,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
+            "value": 21553545,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
+            "value": 2072096,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=32",
+            "value": 37790613,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=8",
+            "value": 4437156,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Setup/Contact propagator table/ngrid=32",
+            "value": 68899209,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=2108128\nallocs=4519\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3",
+            "value": 202958902,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=104255960\nallocs=3835\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3, defaults, rmax=6",
+            "value": 995202652,
+            "unit": "ns",
+            "extra": "gctime=8.903675e6\nmemory=481603456\nallocs=7726\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/hard core, dim=3",
+            "value": 38061367,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=20890592\nallocs=1878\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Setup/System/defaults_N3_M12",
+            "value": 3075,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=15520\nallocs=114\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/calogero_N4_M16",
+            "value": 2510776,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_rods_N4_M16",
+            "value": 1151424,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_spheres_N8_M12",
+            "value": 2306794,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hardcore_N16_M20",
+            "value": 21109874,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/images_N3_M4",
+            "value": 586889,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/inverse_square_N3_M8",
+            "value": 73524820,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
+            "value": 411418,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_trap_N2_M8",
+            "value": 396146,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
