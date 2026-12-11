@@ -251,13 +251,8 @@ function winding_ladder(V, L, λ, β, M, N; n, action = Primitive())
     τ = β / M
     x = grid_axis(L, n)
     K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
-    W = map(x) do coordinate
-        if V isa PIMC.AbstractPotential
-            first(bead_terms(action, V, [coordinate], τ, λ))
-        else
-            first(bead_terms(action, V, coordinate, τ, λ))
-        end
-    end
+    # a package potential reads a vector, a function of the coordinate a number
+    W = [first(bead_terms(action, V, V isa PIMC.AbstractPotential ? [y] : y, τ, λ)) for y in x]
     D = Diagonal(exp.(-τ / 2 .* W))
     T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
     P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
@@ -281,10 +276,8 @@ fraction ρ_s/ρ in `nbins` equal bins of the ring, on a grid of `n` points: the
 bin integrals of the local superfluid weight and of the bead density of
 [`winding_ladder`](@ref); the global fraction is the integral of the weight over N.
 """
-function observed_coordinate(::Primitive, V, x, τ, λ, L)
-    return x
-end
-function observed_coordinate(::TakahashiImada, V::PIMC.AbstractPotential, x, τ, λ, L)
+# The coordinate at which `Density` bins a bead at x under the Takahashi-Imada action.
+function shifted_coordinate(V::PIMC.AbstractPotential, x, τ, λ, L)
     gradient = zeros(1)
     potential_and_gradient!(gradient, V, [x])
     return mod(x + τ^2 * λ / 6 * gradient[1] + L / 2, L) - L / 2
@@ -299,7 +292,7 @@ function winding_profile(V, L, λ, β, M, N, nbins; n, action = Primitive())
         Δ = L / nbins
         weight_bins, density_bins = zeros(nbins), zeros(nbins)
         for i in eachindex(x)
-            coordinate = observed_coordinate(action, V, x[i], β / M, λ, L)
+            coordinate = shifted_coordinate(V, x[i], β / M, λ, L)
             bin = clamp(floor(Int, (coordinate + L / 2) / Δ) + 1, 1, nbins)
             weight_bins[bin] += weight[N][i]
             density_bins[bin] += density[N][i]
