@@ -2630,6 +2630,13 @@ at contact as z^{ν₀ - μ}, so the pair action is `-Inf` there in every dimens
 I′_ν = I_{ν+1} + (ν/z) I_ν, ∂_z[(z/2)^{-μ} e^{z(1 - c)} Ĩ_ν] = (z/2)^{-μ} e^{z(1 - c)}
 [Ĩ_{ν+1} + ((ν - μ)/z - c) Ĩ_ν], term by term.
 
+**Virial.** Under a uniform spatial scaling of both relative-link endpoints by a, c is fixed
+and z scales as a². Thus ∂_{ln a}u = 2z∂_z u = -2τ∂_τu. In the virial estimator the exact
+pair-link contribution is -∂_τu - (∂_{ln a}u)/(2τ), so it vanishes. This agrees with the
+homogeneous-potential virial U + r·∇U/2 = 0 for U = g/r². `pair_action_virial` of the
+propagator is therefore zero, and `VirialEnergy` keeps the external-potential term and the
+usual periodic-image correction for the free links.
+
 **Summation.** No closed form exists in two and three dimensions: the orders νℓ are not
 equally spaced, so neither a recurrence in ℓ nor a generating function sums them. The sum is
 evaluated directly. |C_ℓ^μ(c)| ≤ C_ℓ^μ(1) for μ ≥ 0, so wℓ Ĩ_{νℓ} bounds each term (wℓ the
@@ -2719,8 +2726,8 @@ wherever the tolerance is below 1, so the clamp to 1 hides no excess; the sign a
 monotonicity of the action, the crossing link, the Calogero closed form at α = 2, the
 hard-core limit, subnormal waves at γ = 10⁴, and the derivative) and
 `test/scenarios/inverse_square_pair.jl` (two trapped particles in one to three dimensions
-against the exact finite-M energy and exchange, three Calogero particles against the
-continuum).
+against the exact finite-M energy and exchange, the 2D virial energy against the same exact
+finite-M reference, three Calogero particles against the continuum).
 
 ## 20. Squared pair propagator of an isotropic pair potential (`PairPotentialInteraction`)
 

@@ -35,9 +35,9 @@ In a periodic box a pair link is read against the nearest image of contact
 ([`link_geometry`](@ref PIMC.link_geometry)), and the other images of the 1/r² tail are not
 summed: the interaction is g/r² of the minimum-image separation, not its periodic sum (in
 one dimension that sum is the Sutherland potential). [`System`](@ref) requires L ≥ 8√σ of
-a pair propagator. The interaction has no finite range, so pairs are not pruned, and no
-pair virial, so [`VirialEnergy`](@ref) is not available. The cost of a pair link in two and
-three dimensions grows as √z for large z.
+a pair propagator. The interaction has no finite range, so pairs are not pruned. Its pair
+virial U + r·∇U/2 vanishes for g/r², so [`VirialEnergy`](@ref) is available. The cost of a pair
+link in two and three dimensions grows as √z for large z.
 """
 struct InverseSquareInteraction <: AbstractInteraction
     g::Float64
@@ -76,6 +76,12 @@ function prepare_interaction(U::InverseSquarePropagator, dim::Int, ::Float64, λ
 end
 
 is_exact_propagator(::InverseSquarePropagator) = true
+has_virial(::InverseSquarePropagator) = true
+has_pair_action_virial(::InverseSquarePropagator) = true
+# g/r² is homogeneous of degree -2: a dilation of the link endpoints by a leaves the action a
+# function of τ/a², so the scaling and the τ derivative cancel and the link virial vanishes
+# (ADR 0072).
+pair_action_virial(::InverseSquarePropagator, rr, rr′, dd, τ, λ) = 0.0
 
 # Chebyshev coefficients of 1/Γ(1 + x) on [0, 1] in t = 2x - 1, the first one halved,
 # computed in 512-bit arithmetic; the omitted terms are below 10⁻¹⁹.
