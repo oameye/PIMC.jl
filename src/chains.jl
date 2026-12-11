@@ -238,7 +238,7 @@ is_batchable_observable(o) =
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
-    o isa DensityITCF || o isa RegionDensityMatrix
+    o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix
 
 # What a batch holds: canonical or grand-canonical systems, the built-in moves, and batchable observables.
 function check_batchable(r::Replicas, observables::Tuple)
@@ -528,6 +528,23 @@ end
         o.M, o.τ, o.L,
         o.vectors, o.row, o.multiplicity, o.q,
         v(o.waves), v(o.rho), v(o.terms),
+        chain_view(o.profile, layout, c),
+    )
+end
+
+function batched(o::StructureFactor{S}, layout::ChainLayout, R::Int) where {S}
+    return StructureFactor{S}(
+        o.L, o.M,
+        o.vectors, o.row, o.multiplicity, o.q,
+        batched(layout, zero(o.waves), R),
+        batched(o.profile, layout, R),
+    )
+end
+@inline function chain_observable(o::StructureFactor{S}, layout::ChainLayout, c::Int) where {S}
+    return StructureFactor{S}(
+        o.L, o.M,
+        o.vectors, o.row, o.multiplicity, o.q,
+        chain_view(layout, o.waves, c),
         chain_view(o.profile, layout, c),
     )
 end
