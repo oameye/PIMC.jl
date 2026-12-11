@@ -44,6 +44,8 @@ function exercise(s, moves, observables; steps = 2_000)
         hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
         hasmethod(covariance, Tuple{typeof(o)}) && read_out(o -> covariance(o; points = 1:2), o)
         hasmethod(natural_orbital, Tuple{typeof(o)}) && read_out(natural_orbital, o)
+        hasmethod(occupations, Tuple{typeof(o)}) && read_out(occupations, o)
+        hasmethod(coherence, Tuple{typeof(o), Int, Int}) && read_out(o -> coherence(o, 1, 2), o)
     end
     for m in moves
         move_size(m), acceptance_rate(m), attempts(m)
