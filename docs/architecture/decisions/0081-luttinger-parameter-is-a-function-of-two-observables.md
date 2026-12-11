@@ -1,10 +1,10 @@
-# 0079: The Luttinger parameter is a function of two observables
+# 0081: The Luttinger parameter is a function of two observables
 
 Status: accepted
 
 ## Context
 
-The Luttinger parameter K of a one-dimensional gas on a ring follows from the zero modes of the particle number N and of the winding number W, which are discrete Gaussians at low temperature (docs/derivations.md §21). The package already samples both: `distribution` of `ParticleNumber` and of `WindingNumber` return the histograms with blocked errors. The moment form π√(⟨W²⟩⟨δN²⟩) fails when either distribution is narrow, so K is read from the fit of the two Gaussians. The question is where this lives.
+The Luttinger parameter K of a one-dimensional gas on a ring follows from the zero modes of the particle number N and of the winding number W, which are discrete Gaussians at low temperature (docs/derivations.md §22). The package already samples both: `distribution` of `ParticleNumber` and of `WindingNumber` return the histograms with blocked errors. The moment form π√(⟨W²⟩⟨δN²⟩) fails when either distribution is narrow, so K is read from the fit of the two Gaussians. The question is where this lives.
 
 ## Decision
 

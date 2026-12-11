@@ -3062,7 +3062,7 @@ no test uses it.
 bosons canonical (N = 2, 3) and grand-canonical (μ = 0, -1, capacity 4), and two hard points,
 each against the references above.
 
-## 21. Luttinger parameter from the zero modes (`luttinger_parameter`)
+## 22. Luttinger parameter from the zero modes (`luttinger_parameter`)
 
 **Zero-mode form.** At energies far below the Fermi energy a one-dimensional gas on a ring of
 length L is a Luttinger liquid with sound velocity v and Luttinger parameter K. Its spectrum

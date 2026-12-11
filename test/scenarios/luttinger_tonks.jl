@@ -1,6 +1,6 @@
 # The Luttinger parameter of hard points (the Tonks gas, HardRodInteraction(0)) on a ring in the
 # grand-canonical ensemble, from the zero-mode distributions of N and W (docs/derivations.md
-# §21), against the exact distributions of free fermions (`hard_point_zero_modes`).
+# §22), against the exact distributions of free fermions (`hard_point_zero_modes`).
 #
 # β = 1.7, L = 3, μ = 4.5: ⟨N⟩ = 2.9, P(N) = 0.11, 0.86, 0.03 for N = 2, 3, 4 and P(W) on
 # 0, ±1, ±2 = 0.54, 0.21, 0.015. The distribution of N is narrow, ⟨δN²⟩ = 0.13, so the moment

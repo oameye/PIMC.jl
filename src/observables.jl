@@ -1168,6 +1168,18 @@ function distribution(n::ParticleNumber)
 end
 
 """
+Normalised weights of the log weight T x over the points, and the log-likelihood of the
+probabilities `q`.
+"""
+function discrete_gaussian_model(T::Matrix{Float64}, q::Vector{Float64}, x::Vector{Float64})
+    logw = T * x
+    top = maximum(logw)
+    weights = exp.(logw .- top)
+    Z = sum(weights)
+    return weights ./ Z, sum(q .* logw) - top - log(Z)
+end
+
+"""
 Maximum-likelihood discrete Gaussian P(n) ∝ e^{-a(n - ν)²} on the integers `axis`, normalised
 over `axis` alone, for the point probabilities `p`; returns `(; a, ν)`. Without `shifted` the
 centre is ν = 0 and only `a` is fitted. The log-likelihood is concave in (a, 2aν) because P is
@@ -1184,18 +1196,11 @@ function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVecto
     t = Float64.(axis .- n0)
     # the statistics (-t², t) of the log weight -a t² + η t, with η held at zero when not shifted
     T = hcat(-(t .^ 2), t)[:, 1:free]
-    function model(x)
-        logw = T * x
-        top = maximum(logw)
-        w = exp.(logw .- top)
-        Z = sum(w)
-        return w ./ Z, sum(q .* logw) - top - log(Z)
-    end
     data = T' * q
     mean_t = sum(q .* t)
     a0 = 1 / (2 * max(sum(q .* t .^ 2) - mean_t^2, 0.1))
     x = [a0, 2a0 * mean_t][1:free]
-    w, ℓ = model(x)
+    w, ℓ = discrete_gaussian_model(T, q, x)
     for _ in 1:200
         modelled = T' * w
         grad = data - modelled
@@ -1203,7 +1208,7 @@ function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVecto
         α = 1.0
         while α > 1.0e-12
             trial = x + α * step
-            wt, ℓt = model(trial)
+            wt, ℓt = discrete_gaussian_model(T, q, trial)
             if trial[1] > 0 && ℓt >= ℓ
                 x, w, ℓ = trial, wt, ℓt
                 break
@@ -1224,7 +1229,7 @@ particle number N and of the winding number W that `distribution(n)` and `distri
 return. At low temperature the zero modes of a Luttinger liquid of length L at inverse
 temperature β are the discrete Gaussians P(N) ∝ e^{-a(N - ν)²} and P(W) ∝ e^{-bW²} on the
 integers, with a = πβv/(2KL), b = πL/(2Kβv) and v the sound velocity, so that
-K = π/(2√(ab)) without v (docs/derivations.md §21). The function fits a, ν and b by maximum
+K = π/(2√(ab)) without v (docs/derivations.md §22). The function fits a, ν and b by maximum
 likelihood, each normalised over the range of its histogram, 0..capacity for N and
 -wmax..wmax for W, and returns K with the error of the delete-one-block jackknife over the
 32 to 63 blocks that the error analysis keeps (docs/derivations.md §16), the bias-corrected
