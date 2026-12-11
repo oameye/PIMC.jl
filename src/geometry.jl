@@ -135,18 +135,13 @@ function image_moments(Δ::Float64, L::Float64, c::Float64)
     images = first_images(Δ, L, c)
     for n in 1:MAX_IMAGES
         up, down = images.up, images.down
-        up_displacement, down_displacement = Δ + n * L, Δ - n * L
-        image_weight = up + down
-        image_first = up * up_displacement + down * down_displacement
-        image_square = up * up_displacement^2 + down * down_displacement^2
-        # Sum nL(Δ + nL) per image rather than subtracting two nearly equal moments.
-        image_excess = n * L * (up * up_displacement - down * down_displacement)
-        next_weight = weight + image_weight
-        next_first = first + image_first
-        next_square = square + image_square
-        next_excess = excess + image_excess
-        next_weight == weight && next_first == first && next_square == square && next_excess == excess && break
-        weight, first, square, excess = next_weight, next_first, next_square, next_excess
+        X₊, X₋ = Δ + n * L, Δ - n * L
+        # the excess is summed as nL(Δ + nL) image by image: the difference ⟨X²⟩ - Δ⟨X⟩ of two
+        # nearly equal moments loses its digits when the other images are faint
+        sums = (weight, first, square, excess)
+        next = sums .+ (up + down, up * X₊ + down * X₋, up * X₊^2 + down * X₋^2, n * L * (up * X₊ - down * X₋))
+        next == sums && break
+        weight, first, square, excess = next
         images = next_images(images)
     end
     return first / weight, square / weight, excess / weight
