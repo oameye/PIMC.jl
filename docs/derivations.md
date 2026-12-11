@@ -541,13 +541,36 @@ length, and `virial_energy` evaluates it only when an image of some link can con
 the rule of §8, so in a large box the estimator is unchanged bit for bit.
 
 This is exact at finite M for the primitive action. Permutations do not change it, because
-every link enters in the same way for any `next`. The derivation needs a primitive pair
-potential, so `has_virial` is false for the pair-product contact propagator.
+every link enters in the same way for any `next`. For a primitive pair potential,
 `pair_virial(U, rr)` returns U + r·∇U/2; for κr²/2 that is κr².
+
+An exact pair propagator contributes per relative link instead. Let
+`u = ln(ρ_rel/ρ₀_rel)`. Its endpoint-scale derivative is
+`(r·∇ᵣ + r′·∇ᵣ′)u`. The scale derivative of the pair part of S is its negative, so
+substituting it into the same integration-by-parts identity gives the link contribution
+
+    -∂τ u - (r·∇ᵣ + r′·∇ᵣ′)u/(2τ).
+
+This depends on both endpoints and on the time step. It is exposed separately as
+`pair_action_virial(U, rr, rr′, dd, τ, λ)`, rather than overloading the slice-local
+`pair_virial(U, rr)`.
+
+For the Lieb-Liniger action, endpoint scaling transforms its dimensionless variables as
+`τ → τ/(scale)²` and `g → scale·g`. Thus the endpoint-scale derivative is
+`-2τ ∂τu + g ∂g u`, and the link term reduces to `-g ∂g u/(2τ)`. With `w`, `q`, `h` and E
+as defined in §18, and F = ρ_rel/ρ₀_rel, the code evaluates
+`-g ∂g u/(2τ) = E w(q - 2wh)/(2τF)` without differencing.
+
+For hard rods of length `a`, endpoint scaling corresponds to `τ → τ/(scale)²` and rod length
+`a → a/scale`. The link term is `a ∂a u/(2τ)`. For a link on one side of the core,
+`u = ln(1 - exp(-b))` with `b = (r-a)(r′-a)/σ`, so the contribution is
+`-a(r+r′-2a)/(2τσ (exp(b)-1))`; it is zero for the point hard core `a = 0`.
 
 **Validated by** the harmonic scenario tests, `test/scenarios/coarse_links_interacting.jl`
 (coarse links on a ring, where the estimator without the image term reads 0.498 against the
-exact 0.350) and `test/system/interface.jl` (finite differences of `virial` and `pair_virial`).
+exact 0.350), `test/system/interface.jl` (finite differences of `virial` and `pair_virial`),
+and `test/scenarios/lieb_liniger_pair.jl` (the exact finite-M energy for contact and hard-rod
+propagators).
 
 ## 10. Contact propagator
 

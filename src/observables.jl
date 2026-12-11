@@ -54,8 +54,10 @@ ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 """
     VirialEnergy(s)
 
-Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + (1/M) Σ_pairs [U + r·∇U/2] - Σ X/(4λτ²M),
-valid for systems confined by the external potential. X is the part of the squared length
+Virial energy estimator E = (1/M) Σ [V + x·∇V/2] + pair virial term - Σ X/(4λτ²M),
+valid for systems confined by the external potential. A primitive pair potential contributes
+`(1/M) Σ_pairs [U + r·∇U/2]`; an exact pair propagator contributes its link virial at
+each pair link, divided by M. X is the part of the squared length
 of a link that its other periodic images add and its virial does not contain; it vanishes
 unless one time step can carry a particle half way across the box. The estimator rests on a
 density that vanishes at the faces of the box; a cloud that reaches them adds a boundary
@@ -63,9 +65,10 @@ term of order L n(L/2)/2τ per face that it does not contain. Throws an `Argumen
 unless the potential of `s` confines ([`is_confining`](@ref PIMC.is_confining): `HarmonicTrap`),
 the half side L/2 is at least six thermal cloud sizes of one particle
 ([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
-interaction has a pair virial ([`has_virial`](@ref PIMC.has_virial):
-`NoInteraction`, `HarmonicInteraction`). The bound on the box is necessary, not sufficient: a
-repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) action the bead
+interaction has a virial term ([`has_virial`](@ref PIMC.has_virial)). A primitive pair
+potential contributes a bead term; an exact pair propagator may contribute a link term via
+[`pair_action_virial`](@ref PIMC.pair_action_virial). The bound on the box is necessary, not
+sufficient: a repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) action the bead
 term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
 ([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
 [`has_hessian`](@ref PIMC.has_hessian)), which makes it fourth order like
@@ -290,7 +293,17 @@ function virial_energy(s::System)
     end
     if interacting(s.interaction)
         @inbounds for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-            total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+            if has_pair_action_virial(s.interaction)
+                p′, j′ = successor(s, p, j)
+                q′, _ = successor(s, q, j)
+                rr, rr′, dd = link_geometry(
+                    s.interaction,
+                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+                )
+                total += pair_action_virial(s.interaction, rr, rr′, dd, s.τ, s.λ)
+            else
+                total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+            end
         end
     end
     total += force_virial(s)

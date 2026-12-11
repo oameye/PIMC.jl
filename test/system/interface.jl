@@ -3,7 +3,7 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, pair_gradient,
-    interaction_range, has_virial, prepare_interaction, is_exact_propagator
+    pair_action_virial, interaction_range, has_virial, has_pair_action_virial, prepare_interaction, is_exact_propagator
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 potentials = [
@@ -108,10 +108,19 @@ end
     end
     # a primitive pair potential: the link action is -τ U(r) when r = r′
     Upot(rr) = -pair_action(U, rr, rr, 0.0, τ, λ) / τ
-    if has_virial(U)
+    if has_virial(U) && !has_pair_action_virial(U)
         h = 1.0e-6
         for r in (0.3, 0.8, 1.4)
             @test pair_virial(U, r^2) ≈ Upot(r^2) + r * (Upot((r + h)^2) - Upot((r - h)^2)) / 4h atol = 1.0e-8 rtol = 1.0e-6
+        end
+    end
+    if has_pair_action_virial(U)
+        h = 1.0e-6
+        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.64, 0.81, 0.04))
+            scaled(scale) = pair_action(U, scale^2 * rr, scale^2 * rr′, scale^2 * dd, τ, λ)
+            dscale = (scaled(exp(h)) - scaled(exp(-h))) / 2h
+            reconstructed = -pair_action_derivative(U, rr, rr′, dd, τ, λ) - dscale / (2τ)
+            @test pair_action_virial(U, rr, rr′, dd, τ, λ) ≈ reconstructed atol = 1.0e-7 rtol = 1.0e-6
         end
     end
     if PIMC.has_gradient(U)

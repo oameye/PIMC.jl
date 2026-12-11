@@ -5,6 +5,7 @@
 # The relative coordinate x = x₁ - x₂ of two particles with kinetic scale λ diffuses with
 # constant D = 2λ, so its Hamiltonian is H = -D ∂² + g δ(x), with κ = g/(2D) = g/(4λ) the
 # inverse length of the δ: the derivative jumps by 2κ ψ(0) across contact.
+using LinearAlgebra: tr
 
 """
     line_propagator(g, λ, σ, xs, ys; Λ) -> Matrix
@@ -56,6 +57,39 @@ function trapped_pair(g, β, M; n, X, bosons::Bool)
         return step(x) .* exp.(-τ .* x .^ 2 ./ 8) .* line_propagator(g, λ, σ, x, x; Λ = X + 12 * sqrt(σ)) .* exp.(-τ .* x' .^ 2 ./ 8)
     end
     return relative_chain(kernel, β, M; n, X, bosons)
+end
+
+"""
+    trapped_hard_rod_pair(a, β, M; n, X) -> (; energy, exchange)
+
+Exact finite-M energy of two hard rods of length `a` in `HarmonicTrap(1.0)`, for λ = 1/2,
+from the relative transfer matrix on the ordered half-line x ≥ a. The kernel is the free
+relative propagator minus its image in the hard-rod face. Exchange is zero because the two
+ordering sectors do not connect.
+"""
+function trapped_hard_rod_pair(a, β, M; n, X)
+    λ = 0.5
+    τ = β / M
+    ϵ = 1.0e-4 * τ
+    function relative_lnz(t, intervals)
+        x = range(a, X; length = intervals + 1)
+        dx = step(x)
+        weights = fill(dx, length(x))
+        weights[begin] /= 2
+        weights[end] /= 2
+        σ = 2λ * t
+        K = zeros(length(x), length(x))
+        for j in eachindex(x), i in eachindex(x)
+            ρ = free_line_propagator(σ, x[i], x[j]) - free_line_propagator(σ, x[i], 2a - x[j])
+            K[i, j] = sqrt(weights[i] * weights[j]) * exp(-t * (x[i]^2 + x[j]^2) / 8) * ρ
+        end
+        return log(tr(K^M))
+    end
+    function at(intervals)
+        relative_energy = -(relative_lnz(τ + ϵ, intervals) - relative_lnz(τ - ϵ, intervals)) / (2ϵ * M)
+        return relative_energy + mode_energy(periodic(M), τ, 1.0, M)
+    end
+    return (; energy = richardson(at(2n), at(n)), exchange = 0.0)
 end
 
 """
