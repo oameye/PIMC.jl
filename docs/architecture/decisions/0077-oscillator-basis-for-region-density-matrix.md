@@ -1,5 +1,7 @@
 # 0077: Smooth oscillator basis for the one-body density matrix
 
+Status: accepted
+
 ## Context
 
 `RegionDensityMatrix` projects the one-body density matrix onto orthonormal indicators. In three dimensions its default grid has five cells per axis, and refining a grid grows the number of accumulated matrix elements quadratically. A smooth basis can resolve a trapped cloud with fewer functions, but oscillator orbitals restricted to the simulation box are not exactly orthonormal.
@@ -10,7 +12,7 @@ Add `OscillatorBasis(; length, nmax)` for the Cartesian product of three-dimensi
 
 The basis functions are the normalized full-line oscillator functions restricted to the box `[-L/2, L/2)^3`. This is a valid finite-dimensional subspace of the simulation box. Compute its Gram matrix S by one-dimensional quadrature and tensor products. Accumulate the projected matrix A from the symmetrised endpoint products and read occupations from the symmetric generalized eigenproblem A v = λ S v. Return S from `distribution`; normalize the orbital coefficients by vᵀ S v = 1.
 
-## Alternatives considered
+## Not adopted
 
 - **Periodize each oscillator orbital by summing images.** This imposes periodic smoothness at the box boundary but requires an image-tail tolerance and image-count rule, especially for the highest retained oscillator state. The finite-box restricted basis avoids introducing that second approximation and its parameters.
 - **Orthogonalize the restricted orbitals before sampling.** This transforms every endpoint evaluation and changes the basis used by the estimator. The generalized eigenproblem keeps the physical oscillator functions as the user-facing basis and handles their overlap only in the reader.
