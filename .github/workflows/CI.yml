@@ -38,7 +38,7 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
-      # No coverage here: instrumentation makes the sampling loops six times slower. Bounds
+      # No coverage here: instrumentation makes the sampling loops up to five times slower. Bounds
       # checks stay on, which is what tests the `# bounds:` arguments behind every `@inbounds`.
       # Pull requests and main run the same configuration, so a pull request finds the
       # compiled packages in the cache that main saved.
