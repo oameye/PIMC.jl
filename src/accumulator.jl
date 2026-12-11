@@ -46,6 +46,16 @@ end
 
 Base.length(acc::BinningAccumulator) = acc.counts[1]
 
+function Base.empty!(acc::BinningAccumulator)
+    fill!(acc.deviations, 0.0)
+    fill!(acc.squares, 0.0)
+    fill!(acc.counts, 0)
+    fill!(acc.pending, 0.0)
+    acc.total = 0.0
+    acc.shift = 0.0
+    return acc
+end
+
 # Unbiased variance of the block means of `level`, from the deviations from the first sample.
 function block_variance(acc::BinningAccumulator, level::Int)
     k = acc.counts[level]

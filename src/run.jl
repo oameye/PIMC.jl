@@ -111,7 +111,7 @@ function thermalise!(s::System, moves::Tuple; steps::Integer)
     probed = Int(steps) ÷ 2
     sweep!(s, moves, cumulative, Int(steps) - probed, (), typemax(Int), true)
     sweep_length = sweep_steps(nparticles(s), s.M)
-    probe = ThermodynamicEnergy(s)
+    probe = ThermodynamicEnergy(empty!(s.probe))
     sweep!(s, moves, cumulative, probed, (probe,), 4sweep_length, true)
     settle_all!(moves)
     set_sampling_interval!(s, probe, probed, sweep_length)
