@@ -207,9 +207,12 @@ const CHANNEL_CUTOFF = 1.0e-17
 # The ratio ρ/ρ₀ is a partial-wave sum that cancels to e⁻ᵗ of its terms on a link with
 # free weight e⁻ᵗ below the shortest link between the same radii, t = r r′ sin²(θ/2)/σ, so
 # rounding grows as eᵗ 10⁻¹⁶ (10⁻⁵ at t = 20 on the harmonic pair). Entries with t above
-# ANGLE_CUTOFF continue the last two below it linearly in t, with a slope of at most 1, so
-# that ρ does not grow with the angle there.
+# ANGLE_CUTOFF continue linearly in t, with a slope of at most 1, so that ρ does not grow
+# with the angle there. The last two entries blend into that continuation over the preceding
+# two units of t, so the action and its τ-derivative stay continuous as an entry crosses the
+# cutoff.
 const ANGLE_CUTOFF = 20.0
+const ANGLE_BLEND_START = 18.0
 # Entries where ρ/(ρ₀ W) < exp(ACTION_FLOOR), resolved by the sums to no relative
 # accuracy, hold ACTION_FLOOR and a zero derivative. Deep overlaps of a soft core then lie
 # on a flat plateau of weight e⁻²⁵ per link, above their true weight: a chain started there
@@ -562,17 +565,26 @@ function partial_wave_action(stages::Vector{SquaringStage}, B::Vector{Float64}, 
         r, r′ = rs[i], rs[j]
         pref = (4π * σ)^(dim / 2) / (r * r′)^((dim - 1) / 2)
         Wl, dlnW = a > 0 ? wall_factor(a, r, r′, σ) : (1.0, 0.0)
-        last = 0   # the last angle below the cutoff
         for k in 1:nangle
             t = r * r′ * ηs[k]^2 / σ
-            if t > ANGLE_CUTOFF
-                v[k, i, j], dv[k, i, j] = continued_action(v, dv, ηs, last, k, i, j, r * r′ / σ, 2λ / σ)
+            if t >= ANGLE_CUTOFF
+                v[k, i, j], dv[k, i, j] = continued_action(v, dv, ηs, k - 1, k, i, j, r * r′ / σ, 2λ / σ)
                 continue
             end
-            last = k
             F = 1 + exp(t) * pref * S[k, i, j]
             σdF = exp(t) * pref * ((dim / 2 - t) * S[k, i, j] + DS[k, i, j])
-            v[k, i, j], dv[k, i, j] = ratio_entry(F, σdF, Wl, dlnW, σ, λ)
+            direct, ddirect = ratio_entry(F, σdF, Wl, dlnW, σ, λ)
+            if t <= ANGLE_BLEND_START
+                v[k, i, j], dv[k, i, j] = direct, ddirect
+            else
+                continued, dcontinued = continued_action(v, dv, ηs, k - 1, k, i, j, r * r′ / σ, 2λ / σ)
+                x = (t - ANGLE_BLEND_START) / (ANGLE_CUTOFF - ANGLE_BLEND_START)
+                weight = x^3 * (10 + x * (-15 + 6x))
+                dweight = 30x^2 * (1 - x)^2 / (ANGLE_CUTOFF - ANGLE_BLEND_START)
+                v[k, i, j] = muladd(weight, continued - direct, direct)
+                dv[k, i, j] = (1 - weight) * ddirect + weight * dcontinued -
+                    (continued - direct) * t * dweight * (2λ / σ)
+            end
         end
     end
     for j in 2:ngrid, i in 1:(j - 1), k in 1:nangle
@@ -581,10 +593,10 @@ function partial_wave_action(stages::Vector{SquaringStage}, B::Vector{Float64}, 
     return v, dv
 end
 
-# The entry at angle k beyond the cutoff, continued linearly in t = c η² from the last two
-# angles below it (b = `last` and b - 1), with a slope of at most 1, and its τ-derivative;
-# `dlnt` = -∂ ln t/∂τ = 2λ/σ. The weights of a slope below 1 do not depend on τ, so the
-# continued derivative is the derivative of the continued action.
+# The entry at angle k, continued linearly in t = c η² from the two preceding angles (b and
+# b - 1), with a slope of at most 1, and its τ-derivative; `dlnt` = -∂ ln t/∂τ = 2λ/σ. The
+# weights of a slope below 1 do not depend on τ, so the continued derivative is the derivative
+# of the continued action.
 function continued_action(v::Array{Float64, 3}, dv::Array{Float64, 3}, ηs::Vector{Float64}, b::Int, k::Int, i::Int, j::Int, c::Float64, dlnt::Float64)
     b >= 2 || return v[b, i, j], dv[b, i, j]
     a = b - 1

@@ -140,6 +140,23 @@ end
     @test err < 1.0e-5
 end
 
+# This helium link sits on an angular node at t = 20, which crosses the angle cutoff as τ
+# changes: the blend keeps the action and its τ-derivative continuous there (ADR 0078).
+@testset "The action derivative is continuous at the angle cutoff" begin
+    λhe, nangle, ngrid = 6.0596, 32, 100
+    η = 25 / (nangle - 1)
+    r = 50 * 6.0 / (ngrid - 1)
+    τhe = r^2 * η^2 / (40λhe)   # t = r²η²/(2λτ) = 20
+    ϵ = 1.0e-3 * τhe
+    dd = 4r^2 * η^2
+    spec = PairPotentialInteraction(AzizPotential(); rmax = 6.0, ngrid, nangle, nsquare = 10)
+    lo, mid, hi = (PIMC.prepare_interaction(spec, 3, t, λhe) for t in (τhe - ϵ, τhe, τhe + ϵ))
+    args = (r^2, r^2, dd)
+    derivative = PIMC.pair_action_derivative(mid, args..., τhe, λhe)
+    difference = (PIMC.pair_action(hi, args..., τhe + ϵ, λhe) - PIMC.pair_action(lo, args..., τhe - ϵ, λhe)) / 2ϵ
+    @test isapprox(derivative, difference; atol = 0.1)
+end
+
 @testset "Repulsion, hard core and range" begin
     U = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.0, ngrid = 40), 3, τ, λ)
     @test PIMC.interaction_range(U) == 2.0

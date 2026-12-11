@@ -2785,8 +2785,8 @@ Euler-Maclaurin end correction exact for odd polynomials to degree 15.
 since ρ₀ = (4πσ)^(-d/2) e^{-(r - r′)²/(4σ)} e^{-t}. Differences to the free channel keep the
 sum small where V does not reach, but at large t the sum cancels to e⁻ᵗ of its terms, so
 rounding grows as eᵗ·10⁻¹⁶ (10⁻⁵ at t = 20 on the harmonic pair). Entries with
-t > 20 continue the last two below it linearly in t with a slope of at most 1, the slope at
-which ρ stops falling with the angle; such links have free weight e⁻²⁰ against the
+t > 20 continue the two preceding angular entries linearly in t with a slope of at most 1,
+the slope at which ρ stops falling with the angle; such links have free weight e⁻²⁰ against the
 shortest one between the same radii. The table stores v = ln(F/W) with W = 1 -
 exp(-(r - a)(r′ - a)/σ) for a core (1 without), smooth at the core where F and W both
 vanish, and its τ-derivative ∂v/∂τ = (2λ/σ)(σ∂F/∂σ / F - σ ∂ ln W/∂σ). Entries with
@@ -2796,9 +2796,12 @@ by diffusion, and averages are unaffected, since the plateau weighs at most e⁻
 link. The first radius (the core, or the origin in two and three dimensions, where the
 partial waves divide by r) is extrapolated cubically from the next four, and is the floor
 where one of them is: a cubic through the floor and the rise of a steep core that the grid
-does not resolve overshoots (to +124 for a Lennard-Jones table of step 0.25). The grid does
-not depend on τ, so the derivative table is the τ-derivative of the action table to the
-accuracy of the squaring, except where an entry crosses the angle cutoff.
+does not resolve overshoots (to +124 for a Lennard-Jones table of step 0.25). For 18 < t < 20,
+the action blends into its linear continuation with the quintic smoothstep w = 6x⁵ - 15x⁴ +
+10x³, x = (t - 18)/2. Since t ∝ 1/τ, its τ-derivative includes -(v_cont - v_sum)t(2λ/σ) dw/dt.
+The zero slope of w at both ends keeps the action and its τ-derivative continuous as an angle
+node crosses the cutoff. Away from the blend, the derivative table is the τ-derivative of the
+action table to the accuracy of the squaring.
 
 **Lookup.** A link reads u at r = |r|, r′ = |r′| and η² = (|r - r′|² - (r - r′)²)/(4r r′)
 from the squared distances: tricubic Lagrange interpolation on (η, r, r′), plus ln W for a
