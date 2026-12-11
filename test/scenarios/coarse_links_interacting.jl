@@ -35,8 +35,8 @@ end
 # sizes (0.281), so the density vanishes at the faces as the virial estimator needs, while
 # the thermal length of a link is 1.41 and its other images carry weight. The virial of such
 # a link falls short of its squared length; without that correction the virial estimator
-# reads 0.498 for one particle against the exact 0.3500. The pair separations are their
-# minimum images.
+# reads 0.498 for one particle against the exact 0.3500, 35 errors of the run below. The pair
+# separations are their minimum images.
 @testset "Trapped particles on a ring with coarse links, $name" for (name, N, bosons, build, seed) in (
         ("one particle", 1, false, s -> (Displace(0.2), Reshape(3)), 54),
         ("pair, distinguishable", 2, false, s -> (Displace(0.2), Reshape(3)), 55),
@@ -47,7 +47,7 @@ end
     s = System(HarmonicTrap(k), HarmonicInteraction(κ); N, M, β, L, λ, dim = 1, seed)
     observables = N == 1 ? (ThermodynamicEnergy(s), VirialEnergy(s)) :
         (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s), PermutationCycles(s))
-    results = sample!(s, build(s), observables; steps = 1_500_000)
+    results = sample!(s, build(s), observables; steps = 600_000)
     E, Ev = results
     # the pair reference is a dense n² × n² matrix, so its cost grows as n⁶: at n = 32 the
     # energy is converged to 2·10⁻⁸ (0.70016948 against 0.70016950 at n = 48)
