@@ -1168,6 +1168,91 @@ function distribution(n::ParticleNumber)
 end
 
 """
+Maximum-likelihood discrete Gaussian P(n) ∝ e^{-a(n - ν)²} on the integers `axis`, normalised
+over `axis` alone, for the point probabilities `p`; returns `(; a, ν)`. Without `shifted` the
+centre is ν = 0 and only `a` is fitted. The log-likelihood is concave in (a, 2aν) because P is
+an exponential family with the statistics (-n², n), so Newton's method with backtracking on the
+log-likelihood converges, and the maximum matches the model's ⟨n²⟩ (and ⟨n⟩) to the data's.
+It does not exist when the data lie on two points or fewer (one without `shifted`).
+"""
+function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVector{Float64}; shifted::Bool)
+    free = shifted ? 2 : 1
+    count(>(0), p) > free ||
+        throw(ArgumentError("the maximum-likelihood discrete Gaussian does not exist when the distribution lies on $free points or fewer"))
+    q = p ./ sum(p)
+    n0 = shifted ? round(Int, sum(q .* axis)) : 0
+    t = Float64.(axis .- n0)
+    # the statistics (-t², t) of the log weight -a t² + η t, with η held at zero when not shifted
+    T = hcat(-(t .^ 2), t)[:, 1:free]
+    function model(x)
+        logw = T * x
+        top = maximum(logw)
+        w = exp.(logw .- top)
+        Z = sum(w)
+        return w ./ Z, sum(q .* logw) - top - log(Z)
+    end
+    data = T' * q
+    mean_t = sum(q .* t)
+    a0 = 1 / (2 * max(sum(q .* t .^ 2) - mean_t^2, 0.1))
+    x = [a0, 2a0 * mean_t][1:free]
+    w, ℓ = model(x)
+    for _ in 1:200
+        modelled = T' * w
+        grad = data - modelled
+        step = (T' * (w .* T) - modelled * modelled') \ grad
+        α = 1.0
+        while α > 1.0e-12
+            trial = x + α * step
+            wt, ℓt = model(trial)
+            if trial[1] > 0 && ℓt >= ℓ
+                x, w, ℓ = trial, wt, ℓt
+                break
+            end
+            α /= 2
+        end
+        maximum(abs, grad) < 1.0e-12 && break
+    end
+    x[1] > 0 || throw(ArgumentError("the distribution is wider than the uniform one, so it has no discrete Gaussian fit"))
+    return (; a = x[1], ν = shifted ? n0 + x[2] / (2x[1]) : 0.0)
+end
+
+"""
+    luttinger_parameter(n::ParticleNumber, w::WindingNumber) -> (; mean, error)
+
+Luttinger parameter K of a one-dimensional gas on a ring, from the distributions of the
+particle number N and of the winding number W that `distribution(n)` and `distribution(w)`
+return. At low temperature the zero modes of a Luttinger liquid of length L at inverse
+temperature β are the discrete Gaussians P(N) ∝ e^{-a(N - ν)²} and P(W) ∝ e^{-bW²} on the
+integers, with a = πβv/(2KL), b = πL/(2Kβv) and v the sound velocity, so that
+K = π/(2√(ab)) without v (docs/derivations.md §21). The function fits a, ν and b by maximum
+likelihood, each normalised over the range of its histogram, 0..capacity for N and
+-wmax..wmax for W, and returns K with the error of the delete-one-block jackknife over the
+32 to 63 blocks that the error analysis keeps (docs/derivations.md §16), the bias-corrected
+mean included. Both observables must have measured the same samples, and the error then holds
+the correlation of N and W. Unlike π√(⟨W²⟩⟨δN²⟩), which is K only when both distributions are
+wide, it holds when either is narrow: for hard points (a Tonks gas, K = 1) with ⟨δN²⟩ = 0.02
+that product is 0.46.
+
+The form holds when the temperature is low against the Fermi energy of the gas and the ring is
+long against the thermal length: the dispersion is then linear and only the zero modes
+matter. The error of the fit is a statistical one; the systematic error of the form itself
+is not included. The winding along one coordinate is read, so `w` must belong to a
+one-dimensional system. Throws an `ArgumentError` when the system has more than one
+coordinate, when the histograms were not filled by the same samples, when `n` lies on
+fewer than three particle numbers, as it does in the [`Canonical`](@ref) ensemble, where N
+does not fluctuate and a is not defined, or when `w` lies on a single winding.
+"""
+function luttinger_parameter(n::ParticleNumber, w::WindingNumber)
+    length(w.total) == 1 || throw(ArgumentError("the Luttinger parameter needs a one-dimensional system, WindingNumber has $(length(w.total)) coordinates"))
+    N, W = collect(0:(npoints(n.profile) - 1)), collect((-w.wmax):w.wmax)
+    return jackknife(n.profile, w.profile) do pN, pW
+        a = fit_discrete_gaussian(N, pN; shifted = true).a
+        b = fit_discrete_gaussian(W, pW; shifted = false).a
+        return π / (2 * sqrt(a * b))
+    end
+end
+
+"""
     Compressibility(s)
 
 Isothermal compressibility from the fluctuations of the particle number in the
