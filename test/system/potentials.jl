@@ -80,6 +80,79 @@ end
     end
 end
 
+@testset "Standing waves" begin
+    using PIMC: periods, check_dimension, potential_and_gradient!, hessian!
+    eightfold = StandingWaves(2.5, (0:3) .* (π / 4))
+    approximant(p, q) = StandingWaves([2.5 => [π, 0], 2.5 => [0, π], 2.5 => π * p / q .* [1, 1], 2.5 => π * p / q .* [1, -1]])
+    # V = V₀ Σ cos²(Gₖ·x) with |Gₖ| = π at 0°, 45°, 90° and 135°, written out
+    exact(x) = 2.5 * (cos(π * x[2])^2 + cos(π * x[1])^2 + cos(π * (x[1] + x[2]) / √2)^2 + cos(π * (x[1] - x[2]) / √2)^2)
+    for x in ([0.0, 0.0], [0.37, -0.81], [2.3, 1.1])
+        @test potential(eightfold, x) ≈ exact(x)
+    end
+    # the eightfold rotation about the origin maps the pattern onto itself
+    R = [cos(π / 4) -sin(π / 4); sin(π / 4) cos(π / 4)]
+    @test potential(eightfold, R * [0.37, -0.81]) ≈ potential(eightfold, [0.37, -0.81])
+    # no interference: the sum of the waves taken one at a time
+    x = [0.37, -0.81]
+    @test potential(eightfold, x) ≈ sum(a -> potential(StandingWaves(2.5, [a]), x), (0:3) .* (π / 4))
+    # angle 0 points along y, and the wave repeats every spacing: cos²(2πy) for spacing 1/2
+    @test potential(StandingWaves(1.0, [0.0]; spacing = 0.5), [0.3, 0.25]) ≈ 0.0 atol = 1.0e-15
+    @test potential(StandingWaves(1.0, [0.0]; spacing = 0.5), [0.3, 0.5]) ≈ 1.0
+    # periods: the quasicrystal has none, an approximant p/q repeats every q/gcd(2p, q)·a
+    @test periods(eightfold) == [Inf, Inf]
+    @test periods(approximant(12, 17)) ≈ [17, 17]
+    @test periods(approximant(29, 41)) ≈ [41, 41]
+    @test periods(approximant(14, 20)) ≈ [10, 10]
+    @test periods(StandingWaves([1.0 => [π]])) ≈ [1]
+    @test periods(StandingWaves([1.0 => [π], 0.5 => [2π / 3]])) ≈ [3]
+    @test periods(StandingWaves([1.0 => [π], 0.5 => [π * √2]])) == [Inf]
+    @test periods(StandingWaves([1.0 => [π, 0, 0], 1.0 => [0, 0, 2π]])) ≈ [1, 0, 0.5] atol = 1.0e-12
+    @test periods(StandingWaves([0.0 => [π, 0]])) == Float64[]
+    for (V, d) in ((approximant(12, 17), 1), (approximant(12, 17), 2), (approximant(14, 20), 1))
+        p = periods(V)[d]
+        e = p .* (1:2 .== d)
+        @test potential(V, x .+ e) ≈ potential(V, x) atol = 1.0e-10
+        @test !isapprox(potential(V, x .+ e ./ 2), potential(V, x); atol = 1.0e-6)
+    end
+    # the box must fit the periods
+    @test_throws ArgumentError System(eightfold; N = 1, M = 4, β = 1.0, L = 17.0)
+    @test_throws ArgumentError System(approximant(12, 17); N = 1, M = 4, β = 1.0, L = 16.0)
+    @test nparticles(System(approximant(12, 17); N = 1, M = 4, β = 1.0, L = 17.0)) == 1
+    # one, two and three dimensions; gradient and Hessian against central differences
+    h = 1.0e-6
+    for (V, x) in (
+            (StandingWaves([1.0 => [π], -0.5 => [2π / 3]]), [0.31]),
+            (eightfold, [0.37, -0.81]),
+            (StandingWaves([1.0 => [π, 0.2, 0], 0.7 => [0, π, 1.1], -0.4 => [0.5, 0.5, π]]), [0.3, -0.2, 0.9]),
+        )
+        dim = length(x)
+        check_dimension(V, dim)
+        @test_throws ArgumentError check_dimension(V, dim + 1)
+        e(i) = h .* (1:dim .== i)
+        g, H = fill(NaN, dim), fill(NaN, dim, dim)
+        @test potential_and_gradient!(g, V, x) === potential(V, x)
+        @test g ≈ [(potential(V, x .+ e(i)) - potential(V, x .- e(i))) / 2h for i in 1:dim] rtol = 1.0e-7
+        @test virial(V, x) ≈ sum(x .* g) rtol = 1.0e-12
+        gradient_at(y) = (gy = zeros(dim); potential_and_gradient!(gy, V, y); gy)
+        @test hessian!(H, V, x) === H
+        @test H ≈ stack((gradient_at(x .+ e(b)) .- gradient_at(x .- e(b))) ./ 2h for b in 1:dim) rtol = 1.0e-6
+        @test H == H'
+    end
+    # the constructor copies its wave vectors
+    G = [π, 0.0]
+    V = StandingWaves([1.0 => G])
+    before = potential(V, x)
+    G[1] = 7.0
+    @test potential(V, x) == before
+    # errors at the boundary
+    @test_throws ArgumentError StandingWaves(Pair{Float64, Vector{Float64}}[])
+    @test_throws ArgumentError StandingWaves([1.0 => [π, 0], 1.0 => [π]])
+    @test_throws ArgumentError StandingWaves([1.0 => Float64[]])
+    @test_throws ArgumentError StandingWaves([Inf => [π, 0]])
+    @test_throws ArgumentError StandingWaves([1.0 => [NaN, 0]])
+    @test_throws ArgumentError StandingWaves(1.0, [0.0]; spacing = 0)
+end
+
 @testset "Cloud size" begin
     using PIMC: cloud_size
     @test cloud_size(NoPotential(), 0.5, 1.0) == Inf
