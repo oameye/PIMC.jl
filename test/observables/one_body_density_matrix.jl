@@ -56,4 +56,3 @@ end
     coarse, fine = (pair_density_matrix(y -> 0.0, r -> κ * r^2 / 2, β, M, L, λ; nbins, n) for n in (20, 40))
     compare("harmonic pair on a ring, n(r)", x[:, M:(M + nbins - 1)], richardson(fine, coarse))
 end
-

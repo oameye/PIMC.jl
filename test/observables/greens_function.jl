@@ -116,4 +116,3 @@ end
     # 8 standard errors, so the comparison resolves the term of order τ² and keeps its steps
     @test !vanishes(x[:, eachindex(exact)], vec(ring_trap_greens_function(β, M, L, d, N; mbar, nmax = 2)))
 end
-
