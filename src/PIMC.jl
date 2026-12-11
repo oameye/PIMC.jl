@@ -30,7 +30,7 @@ export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, a
 export thermalise!, measure!, Until, to_sector!, sampling_interval, tune_chemical_potential!, chemical_potential
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility
-export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
+export StructureFactor, GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
