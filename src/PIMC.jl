@@ -13,7 +13,7 @@ rule [`Until`](@ref) holds; observables accumulate samples, and [`estimate`](@re
 module PIMC
 
 using EnumX: @enumx
-using LinearAlgebra: Symmetric, eigen, eigvals
+using LinearAlgebra: I, Symmetric, eigen, eigvals
 using QuadGK: quadgk
 using Random: AbstractRNG, RandomDevice, Xoshiro
 using SpecialFunctions: besselj0, bessely0
@@ -30,7 +30,7 @@ export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, a
 export thermalise!, measure!, Until, to_sector!
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility
-export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, natural_orbital, occupations, coherence
+export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
 
 # Extension interface for user potentials, interactions and observables, and building blocks.

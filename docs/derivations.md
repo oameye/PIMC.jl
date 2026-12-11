@@ -1211,6 +1211,12 @@ estimator built with another `OpenClose` than the one it runs with.
   shared denominator of `OneBodyDensityMatrix`, and the off-diagonal element of two regions
   measures their phase coherence, |ρ_kl| ≤ √(ρ_kk ρ_ll) by Cauchy-Schwarz.
 
+  For the restricted oscillator functions, which are not orthonormal in the finite box, let
+  S_kl = ∫ φ_k(x) φ_l(x) dx and A_kl = ∫∫ φ_k(x) G_M(x, y; τ) φ_l(y) dx dy/⟨N⟩. The
+  occupations are the generalized eigenvalues of A v = λ S v, equivalently the eigenvalues
+  of S^{-1/2} A S^{-1/2}; this makes them independent of the chosen coordinates in the same
+  function span (ADR 0077).
+
   Its largest eigenvalue λ₀ is that of the one-step matrix G_M/⟨N⟩ within the span of the
   regions. By the Rayleigh-Ritz principle it is at most the largest eigenvalue of the full
   G_M/⟨N⟩ and converges to it from below as the cells shrink; as τ → 0 it becomes the

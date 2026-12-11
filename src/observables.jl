@@ -393,6 +393,31 @@ struct Cells
     end
 end
 
+"""
+    OscillatorBasis(; length, nmax)
+
+Cartesian product of three-dimensional harmonic-oscillator orbitals with quantum numbers
+`0:nmax` on each axis. `length` is the oscillator length in the units of the system. The
+orbitals are restricted to the finite simulation box; their overlap matrix is computed when
+the basis is passed to [`RegionDensityMatrix`](@ref), which uses a generalized eigenproblem.
+Throws an `ArgumentError` unless `length` is positive and finite and `nmax` is non-negative.
+"""
+struct OscillatorBasis
+    oscillator_length::Float64
+    nmax::Int
+    quantum_numbers::Vector{NTuple{3, Int}}
+    normalization::Vector{Float64}
+    function OscillatorBasis(; length::Real, nmax::Integer)
+        a = Float64(length)
+        isfinite(a) && a > 0 || throw(ArgumentError("oscillator length must be positive and finite, got $length"))
+        0 <= nmax <= 10 || throw(ArgumentError("nmax must be between 0 and 10, got $nmax"))
+        n = Int(nmax)
+        quantum_numbers = [(nx, ny, nz) for nz in 0:n for ny in 0:n for nx in 0:n]
+        normalization = [1 / sqrt(2.0^j * factorial(j) * sqrt(π) * a) for j in 0:n]
+        return new(a, n, quantum_numbers, normalization)
+    end
+end
+
 """Centres of the `nbins` bins of a distance from 0 to `rmax`."""
 function radial_bin_centres(rmax::Float64, nbins::Int)
     Δ = rmax / nbins
@@ -1731,15 +1756,17 @@ Base.hash(a::Shell, h::UInt) = hash(a.rmax, hash(a.rmin, hash(a.centre, hash(She
     RegionDensityMatrix(s, moves; regrowths = 4)
     RegionDensityMatrix(s, moves, regions; regrowths = 4)
 
-One-body density matrix between disjoint regions A_k of the box, in the orthonormal basis of
-their indicator functions φ_k = 1_{A_k}/√|A_k|, per particle:
+One-body density matrix per particle in an orthonormal indicator basis or a finite-box
+harmonic-oscillator basis:
 
     ρ_kl/⟨N⟩ = ⟨∫_{A_k} ∫_{A_l} G(x, y; τ) dx dy⟩ / (√(|A_k| |A_l|) ⟨N⟩),
 
 with G(x, y; t) = ⟨ψ†(y, t) ψ(x, 0)⟩ the Green's function of [`GreensFunction`](@ref) at one
 time step. `regions` is either a grid of [`Cells`](@ref) over the box, which resolves
 ρ(x, x′) in position (its average over a pair of cells is ρ_kl/√(|A_k| |A_l|)), or a vector
-of disjoint [`Shell`](@ref)s, such as the sites and the rings of a lattice. The element of two
+of disjoint [`Shell`](@ref)s, such as the sites and the rings of a lattice. An
+[`OscillatorBasis`](@ref) instead projects onto the Cartesian product of oscillator states in
+three dimensions; its finite-box overlap matrix enters the generalized eigenproblem. The element of two
 regions measures their phase coherence: ρ_kl/√(ρ_kk ρ_ll) lies in [-1, 1] and vanishes for
 regions without a common phase. The largest eigenvalue of the matrix is the Penrose-Onsager
 condensate fraction within the span of the regions, which [`natural_orbital`](@ref) reads
@@ -1765,7 +1792,7 @@ are drawn from the free link and weighted by the potential and pair action, as i
 [`OneBodyDensityMatrix`](@ref). The default is four; zero uses the stored ends only. The
 conditional average over candidate pairs is unbiased and reduces variance from end positions.
 
-The matrix holds K(K + 1)/2 points for K regions, 512 bytes each for the error analysis of
+The matrix holds K(K + 1)/2 points for K basis functions, 512 bytes each for the error analysis of
 `HistogramAccumulator`. The default grid keeps it at no more than 10⁴ points, about 5 MB:
 140 cells in one dimension, 11 per axis in two, 5 in three. An explicit grid or set of
 shells is used as given up to 10⁶ points, 512 MB, about 1413 regions: `Cells(37)` in two
@@ -1778,7 +1805,7 @@ struct RegionDensityMatrix{R} <: GSectorEstimator
     worm::OpenClose
     dim::Int
     L::Float64
-    regions::R                     # Cells or Vector{Shell}
+    regions::R                     # Cells, Vector{Shell}, or PreparedOscillator
     scale::Vector{Float64}         # K: 1/√|A_k|, the normalisation of the indicator functions
     ends::EndCandidates            # candidates of the head and tail for end regrowth
     matrix::HistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
@@ -1797,6 +1824,7 @@ RegionDensityMatrix(s::System, moves::Tuple; regrowths::Integer = 4) =
     RegionDensityMatrix(s, moves, Cells(default_cell_count(s.dim)); regrowths)
 RegionDensityMatrix(s::System, moves::Tuple, regions::Cells; regrowths::Integer = 4) = region_density_matrix(s, moves, regions, regrowths)
 RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}; regrowths::Integer = 4) = region_density_matrix(s, moves, collect(Shell, regions), regrowths)
+RegionDensityMatrix(s::System, moves::Tuple, basis::OscillatorBasis; regrowths::Integer = 4) = region_density_matrix(s, moves, PreparedOscillator(basis, s), regrowths)
 
 function region_density_matrix(s::System, moves::Tuple, regions, regrowths::Integer)
     regrowths >= 0 || throw(ArgumentError("regrowths must be non-negative, got $regrowths"))
@@ -1804,17 +1832,71 @@ function region_density_matrix(s::System, moves::Tuple, regions, regrowths::Inte
     K = region_count(regions, s.dim)
     K * (K + 1) ÷ 2 <= MAX_POINTS ||
         throw(ArgumentError("$K regions make a matrix of $(K * (K + 1) ÷ 2) points, beyond the $MAX_POINTS a histogram holds"))
-    scale = [1 / sqrt(region_volume(regions, k, s.dim, s.L)) for k in 1:K]
+    scale = region_scale(regions, K, s)
     return RegionDensityMatrix(worm_move(moves), s.dim, s.L, regions, scale, EndCandidates(s.dim, Int(regrowths)), HistogramAccumulator(K * (K + 1) ÷ 2))
 end
 
+# The oscillator basis prepared for one RegionDensityMatrix: the Gram matrix of its functions
+# restricted to the box, and the buffers of their values at the ends.
+struct PreparedOscillator
+    basis::OscillatorBasis
+    overlap::Matrix{Float64}      # K × K: ∫ φ_k φ_l over the box
+    axis::Matrix{Float64}         # (nmax + 1) × 3: the one-dimensional functions at one end
+    values::Vector{Float64}       # K: the basis functions at one end
+    head::Vector{Float64}         # K: Σᵢ aᵢ φ(headᵢ) over the head candidates
+    tail::Vector{Float64}         # K: Σⱼ bⱼ φ(tailⱼ) over the tail candidates
+end
+
+function PreparedOscillator(basis::OscillatorBasis, s::System)
+    s.dim == 3 || throw(ArgumentError("OscillatorBasis requires a three-dimensional system"))
+    K, n = length(basis.quantum_numbers), basis.nmax
+    column = zeros(n + 1)
+    S1 = [quadgk(x -> (axis_values!(column, basis, x); column[i] * column[j]), -s.L / 2, s.L / 2; rtol = 1.0e-12)[1] for i in 1:(n + 1), j in 1:(n + 1)]
+    q = basis.quantum_numbers
+    S = [S1[q[i][1] + 1, q[j][1] + 1] * S1[q[i][2] + 1, q[j][2] + 1] * S1[q[i][3] + 1, q[j][3] + 1] for i in 1:K, j in 1:K]
+    λmin, λmax = extrema(eigvals(Symmetric(S)))
+    λmin > 1.0e-12 * λmax || throw(ArgumentError("oscillator basis is numerically singular in this box"))
+    return PreparedOscillator(basis, S, zeros(n + 1, 3), zeros(K), zeros(K), zeros(K))
+end
+
+# The one-dimensional oscillator functions of quantum numbers 0..nmax at x, by the Hermite
+# recursion H_n = 2z H_{n-1} - 2(n - 1) H_{n-2}.
+function axis_values!(v::AbstractVector{Float64}, basis::OscillatorBasis, x::Float64)
+    z = x / basis.oscillator_length
+    g = exp(-z^2 / 2)
+    h₀, h₁ = 1.0, 2z
+    v[1] = basis.normalization[1] * g
+    basis.nmax >= 1 && (v[2] = basis.normalization[2] * h₁ * g)
+    for n in 2:basis.nmax
+        h₀, h₁ = h₁, 2z * h₁ - 2(n - 1) * h₀
+        v[n + 1] = basis.normalization[n + 1] * h₁ * g
+    end
+    return v
+end
+
+# The K basis functions at the point x, products of the one-dimensional ones.
+function oscillator_values!(p::PreparedOscillator, x::AbstractVector{Float64})
+    for d in 1:3
+        axis_values!(view(p.axis, :, d), p.basis, x[d])
+    end
+    for (i, (nx, ny, nz)) in enumerate(p.basis.quantum_numbers)
+        p.values[i] = p.axis[nx + 1, 1] * p.axis[ny + 1, 2] * p.axis[nz + 1, 3]
+    end
+    return p.values
+end
+
+region_scale(regions, K::Int, s::System) = [1 / sqrt(region_volume(regions, k, s.dim, s.L)) for k in 1:K]
+region_scale(::PreparedOscillator, K::Int, ::System) = ones(K)
+
 region_count(c::Cells, dim::Int) = grid_points(c.nbins, dim)
 region_count(shells::Vector{Shell}, ::Int) = length(shells)
+region_count(p::PreparedOscillator, ::Int) = length(p.basis.quantum_numbers)
 
 region_volume(c::Cells, ::Int, dim::Int, L::Float64) = (L / c.nbins)^dim
 region_volume(shells::Vector{Shell}, k::Int, dim::Int, ::Float64) = unit_ball_volume(dim) * (shells[k].rmax^dim - shells[k].rmin^dim)
 
 check_regions(::Cells, ::System) = nothing
+check_regions(::PreparedOscillator, ::System) = nothing
 
 """
 Throw an `ArgumentError` unless the shells are a non-empty set of disjoint regions of the box
@@ -1867,21 +1949,49 @@ function observe!(o::RegionDensityMatrix, s::System)
     if !worm_open(s)
         add_denominator!(o.matrix, 1, Float64(nparticles(s)))
     elseif worm_gap(s) == 1
-        c = o.ends
-        n = regrow_ends!(c, s)
-        weight = worm_sample_weight(o.worm, s)
-        for i in 1:n
-            k = region_of(o.regions, c.heads, i, o.L)
-            k > 0 || continue
-            for j in 1:n
-                l = region_of(o.regions, c.tails, j, o.L)
-                l > 0 || continue
-                pair_weight = weight * c.a[i] * c.b[j] * o.scale[k] * o.scale[l]
-                add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? pair_weight : pair_weight / 2)
-            end
-        end
+        n = regrow_ends!(o.ends, s)
+        add_ends!(o, o.regions, n, worm_sample_weight(o.worm, s))
     end
     end_sample!(o.matrix)
+    return nothing
+end
+
+# The n candidate pairs of the ends, each with its weights aᵢbⱼ, added to the elements of the
+# regions that hold them.
+function add_ends!(o::RegionDensityMatrix, regions, n::Int, weight::Float64)
+    c = o.ends
+    for i in 1:n
+        k = region_of(regions, c.heads, i, o.L)
+        k > 0 || continue
+        for j in 1:n
+            l = region_of(regions, c.tails, j, o.L)
+            l > 0 || continue
+            pair_weight = weight * c.a[i] * c.b[j] * o.scale[k] * o.scale[l]
+            add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? pair_weight : pair_weight / 2)
+        end
+    end
+    return nothing
+end
+
+# A smooth basis adds to every element: the sum over the candidate pairs factorises into
+# H_k = Σᵢ aᵢ φ_k(headᵢ) and T_l = Σⱼ bⱼ φ_l(tailⱼ), symmetrised.
+function add_ends!(o::RegionDensityMatrix, p::PreparedOscillator, n::Int, weight::Float64)
+    c = o.ends
+    fill!(p.head, 0.0)
+    fill!(p.tail, 0.0)
+    for i in 1:n
+        φ = oscillator_values!(p, view(c.heads, :, i))
+        for k in eachindex(p.head, φ)
+            p.head[k] += c.a[i] * φ[k]
+        end
+        φ = oscillator_values!(p, view(c.tails, :, i))
+        for k in eachindex(p.tail, φ)
+            p.tail[k] += c.b[i] * φ[k]
+        end
+    end
+    for l in eachindex(p.head), k in 1:l
+        add_numerator!(o.matrix, packed_index(k, l), weight * (p.head[k] * p.tail[l] + p.head[l] * p.tail[k]) / 2)
+    end
     return nothing
 end
 
@@ -1896,29 +2006,40 @@ end
 
 region_axis(c::Cells, L::Float64) = box_bin_centres(L, c.nbins)
 region_axis(shells::Vector{Shell}, ::Float64) = [Shell(a.centre; a.rmin, a.rmax) for a in shells]
+region_axis(p::PreparedOscillator, ::Float64) = copy(p.basis.quantum_numbers)
 
 """
-    distribution(ρ::RegionDensityMatrix) -> (; axis, mean, error)
+    distribution(ρ::RegionDensityMatrix) -> (; axis, overlap, mean, error)
 
-The one-body density matrix per particle ρ_kl/⟨N⟩ between the regions, in the orthonormal
-basis of their indicator functions, as a symmetric K × K matrix, with the error of each
-element, a ratio of the G-sector sum to the particle number summed over the closed samples.
-`axis` holds the cell centres along each coordinate for [`Cells`](@ref), cell k being bin k
-of [`Density`](@ref), and a copy of the vector of [`Shell`](@ref)s otherwise. Throws an
+The one-body density matrix per particle ρ_kl/⟨N⟩ in a symmetric K × K matrix, with the error
+of each element, a ratio of the G-sector sum to the particle number summed over the closed
+samples. `axis` holds cell centres, a copy of the vector of [`Shell`](@ref)s, or the oscillator
+quantum numbers; `overlap` is the Gram matrix of the basis (identity for cells and shells).
+Throws an
 `ArgumentError` before the first sample of a closed configuration with particles.
 """
 function distribution(o::RegionDensityMatrix)
     mean, error = estimate(o.matrix)
     K = length(o.scale)
-    return (; axis = region_axis(o.regions, o.L), mean = unpacked(mean, K), error = unpacked(error, K))
+    return (; axis = region_axis(o.regions, o.L), overlap = basis_overlap(o.regions, K), mean = unpacked(mean, K), error = unpacked(error, K))
 end
+
+# Indicator functions are orthonormal; the oscillator functions restricted to the box have the
+# Gram matrix S, and their occupations solve A v = λ S v.
+basis_overlap(regions, K::Int) = Matrix{Float64}(I, K, K)
+basis_overlap(p::PreparedOscillator, ::Int) = copy(p.overlap)
+density_eigenvalues(regions, A::Matrix{Float64}) = eigvals(Symmetric(A))
+density_eigenvalues(p::PreparedOscillator, A::Matrix{Float64}) = eigvals(Symmetric(A), Symmetric(p.overlap))
+density_eigensystem(regions, A::Matrix{Float64}) = eigen(Symmetric(A))
+density_eigensystem(p::PreparedOscillator, A::Matrix{Float64}) = eigen(Symmetric(A), Symmetric(p.overlap))
 
 """
     natural_orbital(ρ::RegionDensityMatrix) -> (; fraction, error, orbital)
 
 The largest eigenvalue of the matrix ρ_kl/⟨N⟩ of `distribution(ρ)`, with its standard error,
-and the natural orbital that it occupies, the unit eigenvector in the basis of the normalised
-indicator functions, signed to a positive sum. The eigenvalue is per particle, not divided by
+and the natural orbital that it occupies. The returned vector gives its coefficients in the
+basis, normalised with the overlap matrix (Euclidean normalisation for cells and shells), and
+is signed to a positive sum. The eigenvalue is per particle, not divided by
 the trace of the matrix. It is the Penrose-Onsager condensate fraction within the span of the
 regions only as τ → 0: at finite τ it is that of the one-step matrix G_M/⟨N⟩, with the bias
 of order τ that [`RegionDensityMatrix`](@ref) states, neither a lower nor an upper bound of
@@ -1939,8 +2060,8 @@ normalisation.
 """
 function natural_orbital(o::RegionDensityMatrix)
     K = length(o.scale)
-    fraction, error = jackknife(ratios -> last(eigvals(Symmetric(unpacked(ratios, K)))), o.matrix)
-    orbital = eigen(Symmetric(unpacked(estimate(o.matrix).mean, K))).vectors[:, K]
+    fraction, error = jackknife(ratios -> last(density_eigenvalues(o.regions, unpacked(ratios, K))), o.matrix)
+    orbital = density_eigensystem(o.regions, unpacked(estimate(o.matrix).mean, K)).vectors[:, K]
     sum(orbital) < 0 && (orbital .*= -1)
     return (; fraction, error, orbital)
 end
@@ -1956,7 +2077,7 @@ calibrated. Throws an `ArgumentError` under the same conditions as [`natural_orb
 """
 function occupations(o::RegionDensityMatrix)
     K = length(o.scale)
-    return jackknife(ratios -> reverse(eigvals(Symmetric(unpacked(ratios, K)))), o.matrix)
+    return jackknife(ratios -> reverse(density_eigenvalues(o.regions, unpacked(ratios, K))), o.matrix)
 end
 
 """
