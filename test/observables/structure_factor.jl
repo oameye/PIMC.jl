@@ -101,24 +101,31 @@ end
 end
 
 # The relative coordinate x = x₁ - x₂ ∈ (0, L) of two hard points has the states sin(πjx/L)
-# with the centre-of-mass momenta K = 2πn/L, n + j + 1 even for bosons (test/helpers/hard_rods.jl).
-# |ρ_q|² = 2 + 2cos(qx) and ⟨cos(2πmx/L)⟩ = -δ_{jm}/2 in the state j, so S(q_m) = 1 - P(j = m)/2.
-@testset "Tonks pair on a ring" begin
-    # the exact pair propagator leaves out the images of the relative coordinate, which a ring
-    # of 3 (below 8 thermal widths) shows at 5σ and one of 4 does not
-    β, M, L, λ, nmax = 0.5, 8, 4.0, 0.5, 4
-    weight(j) = sum(exp(-β * λ * ((2π * n / L)^2 / 2 + 2 * (π * j / L)^2)) for n in -60:60 if iseven(n + j + 1))
-    Z = sum(weight(j) for j in 1:60)
-    exact = [j == 0 ? 2.0 : 1 - weight(j) / (2Z) for j in 0:nmax]
-    @test Z ≈ hard_rod_pair(0.0, β, L; λ).Z
+# with the centre-of-mass momenta K = 2πn/L, n + j + 1 even for bosons and every n for
+# distinguishable particles (test/helpers/hard_rods.jl). |ρ_q|² = 2 + 2cos(qx) and
+# ⟨cos(2πmx/L)⟩ = -δ_{jm}/2 in the state j, so S(q_m) = 1 - P(j = m)/2. The points exchange
+# without crossing, both advancing by about L/2, which the moves of `canonical_moves` include
+# through `Permute`; without it the chain samples the distinguishable statistics. At β = 1 on a
+# ring of 3 the two references differ by 0.006 at the first two shells, 10 errors at the steps
+# below.
+@testset "Tonks pair on a ring, bosons" begin
+    β, M, L, λ, nmax = 1.0, 8, 3.0, 0.5, 4
+    weight(j, parity) = sum(exp(-β * λ * ((2π * n / L)^2 / 2 + 2 * (π * j / L)^2)) for n in -60:60 if parity(n, j))
+    reference(parity) = begin
+        Z = sum(weight(j, parity) for j in 1:60)
+        [j == 0 ? 2.0 : 1 - weight(j, parity) / (2Z) for j in 0:nmax]
+    end
+    bosons, distinguishable = reference((n, j) -> iseven(n + j + 1)), reference((n, j) -> true)
+    @test sum(weight(j, (n, j) -> iseven(n + j + 1)) for j in 1:60) ≈ hard_rod_pair(0.0, β, L; λ).Z
     s = System(NoPotential(), HardRodInteraction(0); N = 2, M, β, L, λ, dim = 1, seed = 906, initial_extent = 0.5)
-    moves = (Displace(0.5), Reshape(3))
+    moves = canonical_moves(s)
     S = StructureFactor(s; nmax)
     thermalise!(s, moves; steps = 20_000)
-    measure!(s, moves, (S,); steps = 2_000_000, every = 5)
-    d = compare_shells(S, exact, exact)
-    @info "Tonks pair on a ring" mean = d.mean exact error = d.error
-    # free (ideal boson) pairs have a different S(q₁)
+    measure!(s, moves, (S,); steps = 3_000_000, every = 5)
+    d = compare_shells(S, bosons, bosons)
+    @info "Tonks pair on a ring" mean = d.mean bosons distinguishable error = d.error
+    @test all(!agrees((d.mean[i], d.error[i]), distinguishable[i]; nσ = 6) for i in 2:3)
+    # and free bosons, which also exchange but cross
     free = free_ring_structure_factor(β, L, λ, 2, 1)
     @test !agrees((d.mean[2], d.error[2]), free[2]; nσ = 6)
 end

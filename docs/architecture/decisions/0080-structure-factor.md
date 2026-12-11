@@ -55,5 +55,5 @@ takes the samples, and whether the intermediate scattering function F(q, τ) bel
   slices and its own axis in τ; it is deferred to its own issue.
 - **The Tonks gas beyond two particles as a reference.** The continuum S(q) of free fermions
   is not the finite-M value of the sampled product of pair propagators; the test uses two hard
-  points, where the pair propagator makes the slice distribution exact up to the images of
-  §18.
+  points, where the pair propagator makes the slice distribution exact. The chain needs the
+  permutation move of `canonical_moves`, as hard points exchange without crossing.

@@ -3049,10 +3049,10 @@ whatever M. This holds for the references of the tests:
   e^{iKX} sin(πjx/L), K = 2πn/L, n + j + 1 even for bosons (`hard_rod_pair`), and
   |ρ_q|² = 2 + 2 cos(qx) depends on x alone. In the state j, ⟨cos(2πmx/L)⟩ = -δ_{jm}/2 for
   m ≥ 1, so S(2πm/L) = 1 - P(j = m)/2 with P(j) the thermal probability of the relative
-  quantum number. The pair propagator of the package leaves out the images of the relative
-  coordinate beyond the check of the box side (§18), so the reference needs a ring that
-  holds many thermal widths; the test uses L = 4 at βλ = 1/4, where the deviation from it is
-  below the statistical errors, and one of 3 shows it at 5σ.
+  quantum number. Two hard points exchange without crossing, both advancing by about L/2,
+  so the chain needs a permutation move: with only `Displace` and `Reshape` it samples the
+  distinguishable statistics, with every n in the sum, which differ from the bosonic ones by
+  0.006 at the first two shells at β = 1, L = 3.
 
 For more than two hard points, the continuum S(q) of free fermions at finite temperature is
 not the finite-M value of the sampled weight, which contains the product of pair propagators:
