@@ -19,7 +19,7 @@ function golden_run(label, build; seed)
     s, moves, _ = build(; seed)
     thermalise!(s, moves; steps = STEPS)
     energy = ThermodynamicEnergy(s)
-    measure!(s, moves, (energy,); steps = STEPS)
+    measure!(s, moves, (energy,); steps = STEPS, every = 10)
     # compared after a fixed number of steps, in whichever sector the chain is then
     chain = vcat(vec(positions(s)), map(Float64 ∘ attempts, collect(moves)))
     @test (@golden "$(label)_chain" chain dir = GOLDEN) == chain
@@ -28,7 +28,7 @@ function golden_run(label, build; seed)
     runs = 1
     while sample_count(energy) < 2
         runs < MAX_RUNS || error("$label: fewer than two closed configurations in $(runs * STEPS) steps")
-        measure!(s, moves, (energy,); steps = STEPS)
+        measure!(s, moves, (energy,); steps = STEPS, every = 10)
         runs += 1
     end
     E = first(estimate(energy))
