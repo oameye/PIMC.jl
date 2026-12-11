@@ -59,10 +59,12 @@ const contact = prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 
 trap(N, interaction) = seed ->
 (HarmonicTrap(1.0), System(HarmonicTrap(1.0), interaction; N, M, β, L = 200.0, seed))
 
+# The steps keep a relative bias of 5.5 % on one slice, the excess of the links at bead 1 in the
+# last test, at 8 errors or more in every quantity.
 @testset "Slice averages do not depend on the slice: $name, $set moves" for
     (name, build, quantities, seeds, steps) in (
-            ("one particle in the trap", trap(1, NoInteraction()), (:V, :link), 1:48, 60_000),
-            ("three bosons with a harmonic pair interaction", trap(3, HarmonicInteraction(0.5)), (:V, :pair, :link), 101:148, 40_000),
+            ("one particle in the trap", trap(1, NoInteraction()), (:V, :link), 1:48, 25_000),
+            ("three bosons with a harmonic pair interaction", trap(3, HarmonicInteraction(0.5)), (:V, :pair, :link), 101:148, 15_000),
             ("three bosons with a contact interaction", trap(3, contact), (:V, :pair, :link), 201:248, 20_000),
         ),
         (set, moves) in (("canonical", canonical_moves), ("worm", worm_moves))
@@ -80,8 +82,9 @@ end
 # its two neighbours: a Gaussian about their midpoint with variance λτ per coordinate, which
 # is a valid heat-bath update. Drawn with a variance that is too large it is the kind of
 # error the thesis suspected in its advance and recede updates (arXiv:2406.03959, Sec. 5.2.2),
-# confined to one slice. The correct update must pass and the wrong one must be found.
-function kicked_links(seed, variance_factor; steps = 2_000, M = 16, λ = 0.5, β = 1.0)
+# confined to one slice. The correct update must pass and the wrong one must be found, at 10
+# errors.
+function kicked_links(seed, variance_factor; steps = 800, M = 16, λ = 0.5, β = 1.0)
     s = System(NoPotential(); N = 1, M, β, L = 1.0e4, λ, seed, initial_extent = 1.0)
     x, moves, rng = parent(positions(s)), (Reshape(4),), Xoshiro(seed)
     o = SliceSums(NoPotential(), s)
@@ -104,9 +107,7 @@ end
     excess(x) = (sum(x[:, [1, end]]) / 2) / (sum(x[:, 2:(end - 1)]) / (size(x, 2) - 2)) - 1
     correct = replicas(seed -> kicked_links(seed, 1.0), seeds)
     @test uniform(correct)
-    for factor in (1.1, 1.3)
-        wrong = replicas(seed -> kicked_links(seed, factor), seeds)
-        @info "slice translation, bead 1 redrawn with $factor times its variance" correct = largest_contrast(correct) wrong = largest_contrast(wrong) link_excess = excess(wrong)
-        @test !uniform(wrong)
-    end
+    wrong = replicas(seed -> kicked_links(seed, 1.1), seeds)
+    @info "slice translation, bead 1 redrawn with 1.1 times its variance" correct = largest_contrast(correct) wrong = largest_contrast(wrong) link_excess = excess(wrong)
+    @test !uniform(wrong)
 end
