@@ -91,10 +91,16 @@ end
 
 Apply `steps` moves, each chosen with probability proportional to its weight (the `weight`
 keyword of every move constructor, 1 by default), tuning move sizes as they go, and leave
-every move at its tuned size. Observe nothing. A further call resumes the tuning where the
+every move at its tuned size. A further call resumes the tuning where the
 previous one stopped, so several calls make the same chain as one call of the same total
 length. A [`GrandCanonical`](@ref) system needs [`OpenClose`](@ref) among the moves, which
 alone changes N; otherwise this throws an `ArgumentError`. Returns `nothing`.
+
+The second half of the steps also sets the [`sampling_interval`](@ref) of `s`, the default
+spacing of the samples of [`measure!`](@ref): it reads the autocorrelation time of the
+energy there, sampled every four sweeps in closed configurations, which draws no random
+number, so the chain is the same as without it. Fewer than 64 samples leave the interval
+as it was.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
@@ -102,17 +108,62 @@ function thermalise!(s::System, moves::Tuple; steps::Integer)
     check_sector(s, moves)
     check_ensemble(s, moves)
     resume_all!(moves)
-    sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
+    probed = Int(steps) ÷ 2
+    sweep!(s, moves, cumulative, Int(steps) - probed, (), typemax(Int), true)
+    sweep_length = sweep_steps(nparticles(s), s.M)
+    probe = ThermodynamicEnergy(s)
+    sweep!(s, moves, cumulative, probed, (probe,), 4sweep_length, true)
     settle_all!(moves)
+    set_sampling_interval!(s, probe, probed, sweep_length)
     return nothing
 end
 
 """
-    measure!(s, moves::Tuple, observables; steps, every = 10)
-    measure!(s, moves::Tuple, observables, rule::Until; steps, every = 10)
+    sampling_interval(s::System) -> Int
+
+Steps between two samples of [`measure!`](@ref) when its `every` is not given. It starts at
+one sweep, the steps in which the default moves propose every bead once on average, and
+[`thermalise!`](@ref) sets it to the spacing that minimises the error of a mean per unit of
+run time: for an observable whose samples decorrelate as e^{-t/τ} over τ steps and cost c
+steps each, a run of T steps sampled every k steps has a variance of the mean ∝
+(k/T) coth(k/2τ) and a cost ∝ T (1 + c/k), whose product (1 + c/k) k coth(k/2τ) is least at
+k ≈ (6cτ²)^{1/3} for c ≪ τ (docs/derivations.md §16). τ is that of the energy measured by
+`thermalise!`, and c is one sweep, the cost of an observable that reads the whole
+configuration.
+"""
+sampling_interval(s::System) = s.interval[]
+
+# The interval from the energy that thermalise! sampled over its last `probed` steps: those
+# steps over 2 n_eff are its integrated autocorrelation time τ in steps.
+function set_sampling_interval!(s::System, probe::ThermodynamicEnergy, probed::Int, sweep_length::Int)
+    sample_count(probe) >= 64 || return nothing
+    n_eff = estimate(probe).effective_samples
+    n_eff > 0 || return nothing
+    s.interval[] = optimal_interval(Float64(sweep_length), probed / (2n_eff))
+    return nothing
+end
+
+# The k ≥ 1 that minimises (1 + c/k) k coth(k/2τ), the variance of a mean times the run time
+# for samples every k steps that cost c steps each, of a series with autocorrelation e^{-t/τ}.
+# The product falls as 2τ c/k for k ≪ τ and grows as k for k ≫ τ, with a single minimum below
+# c + 20τ, which a ternary search over the integers finds.
+function optimal_interval(c::Float64, τ::Float64)
+    cost(k) = (k + c) * coth(k / (2τ))
+    lo, hi = 1, max(3, ceil(Int, c + 20τ))
+    while hi - lo > 2
+        a, b = lo + (hi - lo) ÷ 3, hi - (hi - lo) ÷ 3
+        cost(a) <= cost(b) ? (hi = b) : (lo = a)
+    end
+    return argmin(cost, lo:hi)
+end
+
+"""
+    measure!(s, moves::Tuple, observables; steps, every = sampling_interval(s))
+    measure!(s, moves::Tuple, observables, rule::Until; steps, every = sampling_interval(s))
 
 Apply `steps` moves with frozen move sizes, each chosen with probability proportional to its
-weight, and take one sample of every observable after each `every` moves. `observables` is a
+weight, and take one sample of every observable after each `every` moves. By default
+`every` is the [`sampling_interval`](@ref) that [`thermalise!`](@ref) chose for `s`. `observables` is a
 tuple or a named tuple, so results can be read by name; each must have been built for a
 system of the same shape as `s`. Pass `()` to advance the chain without observing.
 
@@ -131,7 +182,7 @@ how to continue. Returns `nothing`; the results are in `observables`.
 With a stopping rule [`Until`](@ref) as fourth argument, `steps` is the most the call
 measures, and it stops earlier at the first check where the rule's condition holds.
 """
-function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
+function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = sampling_interval(s))
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     cumulative = cumulative_weights(moves)
@@ -140,7 +191,7 @@ function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, e
     check_tuned_all(moves)
     return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)
 end
-measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = 10) =
+measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = sampling_interval(s)) =
     measure!(s, moves, values(observables); steps, every)
 
 """
@@ -164,8 +215,8 @@ measure!(s, moves, (; E), rule; steps = 10^7)
 ```
 
 `chunk` must be positive and `min_steps` non-negative, or this throws an `ArgumentError`.
-In `measure!`, `chunk` must also be a multiple of `every`, so that the samples are spaced by
-`every` steps across chunk boundaries and the chain and its samples are those of one plain
+In `measure!`, `chunk` is rounded up to a multiple of `every`, so that the samples are spaced
+by `every` steps across chunk boundaries and the chain and its samples are those of one plain
 `measure!` call of the same length. The same rule can be passed to any number of calls.
 
 Stopping the first time an estimated error falls below a target selects runs whose error is
@@ -190,13 +241,13 @@ struct Until{F}
     end
 end
 
-function measure!(s::System, moves::Tuple, observables, rule::Until; steps::Integer, every::Integer = 10)
+function measure!(s::System, moves::Tuple, observables, rule::Until; steps::Integer, every::Integer = sampling_interval(s))
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    rule.chunk % every == 0 || throw(ArgumentError("the chunk of the rule must be a multiple of every, so that samples stay evenly spaced"))
+    chunk = cld(rule.chunk, every) * every
     measured = 0
     while measured < steps
-        n = min(rule.chunk, Int(steps) - measured)
+        n = min(chunk, Int(steps) - measured)
         measure!(s, moves, observables; steps = n, every)
         measured += n
         measured >= rule.min_steps && rule.done(observables) && return nothing

@@ -27,7 +27,7 @@ export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
-export thermalise!, measure!, Until, to_sector!
+export thermalise!, measure!, Until, to_sector!, sampling_interval
 export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence

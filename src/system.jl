@@ -225,6 +225,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     worm::Worm
     seed::Int128
     rng::Xoshiro
+    interval::IntRef            # steps between the samples of measure! by default, set by thermalise! (see sampling_interval)
     work::Workspace
     force_cache::ForceCache
 end
@@ -312,7 +313,7 @@ function System(
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
+        Int128(seed), Xoshiro(Int128(seed)), Ref(sweep_steps(Int(N), beads)), Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
     )
     initialise_paths!(s, Float64(initial_extent))

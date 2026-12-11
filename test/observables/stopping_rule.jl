@@ -48,6 +48,13 @@ end
     @test estimate(E) == estimate(E_reference)
 end
 
+@testset "A chunk is rounded up to a multiple of every" begin
+    s, moves = thermalised_trap(5)
+    checks = Ref(0)
+    measure!(s, moves, (), Until(_ -> (checks[] += 1; false); chunk = 15, min_steps = 0); steps = 100, every = 10)
+    @test checks[] == 5             # after 20, 40, 60, 80 and 100 steps
+end
+
 @testset "A cap of zero steps measures nothing and checks nothing" begin
     s, moves = thermalised_trap(3)
     before = copy(positions(s))
@@ -63,8 +70,6 @@ end
     always(_) = true
     @test_throws ArgumentError Until(always; chunk = 0, min_steps = 0)
     @test_throws ArgumentError Until(always; chunk = 10, min_steps = -1)
-    rule = Until(always; chunk = 15, min_steps = 0)
-    @test_throws ArgumentError measure!(s, moves, (), rule; steps = 100)   # not a multiple of every
     @test_throws ArgumentError measure!(s, moves, (), Until(always; chunk = 10, min_steps = 0); steps = 100, every = 0)
     @test_throws ArgumentError measure!(s, moves, (), Until(always; chunk = 10, min_steps = 0); steps = -1)
     @test positions(s) == before
@@ -81,7 +86,7 @@ function stopped(seeds; floor, chunk, min_steps)
         s, moves = thermalised_trap(seed)
         E = ThermodynamicEnergy(s)
         target(observables) = (e = estimate(only(observables)); e.effective_samples >= floor && e.error < 0.1 * abs(e.mean))
-        measure!(s, moves, (E,), Until(target; chunk, min_steps); steps = 1_000_000)
+        measure!(s, moves, (E,), Until(target; chunk, min_steps); steps = 1_000_000, every = 10)
         target((E,)) || error("seed $seed did not reach the target")
         e = estimate(E)
         push!(pull, (e.mean - exact) / e.error)
@@ -96,7 +101,7 @@ function fixed_length(seeds; steps)
     return map(seeds) do seed
         s, moves = thermalised_trap(seed)
         E = ThermodynamicEnergy(s)
-        measure!(s, moves, (E,); steps)
+        measure!(s, moves, (E,); steps, every = 10)
         e = estimate(E)
         (e.mean - exact) / e.error
     end
