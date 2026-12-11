@@ -47,6 +47,10 @@ function exercise(s, moves, observables; steps = 2_000)
         hasmethod(occupations, Tuple{typeof(o)}) && read_out(occupations, o)
         hasmethod(coherence, Tuple{typeof(o), Int, Int}) && read_out(o -> coherence(o, 1, 2), o)
     end
+    # a function of two observables: it refuses a fixed particle number or a dimension above one
+    for n in filter(o -> o isa ParticleNumber, observables), w in filter(o -> o isa WindingNumber, observables)
+        read_out(_ -> luttinger_parameter(n, w), nothing)
+    end
     for m in moves
         move_size(m), acceptance_rate(m), attempts(m)
         m isa OpenClose && sector_weight(m)
