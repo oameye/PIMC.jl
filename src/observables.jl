@@ -1965,7 +1965,7 @@ end
 The phase coherence ρₖₗ/√(ρₖₖρₗₗ) between regions `k` and `l`, and its delete-one-block
 jackknife error. Region indices must be between one and the number of regions; equal indices
 have coherence one and zero error. For distinct regions, throws an `ArgumentError` if either
-occupation is zero in the full estimate or in any delete-one-block estimate.
+diagonal element is not positive, in the full estimate or in any delete-one-block estimate.
 """
 function coherence(o::RegionDensityMatrix, k::Integer, l::Integer)
     K = length(o.scale)
@@ -1973,9 +1973,9 @@ function coherence(o::RegionDensityMatrix, k::Integer, l::Integer)
     k == l && return (; mean = 1.0, error = 0.0)
     result = jackknife(o.matrix) do ratios
         ρ = unpacked(ratios, K)
-        denominator = sqrt(ρ[k, k] * ρ[l, l])
-        denominator > 0 || throw(ArgumentError("coherence is undefined when either region has zero occupation"))
-        return ρ[k, l] / denominator
+        product = ρ[k, k] * ρ[l, l]
+        product > 0 || throw(ArgumentError("coherence is undefined unless both diagonal elements are positive"))
+        return ρ[k, l] / sqrt(product)
     end
     return result
 end

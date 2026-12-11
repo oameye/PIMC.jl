@@ -405,8 +405,9 @@ function jackknife(f::F, acc::HistogramAccumulator) where {F}
             throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
         f(block_ratios!(R, a .- view(A, :, l), rest))
     end
-    θ̄ = sum(leftout) / k
-    return (; mean = k .* θ .- (k - 1) .* θ̄, error = sqrt.((k - 1) / k .* sum(x -> abs2.(x .- θ̄), leftout)))
+    # `init` gives the sums of vectors a zero without asking for one of the element type
+    θ̄ = sum(leftout; init = zero(θ)) / k
+    return (; mean = k .* θ .- (k - 1) .* θ̄, error = sqrt.((k - 1) / k .* sum(x -> abs2.(x .- θ̄), leftout; init = zero(θ))))
 end
 
 """Fill `R` with the ratios aᵢ/b_j, j = 1 for a shared denominator and i otherwise, and 0 where b_j = 0."""
