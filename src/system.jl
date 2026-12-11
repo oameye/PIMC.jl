@@ -253,6 +253,9 @@ function copy_state!(dst, src)
     return dst
 end
 
+# Sentinel for batched device `System` views that do not own a host thermalisation probe.
+struct NoProbe end
+
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
            action = Primitive(), ensemble = Canonical(), seed, initial_extent, cache_pairs)
@@ -304,7 +307,7 @@ O(N M) memory). A new system is in
 struct System{
         P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble,
         F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
-        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache,
+        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, PR, W <: Workspace, K <: ForceCache,
         CL <: CellList,
     }
     dim::Int
@@ -336,6 +339,7 @@ struct System{
     # which particle of a fixed N. A system of its own draws them from `rng` itself; the chains
     # of a batch share one stream of them, so that they take the same branches side by side.
     choices::H
+    probe::PR        # the energy thermalise! samples to set the interval, emptied on every call
     work::W
     force_cache::K
     cells::CL
@@ -449,7 +453,7 @@ function System(
     s = System(
         Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), collect(1:n),
-        IntegerState(Int(N), sweep_steps(Int(N), beads)), seed_words(Int128(seed)), rng, rng, Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
+        IntegerState(Int(N), sweep_steps(Int(N), beads)), seed_words(Int128(seed)), rng, rng, BinningAccumulator(), Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
         CellList(Int(dim), Float64(L), n, is_pruned, interaction_range(U), Float64(λ), Float64(β)),
     )

@@ -278,7 +278,7 @@ move and observable applies to it, and what it changes is changed in `b`.
         setup.dim, setup.M, chain_scalar(setup.β, c), chain_scalar(setup.τ, c), setup.L, setup.λ,
         setup.potential, setup.interaction, setup.action, setup.ensemble,
         v(arrays.r), v(arrays.pot), v(arrays.radius), v(arrays.pairs), v(arrays.next), v(arrays.prev), v(arrays.state),
-        (UInt64(0), UInt64(0)), rng, choices, work, force_cache, cells,
+        (UInt64(0), UInt64(0)), rng, choices, NoProbe(), work, force_cache, cells,
     )
 end
 
