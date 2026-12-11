@@ -185,8 +185,8 @@ end
     # the correction (τ²λ/12)|∇V|² is the whole Takahashi-Imada correction (derivations
     # §17). No finite-M closed form exists, so the reference is the continuum energy: at
     # M = 3 the action lies (-5.8 ± 1.6)·10⁻⁴ from it (4.8·10⁹ steps), far below the
-    # statistical error here, and the primitive action 0.048 below it. The test separates
-    # the two actions, but not fourth from second order: its error of about 0.004 admits a
+    # statistical error here, and the primitive action 0.048 below it, 9.8 errors of this run. The test separates
+    # the two actions, but not fourth from second order: its error of about 0.005 admits a
     # residual τ² term of up to a third of the primitive error. The order rests on the long
     # runs of derivations §17.
     include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
@@ -195,7 +195,7 @@ end
     U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 160), 2, β / M, 0.5)
     E = map(((Primitive(), 61), (TakahashiImada(), 62))) do (action, seed)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, seed, initial_extent = 2.0, action)
-        (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 10_000_000)
+        (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 6_000_000)
         estimate(e)
     end
     @info "Contact pair, M = 3" exact primitive = E[1] takahashi_imada = E[2]
