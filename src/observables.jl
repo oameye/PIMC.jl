@@ -1799,7 +1799,7 @@ RegionDensityMatrix(s::System, moves::Tuple, regions::Cells; regrowths::Integer 
 RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}; regrowths::Integer = 4) = region_density_matrix(s, moves, collect(Shell, regions), regrowths)
 
 function region_density_matrix(s::System, moves::Tuple, regions, regrowths::Integer)
-    0 <= regrowths <= typemax(Int) || throw(ArgumentError("regrowths must be between 0 and $(typemax(Int)), got $regrowths"))
+    regrowths >= 0 || throw(ArgumentError("regrowths must be non-negative, got $regrowths"))
     check_regions(regions, s)
     K = region_count(regions, s.dim)
     K * (K + 1) ÷ 2 <= MAX_POINTS ||
@@ -1870,10 +1870,12 @@ function observe!(o::RegionDensityMatrix, s::System)
         c = o.ends
         n = regrow_ends!(c, s)
         weight = worm_sample_weight(o.worm, s)
-        for i in 1:n, j in 1:n
+        for i in 1:n
             k = region_of(o.regions, c.heads, i, o.L)
-            l = region_of(o.regions, c.tails, j, o.L)
-            if k > 0 && l > 0
+            k > 0 || continue
+            for j in 1:n
+                l = region_of(o.regions, c.tails, j, o.L)
+                l > 0 || continue
                 pair_weight = weight * c.a[i] * c.b[j] * o.scale[k] * o.scale[l]
                 add_numerator!(o.matrix, packed_index(min(k, l), max(k, l)), k == l ? pair_weight : pair_weight / 2)
             end
