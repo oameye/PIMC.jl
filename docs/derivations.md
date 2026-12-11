@@ -1353,7 +1353,7 @@ replicas at K = 4 finds every value of G within 1.6 errors of the exact finite-M
 The replica spread is an error bar of these ratios on the systems of §12.5 on which Close is
 bounded, for the same reason as for the G fraction.
 
-**Validated by** `test/observables/worm_estimators.jl`: G(k, gτ), the condensate fraction
+**Validated by** `test/observables/greens_function.jl`, `one_body_density_matrix.jl`, `end_regrowth_harmonic.jl`, `end_regrowth_contact.jl` and `worm_estimators_contract.jl`: G(k, gτ), the condensate fraction
 and n(r), with the end regrowth at K = 4, of one to three bosons in the trap on the torus of
 §12.5, free on rings and tori, in a periodic well (which separates the gaps and the two axes
 of the grid), with pair interactions and under `TakahashiImada`, against

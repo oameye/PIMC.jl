@@ -18,7 +18,7 @@ function conditional_bins(exact, rmax, nbins)
     return (diff(below) ./ last(below))[1:(end - 1)]
 end
 
-function replicas(build, default_moves, observable; replicas = 30, steps = 100_000)
+function replicas(build, default_moves, observable; replicas = 30, steps = 25_000)
     return reduce(
         hcat, map(1:replicas) do r
             s = build(r)

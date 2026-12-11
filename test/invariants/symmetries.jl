@@ -100,11 +100,13 @@ function plane_waves(L)
     )
 end
 
+# At 6·10⁴ steps a potential bump of 0.2 in the region x₁ > L/4 that Displace alone sees is found
+# at 8 errors or more.
 @testset "The density of free bosons on the torus is flat, $name moves" for (name, moves) in sets
     N, M, β, L, nbins = 3, 12, 1.0, 3.0, 6
     results = map(41:80) do seed
         s = System(NoPotential(); N, M, β, L, seed)
-        run!(s, moves(s), (ZeroModes(plane_waves(L), 16), Density(s; nbins)))
+        run!(s, moves(s), (ZeroModes(plane_waves(L), 16), Density(s; nbins)); steps = 60_000)
     end
     waves = replicas(i -> results[i][1].sums, eachindex(results))
     bins = replicas(i -> distribution(results[i][2]).mean, eachindex(results))

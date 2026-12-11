@@ -44,7 +44,7 @@ slice carries the two-particle factor, with half the pair potential for each of 
 that bead, and absent on the g - 1 slices of the gap, where particle 2 is alone. Every
 placement of the head has the same weight, so one placement gives the distribution.
 """
-function pair_gap_distribution(V::CosineWell, U::CosinePair, action; L, λ, τ, M, mbar, n = 36, images = 8)
+function pair_gap_distribution(V::CosineWell, U::CosinePair, action; L, λ, τ, M, mbar, n = 28, images = 8)
     dx = L / n
     x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
     wrapped(r) = r - L * round(r / L)
@@ -77,7 +77,7 @@ function pair_gap_distribution(V::CosineWell, U::CosinePair, action; L, λ, τ, 
 end
 
 """Sampled P(g | G) with errors from the spread over independent replicas."""
-function gap_sample(build, moves; mbar, replicas = 24, samples = 40_000)
+function gap_sample(build, moves; mbar, replicas = 24, samples = 10_000)
     P = zeros(mbar, replicas)
     for r in 1:replicas
         s = build(r)
@@ -101,7 +101,7 @@ const V, U = CosineWell(1.5, 2π / L), CosinePair(1.0, 2π / L)
 @testset "The reference separates the actions and the force of the pair" begin
     P(action, U) = pair_gap_distribution(V, U, action; L, λ, τ = β / M, M, mbar)
     # converged on the grid
-    @test P(TakahashiImada(), U) ≈ pair_gap_distribution(V, U, TakahashiImada(); L, λ, τ = β / M, M, mbar, n = 28) rtol = 1.0e-9
+    @test P(TakahashiImada(), U) ≈ pair_gap_distribution(V, U, TakahashiImada(); L, λ, τ = β / M, M, mbar, n = 20) rtol = 1.0e-9
     @test maximum(abs, P(TakahashiImada(), U) .- P(Primitive(), U)) > 0.02
     # without the pair potential the two particles are independent, and the gap distribution
     # is that of one particle

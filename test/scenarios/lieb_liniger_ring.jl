@@ -23,12 +23,14 @@ const β, M, L, λ = 1.0, 20, 4.0, 0.5
     @test ring_pair(Inf, β, L).energy ≈ hard_rod_pair(0.0, β, L).energy rtol = 1.0e-10
 end
 
+# The energies at g = 2 and g = Inf differ by 0.197, 6.4 errors of the worm chain at 1.2·10⁶
+# steps; free bosons lie 9 errors below g = 2.
 @testset "Two bosons on a ring, g = $g, $name moves" for g in (2.0, Inf), (name, build, seed) in
         (("canonical", canonical_moves, 61), ("worm", worm_moves, 62))
     exact = ring_pair(g, β, L).energy
     U = isinf(g) ? HardRodInteraction(0) : LiebLinigerInteraction(g)
     s = System(NoPotential(), U; N = 2, M, β, L, λ, dim = 1, seed)
-    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 1_200_000)
     @info "two bosons on a ring, g = $g, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end

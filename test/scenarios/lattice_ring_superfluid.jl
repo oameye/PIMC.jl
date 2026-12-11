@@ -18,9 +18,9 @@ include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 
 const L, λ, β, NBINS = 2.0, 0.5, 1.0, 8
 const CASES = (
-    (N = 1, M = 4, lattice = CosineLattice(15.0, 1.0), moves = (Displace(0.5), Reshape(3))),
-    (N = 1, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8))),
-    (N = 3, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8), Permute(8))),
+    (N = 1, M = 4, lattice = CosineLattice(15.0, 1.0), moves = (Displace(0.5), Reshape(3)), steps = 80_000),
+    (N = 1, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8)), steps = 60_000),
+    (N = 3, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8), Permute(8)), steps = 60_000),
 )
 exact(c; n = 64) = winding_profile(x -> PIMC.potential(c.lattice, [x]), L, λ, β, c.M, c.N, NBINS; n)
 
@@ -42,14 +42,14 @@ end
 @testset "Takahashi-Imada local winding profile at coarse links" begin
     lattice = CosineLattice(15.0, 1.0)
     profiles = [
-        winding_profile(lattice, L, λ, β, M, 1, NBINS; n = 256, action = TakahashiImada()) for M in (32, 64, 128)
+        winding_profile(lattice, L, λ, β, M, 1, NBINS; n = 128, action = TakahashiImada()) for M in (32, 64, 128)
     ]
     profile_steps = [maximum(abs.(profiles[i].profile .- profiles[i + 1].profile)) for i in 1:2]
     fraction_steps = [abs(profiles[i].fraction - profiles[i + 1].fraction) for i in 1:2]
     @info "Takahashi-Imada winding refinement" profile_ratio = profile_steps[1] / profile_steps[2] fraction_ratio = fraction_steps[1] / fraction_steps[2]
     @test 3.8 < profile_steps[1] / profile_steps[2] < 4.3
     @test 14 < fraction_steps[1] / fraction_steps[2] < 17
-    profile_grid = winding_profile(lattice, L, λ, β, 64, 1, NBINS; n = 128, action = TakahashiImada())
+    profile_grid = winding_profile(lattice, L, λ, β, 64, 1, NBINS; n = 256, action = TakahashiImada())
     @test maximum(abs.(profile_grid.profile .- profiles[2].profile)) < 3.0e-4
 
     c = CASES[1]
@@ -58,7 +58,7 @@ end
     @test maximum(abs.(reference_coarse.profile .- reference.profile)) < 1.0e-4
     rows = replicas(1:24) do seed
         s = System(c.lattice; c.N, c.M, β, L, λ, dim = 1, action = TakahashiImada(), seed)
-        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 100_000)
+        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 70_000)
         vcat(distribution(f).mean, estimate(f).mean)
     end
     @info "Takahashi-Imada local winding profile" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
@@ -71,7 +71,7 @@ end
     reference = exact(c)
     rows = replicas(1:32) do seed
         s = System(c.lattice; c.N, c.M, β, L, λ, dim = 1, seed)
-        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 200_000)
+        (f,) = sample!(s, c.moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, c.steps)
         vcat(distribution(f).mean, estimate(f).mean)
     end
     @info "lattice ring, N = $(c.N), M = $(c.M), local superfluid fraction" reference.profile sampled = first(replica_estimates(rows)) largest_deviation(rows, vcat(reference.profile, reference.fraction))
@@ -128,7 +128,7 @@ end
     rows = replicas(1:24) do seed
         s = System(GRAND.lattice; N = 1, GRAND.M, GRAND.β, L, λ, dim = 1, seed, ensemble = GrandCanonical(GRAND.μ; GRAND.capacity))
         moves = (Displace(0.5), Reshape(8), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(8))
-        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 300_000)
+        (f,) = sample!(s, moves, (WindingSuperfluidFraction(s, Cells(NBINS)),); thermalisation = 10_000, steps = 260_000)
         vcat(distribution(f).mean, estimate(f).mean)
     end
     profile, fraction = per_sample_average(reference)

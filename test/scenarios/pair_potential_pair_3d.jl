@@ -32,28 +32,31 @@ const ref = exact()
     end
 end
 
-function trapped_run(build, seed; steps = 1_000_000)
+# The Reshape-dominated, canonical and worm runs keep the energy of the same spheres without
+# their pair action at 8 errors or more; the Displace- and Permute-dominated runs lie 4 and 6
+# errors from it at 10⁶ steps and keep them.
+function trapped_run(build, seed, steps)
     s = System(HarmonicTrap(1.0), spheres; N = 2, M, β, L = 16.0, λ, dim = 3, seed, initial_extent = 3.0)
     E, C = sample!(s, build(s), (ThermodynamicEnergy(s), PermutationCycles(s)); steps)
     return estimate(E), estimate(C)
 end
 
-@testset "Hard spheres in a trap, distinguishable, $name moves" for (name, build, seed) in (
-        ("Displace-dominated", s -> (Displace(1.0; weight = 20), Reshape(4)), 71),
-        ("Reshape-dominated", s -> (Displace(1.0), Reshape(4; weight = 20)), 72),
+@testset "Hard spheres in a trap, distinguishable, $name moves" for (name, build, seed, steps) in (
+        ("Displace-dominated", s -> (Displace(1.0; weight = 20), Reshape(4)), 71, 1_000_000),
+        ("Reshape-dominated", s -> (Displace(1.0), Reshape(4; weight = 20)), 72, 500_000),
     )
-    E, C = trapped_run(build, seed)
+    E, C = trapped_run(build, seed, steps)
     @info "Hard spheres in a trap, distinguishable, $name moves" ref E
     @test agrees(E, ref.distinguishable)
     @test C.mean == 0
 end
 
-@testset "Hard spheres in a trap, bosons, $name moves" for (name, build, seed) in (
-        ("canonical", canonical_moves, 73),
-        ("Permute-dominated", s -> (Displace(1.0), Reshape(4), Permute(4; weight = 20)), 74),
-        ("worm", worm_moves, 75),
+@testset "Hard spheres in a trap, bosons, $name moves" for (name, build, seed, steps) in (
+        ("canonical", canonical_moves, 73, 500_000),
+        ("Permute-dominated", s -> (Displace(1.0), Reshape(4), Permute(4; weight = 20)), 74, 1_000_000),
+        ("worm", worm_moves, 75, 700_000),
     )
-    E, C = trapped_run(build, seed)
+    E, C = trapped_run(build, seed, steps)
     @info "Hard spheres in a trap, bosons, $name moves" ref E C
     @test agrees(E, ref.bosons)
     @test agrees(C, ref.exchange)

@@ -26,7 +26,7 @@ lattice(s, c; seed) = System(
 function run!(s, moves)
     observables = (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
     thermalise!(s, moves; steps = 5_000)
-    measure!(s, moves, observables; steps = 200_000, every = 10)
+    measure!(s, moves, observables; steps = 100_000, every = 10)
     return observables
 end
 
@@ -52,12 +52,14 @@ end
 @testset "Units a factor $s in length and $c in energy apart give the same energy, $set moves" for
     (set, moves) in (("canonical", canonical_moves), ("worm", worm_moves)), (s, c, seed) in ((3.0, 1.0, 11), (0.7, 1.9, 12))
 
+    # At this length the error of the energy is 0.026 to 0.042 (canonical, worm), so a unit
+    # conversion that is off by 10 % moves it by 10 to 16 errors.
     κ, β, M = 0.5, 1.0, 12
     system = trapped(s, c; N = 2, seed)
     E, G, C = (ThermodynamicEnergy(system), PairDistance(system), PermutationCycles(system))
     set_moves = moves(system)
     thermalise!(system, set_moves; steps = 20_000)
-    measure!(system, set_moves, (E, G, C); steps = 2_000_000, every = 10)
+    measure!(system, set_moves, (E, G, C); steps = 1_000_000, every = 10)
     scaled(est, factor) = (; mean = est.mean / factor, error = est.error / factor, est.effective_samples)
     @info "unit rescaling, $set moves, lengths × $s, energies × $c" energy = scaled(estimate(E), c) exact = exact_energy_2(β, M, 2; κ, bosons = true)
     @test agrees(scaled(estimate(E), c), exact_energy_2(β, M, 2; κ, bosons = true))

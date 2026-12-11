@@ -32,12 +32,14 @@ end
 # Two rods of length 0.5 on a ring of L = 4 at σ = 2λτ = 0.05: the left-out images weigh below
 # exp(-L²/(8σ)) = e⁻⁴⁰ per link, and the image of the far face of the core
 # exp(-(L - 2a)²/(4σ)) = e⁻⁴⁵, so the comparison is exact to far below the statistical error.
-@testset "Two hard rods on a ring, $name moves" for (name, build, seed) in
-    (("canonical", canonical_moves, 81), ("worm", worm_moves, 82))
+# The steps keep the energy of rods of half the length, the radius for the length, at 6 errors
+# or more.
+@testset "Two hard rods on a ring, $name moves" for (name, build, seed, steps) in
+    (("canonical", canonical_moves, 81, 1_000_000), ("worm", worm_moves, 82, 2_000_000))
     a, L, M = 0.5, 4.0, 20
     exact = hard_rod_pair(a, β, L).energy
     s = System(NoPotential(), HardRodInteraction(a); N = 2, M, β, L, λ, dim = 1, seed)
-    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 2_000_000)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps)
     @info "two hard rods on a ring, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end
@@ -46,13 +48,13 @@ end
 # core is L - 2a = 8√σ, the smallest System accepts. The relative coordinate passes the antipode
 # often, and the images left out weigh below e⁻⁸ per link; with 1.6·10⁷ steps the energy agreed
 # with the exact one, 0.0028 ± 0.0023 and 0.0029 ± 0.0031 above it under the canonical and the
-# worm moves.
-@testset "Two hard rods on a small hot ring, $name moves" for (name, build, seed) in
-    (("canonical", canonical_moves, 83), ("worm", worm_moves, 84))
+# worm moves. The steps keep the energy of rods of half the length at 6 errors or more.
+@testset "Two hard rods on a small hot ring, $name moves" for (name, build, seed, steps) in
+    (("canonical", canonical_moves, 83, 1_500_000), ("worm", worm_moves, 84, 2_000_000))
     a, L, M = 0.5, 5.0, 4
     exact = hard_rod_pair(a, β, L).energy
     s = System(NoPotential(), HardRodInteraction(a); N = 2, M, β, L, λ, dim = 1, seed)
-    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 8_000_000)
+    E, = sample!(s, build(s), (ThermodynamicEnergy(s),); steps)
     @info "two hard rods on a small hot ring, $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
 end

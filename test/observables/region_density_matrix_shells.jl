@@ -2,7 +2,7 @@
 # §12.7) against its exact finite-M value for ideal bosons, the contract of the estimator, and
 # its jackknife. Cells are tested in region_density_matrix_cells.jl.
 #
-# The system is one of test/observables/worm_estimators.jl, on which Close is bounded (§12.5),
+# The system is one of test/observables/greens_function.jl, on which Close is bounded (§12.5),
 # so the spread of independent replicas is an error bar.
 using PIMC, Test
 using LinearAlgebra: tr
@@ -36,7 +36,7 @@ PIMC.check_dimension(::DoubleWellRing, dim::Int) = dim == 1 ? nothing : throw(Ar
     end
     build(seed) = System(DoubleWellRing(depth, L); N, M, β, L, λ, dim = 1, seed)
     moves(s) = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
-    x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, shells),), seeds(base))
+    x = region_replicas(build, moves, (s, mv) -> (RegionDensityMatrix(s, mv, shells),), seeds(base); steps = 1_000_000)
     exact = region_matrix_reference(
         y -> -depth * cospi(2y / L)^2, β, M, L, λ, N, 1, (y, dy) -> region_projector(member, y, dy, 3); n = 250
     )
