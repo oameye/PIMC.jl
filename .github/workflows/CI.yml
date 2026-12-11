@@ -1,6 +1,6 @@
 name: CI
 # The test suite. It reads the package, the tests and the shared workloads, so it runs when
-# one of them changes, on a pull request and again on main (coverage, and the merged state).
+# one of them changes, on a pull request and again on main (the merged state). Coverage is a separate job on main.
 on:
   push:
     branches: [main]
@@ -36,6 +36,24 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+      # No coverage here: instrumentation makes the sampling loops up to five times slower. Bounds
+      # checks stay on, which is what tests the `# bounds:` arguments behind every `@inbounds`.
+      # Pull requests and main run the same configuration, so a pull request finds the
+      # compiled packages in the cache that main saved.
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false
+  coverage:
+    name: Coverage
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
