@@ -5,7 +5,7 @@
 # canonical and the grand-canonical ensemble. Shells are tested in
 # region_density_matrix_shells.jl.
 #
-# The systems are those of test/observables/worm_estimators.jl, on which Close is bounded
+# The systems are those of test/observables/greens_function.jl, on which Close is bounded
 # (§12.5), so the spread of independent replicas is an error bar. Each replica also states the
 # jackknife error of its fraction, whose calibration is tested against the exact value.
 using PIMC, Test

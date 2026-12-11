@@ -2,7 +2,7 @@
 # §12.7) against its exact finite-M value for ideal bosons, the contract of the estimator, and
 # its jackknife. Cells are tested in region_density_matrix_cells.jl.
 #
-# The system is one of test/observables/worm_estimators.jl, on which Close is bounded (§12.5),
+# The system is one of test/observables/greens_function.jl, on which Close is bounded (§12.5),
 # so the spread of independent replicas is an error bar.
 using PIMC, Test
 using LinearAlgebra: tr
