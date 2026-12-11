@@ -400,20 +400,32 @@ out). With θ = f(R) of all k blocks and θ₍ₗ₎ = f(R₍ₗ₎) of the k - 
 points, it also removes the bias of order 1/n of f(R). A point whose denominator is zero
 enters R as zero. Throws an `ArgumentError` before two complete blocks, when a shared
 denominator sums to zero, and when it sums to zero once one block is left out.
+
+With several histograms, `f(R₁, R₂, …)` takes the ratios of each, and block l of all of them
+is deleted together, so that the correlation of the histograms enters the error. They must
+have the same block length and number of complete blocks, which histograms filled by the same
+number of samples have; otherwise an `ArgumentError` is thrown.
 """
-function jackknife(f::F, acc::HistogramAccumulator) where {F}
-    k = acc.complete
+function jackknife(f::F, accs::HistogramAccumulator...) where {F}
+    k = first(accs).complete
+    all(acc -> acc.complete == k && acc.block_length == first(accs).block_length, accs) ||
+        throw(ArgumentError("the histograms differ in block length or number of complete blocks: they were not filled by the same samples"))
     k >= 2 || throw(ArgumentError("the jackknife needs two complete blocks, have $k"))
-    A, B = view(acc.numerators, :, 1:k), view(acc.denominators, :, 1:k)
-    a, b = vec(sum(A; dims = 2)), vec(sum(B; dims = 2))
-    size(B, 1) == 1 && b[1] == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
-    R = similar(a)
-    θ = f(block_ratios!(R, a, b))
+    As = map(acc -> view(acc.numerators, :, 1:k), accs)
+    Bs = map(acc -> view(acc.denominators, :, 1:k), accs)
+    a, b = map(A -> vec(sum(A; dims = 2)), As), map(B -> vec(sum(B; dims = 2)), Bs)
+    for B in b
+        length(B) == 1 && B[1] == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
+    end
+    R = map(similar, a)
+    θ = f(map(block_ratios!, R, a, b)...)
     leftout = map(1:k) do l
-        rest = b .- view(B, :, l)
-        size(B, 1) == 1 && rest[1] == 0 &&
-            throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
-        f(block_ratios!(R, a .- view(A, :, l), rest))
+        rest = map((B, bl) -> bl .- view(B, :, l), Bs, b)
+        for r in rest
+            length(r) == 1 && r[1] == 0 &&
+                throw(ArgumentError("the shared denominator of the histogram lies in block $l alone, so leaving it out leaves no point defined"))
+        end
+        f(map(block_ratios!, R, map((al, A) -> al .- view(A, :, l), a, As), rest)...)
     end
     # `init` gives the sums of vectors a zero without asking for one of the element type
     θ̄ = sum(leftout; init = zero(θ)) / k
