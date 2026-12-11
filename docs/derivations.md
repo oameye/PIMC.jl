@@ -1228,6 +1228,11 @@ estimator built with another `OpenClose` than the one it runs with.
   occupation (ADR 0044). `natural_orbital` therefore reports λ₀ per particle; the tests compare
   it with the exact finite-M matrix and its eigenvalue.
 
+  `occupations` applies the same jackknife separately to every eigenvalue in descending
+  order. `coherence(ρ, k, l)` applies it to ρ_kl/√(ρ_kk ρ_ll); this reader is undefined when
+  either diagonal occupation is zero, and its error requires the coherence to be a smooth
+  function of the matrix.
+
   λ₀ is a nonlinear function of the elements, so its error is not that of one ratio. The
   largest eigenvalue of a noisy symmetric matrix exceeds that of its mean by
   Σ_{j≠0} ⟨|δρ_{0j}|²⟩/(λ₀ - λ_j) to second order, a bias of order 1/n. `natural_orbital`
