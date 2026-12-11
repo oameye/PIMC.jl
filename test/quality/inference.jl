@@ -18,6 +18,8 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     @test_opt target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     @test_call target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     for m in measurements
+        @test_opt target_modules = (PIMC,) sample_count(m)
+        @test_call target_modules = (PIMC,) sample_count(m)
         @test_opt target_modules = (PIMC,) observe!(m, s)
         @test_call target_modules = (PIMC,) observe!(m, s)
         if hasmethod(estimate, Tuple{typeof(m)})
