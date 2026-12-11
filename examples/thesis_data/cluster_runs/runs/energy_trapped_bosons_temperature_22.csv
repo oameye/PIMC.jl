@@ -1,0 +1,2 @@
+N,T,J,thermodynamic,thermodynamic_error,virial,virial_error,difference,difference_error,exchange,exact_finite_J,exact_continuum
+5.0,0.01,10000.0,5.02672,0.0358941,5.003,0.00527946,0.0237217,0.0362803,1.0,4.99994,5.0
