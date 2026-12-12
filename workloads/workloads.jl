@@ -12,14 +12,14 @@ end
 function pair_N2_M10(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
-    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), RotationalSuperfluidFraction(s; rmax = 4.0))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s), RotationalSuperfluidFraction(s; rmax = 4.0))
 end
 
 function lattice_N16_M100(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 100, β = 4.0, L = 8.0, seed)
     return s, (Displace(0.5), Reshape(10), Permute(10)), (
-            ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s, Cells(32)),
+            ThermodynamicEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s), WindingSuperfluidFraction(s, Cells(32)),
         )
 end
 
@@ -41,7 +41,7 @@ end
 
 function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s))
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s))
 end
 
 # A box of two thermal steps: every link of every configuration has its periodic images
@@ -102,7 +102,7 @@ function takahashi_lattice_N16_M25(; seed::Integer = 1234)
     V = OpticalLattice(4.0, lattice_angles(1); scale = 0.5)
     s = System(V; N = 16, M = 25, β = 4.0, L = 8.0, action = TakahashiImada(), seed)
     moves = (Displace(0.5), Reshape(5), Permute(5))
-    return s, moves, (ThermodynamicEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s, Cells(32)))
+    return s, moves, (ThermodynamicEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PermutationCycles(s), WindingSuperfluidFraction(s, Cells(32)))
 end
 
 # The production system of the thesis (arXiv:2406.03959, Ch. 5): contact-interacting bosons
@@ -129,7 +129,7 @@ end
 function takahashi_trap_N2_M8(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0); N = 2, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), Permute(4))
-    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # The Takahashi-Imada action with a pair potential, where every slice carries the squared
@@ -137,7 +137,7 @@ end
 function takahashi_pair_N3_M8(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), Permute(4))
-    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # The same with the worm moves: beads enter and leave the slices, and with them their forces.

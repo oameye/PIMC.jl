@@ -572,6 +572,70 @@ exact 0.350), `test/system/interface.jl` (finite differences of `virial` and `pa
 and `test/scenarios/lieb_liniger_pair.jl` (the exact finite-M energy for contact and hard-rod
 propagators).
 
+### 9.1 Centroid virial energy (`CentroidVirialEnergy`)
+
+`VirialEnergy` scales every bead coordinate `r_{p,j}` around the origin, which requires a
+confining potential whose density vanishes at the faces of the box. In a periodic box
+(`NoPotential` or `OpticalLattice`), scaling `r_{p,j}` crosses the periodic boundary and
+introduces a pressure/boundary term. The centroid virial estimator instead scales only the
+internal fluctuations of each permutation cycle around its unwrapped Brownian-bridge centroid,
+keeping the anchor bead and winding vector fixed.
+
+Decompose the permutation `next` into its `K` disjoint cycles `C = 1, ..., K`, where cycle
+`C` contains `l_C` particles and `L_C = l_C M` beads indexed sequentially `k = 0, ..., L_C - 1`.
+When single-link periodic images have negligible weight (`L >= 8 sqrt(2 lambda tau)`), each
+cycle unwraps uniquely along its minimum-image links `Delta_m = min_image(r_{m+1} - r_m, L)`:
+
+    R_0 = r_0,    R_k = R_0 + sum_{m=0}^{k-1} Delta_m,    R_{L_C} - R_0 = W_C L,
+
+with integer winding vector `W_C in Z^d`. Change variables from `(r_0, ..., r_{L_C-1})` and
+link images to the periodic anchor `r_0 in [-L/2, L/2)^d`, winding `W_C in Z^d`, and
+unconstrained displacements `y_k = R_k - R_0 in R^d` (`k = 1, ..., L_C - 1`, `y_0 = 0`,
+`y_{L_C} = W_C L`). The Jacobian is 1 and the domain of `(y_1, ..., y_{L_C-1})` is all of
+`R^{d(L_C - 1)}`, so integration by parts has zero boundary terms even in a periodic box.
+
+Subtract the straight-line winding drift to form the periodic bridge fluctuation
+`u_k = y_k - (k / L_C) W_C L` (which satisfies `u_0 = u_{L_C} = 0`), its cycle centroid
+`u_bar_C = (1 / L_C) sum_{k=0}^{L_C - 1} u_k`, and the bead deviation
+
+    deltaR_k = u_k - u_bar_C.
+
+Notice that `deltaR_k` is independent of `r_0` and cyclically invariant along the cycle
+even when `W_C != 0`: shifting the starting bead adds a constant to `u_k` that cancels
+in `u_k - u_bar_C`. Under the infinitesimal flow `R_k -> R_k + eps * deltaR_k`:
+
+- `r_0 -> r_0 - eps * u_bar_C` (zero divergence on the periodic torus),
+- `y_k -> y_k + eps * u_k` for `k = 1, ..., L_C - 1`, whose divergence is `d(L_C - 1)`.
+- For every link `m = 0, ..., L_C - 1`, `deltaR_{m+1} - deltaR_m = u_{m+1} - u_m`, so the
+  kinetic derivative is
+
+      sum_{k=0}^{L_C - 1} deltaR_k . grad_{R_k} S_{kin, C}
+          = (1 / 2 lambda tau) [ sum_{m=0}^{L_C - 1} (R_{m+1} - R_m)^2 - |W_C L|^2 / L_C ],
+
+  because the cross term `(W_C L / L_C) . sum_m (u_{m+1} - u_m) = 0`.
+
+Summing over all `K` cycles (`sum_C L_C = N M`) and substituting into `ThermodynamicEnergy`
+(§8) cancels `dN/(2 tau) - sum |Delta|^2 / (4 lambda tau^2 M)` completely and yields
+
+    E = < dK / (2 beta) - sum_{C=1}^K |W_C L|^2 / (4 lambda beta^2 l_C)
+          + (1/M) sum_{p,j} [V(r_{p,j}) + deltaR_{p,j} . grad V(r_{p,j}) / 2]
+          + (1/M) sum_{j, p<q} [U(r_{pq,j}) + (deltaR_{p,j} - deltaR_{q,j}) . grad U(r_{pq,j}) / 2] >.
+
+Because the kinetic term depends only on `K` and `W_C`, the `O(M)` kinetic variance of
+`ThermodynamicEnergy` is eliminated. Under `TakahashiImada` (§17), replacing `x` by
+`deltaR` in the scaling derivative gives the bead term
+`V + (tau^2 lambda / 4)|grad V|^2 + deltaR . grad V / 2 + (tau^2 lambda / 12) deltaR . H_V grad V`,
+and with coupled pair forces the slice term
+`(tau^2 lambda / 12) [3 sum_p |F_p|^2 + sum_p deltaR_p . H_V(x_p) F_p + sum_{p<q} (deltaR_p - deltaR_q) . H_U(r_pq) (F_p - F_q)]`,
+where for a radial pair potential `U(r)` with `g_1 = U'(r)/r = pair_gradient` and
+`g_2 = U''(r) = pair_hessian`,
+`DeltaR . H_U(r) DeltaF = g_1 (DeltaR . DeltaF) + (g_2 - g_1) (DeltaR . r)(DeltaF . r) / r^2`.
+
+**Validated by** `test/observables/centroid_virial.jl` (exact finite-M energies for periodic
+free bosons with winding and permutations, winding ring, trapped interacting bosons under
+`Primitive` and `TakahashiImada`, periodic `OpticalLattice` under `Primitive` and
+`TakahashiImada`, grand-canonical ensemble with `N = 0`, and replica pooling).
+
 ## 10. Contact propagator
 
 The relative coordinate of two particles diffuses with constant 2λ, so

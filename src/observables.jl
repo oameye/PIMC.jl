@@ -88,8 +88,57 @@ function VirialEnergy(s::System)
     return e
 end
 
+"""
+    CentroidVirialEnergy(s)
+
+Centroid virial energy estimator, valid in both periodic boxes and confining potentials,
+with bosonic permutations and winding:
+
+    E = dK/(2β) - Σ_C |W_C L|²/(4λβ² l_C)
+        + (1/M) Σ_{p,j} [V(r_{p,j}) + δR_{p,j}·∇V(r_{p,j})/2]
+        + (1/M) Σ_{j, p<q} [U(r_{pq,j}) + (δR_{p,j} - δR_{q,j})·∇U(r_{pq,j})/2],
+
+where the permutation decomposes into `K` cycles `C` of `l_C` particles (`L_C = l_C M` beads)
+with integer winding vectors `W_C`, and `δR_{p,j} = u_{p,j} - ū_C` is the deviation of bead
+`(p, j)` from the centroid of its unwrapped Brownian-bridge fluctuation `u_k = R_k - R_0 - (k/L_C) W_C L`.
+Because the kinetic energy cancels without scaling coordinates across the box boundary,
+`CentroidVirialEnergy` removes the `O(M)` variance growth of [`ThermodynamicEnergy`](@ref)
+in periodic systems ([`NoPotential`](@ref), [`OpticalLattice`](@ref)) as well as in traps,
+without requiring confinement or a large cloud margin.
+
+Throws an `ArgumentError` unless the box side satisfies `L ≥ 8√(2λτ)` (so single-link
+periodic images have negligible weight), the external potential implements its gradient
+([`has_gradient`](@ref PIMC.has_gradient)), and the interaction is either absent or a smooth
+primitive pair potential implementing [`pair_gradient`](@ref PIMC.pair_gradient)
+([`has_gradient`](@ref PIMC.has_gradient)). Under the [`TakahashiImada`](@ref) action, the
+bead term adds `(τ²λ/4)|∇V|² + (τ²λ/12) δR·H_V∇V` (requiring [`has_hessian`](@ref PIMC.has_hessian)),
+and with coupled pair forces every slice adds the total-force scaling derivative using
+`δR` and both [`pair_gradient`](@ref PIMC.pair_gradient) and [`pair_hessian`](@ref PIMC.pair_hessian).
+"""
+struct CentroidVirialEnergy
+    acc::BinningAccumulator
+    visited::Vector{Bool}
+    delta::Array{Float64, 3}
+    pos::Vector{Float64}
+    mean_u::Vector{Float64}
+end
+
+function CentroidVirialEnergy(s::System)
+    cap = capacity(s)
+    e = CentroidVirialEnergy(
+        BinningAccumulator(),
+        fill(false, cap),
+        zeros(s.dim, s.M, cap),
+        zeros(s.dim),
+        zeros(s.dim),
+    )
+    check_observable(e, s)
+    return e
+end
+
 estimate(e::ThermodynamicEnergy) = estimate(e.acc)
 estimate(e::VirialEnergy) = estimate(e.acc)
+estimate(e::CentroidVirialEnergy) = estimate(e.acc)
 
 observe!(e::ThermodynamicEnergy, s::System) = (push!(e.acc, thermodynamic_energy(s)); nothing)
 
@@ -117,7 +166,21 @@ function check_observable(::VirialEnergy, s::System)
     return nothing
 end
 
+function check_observable(e::CentroidVirialEnergy, s::System)
+    size(e.delta, 1) == s.dim && size(e.delta, 2) == s.M && size(e.delta, 3) >= capacity(s) &&
+        length(e.visited) >= capacity(s) && length(e.pos) == s.dim && length(e.mean_u) == s.dim ||
+        throw(ArgumentError("CentroidVirialEnergy was built for a different dimension, bead count or capacity"))
+    Lmin = PAIR_PROPAGATOR_BOX * sqrt(2 * s.λ * s.τ)
+    s.L >= Lmin || throw(ArgumentError("the box side L = $(s.L) is too small for the centroid virial estimator at τ = $(s.τ): L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin"))
+    has_gradient(s.potential) || throw(ArgumentError("the centroid virial estimator needs the gradient of the potential (has_gradient is false)"))
+    !interacting(s.interaction) || has_gradient(s.interaction) ||
+        throw(ArgumentError("the centroid virial estimator needs a smooth primitive pair potential with pair_gradient (has_gradient is false)"))
+    check_virial(s.action, s.potential, s.interaction)
+    return nothing
+end
+
 observe!(e::VirialEnergy, s::System) = (push!(e.acc, virial_energy(s)); nothing)
+observe!(e::CentroidVirialEnergy, s::System) = (push!(e.acc, centroid_virial_energy(e, s)); nothing)
 
 # ∂(τ·bead_potential)/∂τ at bead j of particle p: V for the primitive action, from the cache,
 # and V + (τ²λ/4)|∇V|² for Takahashi-Imada, from one evaluation of V and ∇V. With coupled
@@ -425,6 +488,196 @@ function virial_energy(s::System)
     # the virial of a link that another image can take falls short of its squared length
     excess = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) ? 0.0 : link_image_sums(s)[2]
     return total / s.M - excess / (4 * s.λ * s.τ^2 * s.M)
+end
+
+# The bead term of the centroid virial estimator (docs/derivations.md §9.1):
+# V + δR·∇V/2 for Primitive, and V + (τ²λ/4)|g|² + δR·g/2 + (τ²λ/12) δR·Hg for Takahashi-Imada.
+function centroid_virial_potential(::Primitive, s::System, delta::Array{Float64, 3}, j::Int, p::Int)
+    g = s.work.gradient
+    v = potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
+    dg = 0.0
+    @inbounds for d in 1:s.dim # bounds: delta is dim × M × capacity, g has length dim
+        dg += delta[d, j, p] * g[d]
+    end
+    return v + dg / 2
+end
+
+function centroid_virial_potential(::TakahashiImada, s::System, delta::Array{Float64, 3}, j::Int, p::Int)
+    g = s.work.gradient
+    x = view(s.r, :, j, p)
+    v = potential_and_gradient!(g, s.potential, x)
+    if coupled_forces(s)
+        dg = 0.0
+        @inbounds for d in 1:s.dim # bounds: delta is dim × M × capacity, g has length dim
+            dg += delta[d, j, p] * g[d]
+        end
+        return v + dg / 2
+    end
+    H = s.work.hessian
+    hessian!(H, s.potential, x)
+    c = s.τ^2 * s.λ / 12
+    G, dg, dHg = 0.0, 0.0, 0.0
+    @inbounds for a in 1:s.dim # bounds: delta is dim × M × capacity, g has length dim, H is dim × dim
+        ga = g[a]
+        da = delta[a, j, p]
+        G += ga^2
+        dg += da * ga
+        for b in 1:s.dim
+            dHg += da * H[a, b] * g[b]
+        end
+    end
+    return v + 3c * G + dg / 2 + c * dHg
+end
+
+# The force term of the centroid virial estimator under Takahashi-Imada with a pair potential:
+# (τ²λ/12) Σ_j [3 Σ_p |F_p|² + Q_j], with Q_j the scaling derivative along δR.
+function centroid_force_virial(s::System, delta::Array{Float64, 3})
+    coupled_forces(s) || return 0.0
+    total = 0.0
+    for j in 1:s.M
+        total += 3 * load_forces!(s, j) + centroid_slice_force_scaling(s, delta, j)
+    end
+    return s.τ^2 * s.λ / 12 * total
+end
+
+# Q of slice j that `load_forces!` has loaded, using centroid displacements `delta[:, j, :]`.
+function centroid_slice_force_scaling(s::System, delta::Array{Float64, 3}, j::Int)
+    x, F, present, H = s.work.trial, s.work.forces, s.work.present, s.work.hessian
+    n, L, dim = nparticles(s), s.L, s.dim
+    Q = 0.0
+    # bounds: p, q ∈ 1:n ⊆ 1:capacity, j ∈ 1:M, a, b, d ∈ 1:dim; buffers follow the System shape invariant
+    @inbounds for p in 1:n
+        present[p] || continue
+        hessian!(H, s.potential, view(x, :, p))
+        for a in 1:dim, b in 1:dim
+            Q += delta[a, j, p] * H[a, b] * F[b, p]
+        end
+    end
+    @inbounds for p in 1:(n - 1)
+        present[p] || continue
+        for q in (p + 1):n
+            present[q] || continue
+            rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
+            for d in 1:dim
+                r_d = min_image(x[d, p] - x[d, q], L)
+                dR_d = delta[d, j, p] - delta[d, j, q]
+                dF_d = F[d, p] - F[d, q]
+                rr += r_d^2
+                dRdF += dR_d * dF_d
+                dRr += dR_d * r_d
+                dFr += dF_d * r_d
+            end
+            g1 = pair_gradient(s.interaction, rr)
+            g2 = pair_hessian(s.interaction, rr)
+            if rr > 0.0
+                Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
+            else
+                Q += g1 * dRdF
+            end
+        end
+    end
+    return Q
+end
+
+function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
+    n = nparticles(s)
+    n == 0 && return 0.0
+    dim, M, L, β, λ = s.dim, s.M, s.L, s.β, s.λ
+    visited, delta, pos, mean_u = e.visited, e.delta, e.pos, e.mean_u
+    checkbounds(delta, 1:dim, 1:M, 1:n)
+    checkbounds(visited, 1:n)
+    checkbounds(pos, 1:dim)
+    checkbounds(mean_u, 1:dim)
+    # bounds: e's buffers checked above; s's arrays follow the System shape invariant
+    @inbounds for p in 1:n
+        visited[p] = false
+    end
+    kinetic = 0.0
+    @inbounds for p0 in 1:n
+        visited[p0] && continue
+        for d in 1:dim
+            pos[d] = 0.0
+        end
+        p = p0
+        l = 0
+        while true
+            visited[p] = true
+            l += 1
+            for j in 1:M
+                for d in 1:dim
+                    delta[d, j, p] = pos[d]
+                end
+                p′, j′ = successor(s, p, j)
+                for d in 1:dim
+                    pos[d] += min_image(s.r[d, j′, p′] - s.r[d, j, p], L)
+                end
+            end
+            p = s.next[p]
+            p == p0 && break
+        end
+        # Snap total unwrapped displacement to an exact integer multiple of L to avoid drift.
+        w2 = 0.0
+        for d in 1:dim
+            wl = L * round(pos[d] / L)
+            pos[d] = wl
+            w2 += wl^2
+            mean_u[d] = 0.0
+        end
+        kinetic += dim / (2 * β) - w2 / (4 * λ * β^2 * l)
+        # Subtract linear winding drift (k / L_C) W_C L to form u_k, and accumulate its mean.
+        L_C = l * M
+        inv_LC = inv(Float64(L_C))
+        k = 0
+        p = p0
+        while true
+            for j in 1:M
+                frac = k * inv_LC
+                for d in 1:dim
+                    u = delta[d, j, p] - frac * pos[d]
+                    delta[d, j, p] = u
+                    mean_u[d] += u
+                end
+                k += 1
+            end
+            p = s.next[p]
+            p == p0 && break
+        end
+        for d in 1:dim
+            mean_u[d] *= inv_LC
+        end
+        # Subtract cycle centroid ū_C to obtain δR_{p,j} = u_{p,j} - ū_C.
+        p = p0
+        while true
+            for j in 1:M
+                for d in 1:dim
+                    delta[d, j, p] -= mean_u[d]
+                end
+            end
+            p = s.next[p]
+            p == p0 && break
+        end
+    end
+    pot = 0.0
+    if !(s.potential isa NoPotential)
+        @inbounds for p in 1:n, j in 1:M
+            pot += centroid_virial_potential(s.action, s, delta, j, p)
+        end
+    end
+    if interacting(s.interaction)
+        U = s.interaction
+        @inbounds for j in 1:M, p in 1:(n - 1), q in (p + 1):n
+            rr, dRr = 0.0, 0.0
+            for d in 1:dim
+                r_d = min_image(s.r[d, j, p] - s.r[d, j, q], L)
+                rr += r_d^2
+                dRr += (delta[d, j, p] - delta[d, j, q]) * r_d
+            end
+            # For a primitive pair potential, -∂_τ u(r, r) = U(r).
+            pot += -pair_action_derivative(U, rr, rr, 0.0, s.τ, s.λ) + 0.5 * pair_gradient(U, rr) * dRr
+        end
+    end
+    pot += centroid_force_virial(s, delta)
+    return kinetic + pot / M
 end
 
 """
@@ -2304,6 +2557,7 @@ function sample_count end
 
 sample_count(e::ThermodynamicEnergy) = length(e.acc)
 sample_count(e::VirialEnergy) = length(e.acc)
+sample_count(e::CentroidVirialEnergy) = length(e.acc)
 sample_count(h::Density) = length(h.acc)
 sample_count(g::PairDistance) = length(g.acc)
 sample_count(c::PermutationCycles) = length(c.acc)
@@ -2320,6 +2574,7 @@ sample_count(f::CondensateFraction) = length(f.acc)
 # the error of the scalar that `estimate` returns, from the spread of the pooled replicas
 replica_error(o::ThermodynamicEnergy) = replica_error(o.acc)
 replica_error(o::VirialEnergy) = replica_error(o.acc)
+replica_error(o::CentroidVirialEnergy) = replica_error(o.acc)
 replica_error(o::PairDistance) = replica_error(o.acc)
 replica_error(o::PermutationCycles) = replica_error(o.acc)
 replica_error(o::WindingNumber) = replica_error(o.acc)

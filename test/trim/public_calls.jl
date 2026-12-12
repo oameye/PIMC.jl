@@ -117,7 +117,7 @@ end
 # Observables are specialised on the system, but a keyword is a value of one signature, so the
 # shapes run on two systems below and the plain builders on every system of the cover.
 plain_builders(moves) = (
-    ThermodynamicEnergy, VirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
+    ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
     Density, PairDistance, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
     s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
 )
