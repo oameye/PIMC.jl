@@ -388,18 +388,18 @@ function write_move(io::IO, m::OpenClose)
     write_scalar(io, MOVE_OPENCLOSE)
     write_stats(io, m.stats)
     write_scalar(io, Int64(m.slices))
-    write_scalar(io, m.sector_weight)
-    write_scalar(io, m.estimate)
-    write_scalar(io, m.tuned ? UInt8(1) : UInt8(0))
+    write_scalar(io, m.weights[OC_WEIGHT])
+    write_scalar(io, m.weights[OC_ESTIMATE])
+    write_scalar(io, m.tuned[] ? UInt8(1) : UInt8(0))
     l = m.ledger
-    write_sector_tally(io, l.current)
-    write_sector_tally(io, l.previous)
-    write_scalar(io, l.g_now)
-    write_scalar(io, l.z_now)
-    write_scalar(io, Int64(l.windows))
-    write_scalar(io, Int64(l.epoch_end))
-    write_scalar(io, l.was_open ? UInt8(1) : UInt8(0))
-    write_scalar(io, l.begun ? UInt8(1) : UInt8(0))
+    write_sector_tally(io, l.tallies[TALLY_CURRENT])
+    write_sector_tally(io, l.tallies[TALLY_PREVIOUS])
+    write_scalar(io, l.cycle[CYCLE_G])
+    write_scalar(io, l.cycle[CYCLE_Z])
+    write_scalar(io, Int64(l.state[LEDGER_WINDOWS]))
+    write_scalar(io, Int64(l.state[LEDGER_EPOCH_END]))
+    write_scalar(io, l.state[LEDGER_WAS_OPEN] != 0 ? UInt8(1) : UInt8(0))
+    write_scalar(io, l.state[LEDGER_BEGUN] != 0 ? UInt8(1) : UInt8(0))
     return nothing
 end
 
@@ -426,18 +426,18 @@ function read_move!(io::IO, m::OpenClose)
     windows >= 0 && epoch_end >= 0 && g_now >= 0 && z_now >= 0 || throw(ArgumentError("invalid OpenClose ledger values"))
     (was_open_byte == UInt8(0) || was_open_byte == UInt8(1)) || throw(ArgumentError("invalid OpenClose was_open flag $was_open_byte"))
     (begun_byte == UInt8(0) || begun_byte == UInt8(1)) || throw(ArgumentError("invalid OpenClose begun flag $begun_byte"))
-    m.sector_weight = w
-    m.estimate = est
-    m.tuned = tuned_byte == UInt8(1)
+    m.weights[OC_WEIGHT] = w
+    m.weights[OC_ESTIMATE] = est
+    m.tuned[] = tuned_byte == UInt8(1)
     l = m.ledger
-    l.current = current
-    l.previous = previous
-    l.g_now = g_now
-    l.z_now = z_now
-    l.windows = windows
-    l.epoch_end = epoch_end
-    l.was_open = was_open_byte == UInt8(1)
-    l.begun = begun_byte == UInt8(1)
+    l.tallies[TALLY_CURRENT] = current
+    l.tallies[TALLY_PREVIOUS] = previous
+    l.cycle[CYCLE_G] = g_now
+    l.cycle[CYCLE_Z] = z_now
+    l.state[LEDGER_WINDOWS] = windows
+    l.state[LEDGER_EPOCH_END] = epoch_end
+    l.state[LEDGER_WAS_OPEN] = was_open_byte == UInt8(1) ? 1 : 0
+    l.state[LEDGER_BEGUN] = begun_byte == UInt8(1) ? 1 : 0
     return nothing
 end
 

@@ -5,10 +5,12 @@ module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, synchronize
-using PIMC: PIMC, BinningAccumulator, CentroidVirialEnergy, Chains, Compressibility, ContactPropagator, Density, Displace,
-    HistogramAccumulator, KernelEx, LocalWinding, OpticalLattice, PairDistance, PairPotentialPropagator,
-    ParticleNumber, PermutationCycles, Permute, RatioAccumulator, Reshape, RotationalSuperfluidFraction,
-    ScaledInteraction, ThermodynamicEnergy, VirialEnergy, WindingNumber, WindingSuperfluidFraction
+using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, Compressibility,
+    CondensateFraction, ContactPropagator, Density, Displace, GreensFunction, HistogramAccumulator, KernelEx,
+    LocalWinding, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairDistance, PairPotentialPropagator,
+    ParticleNumber, PermutationCycles, Permute, RatioAccumulator, RegionDensityMatrix, Reshape,
+    RotationalSuperfluidFraction, ScaledInteraction, Swap, ThermodynamicEnergy, VirialEnergy, WindingNumber,
+    WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
 Adapt.@adapt_structure PIMC.TemperingState
@@ -17,12 +19,17 @@ Adapt.@adapt_structure ContactPropagator
 Adapt.@adapt_structure PairPotentialPropagator
 Adapt.@adapt_structure ScaledInteraction
 Adapt.@adapt_structure PIMC.MoveStats
+Adapt.@adapt_structure PIMC.SectorLedger
 Adapt.@adapt_structure Displace
 Adapt.@adapt_structure Reshape
 Adapt.@adapt_structure Permute
+Adapt.@adapt_structure OpenClose
+Adapt.@adapt_structure AdvanceRecede
+Adapt.@adapt_structure Swap
 Adapt.@adapt_structure BinningAccumulator
 Adapt.@adapt_structure RatioAccumulator
 Adapt.@adapt_structure HistogramAccumulator
+Adapt.@adapt_structure PIMC.EndCandidates
 Adapt.@adapt_structure ThermodynamicEnergy
 Adapt.@adapt_structure VirialEnergy
 Adapt.@adapt_structure CentroidVirialEnergy
@@ -35,6 +42,19 @@ Adapt.@adapt_structure LocalWinding
 Adapt.@adapt_structure RotationalSuperfluidFraction
 Adapt.@adapt_structure ParticleNumber
 Adapt.@adapt_structure Compressibility
+Adapt.@adapt_structure CondensateFraction
+Adapt.@adapt_structure OneBodyDensityMatrix
+Adapt.@adapt_structure PIMC.PreparedOscillator
+Adapt.@adapt_structure RegionDensityMatrix
+
+function Adapt.adapt_structure(to, o::GreensFunction{S}) where {S}
+    return GreensFunction{S}(
+        adapt(to, o.worm), o.τ, o.L, o.volume,
+        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.k),
+        adapt(to, o.ends), adapt(to, o.head_waves), adapt(to, o.tail_waves), adapt(to, o.terms),
+        adapt(to, o.profile),
+    )
+end
 
 # Steps of one move-kernel launch at most, so that no launch runs for long.
 const LAUNCH_STEPS = 20_000

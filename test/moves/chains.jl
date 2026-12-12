@@ -194,6 +194,9 @@ end
     @test all(o -> sample_count(o) == 4 * 20, obs_ti)
 end
 
+struct UnknownMove <: PIMC.AbstractMove
+    weight::Float64
+end
 struct UnknownObservable end
 
 @testset "multi-device KernelEx shards replicas and pools in order" begin
@@ -215,7 +218,7 @@ end
 @testset "what a batch holds" begin
     s = pair_system(9)
     ex = KernelEx(HostLoop())
-    r = Replicas(s, (Displace(1.0), OpenClose(4)); count = 2, executor = ex)
+    r = Replicas(s, (Displace(1.0), UnknownMove(1.0)); count = 2, executor = ex)
     @test_throws ArgumentError thermalise!(r; steps = 10, executor = ex)
     r = Replicas(s, (Displace(1.0),); count = 2, executor = ex)
     @test_throws ArgumentError measure!(r, (UnknownObservable(),); steps = 10, executor = ex)
