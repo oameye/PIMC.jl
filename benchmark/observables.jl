@@ -39,6 +39,7 @@ const OBSERVABLE_CASES = (
     (scenario = "RegionDensityMatrix", workload = :worm_N4_M16, pick = o -> o isa RegionDensityMatrix, worm = true),
     (scenario = "RegionDensityMatrix, cells", workload = :worm_free_N4_M8, pick = o -> o isa RegionDensityMatrix, worm = true),
     (scenario = "RegionDensityMatrix, oscillator basis", workload = :oscillator_N1_M8, pick = o -> o isa RegionDensityMatrix, worm = true),
+    (scenario = "StructureFactor", workload = :free_N4_M16, pick = o -> o isa StructureFactor, worm = false),
     (scenario = "CondensateFraction", workload = :worm_free_N4_M8, pick = o -> o isa CondensateFraction, worm = true),
 )
 

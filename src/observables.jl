@@ -1522,7 +1522,7 @@ end
 Fill `waves[m + nmax + 1, a, i]` with e^{2πi m x_a/L} for m = -nmax..nmax, the components a of
 the first `n` columns x of `x`, by powers of one complex exponential per component.
 """
-function plane_waves!(waves::Array{ComplexF64, 3}, x::Matrix{Float64}, n::Int, L::Float64)
+function plane_waves!(waves::Array{ComplexF64, 3}, x::AbstractMatrix{Float64}, n::Int, L::Float64)
     nmax = (size(waves, 1) - 1) ÷ 2
     for i in 1:n, a in axes(x, 1)
         z = cispi(2 * x[a, i] / L)
@@ -2171,6 +2171,143 @@ end
 estimate(f::CondensateFraction) = estimate(f.acc)
 
 """
+    StructureFactor(s, momenta = MomentumShells(); nmax = 4)
+
+Static structure factor of the particles at the wavevectors q = 2πn/L of the torus with
+integer vectors n, S(q) = ⟨|ρ_q|²⟩/⟨N⟩ with ρ_q = Σᵢ e^{iq·rᵢ} the density mode of one time
+slice, averaged over the M slices, and its connected part S_c(q) = (⟨|ρ_q|²⟩ - |⟨ρ_q⟩|²)/⟨N⟩
+(docs/derivations.md §21). S_c is S without the Bragg peaks of a state that breaks the
+translations of the box, such as a lattice or a trap; for a uniform system ⟨ρ_q⟩ = 0 at q ≠ 0
+and the two agree. At q = 0, S = ⟨N²⟩/⟨N⟩ and S_c = (⟨N²⟩ - ⟨N⟩²)/⟨N⟩, which vanishes in the
+[`Canonical`](@ref) ensemble. With `momenta` = [`MomentumShells`](@ref)(), the default, it is
+averaged over each shell of equal |n| of the ball |n| ≤ `nmax`; with [`MomentumGrid`](@ref)()
+it is resolved at every vector of the cube |n_a| ≤ `nmax`. The cost of a sample is
+O(N M) per wavevector. Under [`TakahashiImada`](@ref) every bead is read at x + (τ²λ/6)∇V(x),
+as for [`Density`](@ref). Both averages are ratios of means over the samples, so in the
+[`GrandCanonical`](@ref) ensemble a configuration counts with its number of particles
+(docs/derivations.md §12.9). Throws an `ArgumentError` unless 0 ≤ `nmax` ≤ the largest cut-off
+that the histogram of the wavevectors holds.
+
+The samples are those of the closed configurations of [`measure!`](@ref).
+`distribution(S)` returns the axis and the two functions with their errors.
+"""
+struct StructureFactor{S <: AbstractMomenta}
+    L::Float64
+    M::Int
+    vectors::Matrix{Int}            # d × vectors: the integer vectors n sampled
+    row::Vector{Int}                # vectors: the row of each, its shell or itself
+    multiplicity::Vector{Int}       # rows: number of vectors in the row
+    q::Vector{Float64}              # the wavevector axis: |q| per shell, or the q_a of one grid axis
+    partner::Vector{Int}            # vectors: the index of -n, the vector itself for n = 0
+    modes::Vector{ComplexF64}       # vectors buffer: ρ_q of the slice
+    waves::Array{ComplexF64, 3}     # (2nmax + 1) × d × capacity buffer: e^{2πi m x_a/L} of the slice, m = -nmax..nmax
+    profile::HistogramAccumulator   # 3 vectors + 1 points, each over its own denominator: |ρ_q|²/M over N, Re ρ_q/M and Im ρ_q/M over 1, then N over 1
+end
+
+function StructureFactor(s::System, momenta::AbstractMomenta = MomentumShells(); nmax::Integer = 4)
+    0 <= nmax <= largest_nmax(s.dim) ||
+        throw(ArgumentError("nmax must lie in 0..$(largest_nmax(s.dim)) in $(s.dim) dimensions, got $nmax"))
+    n = Int(nmax)
+    vectors, row, multiplicity, q = momentum_rows(s.dim, n, s.L, momenta)
+    points = 3 * size(vectors, 2) + 1
+    index = Dict(vectors[:, v] => v for v in axes(vectors, 2))
+    partner = [index[-vectors[:, v]] for v in axes(vectors, 2)]
+    points <= MAX_POINTS || throw(
+        ArgumentError(
+            "StructureFactor at nmax = $n has $points points, more than the $MAX_POINTS of its histogram; lower nmax"
+        ),
+    )
+    return StructureFactor{typeof(momenta)}(
+        s.L, s.M, vectors, row, multiplicity, q, partner, zeros(ComplexF64, size(vectors, 2)), zeros(ComplexF64, 2n + 1, s.dim, capacity(s)),
+        HistogramAccumulator(points; denominators = points),
+    )
+end
+
+function check_observable(o::StructureFactor, s::System)
+    o.L == s.L && o.M == s.M && size(o.vectors, 1) == s.dim && size(o.waves, 3) == capacity(s) ||
+        throw(ArgumentError("StructureFactor was built for a different box, bead count, dimension or capacity"))
+    return nothing
+end
+
+"""ρ_q of vector `v` on the slice whose plane waves `o.waves` hold: Σᵢ Πₐ e^{2πi nₐ xₐᵢ/L}, the first `N` particles."""
+function density_mode(o::StructureFactor, v::Int, N::Int, nmax::Int)
+    ρ = zero(ComplexF64)
+    for i in 1:N
+        z = one(ComplexF64)
+        for a in axes(o.vectors, 1)
+            z *= o.waves[o.vectors[a, v] + nmax + 1, a, i]
+        end
+        ρ += z
+    end
+    return ρ
+end
+
+# The histogram indices stay bounds-checked: `observe!` is public and may be called with a
+# system other than the one the observable was sized for.
+function observe!(o::StructureFactor, s::System)
+    N = nparticles(s)
+    V = size(o.vectors, 2)
+    nmax = (size(o.waves, 1) - 1) ÷ 2
+    for j in 1:s.M
+        plane_waves!(o.waves, observed_slice(s, j), N, o.L)
+        for v in 1:V
+            # ρ_{-q} = conj(ρ_q), so the vector of the larger index takes it from its partner
+            ρ = o.partner[v] < v ? conj(o.modes[o.partner[v]]) : density_mode(o, v, N, nmax)
+            o.modes[v] = ρ
+            add_numerator!(o.profile, v, abs2(ρ) / o.M)
+            add_numerator!(o.profile, V + v, real(ρ) / o.M)
+            add_numerator!(o.profile, 2V + v, imag(ρ) / o.M)
+        end
+    end
+    add_numerator!(o.profile, 3V + 1, Float64(N))
+    for v in 1:V
+        add_denominator!(o.profile, v, Float64(N))
+        add_denominator!(o.profile, V + v, 1.0)
+        add_denominator!(o.profile, 2V + v, 1.0)
+    end
+    add_denominator!(o.profile, 3V + 1, 1.0)
+    end_sample!(o.profile)
+    return nothing
+end
+
+"""
+The mean over each row of S and S_c from the point ratios `R` of the histogram of a
+[`StructureFactor`](@ref): S rows first, then S_c rows. With R_v = ⟨|ρ|²⟩/⟨N⟩,
+⟨Re ρ⟩ and ⟨Im ρ⟩ of vector v and ⟨N⟩ last, S_c = R_v - (⟨Re ρ⟩² + ⟨Im ρ⟩²)/⟨N⟩.
+"""
+function structure_factors(o::StructureFactor, R::Vector{Float64})
+    V, rows = size(o.vectors, 2), length(o.multiplicity)
+    S, Sc = zeros(rows), zeros(rows)
+    for v in 1:V
+        S[o.row[v]] += R[v] / o.multiplicity[o.row[v]]
+        Sc[o.row[v]] += (R[v] - (R[V + v]^2 + R[2V + v]^2) / R[3V + 1]) / o.multiplicity[o.row[v]]
+    end
+    return vcat(S, Sc)
+end
+
+"""
+    distribution(S::StructureFactor) -> (; axis, mean, error, connected, connected_error)
+
+The wavevector axis q and the structure factor S(q) and its connected part S_c(q) with their
+errors, one value per row. With [`MomentumShells`](@ref) the rows are the shells and q their
+|q| = 2π|n|/L. With [`MomentumGrid`](@ref) q holds the 2nmax + 1 values 2πm/L of one
+component (the same along every axis) and the rows are the (2nmax + 1)^d vectors in
+column-major order, so that `reshape(mean, ntuple(_ -> length(q), d)...)[i₁, …, i_d]` is
+S((q[i₁], …, q[i_d])). S_c is a nonlinear function of the means, so the values are the
+delete-one-block jackknife of the histogram of the observable, bias-corrected to order 1/n
+(`PIMC.jackknife`), with its errors. Throws an `ArgumentError` before two complete
+blocks of samples.
+"""
+function distribution(o::StructureFactor)
+    rows = length(o.multiplicity)
+    r = jackknife(R -> structure_factors(o, R), o.profile)
+    return (;
+        axis = copy(o.q), mean = r.mean[1:rows], error = r.error[1:rows],
+        connected = r.mean[(rows + 1):end], connected_error = r.error[(rows + 1):end],
+    )
+end
+
+"""
     sample_count(o)
 
 Number of samples accumulated by observable `o`, not the effective number of independent
@@ -2195,6 +2332,7 @@ sample_count(o::GreensFunction) = length(o.profile)
 sample_count(o::OneBodyDensityMatrix) = length(o.profile)
 sample_count(o::RegionDensityMatrix) = length(o.matrix)
 sample_count(f::CondensateFraction) = length(f.acc)
+sample_count(o::StructureFactor) = length(o.profile)
 
 covariance(o::Density; points) = covariance(o.acc; points)
 covariance(o::PairDistance; points) = covariance(o.profile; points)
