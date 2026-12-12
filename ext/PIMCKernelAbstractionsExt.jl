@@ -15,6 +15,7 @@ using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chain
     WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
+Adapt.@adapt_structure GrandCanonical
 Adapt.@adapt_structure PIMC.CheckerboardState
 Adapt.@adapt_structure PIMC.TemperingState
 Adapt.@adapt_structure PIMC.CellList
@@ -812,7 +813,7 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                     mbar = mbar_w
                     g_worm = g_w
                     tail = view(s.r, :, j, p)
-                    lr = -PIMC.log_insert_weight(s, move, mbar, s.ensemble.μ, PIMC.nparticles(s), PIMC.tail_density(s.potential, s), tail) +
+                    lr = -PIMC.log_insert_weight(s, move, mbar, PIMC.chemical_potential(s.ensemble), PIMC.nparticles(s), PIMC.tail_density(s.potential, s), tail) +
                         s.τ * PIMC.cached_potential(s, p, j, 1:(m_links + 1)) +
                         PIMC.force_change_removed(s, p, j, 1:s.M)
                 end
@@ -841,7 +842,7 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                     q = PIMC.tail_density(s.potential, s)
                     tail = PIMC.draw_tail!(rng, view(walk, :, 1), q, s.L)
                     PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                    lr = PIMC.log_insert_weight(s, move, mbar, s.ensemble.μ, PIMC.nparticles(s) + 1, q, tail) +
+                    lr = PIMC.log_insert_weight(s, move, mbar, PIMC.chemical_potential(s.ensemble), PIMC.nparticles(s) + 1, q, tail) +
                         PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:(m_links + 1)) +
                         PIMC.force_change_inserted(s, w.bridge_a, j, 1:(m_links + 1))
                 end
@@ -1015,7 +1016,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                         aux1 = a
                         aux2 = σ
                         aux3 = at_head ? 1 : 0
-                        lr = s.β * s.ensemble.μ + log(n / (n + 1)) +
+                        lr = s.β * PIMC.chemical_potential(s.ensemble) + log(n / (n + 1)) +
                             PIMC.new_potential!(w.pot_a, s, w.bridge_a, new_range) +
                             PIMC.force_change_inserted(s, w.bridge_a, j_raw, new_range)
                     end
@@ -1029,7 +1030,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                         aux1 = a
                         aux2 = σ
                         aux3 = at_head ? 1 : 0
-                        lr = -s.β * s.ensemble.μ + log(n / (n - 1)) +
+                        lr = -s.β * PIMC.chemical_potential(s.ensemble) + log(n / (n - 1)) +
                             s.τ * PIMC.cached_potential(s, a, σ, 1:s.M) +
                             PIMC.force_change_removed(s, a, σ, 1:s.M)
                     end

@@ -42,8 +42,8 @@ has_worm(::Tuple{}) = false
 has_worm(::Tuple{OpenClose, Vararg}) = true
 has_worm(moves::Tuple) = has_worm(Base.tail(moves))
 
-chemical_potential(::Canonical) = 0.0
-chemical_potential(e::GrandCanonical) = e.μ
+ensemble_μ(::Canonical) = 0.0
+ensemble_μ(e::GrandCanonical) = chemical_potential(e)
 
 present_links(s::System) = nparticles(s) * s.M - worm_gap(s)
 
@@ -229,7 +229,7 @@ end
 # where U_k is the full external-potential, pair-action and (for coupled TakahashiImada)
 # total-force action of replica k (Zhao & Todo, Phys. Rev. E 113, 065304 (2026)).
 function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
-    Δ = (s_a.β * chemical_potential(s_a.ensemble) - s_b.β * chemical_potential(s_b.ensemble)) *
+    Δ = (s_a.β * ensemble_μ(s_a.ensemble) - s_b.β * ensemble_μ(s_b.ensemble)) *
         (nparticles(s_b) - nparticles(s_a))
 
     if has_worm(m_a)
@@ -283,7 +283,7 @@ end
 # ratio. Uses only the caches of `s_eval` and the raw configuration `(r, next, count, worm)` of
 # `s_cfg`, so two paired MPI ranks each compute their own half and sum `half_a + half_b`.
 function half_log_weight_difference(s_eval::System, m_eval::Tuple, s_cfg::System, m_cfg::Tuple)
-    Δ = s_eval.β * chemical_potential(s_eval.ensemble) * (nparticles(s_cfg) - nparticles(s_eval))
+    Δ = s_eval.β * ensemble_μ(s_eval.ensemble) * (nparticles(s_cfg) - nparticles(s_eval))
 
     if has_worm(m_eval)
         oc_eval = worm_move(m_eval)
