@@ -1216,8 +1216,9 @@ function observe!(k::Compressibility, s::System)
 end
 
 # a = ⟨N²⟩ and b = ⟨N⟩; the coefficients are ∂κ/∂⟨N²⟩ and ∂κ/∂⟨N⟩.
-estimate(k::Compressibility) =
-    delta_method((a, b) -> (k.βV * (a - b^2) / b^2, k.βV / b^2, -2 * k.βV * a / b^3, 1.0), k.moments)
+compressibility_terms(k::Compressibility) = (a, b) -> (k.βV * (a - b^2) / b^2, k.βV / b^2, -2 * k.βV * a / b^3, 1.0)
+estimate(k::Compressibility) = delta_method(compressibility_terms(k), k.moments)
+replica_error(k::Compressibility) = delta_replica_error(compressibility_terms(k), k.moments)
 
 # G-sector estimators (docs/derivations.md §12.7). They take a sample at every scheduled step
 # in either sector: a closed configuration adds one to their count of Z samples, an open one
@@ -2195,6 +2196,17 @@ sample_count(o::GreensFunction) = length(o.profile)
 sample_count(o::OneBodyDensityMatrix) = length(o.profile)
 sample_count(o::RegionDensityMatrix) = length(o.matrix)
 sample_count(f::CondensateFraction) = length(f.acc)
+
+# the error of the scalar that `estimate` returns, from the spread of the pooled replicas
+replica_error(o::ThermodynamicEnergy) = replica_error(o.acc)
+replica_error(o::VirialEnergy) = replica_error(o.acc)
+replica_error(o::PairDistance) = replica_error(o.acc)
+replica_error(o::PermutationCycles) = replica_error(o.acc)
+replica_error(o::WindingNumber) = replica_error(o.acc)
+replica_error(o::WindingSuperfluidFraction) = replica_error(o.acc)
+replica_error(o::RotationalSuperfluidFraction) = replica_error(o.acc)
+replica_error(o::ParticleNumber) = replica_error(o.acc)
+replica_error(o::CondensateFraction) = replica_error(o.acc)
 
 covariance(o::Density; points) = covariance(o.acc; points)
 covariance(o::PairDistance; points) = covariance(o.profile; points)

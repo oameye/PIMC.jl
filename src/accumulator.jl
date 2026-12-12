@@ -12,6 +12,8 @@ waiting for a partner. Deviations from the first sample keep the variances free 
 cancellation, and make them exactly zero for a constant series. The error estimate is
 the largest standard error over levels that still hold at least 32 blocks, which is the
 plateau value once blocks are longer than the autocorrelation time.
+
+An accumulator that has pooled others ([`pool!`](@ref PIMC.pool!)) is read, not pushed to.
 """
 mutable struct BinningAccumulator
     const deviations::Vector{Float64}
@@ -20,7 +22,12 @@ mutable struct BinningAccumulator
     const pending::Vector{Float64}
     total::Float64
     shift::Float64
-    BinningAccumulator() = new(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), 0.0, 0.0)
+    # Pooled parts: how many, and the sum and sum of squares of their means, from `shift`.
+    # Zero parts is one part that was pushed to directly, whose mean is `total / counts[1]`.
+    parts::Int
+    part_deviations::Float64
+    part_squares::Float64
+    BinningAccumulator() = new(zeros(NLEVELS), zeros(NLEVELS), zeros(Int, NLEVELS), zeros(NLEVELS), 0.0, 0.0, 0, 0.0, 0.0)
 end
 
 function Base.push!(acc::BinningAccumulator, x::Float64)
@@ -51,6 +58,94 @@ function block_variance(acc::BinningAccumulator, level::Int)
     k = acc.counts[level]
     μ = acc.deviations[level] / k
     return max(acc.squares[level] / k - μ^2, 0.0) * k / (k - 1)
+end
+
+# The sums Σ(x - a) and Σ(x - a)² of `k` values about the point `a`, taken about `c`.
+function reshift(k::Int, deviations::Float64, squares::Float64, a::Float64, c::Float64)
+    δ = a - c
+    return deviations + k * δ, squares + 2δ * deviations + k * δ^2
+end
+
+# Number of parts, and the sum and sum of squares of their means from `acc.shift`.
+function part_moments(acc::BinningAccumulator)
+    acc.parts > 0 && return acc.parts, acc.part_deviations, acc.part_squares
+    acc.counts[1] == 0 && return 0, 0.0, 0.0
+    m = acc.total / acc.counts[1] - acc.shift
+    return 1, m, m^2
+end
+
+"""
+    pool!(dest, src)
+
+Add the samples of `src` to `dest`, an accumulator of the same type or an observable, or a
+tuple or named tuple of observables, built for systems of the same shape. The blocks of every
+level are pooled: the counts, the sums and the sums of squares add, after the deviations
+are moved to the first sample of `dest`, so that the blocked error of `dest` is that of
+all the blocks of both. A [`HistogramAccumulator`](@ref) adds its blocks index by index, after
+bringing both to the longer block length, so that each pooled block is a cluster of samples of
+independent runs, and the error of its points is that of the spread of those clusters
+(delta method, see `estimate`). Pooling into an empty accumulator copies `src`, so a pool of
+one part is that part. A pool of pools is the pool of all the parts up to rounding for
+a [`BinningAccumulator`](@ref) and for histograms of runs of one length; histograms of runs of
+different lengths pool to clusters that depend on the order, equal in their sums and in the
+statistics of their errors. The means of the parts are kept for [`replica_error`](@ref). Pooled
+samples are of independent runs: the means of the parts estimate the same quantity, and
+their number of samples is the same. An observable is pooled field by field; its buffers and the moves it refers to are not
+touched. Returns `dest`.
+"""
+function pool!(dest::BinningAccumulator, src::BinningAccumulator)
+    n = src.counts[1]
+    n == 0 && return dest
+    if dest.counts[1] == 0
+        copyto!(dest.deviations, src.deviations)
+        copyto!(dest.squares, src.squares)
+        copyto!(dest.counts, src.counts)
+        copyto!(dest.pending, src.pending)
+        dest.total, dest.shift = src.total, src.shift
+        dest.parts, dest.part_deviations, dest.part_squares = src.parts, src.part_deviations, src.part_squares
+        return dest
+    end
+    parts_d, deviations_d, squares_d = part_moments(dest)
+    parts_s, deviations_s, squares_s = part_moments(src)
+    deviations_s, squares_s = reshift(parts_s, deviations_s, squares_s, src.shift, dest.shift)
+    # bounds: the only constructor gives every vector NLEVELS entries
+    @inbounds for level in 1:NLEVELS
+        k = src.counts[level]
+        d, q = reshift(k, src.deviations[level], src.squares[level], src.shift, dest.shift)
+        dest.deviations[level] += d
+        dest.squares[level] += q
+        dest.counts[level] += k
+    end
+    dest.total += src.total
+    dest.parts = parts_d + parts_s
+    dest.part_deviations = deviations_d + deviations_s
+    dest.part_squares = squares_d + squares_s
+    return dest
+end
+
+# Unbiased variance of the means of the parts of `acc`, and their number; at least two parts.
+function replica_variance(acc::BinningAccumulator)
+    parts, deviations, squares = part_moments(acc)
+    parts >= 2 || throw(ArgumentError("need at least two pooled replicas, have $parts"))
+    μ = deviations / parts
+    return max(squares / parts - μ^2, 0.0) * parts / (parts - 1), parts
+end
+
+"""
+    replica_error(acc::BinningAccumulator) -> Float64
+    replica_error(observable) -> Float64
+
+Standard error of the mean from the spread of the means of the pooled replicas
+([`pool!`](@ref PIMC.pool!)): √(s²/R) with s² the unbiased variance of the R means. It rests
+on nothing but the independence of the replicas, whose samples are equally many, not on a
+model of the autocorrelation within one. For an observable it is the error of the scalar
+that [`estimate`](@ref) returns. It agrees with the blocked error of the pool when the
+blocks are longer than the autocorrelation time, to a relative 1/√(2(R - 1)). Throws an
+`ArgumentError` unless at least two replicas were pooled.
+"""
+function replica_error(acc::BinningAccumulator)
+    variance, parts = replica_variance(acc)
+    return sqrt(variance / parts)
 end
 
 """
@@ -168,9 +263,39 @@ Cov(a, b) = [Var(a + b) - Var(a) - Var(b)]/2. Clamped at zero, which rounding ca
 when ca·a + cb·b barely fluctuates.
 """
 function combined_variance(acc::RatioAccumulator, level::Int, ca::Float64, cb::Float64)
-    va, vb = block_variance(acc.numerator, level), block_variance(acc.denominator, level)
-    covariance = (block_variance(acc.sum, level) - va - vb) / 2
-    return max(ca^2 * va + 2 * ca * cb * covariance + cb^2 * vb, 0.0)
+    return combine_variances(block_variance(acc.numerator, level), block_variance(acc.denominator, level), block_variance(acc.sum, level), ca, cb)
+end
+
+combine_variances(va::Float64, vb::Float64, vsum::Float64, ca::Float64, cb::Float64) =
+    max(ca^2 * va + 2 * ca * cb * (vsum - va - vb) / 2 + cb^2 * vb, 0.0)
+
+function pool!(dest::RatioAccumulator, src::RatioAccumulator)
+    pool!(dest.numerator, src.numerator)
+    pool!(dest.denominator, src.denominator)
+    pool!(dest.sum, src.sum)
+    return dest
+end
+
+"""
+    replica_error(acc::RatioAccumulator) -> Float64
+
+Standard error of the ratio ⟨a⟩/⟨b⟩ from the spread of the pooled replicas, to first order:
+√(s²/R) with s² the variance over replicas of the linearised series (a - R b)/⟨b⟩, from
+those of a, b and a + b as in `estimate`. Throws an `ArgumentError` unless at least two
+replicas were pooled.
+"""
+replica_error(acc::RatioAccumulator) = delta_replica_error((ā, b̄) -> (ā / b̄, 1.0, -ā / b̄, b̄), acc)
+
+# As `delta_method`, with the variance over replicas of the series (ca·a + cb·b)/d.
+function delta_replica_error(g::G, acc::RatioAccumulator) where {G}
+    va, parts = replica_variance(acc.numerator)
+    vb, _ = replica_variance(acc.denominator)
+    vsum, _ = replica_variance(acc.sum)
+    n = length(acc)
+    ā, b̄ = acc.numerator.total / n, acc.denominator.total / n
+    b̄ != 0 || throw(ArgumentError("the mean of the denominator is zero"))
+    _, ca, cb, d = g(ā, b̄)
+    return sqrt(combine_variances(va, vb, vsum, ca, cb) / d^2 / parts)
 end
 
 # Block histograms a `HistogramAccumulator` holds: twice the fewest blocks an error rests on,
@@ -207,12 +332,13 @@ mutable struct HistogramAccumulator
     block_length::Int                    # samples per complete block
     complete::Int                        # complete blocks; the next one is being filled
     filling::Int                         # samples in the block being filled
+    samples::Int                         # samples in all, those of the pooled runs included
     function HistogramAccumulator(npoints::Integer; denominators::Integer = 1)
         npoints >= 1 || throw(ArgumentError("a histogram needs at least one point, got $npoints"))
         npoints <= MAX_POINTS || throw(ArgumentError("a histogram holds at most $MAX_POINTS points, got $npoints"))
         denominators in (1, npoints) ||
             throw(ArgumentError("a histogram of $npoints points has 1 or $npoints denominators, got $denominators"))
-        return new(zeros(npoints, NBLOCKS), zeros(denominators, NBLOCKS), 1, 0, 0)
+        return new(zeros(npoints, NBLOCKS), zeros(denominators, NBLOCKS), 1, 0, 0, 0)
     end
 end
 
@@ -247,6 +373,7 @@ Close the current sample: what [`add_numerator!`](@ref PIMC.add_numerator!) and
 sample may add nothing, and then counts with zero numerators and denominators.
 """
 function end_sample!(acc::HistogramAccumulator)
+    acc.samples += 1
     acc.filling += 1
     acc.filling == acc.block_length || return acc
     acc.filling = 0
@@ -271,7 +398,54 @@ function merge_blocks!(acc::HistogramAccumulator)
     return acc
 end
 
-Base.length(acc::HistogramAccumulator) = acc.complete * acc.block_length + acc.filling
+Base.length(acc::HistogramAccumulator) = acc.samples
+
+# The first `ncols` columns of `sums`, added in groups of `g`: the blocks of a run seen
+# through blocks `g` times as long. The last group may be short.
+function coarsen(sums::Matrix{Float64}, ncols::Int, g::Int)
+    out = zeros(size(sums, 1), cld(ncols, g))
+    for l in 1:ncols, i in axes(sums, 1)
+        out[i, cld(l, g)] += sums[i, l]
+    end
+    return out
+end
+
+# The blocks of `acc` at the block length `length`, the block being filled included as a
+# block of its own, which is a shorter cluster of samples.
+function blocks_at(acc::HistogramAccumulator, length::Int)
+    ncols = acc.complete + (acc.filling > 0)
+    g = length ÷ acc.block_length
+    return coarsen(acc.numerators, ncols, g), coarsen(acc.denominators, ncols, g)
+end
+
+function pool!(dest::HistogramAccumulator, src::HistogramAccumulator)
+    size(dest.numerators) == size(src.numerators) && size(dest.denominators) == size(src.denominators) ||
+        throw(ArgumentError("cannot pool histograms of different shapes"))
+    src.samples == 0 && return dest
+    if dest.samples == 0
+        copyto!(dest.numerators, src.numerators)
+        copyto!(dest.denominators, src.denominators)
+        dest.block_length, dest.complete, dest.filling, dest.samples = src.block_length, src.complete, src.filling, src.samples
+        return dest
+    end
+    # Both at the longer block length, and then block by block: the pooled block l is the sum
+    # of the blocks l of the runs, a cluster of independent samples, whatever their number.
+    # Neighbouring blocks of the run with the shorter blocks add up in groups, and the unmatched
+    # blocks of the longer run stay as they are.
+    len = max(dest.block_length, src.block_length)
+    A, B = blocks_at(dest, len)
+    A′, B′ = blocks_at(src, len)
+    K = max(size(A, 2), size(A′, 2))
+    fill!(dest.numerators, 0.0)
+    fill!(dest.denominators, 0.0)
+    dest.numerators[:, axes(A, 2)] .= A
+    dest.denominators[:, axes(B, 2)] .= B
+    dest.numerators[:, axes(A′, 2)] .+= A′
+    dest.denominators[:, axes(B′, 2)] .+= B′
+    dest.block_length, dest.complete, dest.filling = len, K, 0
+    dest.samples += src.samples
+    return dest
+end
 
 """
     estimate(acc::HistogramAccumulator) -> (; mean, error)

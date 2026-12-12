@@ -1,0 +1,217 @@
+# Independent replicas of one setup, run by an executor. It depends on run.jl and nothing
+# depends on it. Every replica owns its system, its moves and its generator, so the executors
+# share nothing but the immutable setup products, and a result does not depend on where a
+# replica ran (docs/architecture/decisions/0086-replicas-and-executors.md).
+
+# ---------------------------------------------------------------------------------------------
+# Streams
+
+# One step of SplitMix64 (Steele, Lea and Flood, OOPSLA 2014) from the state `x`: a bijection
+# of UInt64 with full avalanche, fixed by its constants and so stable across Julia versions.
+function splitmix64(x::UInt64)
+    z = x + 0x9e3779b97f4a7c15
+    z = (z ⊻ (z >> 30)) * 0xbf58476d1ce4e5b9
+    z = (z ⊻ (z >> 27)) * 0x94d049bb133111eb
+    return z ⊻ (z >> 31)
+end
+
+"""
+    replica_seed(seed::Integer, r::Integer) -> Int128
+
+The seed of replica `r` of a setup seeded with `seed`: the one derivation of every replica
+stream, so that a result depends on `(seed, r)` alone, not on the executor or the thread
+count. Write the 128 bits of `seed` as the words `lo` and `hi`; then with SplitMix64 `m`,
+`h = m(m(m(lo) ⊻ hi) ⊻ r)`, `a = m(h)`, `b = m(a)`, and the seed is the 126-bit number
+`2¹²⁶ + (a >> 2)·2⁶⁴ + b`. Different pairs give different seeds up to the collisions of a
+64-bit hash. Every replica seed is at least `2¹²⁶`, whereas the seed of a [`System`](@ref)
+is a random 64-bit number by default and a small number by habit, so no replica stream
+coincides with the stream of a `System` unless its seed is given at that magnitude.
+A replica of `s` is seeded with `replica_seed(rng_seed(s), r)`, and
+`System(...; seed = replica_seed(seed, r))` repeats the replica's stream.
+"""
+function replica_seed(seed::Integer, r::Integer)
+    typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
+    r >= 1 || throw(ArgumentError("the replica index must be positive, got $r"))
+    bits = reinterpret(UInt128, Int128(seed))
+    lo, hi = UInt64(bits & typemax(UInt64)), UInt64(bits >> 64)
+    h = splitmix64(splitmix64(splitmix64(lo) ⊻ hi) ⊻ UInt64(r))
+    a = splitmix64(h)
+    b = splitmix64(a)
+    return Int128((UInt128(1) << 126) | (UInt128(a >> 2) << 64) | UInt128(b))
+end
+
+# ---------------------------------------------------------------------------------------------
+# Copies
+
+# A copy of `x` that shares no mutable state with it. The immutable setup products, the
+# potential, the interaction, the action and the ensemble, are shared; arrays, cells and
+# mutable structs are copied field by field through their default constructors.
+duplicate(x::Union{AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble}) = x
+duplicate(x::Xoshiro) = copy(x)
+duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
+duplicate(x::Tuple) = map(duplicate, x)
+@generated function duplicate(x::T) where {T}
+    isbitstype(T) && return :x
+    return :($T($((:(duplicate(getfield(x, $i))) for i in 1:fieldcount(T))...)))
+end
+
+# The system `s` with the generator of `seed`, sharing nothing mutable with it.
+function reseeded(s::System, seed::Int128)
+    return System(
+        s.dim, duplicate(s.count), s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.worm),
+        seed, Xoshiro(seed), duplicate(s.work), duplicate(s.force_cache),
+    )
+end
+
+# A copy of the observable `o` without samples, to be measured with `moves`: the accumulators
+# are empty, the buffers are copies, the `OpenClose` of a G-sector estimator is the one among
+# `moves`, and immutable setup data is shared.
+fresh(::BinningAccumulator, ::Tuple) = BinningAccumulator()
+fresh(::RatioAccumulator, ::Tuple) = RatioAccumulator()
+fresh(h::HistogramAccumulator, ::Tuple) = HistogramAccumulator(npoints(h); denominators = size(h.denominators, 1))
+fresh(::OpenClose, moves::Tuple) = worm_move(moves)
+fresh(x::Union{OscillatorBasis, Shell}, ::Tuple) = x
+fresh(x::AbstractArray, moves::Tuple) = isbitstype(eltype(x)) ? copy(x) : map(e -> fresh(e, moves), x)
+fresh(x::Union{Tuple, NamedTuple}, moves::Tuple) = map(e -> fresh(e, moves), x)
+@generated function fresh(x::T, moves::Tuple) where {T}
+    isbitstype(T) && return :x
+    return :($T($((:(fresh(getfield(x, $i), moves)) for i in 1:fieldcount(T))...)))
+end
+
+# ---------------------------------------------------------------------------------------------
+# Pooling observables
+
+pool!(::AbstractArray, ::AbstractArray) = nothing
+pool!(::OpenClose, ::OpenClose) = nothing
+@generated function pool!(dest::T, src::T) where {T}
+    isbitstype(T) && return :dest
+    return quote
+        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T))...)
+        return dest
+    end
+end
+
+# ---------------------------------------------------------------------------------------------
+# Executors
+
+"""
+Where the replicas of a [`Replicas`](@ref) run: [`SerialEx`](@ref) or [`ThreadedEx`](@ref).
+Each replica owns its system, its moves and its generator, and the results are merged in the
+order of the replicas, so every executor gives bit-identical results at any thread count.
+"""
+abstract type AbstractExecutor end
+
+"""
+    SerialEx()
+
+The executor that runs the replicas one after the other on the calling task.
+"""
+struct SerialEx <: AbstractExecutor end
+
+"""
+    ThreadedEx()
+
+The executor that starts one `Threads.@spawn` task per replica and waits for all of them, so
+with `julia -t T` up to `T` replicas run at once. It gives the same results as
+[`SerialEx`](@ref), to the bit, whatever `T`.
+"""
+struct ThreadedEx <: AbstractExecutor end
+
+function foreach_replica(f::F, ::SerialEx, count::Int) where {F}
+    for r in 1:count
+        f(r)
+    end
+    return nothing
+end
+
+function foreach_replica(f::F, ::ThreadedEx, count::Int) where {F}
+    # Tasks migrate between threads, so nothing here is indexed by the thread. All tasks are
+    # waited for before a failure is rethrown, so none outlives the call.
+    tasks = Task[Threads.@spawn(f(r)) for r in 1:count]
+    for task in tasks
+        wait(task; throw = false)
+    end
+    foreach(fetch, tasks)
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------
+# Replicas
+
+"""
+    Replicas(s::System, moves::Tuple; count, executor = ThreadedEx())
+
+`count` independent copies of the system `s` and of its `moves`, the moves with their tuned
+sizes and statistics, each with a generator seeded by [`replica_seed`](@ref)`(rng_seed(s), r)`
+for the replica `r = 1, ..., count`. Every copy starts from the configuration of `s`; `s`
+and `moves` are not changed and share nothing mutable with the replicas. The potential, the
+interaction, the action and the ensemble are immutable and shared. A move or an observable of
+a type of your own is copied through the default constructor of its type, and must give its
+fields in the order they are declared. The `executor` makes the copies, each by the task that
+will run it, so that the buffers of neighbouring replicas do not share cache lines.
+
+[`thermalise!`](@ref) and [`measure!`](@ref) take a `Replicas` and an executor
+([`SerialEx`](@ref), [`ThreadedEx`](@ref)); `count` is data, any positive number. Thermalise
+the replicas before measuring them: each pays for its own burn-in, which more replicas do not
+shorten.
+"""
+struct Replicas{S <: System, M <: Tuple}
+    systems::Vector{S}
+    moves::Vector{M}
+end
+
+function Replicas(s::System, moves::Tuple; count::Integer, executor::AbstractExecutor = ThreadedEx())
+    count >= 1 || throw(ArgumentError("count must be positive, got $count"))
+    cumulative_weights(moves)
+    systems = Vector{typeof(s)}(undef, count)
+    copies = Vector{typeof(moves)}(undef, count)
+    # Each replica is built by the task that will run it: the small buffers of neighbouring
+    # replicas then lie apart in memory, not on one cache line.
+    foreach_replica(r -> (systems[r] = reseeded(s, replica_seed(rng_seed(s), r)); copies[r] = duplicate(moves)), executor, Int(count))
+    return Replicas(systems, copies)
+end
+
+Base.length(r::Replicas) = length(r.systems)
+
+"""
+    thermalise!(r::Replicas; steps, executor = ThreadedEx())
+
+[`thermalise!`](@ref) of every replica on its own, as for a single system: `steps` moves with
+tuned sizes, left at their tuned sizes. Throws an `ArgumentError` for the conditions that
+the method for a system throws on.
+"""
+function thermalise!(r::Replicas; steps::Integer, executor::AbstractExecutor = ThreadedEx())
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    check_thermalise(first(r.systems), first(r.moves))
+    foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
+    return nothing
+end
+
+"""
+    measure!(r::Replicas, observables; steps, every = 10, executor = ThreadedEx())
+
+[`measure!`](@ref) of every replica on its own, as for a single system, into copies of
+`observables` without samples, and then pool the copies into `observables` in the order of
+the replicas ([`pool!`](@ref PIMC.pool!)), so `estimate(observables[i])` is the estimate over
+all replicas and `sample_count` their total. Pooling adds to what `observables` already
+holds. The copies refer to the moves of their replica, so G-sector estimators are built with
+the moves of the setup, whose [`OpenClose`](@ref) stands for that of every replica. Besides
+the blocked error of the pooled blocks, [`replica_error`](@ref) gives the error from the spread of
+the replica means. Throws an `ArgumentError` for the conditions that the method for a system
+throws on. Returns `nothing`.
+"""
+function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    every >= 1 || throw(ArgumentError("every must be positive"))
+    first_part = fresh(observables, first(r.moves))
+    check_measure(first(r.systems), first(r.moves), values(first_part))
+    parts = Vector{typeof(first_part)}(undef, length(r))
+    parts[1] = first_part
+    foreach_replica(i -> i > 1 && (parts[i] = fresh(observables, r.moves[i])), executor, length(r))
+    foreach_replica(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor, length(r))
+    for part in parts
+        pool!(observables, part)
+    end
+    return nothing
+end

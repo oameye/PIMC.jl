@@ -32,10 +32,12 @@ export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycl
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
+export Replicas, SerialEx, ThreadedEx, replica_error
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator
 public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
+public AbstractExecutor, replica_seed, pool!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size, check_dimension, periods, is_inversion_symmetric
 public pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
@@ -53,5 +55,6 @@ include("pruning.jl")
 include("moves.jl")
 include("observables.jl")
 include("run.jl")
+include("replicas.jl")
 
 end # module

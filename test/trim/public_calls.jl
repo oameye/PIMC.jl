@@ -9,7 +9,7 @@
 # where the test suite takes minutes. A new public feature enters through a workload
 # (workloads/workloads.jl), `INTERACTIONS` or a call below.
 using PIMC
-using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
+using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
@@ -64,8 +64,30 @@ function exercise(s, moves, observables; steps = 2_000)
     return nothing
 end
 
+# Replicas on both executors, the pooling of every observable and the error between replicas.
+function exercise_replicas(s, moves, observables)
+    for executor in (SerialEx(), ThreadedEx())
+        r = Replicas(s, moves; count = 2)
+        thermalise!(r; steps = 200, executor)
+        measure!(r, observables; steps = 200, every = 5, executor)
+        length(r)
+        for o in observables
+            sample_count(o)
+            hasmethod(estimate, Tuple{typeof(o)}) && read_out(estimate, o)
+            hasmethod(distribution, Tuple{typeof(o)}) && read_out(distribution, o)
+            hasmethod(replica_error, Tuple{typeof(o)}) && read_out(replica_error, o)
+        end
+    end
+    replica_seed(rng_seed(s), 1)
+    return nothing
+end
+
 for build in WORKLOADS
     exercise(build(; seed = 1)...)
+    exercise_replicas(build(; seed = 1)...)
+end
+let (s, moves, observables) = pair_N2_M10(; seed = 1)
+    measure!(Replicas(s, moves; count = 2), NamedTuple{(:E, :C)}((observables[1], observables[4])); steps = 100)
 end
 
 # The observables of `builders` that the system accepts with the moves.
@@ -210,3 +232,27 @@ for denominators in (1, 4)
     end
     estimate(histogram), length(histogram)
 end
+
+# Pooling and the error between replicas of the bare accumulators.
+for build in (BinningAccumulator, RatioAccumulator)
+    parts = map(1:3) do p
+        acc = build()
+        for k in 1:100
+            build === BinningAccumulator ? push!(acc, sin(k * p)) : push!(acc, sin(k * p), 2.0 + cos(k))
+        end
+        acc
+    end
+    pooled = foldl(pool!, parts; init = build())
+    estimate(pooled), length(pooled), replica_error(pooled)
+end
+pooled = HistogramAccumulator(4)
+for p in 1:2
+    histogram = HistogramAccumulator(4)
+    for k in 1:(100 * p)
+        add_numerator!(histogram, mod1(k, 4), sin(k))
+        add_denominator!(histogram, 1, 2.0)
+        end_sample!(histogram)
+    end
+    pool!(pooled, histogram)
+end
+estimate(pooled), length(pooled)
