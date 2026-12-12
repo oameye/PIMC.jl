@@ -140,7 +140,7 @@ end
 # Replicas
 
 """
-    Replicas(s::System, moves::Tuple; count)
+    Replicas(s::System, moves::Tuple; count, executor = ThreadedEx())
 
 `count` independent copies of the system `s` and of its `moves`, the moves with their tuned
 sizes and statistics, each with a generator seeded by [`replica_seed`](@ref)`(rng_seed(s), r)`
@@ -148,7 +148,8 @@ for the replica `r = 1, ..., count`. Every copy starts from the configuration of
 and `moves` are not changed and share nothing mutable with the replicas. The potential, the
 interaction, the action and the ensemble are immutable and shared. A move or an observable of
 a type of your own is copied through the default constructor of its type, and must give its
-fields in the order they are declared.
+fields in the order they are declared. The `executor` makes the copies, each by the task that
+will run it, so that the buffers of neighbouring replicas do not share cache lines.
 
 [`thermalise!`](@ref) and [`measure!`](@ref) take a `Replicas` and an executor
 ([`SerialEx`](@ref), [`ThreadedEx`](@ref)); `count` is data, any positive number. Thermalise
@@ -160,13 +161,15 @@ struct Replicas{S <: System, M <: Tuple}
     moves::Vector{M}
 end
 
-function Replicas(s::System, moves::Tuple; count::Integer)
+function Replicas(s::System, moves::Tuple; count::Integer, executor::AbstractExecutor = ThreadedEx())
     count >= 1 || throw(ArgumentError("count must be positive, got $count"))
     cumulative_weights(moves)
-    return Replicas(
-        [reseeded(s, replica_seed(rng_seed(s), r)) for r in 1:count],
-        [duplicate(moves) for _ in 1:count],
-    )
+    systems = Vector{typeof(s)}(undef, count)
+    copies = Vector{typeof(moves)}(undef, count)
+    # Each replica is built by the task that will run it: the small buffers of neighbouring
+    # replicas then lie apart in memory, not on one cache line.
+    foreach_replica(r -> (systems[r] = reseeded(s, replica_seed(rng_seed(s), r)); copies[r] = duplicate(moves)), executor, Int(count))
+    return Replicas(systems, copies)
 end
 
 Base.length(r::Replicas) = length(r.systems)
@@ -201,8 +204,11 @@ throws on. Returns `nothing`.
 function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    parts = [fresh(observables, moves) for moves in r.moves]
-    check_measure(first(r.systems), first(r.moves), values(first(parts)))
+    first_part = fresh(observables, first(r.moves))
+    check_measure(first(r.systems), first(r.moves), values(first_part))
+    parts = Vector{typeof(first_part)}(undef, length(r))
+    parts[1] = first_part
+    foreach_replica(i -> i > 1 && (parts[i] = fresh(observables, r.moves[i])), executor, length(r))
     foreach_replica(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor, length(r))
     for part in parts
         pool!(observables, part)
