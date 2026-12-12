@@ -165,8 +165,9 @@ function pair_sum_trial!(
     trial, near = s.work.pair_trial, s.work.near
     n = s.work.nnear[]
     open = worm_open(s)
+    cached = pair_cached(s)
     checkbounds(s.r, :, j, :)
-    checkbounds(trial, :, i, slot)
+    cached && checkbounds(trial, :, i, slot)
     checkbounds(near, 1:n)
     has_bead_terms(s.interaction) && checkbounds(s.work.bead_terms, :, i + 1, slot)
     if !has_bead_terms(s.interaction) && !pruned(s) && !is_exact_propagator(s.interaction) && j < s.M && s.dim <= 3
@@ -175,12 +176,12 @@ function pair_sum_trial!(
         # bounds: slice_pair_link_geometry! checked 1:n and trial was checked above
         @inbounds for q in 1:n
             if q == skip1 || q == skip2 || (open && !link_present(s, q, j))
-                trial[q, i, slot] = 0.0
+                cached && (trial[q, i, slot] = 0.0)
                 continue
             end
             u = pair_action(s.interaction, rr_buf[q], rr′_buf[q], dd_buf[q], s.τ, s.λ)
             u == -Inf && return -Inf
-            trial[q, i, slot] = u
+            cached && (trial[q, i, slot] = u)
             total += u
         end
         return total
@@ -189,7 +190,7 @@ function pair_sum_trial!(
     @inbounds for k in 1:n
         q = near[k]
         if q == skip1 || q == skip2 || (open && !link_present(s, q, j))
-            trial[q, i, slot] = 0.0
+            cached && (trial[q, i, slot] = 0.0)
             continue
         end
         q′, j′ = successor(s, q, j)
@@ -199,7 +200,7 @@ function pair_sum_trial!(
             pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
         end
         u == -Inf && return -Inf
-        trial[q, i, slot] = u
+        cached && (trial[q, i, slot] = u)
         total += u
     end
     return total
@@ -207,18 +208,32 @@ end
 
 """
 Pair action of the present link leaving bead j of particle p against the particles that
-`mark_near!` listed for a window containing it, except `skip`, read from the cache; links
-that are absent in the G sector are left out. Every other entry is an exact zero.
+`mark_near!` listed for a window containing it, except `skip`, read from the cache (or
+evaluated directly when `!pair_cached(s)`); links that are absent in the G sector are left
+out. Every other entry is an exact zero.
 """
 function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
     total = 0.0
     near = s.work.near
-    checkbounds(s.pairs, :, p, j)
     checkbounds(near, 1:s.work.nnear[])
-    @inbounds for k in 1:s.work.nnear[] # bounds: the checks above, and the near list holds particles of 1:N
-        q = near[k]
-        (q == p || q == skip || !link_present(s, q, j)) && continue
-        total += s.pairs[q, p, j]
+    if pair_cached(s)
+        checkbounds(s.pairs, :, p, j)
+        @inbounds for k in 1:s.work.nnear[] # bounds: the checks above, and the near list holds particles of 1:N
+            q = near[k]
+            (q == p || q == skip || !link_present(s, q, j)) && continue
+            total += s.pairs[q, p, j]
+        end
+    else
+        checkbounds(s.r, :, j, p)
+        link_present(s, p, j) || return 0.0
+        p′, j′ = successor(s, p, j)
+        a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+        @inbounds for k in 1:s.work.nnear[] # bounds: the checks above, and the near list holds particles of 1:N
+            q = near[k]
+            (q == p || q == skip || !link_present(s, q, j)) && continue
+            q′, _ = successor(s, q, j)
+            total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+        end
     end
     return total
 end
@@ -226,22 +241,47 @@ end
 """
 Cached pair action of the `m` present links of the chain starting at particle `p0`, slice
 `j0`, against every particle, 1 ≤ m ≤ M so that the links lie on distinct slices. A pair with
-an absent link holds zero in the cache, so the sum reads every entry of the contiguous column
-without testing which links are present; the zeros leave it bit for bit the sum over the
-present pairs. The moves that read it propose no new beads and list no near particles, and a
-read of the cache costs less than the distance test that would list them.
+an absent link holds zero in the cache, so when `pair_cached(s)` holds the sum reads every
+entry of the contiguous column without testing which links are present; otherwise it evaluates
+each present link directly over the near particles.
 """
 function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     checkbounds(s.r, :, j0, p0)
     1 <= m <= s.M || throw(ArgumentError("a chain of links needs 1 ≤ m ≤ M of them"))
     total = 0.0
-    # bounds: the checks above; chain_bead stays in 1:N × 1:M and q ∈ 1:N
-    @inbounds for i in 1:m
-        p, j = chain_bead(s, p0, j0 + i - 1)
-        for q in 1:nparticles(s)
-            q == p && continue
-            total += s.pairs[q, p, j]
+    if pair_cached(s)
+        # bounds: the checks above; chain_bead stays in 1:N × 1:M and q ∈ 1:N
+        @inbounds for i in 1:m
+            p, j = chain_bead(s, p0, j0 + i - 1)
+            for q in 1:nparticles(s)
+                q == p && continue
+                total += s.pairs[q, p, j]
+            end
+        end
+    else
+        last_p = 0
+        near = s.work.near
+        # bounds: the checks above; chain_bead stays in 1:N × 1:M and near holds particles of 1:N
+        @inbounds for i in 1:m
+            p, j = chain_bead(s, p0, j0 + i - 1)
+            link_present(s, p, j) || continue
+            if p != last_p
+                if pruned(s)
+                    mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
+                else
+                    mark_all!(s)
+                end
+                last_p = p
+            end
+            p′, j′ = successor(s, p, j)
+            a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+            for k in 1:s.work.nnear[]
+                q = near[k]
+                (q == p || !link_present(s, q, j)) && continue
+                q′, _ = successor(s, q, j)
+                total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+            end
         end
     end
     return total
@@ -540,6 +580,9 @@ function attempt!(move::Displace, s::System)
     end
     logratio += force_change_shifted(s, ncycle)
     if interacting(s.interaction)
+        cached = pair_cached(s)
+        use_cells = cells_active(s)
+        jc = centre_slice(s)
         δ = sqrt(sum(abs2, w.shift))
         open = worm_open(s)
         rr_buf = w.pair_rr
@@ -552,52 +595,87 @@ function attempt!(move::Displace, s::System)
             # the cycle was collected along the permutation, so bead 1 of its successor
             # s.next[p] is bead 1 of the next member
             c′ = c == ncycle ? 1 : c + 1
-            w.npartners[c] = 0
-            for q in 1:nparticles(s)
+            cached && (w.npartners[c] = 0)
+            if use_cells
+                mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ))
+                n_cand = w.nnear[]
+            else
+                n_cand = nparticles(s)
+            end
+            for k in 1:n_cand
+                q = use_cells ? w.near[k] : k
                 # a member of the cycle is shifted too and is evaluated in the loop below; a
                 # particle out of range before and after has exact-zero pair actions, and
                 # commit_worldline_pairs! leaves its entry as it is
                 (w.incycle[q] || apart(s, p, q, δ)) && continue
-                w.npartners[c] += 1
-                w.partners[w.npartners[c], c] = q
-                if has_bead_terms(s.interaction)
-                    worldline_squared_distances!(rr_buf, w.moved_cycle, c, s.r, q, s.L, M, dim)
-                    g = bead_term(s.interaction, rr_buf[1])
-                    for j in 1:(M - 1)
-                        g′ = bead_term(s.interaction, rr_buf[j + 1])
+                if cached
+                    w.npartners[c] += 1
+                    w.partners[w.npartners[c], c] = q
+                    if has_bead_terms(s.interaction)
+                        worldline_squared_distances!(rr_buf, w.moved_cycle, c, s.r, q, s.L, M, dim)
+                        g = bead_term(s.interaction, rr_buf[1])
+                        for j in 1:(M - 1)
+                            g′ = bead_term(s.interaction, rr_buf[j + 1])
+                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            g = g′
+                            present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                            w.pair_trial[q, j, c] = present ? u : 0.0
+                            present && (logratio += u - s.pairs[q, p, j])
+                        end
+                        q′ = s.next[q]
+                        g′ = bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L))
                         u = bead_pair_action(s.interaction, g, g′, s.τ)
-                        g = g′
-                        present = !open || (link_present(s, p, j) && link_present(s, q, j))
-                        w.pair_trial[q, j, c] = present ? u : 0.0
-                        present && (logratio += u - s.pairs[q, p, j])
+                        present = !open || (link_present(s, p, M) && link_present(s, q, M))
+                        w.pair_trial[q, M, c] = present ? u : 0.0
+                        present && (logratio += u - s.pairs[q, p, M])
+                    elseif dim <= 3
+                        logratio = displace_worldline_links!(s, s.r, c, q, p, q, 0, open, logratio)
+                        q′ = s.next[q]
+                        u = pair_link(
+                            s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
+                            view(s.r, :, M, q), view(s.r, :, 1, q′),
+                        )
+                        present = !open || (link_present(s, p, M) && link_present(s, q, M))
+                        w.pair_trial[q, M, c] = present ? u : 0.0
+                        present && (logratio += u - s.pairs[q, p, M])
+                    else
+                        for j in 1:M
+                            j′, cj′ = j < M ? (j + 1, c) : (1, c′)
+                            q′, _ = successor(s, q, j)
+                            u = pair_link(
+                                s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                                view(s.r, :, j, q), view(s.r, :, j′, q′),
+                            )
+                            present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                            w.pair_trial[q, j, c] = present ? u : 0.0
+                            present && (logratio += u - s.pairs[q, p, j])
+                        end
                     end
-                    q′ = s.next[q]
-                    g′ = bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L))
-                    u = bead_pair_action(s.interaction, g, g′, s.τ)
-                    present = !open || (link_present(s, p, M) && link_present(s, q, M))
-                    w.pair_trial[q, M, c] = present ? u : 0.0
-                    present && (logratio += u - s.pairs[q, p, M])
-                elseif dim <= 3
-                    logratio = displace_worldline_links!(s, s.r, c, q, p, q, 0, open, logratio)
-                    q′ = s.next[q]
-                    u = pair_link(
-                        s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
-                        view(s.r, :, M, q), view(s.r, :, 1, q′),
-                    )
-                    present = !open || (link_present(s, p, M) && link_present(s, q, M))
-                    w.pair_trial[q, M, c] = present ? u : 0.0
-                    present && (logratio += u - s.pairs[q, p, M])
                 else
+                    g = has_bead_terms(s.interaction) ?
+                        bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c), view(s.r, :, 1, q), s.L)) : 0.0
+                    g_old = has_bead_terms(s.interaction) ?
+                        bead_term(s.interaction, squared_distance(view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)) : 0.0
                     for j in 1:M
+                        present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                        !present && !has_bead_terms(s.interaction) && continue
                         j′, cj′ = j < M ? (j + 1, c) : (1, c′)
                         q′, _ = successor(s, q, j)
-                        u = pair_link(
-                            s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(s.r, :, j, q), view(s.r, :, j′, q′),
-                        )
-                        present = !open || (link_present(s, p, j) && link_present(s, q, j))
-                        w.pair_trial[q, j, c] = present ? u : 0.0
-                        present && (logratio += u - s.pairs[q, p, j])
+                        a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
+                        b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
+                        p′, _ = successor(s, p, j)
+                        if has_bead_terms(s.interaction)
+                            g′ = bead_term(s.interaction, squared_distance(a′, b′, s.L))
+                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            g = g′
+                            g_old′ = bead_term(s.interaction, squared_distance(view(s.r, :, j′, p′), b′, s.L))
+                            u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                            g_old = g_old′
+                        else
+                            u = pair_link(s, a, a′, b, b′)
+                            u_old = pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′)
+                        end
+                        present && (logratio += u - u_old)
                     end
                 end
                 # weight zero: the remaining links cannot change it
@@ -618,51 +696,85 @@ function attempt!(move::Displace, s::System)
             p, q = w.cycle[c], w.cycle[e]
             apart(s, p, q, ε) && continue
             c′, e′ = c + 1, e == ncycle ? 1 : e + 1
-            w.npartners[c] += 1
-            w.partners[w.npartners[c], c] = q
-            w.npartners[e] += 1
-            w.partners[w.npartners[e], e] = p
-            if has_bead_terms(s.interaction)
-                worldline_squared_distances!(rr_buf, w.moved_cycle, c, w.moved_cycle, e, s.L, M, dim)
-                g = bead_term(s.interaction, rr_buf[1])
-                for j in 1:(M - 1)
-                    g′ = bead_term(s.interaction, rr_buf[j + 1])
-                    u = bead_pair_action(s.interaction, g, g′, s.τ)
-                    g = g′
-                    present = !open || (link_present(s, p, j) && link_present(s, q, j))
-                    w.pair_trial[q, j, c] = present ? u : 0.0
-                    w.pair_trial[p, j, e] = present ? u : 0.0
-                    present && (logratio += u - s.pairs[q, p, j])
-                end
-                g′ = bead_term(
-                    s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L),
-                )
-                u = bead_pair_action(s.interaction, g, g′, s.τ)
-                present = !open || (link_present(s, p, M) && link_present(s, q, M))
-                w.pair_trial[q, M, c] = present ? u : 0.0
-                w.pair_trial[p, M, e] = present ? u : 0.0
-                present && (logratio += u - s.pairs[q, p, M])
-            elseif dim <= 3
-                logratio = displace_worldline_links!(s, w.moved_cycle, c, e, p, q, e, open, logratio)
-                u = pair_link(
-                    s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
-                    view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′),
-                )
-                present = !open || (link_present(s, p, M) && link_present(s, q, M))
-                w.pair_trial[q, M, c] = present ? u : 0.0
-                w.pair_trial[p, M, e] = present ? u : 0.0
-                present && (logratio += u - s.pairs[q, p, M])
-            else
-                for j in 1:M
-                    j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
-                    u = pair_link(
-                        s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                        view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+            if cached
+                w.npartners[c] += 1
+                w.partners[w.npartners[c], c] = q
+                w.npartners[e] += 1
+                w.partners[w.npartners[e], e] = p
+                if has_bead_terms(s.interaction)
+                    worldline_squared_distances!(rr_buf, w.moved_cycle, c, w.moved_cycle, e, s.L, M, dim)
+                    g = bead_term(s.interaction, rr_buf[1])
+                    for j in 1:(M - 1)
+                        g′ = bead_term(s.interaction, rr_buf[j + 1])
+                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        g = g′
+                        present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                        w.pair_trial[q, j, c] = present ? u : 0.0
+                        w.pair_trial[p, j, e] = present ? u : 0.0
+                        present && (logratio += u - s.pairs[q, p, j])
+                    end
+                    g′ = bead_term(
+                        s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L),
                     )
+                    u = bead_pair_action(s.interaction, g, g′, s.τ)
+                    present = !open || (link_present(s, p, M) && link_present(s, q, M))
+                    w.pair_trial[q, M, c] = present ? u : 0.0
+                    w.pair_trial[p, M, e] = present ? u : 0.0
+                    present && (logratio += u - s.pairs[q, p, M])
+                elseif dim <= 3
+                    logratio = displace_worldline_links!(s, w.moved_cycle, c, e, p, q, e, open, logratio)
+                    u = pair_link(
+                        s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
+                        view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′),
+                    )
+                    present = !open || (link_present(s, p, M) && link_present(s, q, M))
+                    w.pair_trial[q, M, c] = present ? u : 0.0
+                    w.pair_trial[p, M, e] = present ? u : 0.0
+                    present && (logratio += u - s.pairs[q, p, M])
+                else
+                    for j in 1:M
+                        j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
+                        u = pair_link(
+                            s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                        )
+                        present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                        w.pair_trial[q, j, c] = present ? u : 0.0
+                        w.pair_trial[p, j, e] = present ? u : 0.0
+                        present && (logratio += u - s.pairs[q, p, j])
+                    end
+                end
+            else
+                g = has_bead_terms(s.interaction) ?
+                    bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c), view(w.moved_cycle, :, 1, e), s.L)) : 0.0
+                g_old = has_bead_terms(s.interaction) ?
+                    bead_term(s.interaction, squared_distance(view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)) : 0.0
+                for j in 1:M
                     present = !open || (link_present(s, p, j) && link_present(s, q, j))
-                    w.pair_trial[q, j, c] = present ? u : 0.0
-                    w.pair_trial[p, j, e] = present ? u : 0.0
-                    present && (logratio += u - s.pairs[q, p, j])
+                    !present && !has_bead_terms(s.interaction) && continue
+                    j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
+                    p′, _ = successor(s, p, j)
+                    q′, _ = successor(s, q, j)
+                    if has_bead_terms(s.interaction)
+                        g′ = bead_term(
+                            s.interaction, squared_distance(view(w.moved_cycle, :, j′, cj′), view(w.moved_cycle, :, j′, ej′), s.L),
+                        )
+                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        g = g′
+                        g_old′ = bead_term(s.interaction, squared_distance(view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L))
+                        u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                        g_old = g_old′
+                    else
+                        u = pair_link(
+                            s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                        )
+                        u_old = pair_link(
+                            s, view(s.r, :, j, p), view(s.r, :, j′, p′),
+                            view(s.r, :, j, q), view(s.r, :, j′, q′),
+                        )
+                    end
+                    present && (logratio += u - u_old)
                 end
             end
             logratio == -Inf && @goto evaluated
@@ -865,9 +977,10 @@ function attempt!(move::Permute, s::System)
             a, a′ = view(newA, :, i), view(newA, :, i + 1)
             b, b′ = view(newB, :, i), view(newB, :, i + 1)
             w.pair_mutual[i] = pair_link(s, a, a′, b, b′)
+            old_mutual = pair_cached(s) ? s.pairs[pb, pa, j] : link_action(s, pa, pb, j)
             logratio += pair_sum_trial!(s, a, a′, j, pa, pb, i, 1) + pair_sum_trial!(s, b, b′, j, pa, pb, i, 2) +
                 w.pair_mutual[i] -
-                cached_pair_sum(s, pa, j, pb) - cached_pair_sum(s, pb, j, pa) - s.pairs[pb, pa, j]
+                cached_pair_sum(s, pa, j, pb) - cached_pair_sum(s, pb, j, pa) - old_mutual
             logratio == -Inf && break   # weight zero: the remaining links cannot change it
         end
     end
