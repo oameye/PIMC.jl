@@ -69,13 +69,15 @@ The potential implements [`potential_and_gradient!`](@ref PIMC.potential_and_gra
 declares [`has_gradient`](@ref PIMC.has_gradient). An interaction must be an exact pair
 propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), as for
 [`TakahashiImada`](@ref): only the external potential is corrected. A pair potential in the
-primitive approximation needs the total force on every slice and is refused.
+primitive approximation needs the total force on every slice and is refused, and so is the
+[`GrandCanonical`](@ref) ensemble, whose moves are the worm moves.
 
 The estimators defined under it are [`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref)
-(which needs [`hessian!`](@ref PIMC.hessian!)), with the winding and permutation estimators,
-which do not read the potential term. The moves are [`Displace`](@ref), [`Reshape`](@ref) and
+(which needs [`hessian!`](@ref PIMC.hessian!)), with [`PermutationCycles`](@ref) and the
+global [`WindingSuperfluidFraction`](@ref), which do not read the potential term. The moves are [`Displace`](@ref), [`Reshape`](@ref) and
 [`Permute`](@ref): the worm moves and the position estimators ([`Density`](@ref),
-[`PairDistance`](@ref)) are refused with an `ArgumentError`.
+[`PairDistance`](@ref), [`RotationalSuperfluidFraction`](@ref) and the local winding profile)
+are refused with an `ArgumentError`.
 """
 struct Chin <: AbstractAction
     α::Float64
@@ -94,16 +96,17 @@ slice_weights(a::Chin, j::Int) = isodd(j) ? (2 / 3, 2a.α / 9) : (4 / 3, 2 * (1 
 
 """
 Throw an `ArgumentError` when `action` is not defined for the potential `V`, the
-interaction `U` and the bead count `M`. Called by the [`System`](@ref) constructor.
+interaction `U`, the bead count `M` and the ensemble. Called by the [`System`](@ref) constructor.
 """
-check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction, ::Int) = nothing
-function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int)
+check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction, ::Int, _) = nothing
+function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int, ensemble)
+    ensemble isa Canonical || throw(ArgumentError("Chin is defined for the Canonical ensemble only: the grand-canonical ensemble needs the worm moves"))
     iseven(M) || throw(ArgumentError("Chin alternates its slices and needs an even bead count M, got $M"))
     has_gradient(V) || throw(ArgumentError("Chin needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
     is_exact_propagator(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator); a pair potential in the primitive approximation needs the total force and is not defined for it"))
     return nothing
 end
-function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction, ::Int)
+function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction, ::Int, _)
     has_gradient(V) || throw(ArgumentError("TakahashiImada needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
     is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("TakahashiImada needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator) or a pair potential with its gradient (PIMC.pair_gradient and PIMC.has_gradient(U) = true)"))
     return nothing

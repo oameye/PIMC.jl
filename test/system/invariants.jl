@@ -88,7 +88,7 @@ end
     @test all(covered, exported(PIMC.AbstractPotential))
     prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64, Float64)))
     @test all(T -> covered(T) || covered(prepared(T)), exported(PIMC.AbstractInteraction))
-    @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada))
+    @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada, Chin))
     @test all(covered, exported(PIMC.AbstractAction))
     @test all(covered, exported(PIMC.AbstractMove))
     # the package's own observables; a test file may add its own method to the public `observe!`

@@ -450,7 +450,7 @@ function System(
     reach = potential_range(U)
     isfinite(reach) && 2reach >= L &&
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
-    check_action(action, potential, U, beads)
+    check_action(action, potential, U, beads, ensemble)
     check_bead_terms(U, Int(dim))
     n = stored_particles(ensemble, Int(N))
     cached = interacting(U) && cache_pairs
