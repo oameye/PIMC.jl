@@ -145,11 +145,10 @@ function pair_sum_trial!(
     checkbounds(s.r, :, j, :)
     checkbounds(trial, :, i, slot)
     checkbounds(near, 1:s.work.nnear[])
-    a1, a2 = absent_particles(s, j)   # read once: a store to an array in the loop could change an array element it reads
     # bounds: the three checks above; the near list holds particles of 1:N (mark_near!)
     @inbounds for k in 1:s.work.nnear[]
         q = near[k]
-        if q == skip1 || q == skip2 || q == a1 || q == a2
+        if q == skip1 || q == skip2 || !link_present(s, q, j)
             trial[q, i, slot] = 0.0
             continue
         end
@@ -172,10 +171,9 @@ function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
     near = s.work.near
     checkbounds(s.pairs, :, p, j)
     checkbounds(near, 1:s.work.nnear[])
-    a1, a2 = absent_particles(s, j)   # read once, as in pair_sum_trial!
     @inbounds for k in 1:s.work.nnear[] # bounds: the checks above, and the near list holds particles of 1:N
         q = near[k]
-        (q == p || q == skip || q == a1 || q == a2) && continue
+        (q == p || q == skip || !link_present(s, q, j)) && continue
         total += s.pairs[q, p, j]
     end
     return total

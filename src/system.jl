@@ -152,6 +152,54 @@ end
 const COUNT, HEAD, SLICE, GAP, LIMIT = 1, 2, 3, 4, 5
 const STATE_ENTRIES = 5
 
+# The integer state of a `System` of its own: a mutable struct so its fields have their own
+# alias class and stay in registers across stores to the system's arrays. A chain of a batch
+# holds the same five entries as a view into an integer array.
+mutable struct IntegerState
+    count::Int
+    head::Int
+    slice::Int
+    gap::Int
+    limit::Int
+end
+IntegerState(N::Int) = IntegerState(N, 0, 0, 0, 0)
+
+@inline state_count(w::IntegerState) = w.count
+@inline state_head(w::IntegerState) = w.head
+@inline state_slice(w::IntegerState) = w.slice
+@inline state_gap(w::IntegerState) = w.gap
+@inline state_limit(w::IntegerState) = w.limit
+@inline set_state_count!(w::IntegerState, n::Int) = (w.count = n)
+@inline set_state_head!(w::IntegerState, h::Int) = (w.head = h)
+@inline function set_state_worm!(w::IntegerState, head::Int, slice::Int, gap::Int, limit::Int)
+    w.head, w.slice, w.gap, w.limit = head, slice, gap, limit
+    return nothing
+end
+check_state(::IntegerState) = nothing
+
+# bounds: a state vector has STATE_ENTRIES entries (enforced by check_state and Chains)
+@inline state_count(w::AbstractVector{Int}) = @inbounds w[COUNT]
+@inline state_head(w::AbstractVector{Int}) = @inbounds w[HEAD]
+@inline state_slice(w::AbstractVector{Int}) = @inbounds w[SLICE]
+@inline state_gap(w::AbstractVector{Int}) = @inbounds w[GAP]
+@inline state_limit(w::AbstractVector{Int}) = @inbounds w[LIMIT]
+@inline set_state_count!(w::AbstractVector{Int}, n::Int) = (@inbounds w[COUNT] = n)
+@inline set_state_head!(w::AbstractVector{Int}, h::Int) = (@inbounds w[HEAD] = h)
+@inline function set_state_worm!(w::AbstractVector{Int}, head::Int, slice::Int, gap::Int, limit::Int)
+    @inbounds w[HEAD], w[SLICE], w[GAP], w[LIMIT] = head, slice, gap, limit
+    return nothing
+end
+function check_state(w::AbstractVector{Int})
+    length(w) == STATE_ENTRIES || error("the state vector does not hold $STATE_ENTRIES entries")
+    return nothing
+end
+
+function copy_state!(dst, src)
+    set_state_count!(dst, state_count(src))
+    set_state_worm!(dst, state_head(src), state_slice(src), state_gap(src), state_limit(src))
+    return dst
+end
+
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
            action = Primitive(), ensemble = Canonical(), seed, initial_extent)
@@ -200,7 +248,7 @@ returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is
 struct System{
         P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble,
         F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
-        Z <: AbstractVector{Int}, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache,
+        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache,
     }
     dim::Int
     M::Int
@@ -223,7 +271,7 @@ struct System{
     next::Z          # capacity: the permutation on 1..N
     # STATE_ENTRIES: the particle count, written by insert_worldline! and remove_worldline!
     # only, and the worm, written by set_worm! only (see COUNT)
-    state::Z
+    state::S
     seed::Int128
     rng::G
     # The generator of the state-independent choices of the moves: which move, which window,
@@ -318,7 +366,7 @@ function System(
     s = System(
         Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n),
-        [Int(N); zeros(Int, STATE_ENTRIES - 1)], Int128(seed), rng, rng, Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
+        IntegerState(Int(N)), Int128(seed), rng, rng, Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
     )
     initialise_paths!(s, Float64(initial_extent))
@@ -335,7 +383,7 @@ ensemble, and in 0..capacity in the [`GrandCanonical`](@ref) one, where it chang
 [`OpenClose`](@ref) inserts and removes worldlines and [`AdvanceRecede`](@ref) advances and
 recedes the worm by whole worldlines.
 """
-nparticles(s::System) = @inbounds s.state[COUNT]
+nparticles(s::System) = state_count(s.state)
 
 """Number of worldlines `s` stores, the largest particle number it can hold."""
 capacity(s::System) = size(s.r, 3)
@@ -359,12 +407,12 @@ rng_seed(s::System) = s.seed
 closed configurations are measured in the Z sector only, the G-sector estimators in both (see
 [`measure!`](@ref)); in the G sector the beads of the worm's gap hold stale positions.
 """
-sector(s::System) = @inbounds(s.state[GAP]) == 0 ? Sector.Z : Sector.G   # bounds: see nparticles
+sector(s::System) = state_gap(s.state) == 0 ? Sector.Z : Sector.G
 
-worm_open(s::System) = s.state[GAP] > 0
+worm_open(s::System) = state_gap(s.state) > 0
 
 """The open worldline of `s` as `(; head, slice, gap, limit)`, all zero in the Z sector (see `COUNT`)."""
-worm_state(s::System) = (head = s.state[HEAD], slice = s.state[SLICE], gap = s.state[GAP], limit = s.state[LIMIT])
+worm_state(s::System) = (head = state_head(s.state), slice = state_slice(s.state), gap = state_gap(s.state), limit = state_limit(s.state))
 
 """
     worm_gap(s::System) -> Int
@@ -374,7 +422,7 @@ tail along the chain, and the `worm_gap(s) - 1` beads between them are absent. I
 1..m̄ in [`Sector.G`](@ref Sector), with m̄ the largest gap of the [`OpenClose`](@ref) that
 opened the worm, and is 0 in `Sector.Z`.
 """
-worm_gap(s::System) = s.state[GAP]
+worm_gap(s::System) = state_gap(s.state)
 
 """
     worm_head(s::System) -> @NamedTuple{particle::Int, slice::Int}
@@ -385,7 +433,7 @@ The head of the open worldline in [`Sector.G`](@ref Sector): its position is
 """
 function worm_head(s::System)
     worm_open(s) || throw(ArgumentError("the worm head is defined in Sector.G only"))
-    return (particle = s.state[HEAD], slice = s.state[SLICE])
+    return (particle = state_head(s.state), slice = state_slice(s.state))
 end
 
 """
@@ -424,28 +472,19 @@ the links at chain positions slice .. slice + gap - 1 from the head are absent; 
 they lie on the head's particle and, past slice M, on its successor.
 """
 function link_present(s::System, q::Int, j::Int)
-    a1, a2 = absent_particles(s, j)
-    return q != a1 && q != a2
-end
-
-# The particles whose link leaving bead j is absent (0 for none), so that a loop over particles
-# reads the worm state once: an array element cannot be kept in a register across stores to
-# other arrays.
-function absent_particles(s::System, j::Int)
-    gap = @inbounds s.state[GAP]   # bounds: see nparticles
-    gap == 0 && return (0, 0)
-    head, slice = worm_state(s)
+    gap = state_gap(s.state)
+    gap == 0 && return true
+    head, slice = state_head(s.state), state_slice(s.state)
     last = slice + gap - 1
-    a1 = slice <= j <= last ? head : 0
-    a2 = last > s.M && j <= last - s.M ? s.next[head] : 0
-    return (a1, a2)
+    q == head && slice <= j <= last && return false
+    return !(last > s.M && q == s.next[head] && j <= last - s.M)
 end
 
 """
 Whether bead `j` of particle `q` is present: in the G sector the g - 1 beads between the head
 and the tail are absent, which are the beads whose outgoing link is absent, except the head.
 """
-bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == s.state[HEAD] && j == s.state[SLICE])
+bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == state_head(s.state) && j == state_slice(s.state))
 
 # ---------------------------------------------------------------------------------------------
 # The force term of the Takahashi-Imada action with a pair potential (docs/derivations.md
@@ -961,10 +1000,14 @@ bead positions before or after through `write_chain!` and `exchange_tails!`; thi
 changes which links are present. The force proposal stages the resulting presence changes.
 A move that makes links absent clears their pair actions with `clear_links!`.
 """
-function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = s.state[LIMIT])
+function set_worm!(s::System, head::Int, slice::Int, gap::Int, limit::Int = state_limit(s.state))
     0 <= gap <= limit < s.M || throw(ArgumentError("a worm gap needs 0 ≤ gap ≤ limit < M"))
     gap == 0 || checkbounds(s.r, :, slice, head)
-    s.state[HEAD], s.state[SLICE], s.state[GAP], s.state[LIMIT] = gap == 0 ? (0, 0, 0, 0) : (head, slice, gap, limit)
+    if gap == 0
+        set_state_worm!(s.state, 0, 0, 0, 0)
+    else
+        set_state_worm!(s.state, head, slice, gap, limit)
+    end
     return nothing
 end
 
@@ -1166,7 +1209,7 @@ function insert_worldline!(s::System, walk::AbstractMatrix{Float64}, pot::Abstra
         end
     end
     s.next[p] = p
-    s.state[COUNT] = p
+    set_state_count!(s.state, p)
     refresh_bounds!(s, p)
     return nothing
 end
@@ -1215,10 +1258,10 @@ function relabel_last!(s::System, p::Int)
             s.next[p] = s.next[last]
         end
         pruned(s) && (s.radius[p] = s.radius[last])
-        s.state[HEAD] == last && (s.state[HEAD] = p)
+        state_head(s.state) == last && set_state_head!(s.state, p)
     end
     s.next[last] = last
-    s.state[COUNT] = last - 1
+    set_state_count!(s.state, last - 1)
     c = s.force_cache
     if coupled_forces(s)
         for j in 1:s.M
@@ -1285,11 +1328,11 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
     end
     s.next[q] = s.next[a]
     s.next[a] = q
-    s.state[COUNT] = q
+    set_state_count!(s.state, q)
     for j in σ:s.M
         exchange_force_columns!(s, j, a, q)
     end
-    s.state[GAP] > 0 && s.state[HEAD] == a && s.state[SLICE] >= σ && (s.state[HEAD] = q)
+    state_gap(s.state) > 0 && state_head(s.state) == a && state_slice(s.state) >= σ && set_state_head!(s.state, q)
     refresh_bounds!(s, a)
     refresh_bounds!(s, q)
     return q
@@ -1327,7 +1370,7 @@ function excise_worldline!(s::System, a::Int, σ::Int)
         exchange_force_columns!(s, j, a, b)
     end
     invalidate_forces!(s)
-    s.state[GAP] > 0 && s.state[HEAD] == b && (s.state[HEAD] = a)
+    state_gap(s.state) > 0 && state_head(s.state) == b && set_state_head!(s.state, a)
     refresh_bounds!(s, a)
     relabel_last!(s, b)
     return nothing
@@ -1373,7 +1416,7 @@ checked in the worm's gap too, where they are stale but consistent. Throws an `E
 """
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
-    length(s.state) == STATE_ENTRIES || error("the state vector does not hold $STATE_ENTRIES entries")
+    check_state(s.state)
     0 <= nparticles(s) <= capacity(s) || error("the particle number $(nparticles(s)) is not in 0:capacity")
     fixed_particle_number(s) && nparticles(s) != capacity(s) && error("a canonical system has lost or gained a particle")
     sort(view(s.next, 1:nparticles(s))) == 1:nparticles(s) || error("the permutation `next` is not a bijection")

@@ -104,7 +104,12 @@ end
     )
     @test length(accumulators) == 2
     variant(U, A) = U.name.wrapper{(p in accumulators ? A : p for p in U.parameters)...}
-    per_particle = filter(U -> U isa DataType && any(in(accumulators), U.parameters), used)
+    typevars(T) = T isa UnionAll ? (T.var, typevars(T.body)...) : ()
+    takes_both(U) = U isa DataType && any(
+        ((p, tv),) -> p in accumulators && all(A -> A <: tv.ub, accumulators),
+        zip(U.parameters, typevars(U.name.wrapper)),
+    )
+    per_particle = filter(takes_both, used)
     @test !isempty(per_particle)
     @test all(U -> all(A -> variant(U, A) in used, accumulators), per_particle)
 end
