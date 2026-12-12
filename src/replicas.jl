@@ -99,17 +99,26 @@ end
 # Executors
 
 """
-    SerialEx()
-    ThreadedEx()
-
-Executors of [`Replicas`](@ref): where the replicas run. `SerialEx` runs them one after the
-other on the calling task; `ThreadedEx` starts one `Threads.@spawn` task per replica and waits
-for all of them, so with `julia -t T` up to `T` run at once. Each replica owns its system, its
-moves and its generator, and the results are merged in the order of the replicas, so the two
-give bit-identical results at any thread count.
+Where the replicas of a [`Replicas`](@ref) run: [`SerialEx`](@ref) or [`ThreadedEx`](@ref).
+Each replica owns its system, its moves and its generator, and the results are merged in the
+order of the replicas, so every executor gives bit-identical results at any thread count.
 """
 abstract type AbstractExecutor end
+
+"""
+    SerialEx()
+
+The executor that runs the replicas one after the other on the calling task.
+"""
 struct SerialEx <: AbstractExecutor end
+
+"""
+    ThreadedEx()
+
+The executor that starts one `Threads.@spawn` task per replica and waits for all of them, so
+with `julia -t T` up to `T` replicas run at once. It gives the same results as
+[`SerialEx`](@ref), to the bit, whatever `T`.
+"""
 struct ThreadedEx <: AbstractExecutor end
 
 function foreach_replica(f::F, ::SerialEx, count::Int) where {F}
@@ -121,7 +130,7 @@ end
 
 function foreach_replica(f::F, ::ThreadedEx, count::Int) where {F}
     # tasks migrate between threads, so nothing here is indexed by the thread
-    Threads.@sync for r in 1:count
+    @sync for r in 1:count
         Threads.@spawn f(r)
     end
     return nothing
