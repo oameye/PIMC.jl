@@ -118,6 +118,69 @@ function thermalise!(s::System, moves::Tuple; steps::Integer)
     return nothing
 end
 
+# Largest change of βμ in one round: ⟨N⟩ grows as e^{βμ} where it is small, so a factor e² per
+# round, and where the measured variance is near zero the Newton step would not be finite.
+const MAX_BETA_MU_STEP = 2.0
+
+# The next μ from the round at `μ` that measured ⟨N⟩ = `N` and the slope ∂⟨N⟩/∂μ = β⟨δN²⟩:
+# the Newton step, capped, and bisection of the bracket [lo, hi] of the target when the
+# step leaves it.
+function next_chemical_potential(μ::Float64, N::Float64, slope::Float64, target::Float64, β::Float64, lo::Float64, hi::Float64)
+    cap = MAX_BETA_MU_STEP / β
+    step = slope > 0 ? clamp((target - N) / slope, -cap, cap) : copysign(cap, target - N)
+    next = μ + step
+    return (isfinite(lo) && isfinite(hi) && !(lo < next < hi)) ? (lo + hi) / 2 : next
+end
+
+"""
+    tune_chemical_potential!(s, moves::Tuple; target, steps, every = 10, tolerance = 1.0,
+                             max_rounds = 30)
+
+Set the chemical potential of the [`GrandCanonical`](@ref) system `s` so that ⟨N⟩ = `target`,
+and return it; [`chemical_potential`](@ref) reads it afterwards. Each round
+[`thermalise!`](@ref)s `steps` moves at the current μ, measures [`ParticleNumber`](@ref)
+over `steps` moves with one sample per `every`, and stops when |⟨N⟩ - target| is at most
+`tolerance` standard errors of the estimate, whose effective sample size must be at least
+200 ([`estimate`](@ref)). Otherwise μ moves by the Newton step (target - ⟨N⟩)/(β⟨δN²⟩),
+which is 1/∂⟨N⟩/∂μ of [`Compressibility`](@ref), with |Δβμ| at most 2, and by bisection of
+the bracket of the target when the step would leave the bracket the rounds have found.
+
+μ is changed between rounds, never during one, and the samples of a round are discarded
+when μ moves, so each round is a chain of fixed μ, which satisfies detailed balance. `moves`
+are tuned in every round, as in `thermalise!`, and left tuned; a further `thermalise!` at
+the returned μ is the usual start of a measurement, in which μ is frozen as the move sizes
+are. The run is reproducible: it draws from the generator of `s` alone. The result is
+within a few standard errors of ⟨N⟩ of the target, so a longer `steps` gives a closer μ.
+Throws an `ArgumentError` unless `0 < target < capacity`, `steps` holds at least two
+samples, `tolerance` is positive and `max_rounds` at least one, and an `ErrorException`
+when no round converged; μ then keeps its last value.
+"""
+function tune_chemical_potential!(
+        s::System, moves::Tuple; target::Real, steps::Integer, every::Integer = 10, tolerance::Real = 1.0, max_rounds::Integer = 30
+    )
+    fixed_particle_number(s) && throw(ArgumentError("a canonical system has no chemical potential to tune"))
+    0 < target < capacity(s) || throw(ArgumentError("target must lie in (0, capacity) = (0, $(capacity(s))), got $target"))
+    every >= 1 || throw(ArgumentError("every must be positive"))
+    steps >= 2every || throw(ArgumentError("steps must hold at least two samples, 2 × every = $(2every)"))
+    tolerance > 0 || throw(ArgumentError("tolerance must be positive"))
+    max_rounds >= 1 || throw(ArgumentError("max_rounds must be at least one"))
+    lo, hi = -Inf, Inf
+    for _ in 1:Int(max_rounds)
+        μ = chemical_potential(s)
+        thermalise!(s, moves; steps)
+        n = ParticleNumber(s)
+        measure!(s, moves, (n,); steps, every)
+        e, p = estimate(n), distribution(n).mean
+        N = e.mean
+        abs(N - target) <= tolerance * e.error && e.effective_samples >= 200 && return μ
+        N < target ? (lo = max(lo, μ)) : (hi = min(hi, μ))
+        lo < hi || ((N < target) ? (hi = Inf) : (lo = -Inf))
+        slope = s.β * (sum(k^2 * p[k + 1] for k in 0:capacity(s)) - N^2)
+        set_chemical_potential!(s, next_chemical_potential(μ, N, slope, Float64(target), s.β, lo, hi))
+    end
+    error("⟨N⟩ did not reach $target within $max_rounds rounds; μ = $(chemical_potential(s)) is the last value tried")
+end
+
 """
     sampling_interval(s::System) -> Int
 
