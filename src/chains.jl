@@ -219,6 +219,9 @@ nchains(b::Chains) = length(b.counters.rng)
 @inline without_observables(b::Chains) =
     Chains(b.layout, b.setup, b.arrays, b.work, b.forces, b.counters, b.key, b.shared, b.moves, ())
 
+@inline chain_scalar(x::Float64, ::Int) = x
+@inline chain_scalar(x::AbstractVector{Float64}, c::Int) = x[c]
+
 """
     chain(b::Chains, c) -> System
 
@@ -234,8 +237,9 @@ move and observable applies to it, and what it changes is changed in `b`.
     choices = PhiloxStream(b.key, b.shared ? UInt64(0) : OWN_CHOICES | UInt64(c), v(b.counters.choices))
     cells = CellList(0, 0.0, v(arrays.cell_head), v(arrays.cell_prev), v(arrays.cell_next), v(arrays.cell_idx), v(arrays.cell_max_radius))
     return System(
-        setup.dim, setup.M, setup.β, setup.τ, setup.L, setup.λ, setup.potential, setup.interaction, setup.action,
-        setup.ensemble, v(arrays.r), v(arrays.pot), v(arrays.radius), v(arrays.pairs), v(arrays.next), v(arrays.prev), v(arrays.state),
+        setup.dim, setup.M, chain_scalar(setup.β, c), chain_scalar(setup.τ, c), setup.L, setup.λ,
+        setup.potential, setup.interaction, setup.action, setup.ensemble,
+        v(arrays.r), v(arrays.pot), v(arrays.radius), v(arrays.pairs), v(arrays.next), v(arrays.prev), v(arrays.state),
         (UInt64(0), UInt64(0)), rng, choices, work, force_cache, cells,
     )
 end

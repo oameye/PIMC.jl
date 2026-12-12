@@ -142,6 +142,16 @@ for layout in (ChainLast(), ChainFirst()), shared_choices in (true, false)
     measure!(r, o; steps = 500, every = 5, executor = ex)
     estimate(o[1]), replica_error(o[1])
 end
+let
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 7, initial_extent = 2.0)
+    ex = KernelEx(HostLoop(); layout = ChainFirst())
+    tb = TemperingBatch(s, (Displace(1.0), Reshape(4), Permute(4)), [0.8, 1.2]; ladders = 2, executor = ex)
+    thermalise!(tb; steps = 200, swap_every = 10, executor = ex)
+    obs = [(ThermodynamicEnergy(s),) for _ in 1:2]
+    measure!(tb, obs; steps = 200, every = 10, swap_every = 10, executor = ex)
+    swap_rates(tb), round_trips(tb)
+    estimate(obs[1][1]), replica_error(obs[1][1])
+end
 stream = PhiloxStream(1, 2, Ref(UInt64(0)))
 uniform(stream), normal(stream), rand(stream, UInt64), rand(stream, Bool), rand(stream, 1:5)
 philox4x32((0x00000001, 0x00000002, 0x00000003, 0x00000004), (0x00000005, 0x00000006))
