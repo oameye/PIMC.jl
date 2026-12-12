@@ -55,18 +55,21 @@ efficiency_label(system) = string(system.workload, system.moves === worm_moves ?
 # The estimate is known to `percent` relative error, resting on at least 200 effective
 # samples, above which the error is calibrated.
 function converged(observable, percent)
+    sample_count(observable) >= 2 || return false
     e = estimate(observable)
     return e.error < percent / 100 * abs(e.mean) && e.effective_samples >= 200
 end
 
-# The steps a chain takes, in chunks of EFFICIENCY_CHUNK, until its observable has converged.
-# A chain that does not converge within EFFICIENCY_MAX_STEPS is an error, so that a truncated
-# run is never recorded.
+# The steps a chain takes, in chunks of at least EFFICIENCY_CHUNK steps rounded up to a
+# multiple of the sampling interval (a chunk shorter than the interval holds no sample), until
+# its observable has converged. A chain that does not converge within EFFICIENCY_MAX_STEPS is
+# an error, so that a truncated run is never recorded.
 function steps_to_target!(s, moves, observable, percent)
+    chunk = cld(EFFICIENCY_CHUNK, sampling_interval(s)) * sampling_interval(s)
     steps = 0
     while steps < EFFICIENCY_MAX_STEPS
-        measure!(s, moves, (observable,); steps = EFFICIENCY_CHUNK)
-        steps += EFFICIENCY_CHUNK
+        measure!(s, moves, (observable,); steps = chunk)
+        steps += chunk
         converged(observable, percent) && return steps
     end
     return error("not converged to $percent % after $steps steps")

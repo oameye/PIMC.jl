@@ -2054,6 +2054,35 @@ deleted is of the same length. For f = Rᵢ the error agrees with the batch-mean
 first order. Validated by the mean square pull of the jackknife errors of 24 replicas in
 `test/observables/region_density_matrix_cells.jl` and `region_density_matrix_shells.jl`, 0.6 to 1.6 per case.
 
+**Sampling interval (`sampling_interval`).** Let a stationary series have variance σ² and
+autocorrelation ρ(t) = e^{-t/τ} at a lag of t steps, and let it be sampled every k steps over
+a run of T steps, n = T/k samples. The samples form a series with lag-one correlation
+r = e^{-k/τ}, whose mean has the variance
+
+  Var = (σ²/n) (1 + r)/(1 - r) = σ² (k/T) coth(k/2τ).
+
+A step costs one unit and a sample c units, so the run takes T(1 + c/k). The product of
+variance and run time, the inverse efficiency, is
+
+  F(k) = σ² (1 + c/k) k coth(k/2τ) = σ² (k + c) coth(k/2τ).
+
+For k ≪ τ, coth(k/2τ) ≈ 2τ/k + k/6τ, so F ≈ σ²(2τ + 2τc/k + k²/6τ + ...): the cost of the
+samples falls as c/k and the information lost between them grows as k². Setting the
+derivative to zero gives k³ = 6cτ², so k* = (6cτ²)^{1/3}, valid while k* ≪ τ, that is
+c ≪ τ/6. For k ≫ τ the samples are independent and F ≈ σ²(k + c) grows with k: when a
+sample costs more than the autocorrelation time, k* is of order τ ln(c/τ). F has a single
+minimum on k ≥ 1 below c + 20τ, which a ternary search over the integers finds.
+
+`thermalise!` estimates τ as the integrated autocorrelation time of the thermodynamic
+energy, P/(2 n_eff) for n_eff effective samples (above) over the P steps of its second half,
+and takes c as one sweep, S = N M/m for the default window m: an observable that reads the
+whole configuration evaluates the terms of every bead once, as S steps of the window moves
+do. An error of a factor of two in c moves k* by 2^{1/3}, and F is flat near its minimum: for
+the helium case of ADR 0079, c = 66 and τ = 2600 steps, F(2k*)/F(k*) = 1.04 and
+F(k*/2)/F(k*) = 1.03. One sample of the energy there costs about 19 steps, measured from
+its share of the profile at k = 10, so taking c as one sweep places k at 1.5 times the
+optimum of the true cost, 0.6 % above the minimum.
+
 ## 17. Fourth-order action (`TakahashiImada`)
 
 The primitive action of §1 comes from exp(-τH) ≈ exp(-τV/2) exp(-τT) exp(-τV/2) with
