@@ -133,13 +133,14 @@ function next_chemical_potential(μ::Float64, N::Float64, slope::Float64, target
 end
 
 """
-    tune_chemical_potential!(s, moves::Tuple; target, steps, every = 10, tolerance = 1.0,
+    tune_chemical_potential!(s, moves::Tuple; target, steps, every = sampling_interval(s), tolerance = 1.0,
                              max_rounds = 30)
 
 Set the chemical potential of the [`GrandCanonical`](@ref) system `s` so that ⟨N⟩ = `target`,
 and return it; [`chemical_potential`](@ref) reads it afterwards. Each round
 [`thermalise!`](@ref)s `steps` moves at the current μ, measures [`ParticleNumber`](@ref)
-over `steps` moves with one sample per `every`, and stops when |⟨N⟩ - target| is at most
+over `steps` moves with one sample per `every` (by default the [`sampling_interval`](@ref) of `s`
+when the call starts), and stops when |⟨N⟩ - target| is at most
 `tolerance` standard errors of the estimate, whose effective sample size must be at least
 200 ([`estimate`](@ref)). Otherwise μ moves by the Newton step (target - ⟨N⟩)/(β⟨δN²⟩),
 which is 1/∂⟨N⟩/∂μ of [`Compressibility`](@ref), with |Δβμ| at most 2, and by bisection of
@@ -156,7 +157,7 @@ samples, `tolerance` is positive and `max_rounds` at least one, and an `ErrorExc
 when no round converged; μ then keeps its last value.
 """
 function tune_chemical_potential!(
-        s::System, moves::Tuple; target::Real, steps::Integer, every::Integer = 10, tolerance::Real = 1.0, max_rounds::Integer = 30
+        s::System, moves::Tuple; target::Real, steps::Integer, every::Integer = sampling_interval(s), tolerance::Real = 1.0, max_rounds::Integer = 30
     )
     fixed_particle_number(s) && throw(ArgumentError("a canonical system has no chemical potential to tune"))
     0 < target < capacity(s) || throw(ArgumentError("target must lie in (0, capacity) = (0, $(capacity(s))), got $target"))
