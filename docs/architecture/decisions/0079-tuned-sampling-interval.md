@@ -80,8 +80,9 @@ shared Cascade Lake nodes, where κ scatters by about ±15 % between runs.
 | 32 | canonical | 5.3 | 7.1 | 7.5 (2089) |
 | 32 | grand canonical | 2.5 | 4.0 | 4.0 (2265) |
 | 64 | canonical | 0.38 | 0.66 | 1.05 (4062) |
+| 64 | grand canonical | 0.33 | 0.65 | 0.64 (2696) |
 
 At `every = 10` the N = 16 runs reach 27 (canonical) and 21 (grand canonical). The tuned
-interval matches the best fixed one at N = 16 and 32 and beats it by 1.6 at N = 64. For
+interval matches the best fixed one at N = 16 and 32 and in the grand-canonical N = 64 case, and beats it by 1.6 in the canonical one. For
 N = 16 canonical it chose 910 steps, against k* = 915 from the measured sample cost of
 19 steps and τ = 2600 steps.
