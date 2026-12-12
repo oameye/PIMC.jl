@@ -821,6 +821,8 @@ end
 function place_paths!(s::System, extent::Float64)
     ordered = forbids_crossing(s)
     core = has_core(s)
+    soft = has_soft_core(s)
+    straight = core || soft
     loop = zeros(s.dim, s.M + 1)
     for p in 1:nparticles(s)
         for attempt in 1:PLACEMENT_ATTEMPTS
@@ -831,17 +833,23 @@ function place_paths!(s::System, extent::Float64)
                     loop[d, 1] = extent * (2 * rand(s.rng) - 1)
                     loop[d, s.M + 1] = loop[d, 1]
                 end
-                core ? (loop .= view(loop, :, 1)) : levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
+                straight ? (loop .= view(loop, :, 1)) : levy_bridge!(s.rng, loop, s.L, s.τ, s.λ)
             end
-            core && has_forbidden_link(s, loop, p) || break
-            if ordered
-                # neighbours at the spacing of the ordered start touch a core: the length of a
-                # rod, 0 for points
-                a = core_radius(s.interaction)
-                rods = a > 0 ? "; rods of length $a fit only at a larger spacing, N a < 2 initial_extent" : ""
-                throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N, initial_extent = $extent, without a pair link of zero weight$rods"))
+            if core
+                has_forbidden_link(s, loop, p) || break
+                if ordered
+                    # neighbours at the spacing of the ordered start touch a core: the length of a
+                    # rod, 0 for points
+                    a = core_radius(s.interaction)
+                    rods = a > 0 ? "; rods of length $a fit only at a larger spacing, N a < 2 initial_extent" : ""
+                    throw(ArgumentError("could not place $(nparticles(s)) worldlines in order at spacing 2 initial_extent/N, initial_extent = $extent, without a pair link of zero weight$rods"))
+                end
+                attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
+            elseif soft
+                has_soft_overlap(s, loop, p) || break
+            else
+                break
             end
-            attempt == PLACEMENT_ATTEMPTS && throw(ArgumentError("could not place $(nparticles(s)) worldlines in the box without a pair link of zero weight"))
         end
         s.r[:, :, p] .= @view loop[:, 1:s.M]
     end
@@ -851,6 +859,25 @@ end
 # Whether some pair link has zero weight: a pair action that vanishes anywhere vanishes on the
 # link resting at contact (`AbstractInteraction`), so without a core no link is checked.
 has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ) == -Inf
+
+# Whether the contact pair link underflows Float64 to zero weight without being a hard core
+# (for instance a primitive Aziz potential, where V(0) = 5.9e6 K gives u(0) ~ -6e4). Placing
+# free paths at random piles overlapping beads into the steep repulsive wall and traps worm
+# closing for tens of thousands of steps. Straight worldlines drawn outside the wall
+# (M * u >= SOFT_CORE_ACTION, i.e. exp(-β V) >= e^-25) start in the physical region; unlike a
+# hard core, exhausting PLACEMENT_ATTEMPTS accepts the last draw because a finite potential
+# always has positive weight.
+const SOFT_CORE_ACTION = -25.0
+has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ)) == 0.0
+
+function has_soft_overlap(s::System, loop::Matrix{Float64}, p::Int)
+    threshold = SOFT_CORE_ACTION / s.M
+    for q in 1:(p - 1)
+        rr = squared_distance(view(loop, :, 1), view(s.r, :, 1, q), s.L)
+        pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ) < threshold && return true
+    end
+    return false
+end
 
 # Whether the interaction gives a link through contact zero weight in one dimension, a hard
 # core of points or rods: the link from x = √σ to -√σ has pair action -Inf.
