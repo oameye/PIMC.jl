@@ -14,6 +14,7 @@ using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chain
 
 Adapt.@adapt_structure Chains
 Adapt.@adapt_structure PIMC.TemperingState
+Adapt.@adapt_structure PIMC.CellList
 Adapt.@adapt_structure OpticalLattice
 Adapt.@adapt_structure ContactPropagator
 Adapt.@adapt_structure PairPotentialPropagator
