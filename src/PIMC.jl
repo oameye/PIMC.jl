@@ -3,7 +3,7 @@ Continuous-space path integral Monte Carlo for bosons at finite temperature.
 
 A [`System`](@ref) holds `N` closed imaginary-time worldlines of `M` beads in a periodic
 box, an external [`AbstractPotential`](@ref), a pair [`AbstractInteraction`](@ref) and an
-action ([`Primitive`](@ref) or [`TakahashiImada`](@ref)).
+action ([`Primitive`](@ref), [`TakahashiImada`](@ref) or [`Chin`](@ref)).
 Moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), and the worm moves
 [`OpenClose`](@ref), [`AdvanceRecede`](@ref), [`Swap`](@ref)) are applied by
 [`thermalise!`](@ref) and [`measure!`](@ref), for a number of steps or until a stopping
@@ -23,7 +23,7 @@ export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction
 export AzizPotential, HardCorePotential, PairPotentialInteraction
-export Primitive, TakahashiImada
+export Primitive, TakahashiImada, Chin
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
@@ -39,7 +39,7 @@ public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size, check_dimension, periods, is_inversion_symmetric
 public pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
-public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
+public slice_weights, observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 
 include("geometry.jl")
 include("accumulator.jl")

@@ -257,7 +257,7 @@ function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix
     checkbounds(pot, m)
     @inbounds for i in 2:m # bounds: check_window, and pot holds m entries
         p, j = chain_bead(s, p0, j0 + i - 1)
-        v = bead_potential(s, view(new, :, i))
+        v = bead_potential(s, view(new, :, i), j)
         pot[i] = v
         ΔV += v - s.pot[j, p]
     end
@@ -265,15 +265,15 @@ function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix
 end
 
 """
-Potential action -τ Σ V of columns `cols` of `new`, which are beads about to be created; the
-values are stored in `pot` for `write_chain!`.
+Potential action -τ Σ V of columns `cols` of `new`, which are beads about to be created at
+chain positions j0 + i - 1; the values are stored in `pot` for `write_chain!`.
 """
-function new_potential!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, cols::UnitRange{Int})
+function new_potential!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, j0::Int, cols::UnitRange{Int})
     checkbounds(new, 1:s.dim, cols)
     checkbounds(pot, cols)
     V = 0.0
     @inbounds for i in cols # bounds: both checks above
-        v = bead_potential(s, view(new, :, i))
+        v = bead_potential(s, view(new, :, i), j0 + i - 1)
         pot[i] = v
         V += v
     end
@@ -446,7 +446,7 @@ function attempt!(move::Displace, s::System)
             w.point[d] = x
             w.moved_cycle[d, j, c] = x
         end
-        v = bead_potential(s, w.point)
+        v = bead_potential(s, w.point, j)
         w.pot_cycle[j, c] = v
         # an absent bead keeps its stale potential up to date but has no weight
         bead_present(s, p, j) && (logratio -= s.τ * (v - s.pot[j, p]))
@@ -1003,7 +1003,7 @@ function close_worm!(move::OpenClose, s::System)
     ends = gather_chain!(w.old_a, s, p, j, g)   # columns 1 and g+1: head and tail
     new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
     logρ = free_log_propagator(s, view(new, :, 1), view(new, :, g + 1), g * s.τ)
-    logratio = log_close_weight(s, move, mbar, g, logρ) + new_potential!(w.pot_a, s, new, 2:g) +
+    logratio = log_close_weight(s, move, mbar, g, logρ) + new_potential!(w.pot_a, s, new, j, 2:g) +
         window_pair_action(s, new, p, j, g) + force_change_placed(s, new, p, j, 2:g)
     accepted = metropolis(s.rng, logratio)
     if accepted
@@ -1110,7 +1110,7 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     q = tail_density(s.potential, s)
     tail = draw_tail!(rng, view(walk, :, 1), q, s.L)
     free_walk!(rng, walk, s.L, s.τ, s.λ)
-    logratio = log_insert_weight(s, move, mbar, ensemble.μ[], nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
+    logratio = log_insert_weight(s, move, mbar, ensemble.μ[], nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, jt, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links) + force_change_inserted(s, w.bridge_a, jt, 1:(links + 1))
     accepted = metropolis(rng, logratio)
     if accepted
@@ -1249,7 +1249,7 @@ function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
         w.bridge_a[d, i] = walk[d, at_head ? i : M + 2 - i]
     end
     new, j0 = at_head ? (2:(M + 1), σ - 1) : (1:M, σ)
-    logratio = s.β * ensemble.μ[] + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, new) +
+    logratio = s.β * ensemble.μ[] + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, j0, new) +
         new_worldline_pair_action(s, w.bridge_a, mod1(j0, M), M) + force_change_inserted(s, w.bridge_a, j0, new)
     accepted = metropolis(s.rng, logratio)
     if accepted
@@ -1300,7 +1300,7 @@ function advance_worm!(s::System, k::Int)
         walk[d, 1] = s.r[d, j, p]
     end
     free_walk!(s.rng, walk, s.L, s.τ, s.λ)
-    logratio = new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k) +
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, j, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k) +
         force_change_placed(s, w.bridge_a, p, j, 2:(k + 1))
     accepted = metropolis(s.rng, logratio)
     if accepted
@@ -1346,7 +1346,7 @@ function advance_tail!(s::System, k::Int)
         w.bridge_a[d, i] = walk[d, k + 2 - i]
     end
     p0, j0 = chain_bead(s, p, j + g - k)
-    logratio = new_potential!(w.pot_a, s, w.bridge_a, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k) +
+    logratio = new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k) +
         force_change_placed(s, w.bridge_a, p0, j0, 1:k)
     accepted = metropolis(s.rng, logratio)
     if accepted

@@ -166,7 +166,7 @@ end
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
 in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale, and
 `action` the factorisation of one time step: [`Primitive`](@ref), with an error of order τ²,
-or [`TakahashiImada`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
+[`TakahashiImada`](@ref) or [`Chin`](@ref), of order τ⁴. `ensemble` is [`Canonical`](@ref), with N fixed, or
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
 √(4πλβ), so that the periodic images of a free path over β are summed completely, and for an
@@ -314,7 +314,7 @@ function System(
     reach = potential_range(U)
     isfinite(reach) && 2reach >= L &&
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
-    check_action(action, potential, U)
+    check_action(action, potential, U, beads, ensemble)
     n = stored_particles(ensemble, Int(N))
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, own(ensemble),
@@ -413,17 +413,24 @@ end
 
 """
 The potential term of the action at one bead, which enters the weight as exp(-τ·): V(x) for
-[`Primitive`](@ref) and W(x) = V(x) + (τ²λ/12)|∇V(x)|² for [`TakahashiImada`](@ref). Every
-move evaluates the potential through this function, and the cache `pot` holds its values.
+[`Primitive`](@ref), W(x) = V(x) + (τ²λ/12)|∇V(x)|² for [`TakahashiImada`](@ref) and
+c V + d τ²λ|∇V|² for [`Chin`](@ref), whose weights depend on the parity of the slice `j` of the
+bead. Every move evaluates the potential through this function, and the cache `pot` holds its
+values.
 Where the forces are coupled (`coupled_forces`) the squared gradient is not a term per bead:
 this is V(x), and the slices carry the rest (`force_sum`).
 """
-Base.@propagate_inbounds bead_potential(s::System, x::AbstractVector{Float64}) = bead_potential(s.action, s, x)
-Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}) = potential(s.potential, x)
-function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64})
+Base.@propagate_inbounds bead_potential(s::System, x::AbstractVector{Float64}, j::Int) = bead_potential(s.action, s, x, j)
+Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}, ::Int) = potential(s.potential, x)
+function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64}, ::Int)
     coupled_forces(s) && return potential(s.potential, x)
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
     return v + s.τ^2 * s.λ / 12 * sum(abs2, s.work.gradient)
+end
+function bead_potential(a::Chin, s::System, x::AbstractVector{Float64}, j::Int)
+    c, d = slice_weights(a, j)
+    v = potential_and_gradient!(s.work.gradient, s.potential, x)
+    return c * v + d * s.τ^2 * s.λ * sum(abs2, s.work.gradient)
 end
 
 """
@@ -805,7 +812,7 @@ function initialise_paths!(s::System, extent::Float64)
     place_paths!(s, extent)
     for p in 1:nparticles(s)
         for j in 1:s.M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
+            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
         end
         refresh_bounds!(s, p)
     end
@@ -1382,7 +1389,7 @@ function check_invariants(s::System)
         1 <= head <= nparticles(s) && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
     for p in 1:nparticles(s), j in 1:s.M
-        s.pot[j, p] === bead_potential(s, view(s.r, :, j, p)) ||
+        s.pot[j, p] === bead_potential(s, view(s.r, :, j, p), j) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if coupled_forces(s)

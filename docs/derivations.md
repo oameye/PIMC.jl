@@ -3114,3 +3114,105 @@ N and W are independent in the model, its large-sample form is
 
 **Validated by** `test/scenarios/luttinger_tonks.jl`: hard points on a ring against the exact
 distributions at finite τ, and the moment form that is wrong at the same run.
+
+## 23. Fourth-order action of Chin (`Chin`)
+
+The Takahashi-Imada action of §17 is fourth order for the trace only, because it leaves the
+commutator [T, [T, V]] in the effective Hamiltonian and removes it by the cyclic property of the
+trace. The factorisation of Chin removes it as an operator, so that one step approximates
+exp(-εH) to order ε⁵ as a kernel and not only under the trace. Write C₁ = [T, [T, V]] and
+C₂ = [V, [T, V]] = 2λ|∇V|² (§17).
+
+**One step.** With ε = 2τ, the step is
+
+    G = exp(-εP) exp(-εT/2) exp(-εR) exp(-εT/2) exp(-εP),    P = V/6 + ε² g₁ C₂,    R = 2V/3 + ε² g₂ C₂.
+
+*Symmetric composition.* For e^{X/2} e^{Y} e^{X/2} = exp(X + Y + [Y,[Y,X]]/12 - [X,[X,Y]]/24 + O(5)).
+The inner factor exp(-εT/2) exp(-εR) exp(-εT/2) has X = -εT, Y = -εR. With the outer step
+X = -2εP, Y the logarithm of the inner factor, and a = 1/6, b = 2/3 for the weights of V in P
+and R, the terms of third order in ε are
+
+    ε³ [ (b/24 - a/6) C₁ + (b²/12 - ab/6 - a²/6) C₂ ] = ε³ (0 · C₁ + C₂/72)
+
+for a = 1/6, b = 2/3, and the term of first order is -ε(T + V). The weight a = 1/6 is the one
+that makes the coefficient of C₁ vanish: the C₁ coefficient is b/24 - a/6 with 2a + b = 1, which
+is zero at a = 1/6. Hence
+
+    ln G = -ε (T + V) + (ε³/72) C₂ + O(ε⁵)
+
+(checked numerically against random matrices T and V: the fitted coefficients of ε³ C₁ and
+ε³ C₂ are 0 and 1/72 to 10⁻⁵ at ε = 0.01). The gradient terms of P and R add -ε³ (2g₁ + g₂) C₂ to the
+exponent, so that
+
+    2 g₁ + g₂ = 1/72    gives    G = exp(-εH) + O(ε⁵).
+
+Only the sum is fixed. The parameter α ∈ [0, 1] splits it as g₁ = α/144 and g₂ = (1 - α)/72,
+which keeps both terms non-negative, so that the weight exp(-τ ε² g C₂) of a bead stays bounded.
+
+**Slices.** Consecutive steps share the factor exp(-εP) at their boundary, which merges into
+exp(-2εP). With the kinetic links exp(-τT) of size τ = ε/2 the chain has two kinds of slice,
+alternating, each carrying exp(-τ U_j) with U_j = c V + d τ²λ|∇V|², the odd slices the merged P and the even slices R:
+
+    odd j:   c = 2/3,  d = 2α/9
+    even j:  c = 4/3,  d = 2(1 - α)/9
+
+Explicitly, ε³ C₂ = 16 τ³ λ|∇V|², so that 2ε(V/6 + ε² g₁ C₂)/τ = (2/3) V + 32 g₁ τ²λ|∇V|² and
+ε(2V/3 + ε² g₂ C₂)/τ = (4/3) V + 16 g₂ τ²λ|∇V|². With g₁ and g₂ above the gradient weights are
+2α/9 and 2(1 - α)/9. The weights of V average to one over a pair of slices, and M must be even
+so that the pattern closes on the ring; slice j is odd or even by its bead index, which is also
+the parity of every chain position j + i - 1 of a window. The bead count M enters through
+the parity and nothing else.
+
+**Weight.** The target distribution of §1 changes in its potential term only: τ Σ V becomes
+τ Σ_{j,p} U_j(x_{j,p}). With exact pair propagators (§10, §18) the pair term is part of the
+kinetic factor, K = T + U with U commuting with V, so that [V, [K, V]] = [V, [T, V]] and only the
+external potential is corrected. A pair potential in the primitive approximation changes the
+gradient to the total force of the slice (§17), which is not implemented.
+
+**Moves.** The acceptance of every move of §4 to §6 is that of §1 with ΔV replaced by the change
+of Σ U_j over the beads that change, each bead at its own slice: a bead's weight does not depend
+on its neighbours, and the proposals (free bridges, shifts of whole worldlines, permutations
+of the links) do not depend on the potential term. Detailed balance is therefore that of the
+primitive action with a different bead weight. `Displace` shifts every bead of a cycle at its
+slice, `Reshape` re-draws the interior beads of a window at their chain positions, and `Permute`
+leaves every bead where it is. The potential cache holds U_j at each bead. The worm moves of §12
+and the grand-canonical ensemble are refused, because the weights of the open sector and the estimators of §12.7 have not been
+derived for slices that alternate.
+
+**Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c V + 3 d τ²λ|∇V|²:
+
+    E = ⟨ dN/(2τ) - Σ⟨|Δ + nL|²⟩/(4λτ²M) + (1/M) Σ_{j,p} [c_j V + 3 d_j τ²λ G] - (1/M) Σ ∂_τ u ⟩,    G = |∇V|².
+
+The sum over a pair of slices of the potential term is 2V + τ²λ G/3 for every α, because
+d_odd + d_even = 2/9; the estimator reads each bead with its own slice weights. The kinetic and pair
+terms are those of §8.
+
+**Virial energy.** As in §17 the bead part of r·∇S is τ r·∇U_j, and eliminating the kinetic term
+as in §9 gives the bead term c V + 3 d τ²λ G + (c/2) r·∇V + d τ²λ r·Hg, with g = ∇V and H the
+Hessian of V (∇G = 2Hg). Its expectation equals that of the thermodynamic estimator exactly.
+
+**Harmonic reference.** In the trap V = ω²x²/2 with λ = 1/2 the weight of bead j is harmonic,
+U_j = (c_j + d_j (τω)²) ω² x²/2, with a frequency of its own on the odd and the even slices. The ring is a Gaussian
+with a two-site cell. With u_j = τ²ω² (c_j + d_j τ²ω²) the modes of the cell angle φ have the
+determinant D(φ) = (2 + u₁)(2 + u₂) - 2 - 2 cos φ, where φ = 4πk/M for the closed ring and
+(2k + 1) 2π/M for the ring closed onto -x, with k < M/2. Then ln z = -½ Σ_φ ln D, and
+
+    E = (1/2M) Σ_φ [u₁′(2 + u₂) + u₂′(2 + u₁)] / D(φ),    u_j′ = ∂_τ u_j = 2τω² c_j + 4τ³ω⁴ d_j.
+
+For c₁ = c₂ = 1 and d = 0 this is the primitive mode energy. For a harmonic trap the exact finite-M
+energy converges to the continuum as τ⁴ for every α (the ratio of the errors at M = 64 and 128
+is 2^4.000 at α = 0 and 2^3.999 at α = 0.5 and 1).
+
+**Positions.** The marginal of a bead of slice j carries the weight exp(-τ U_j), which is not
+the weight that a density needs: the source ηA(x) added to V enters U_j as η[c_j A + 2 d_j τ²λ g·∇A],
+which suggests a density that is weighted by c_j and shifted by 2 d_j τ²λ ∇V/c_j, as in §17 for c = 1,
+d = 1/12. That estimator is not tested, so `Density`, `PairDistance` and `RotationalSuperfluidFraction`
+and the local profile of `WindingSuperfluidFraction` are refused under `Chin`.
+
+**Validated by** `test/scenarios/chin.jl`: the exact finite-M energies converge as τ⁴ for every α;
+one step applied to a smooth state on a grid agrees with exp(-εH) to the order ε^4.7 to ε^4.8 (the
+Takahashi-Imada step gives ε^2.7 to ε^2.8, the order ε³ of the leftover C₁ term), which is the
+off-diagonal property; one particle in the trap at α = 0, 0.5, 1 with the thermodynamic and virial
+estimators against the exact finite-M energy; and the moves `Displace`, `Reshape` and `Permute`,
+each dominating the chain, for one particle and for two bosons, against the exact energy and the
+exchange probability. A swap of the parity of every slice is a relabelling and changes nothing; a parity in `Reshape` that differs from that of the cache and the estimators (`Reshape` weighing bead j at slice j + 1) was run on the one-particle test at α = 0: the thermodynamic energy reads 1.1078 ± 0.0018 and the virial energy 1.1734 ± 0.0039 against the exact 1.0236, 46 and 38 errors off. The exact energies of α = 0, 0.5 and 1 are at least 7 errors apart in that test, which also excludes the other values of α.

@@ -129,6 +129,13 @@ function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
     return v + s.τ^2 * s.λ / 4 * sum(abs2, s.work.gradient)
 end
 
+# ∂(τ U_j)/∂τ for Chin (docs/derivations.md §23): c V + 3 d τ²λ|∇V|² with the weights of slice j.
+function energy_potential(a::Chin, s::System, j::Int, p::Int)
+    c, d = slice_weights(a, j)
+    v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
+    return c * v + 3d * s.τ^2 * s.λ * sum(abs2, s.work.gradient)
+end
+
 # The bead term of the virial estimator (docs/derivations.md §9 and §17): V + x·∇V/2 for the
 # primitive action, and V + (τ²λ/4)|g|² + x·g/2 + (τ²λ/12) x·Hg for Takahashi-Imada, with
 # g = ∇V and H the Hessian of V at the bead.
@@ -151,6 +158,24 @@ function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
     return v + 3c * G + xg / 2 + c * xHg
 end
 
+# The bead term of the virial estimator for Chin (docs/derivations.md §23): the thermodynamic
+# term c V + 3 d τ²λ G plus x·∇U_j/2 = c x·g/2 + d τ²λ x·Hg, with g = ∇V, G = |g|² and H the Hessian.
+function virial_potential(a::Chin, s::System, j::Int, p::Int)
+    x, g, H = view(s.r, :, j, p), s.work.gradient, s.work.hessian
+    c, d = slice_weights(a, j)
+    v = potential_and_gradient!(g, s.potential, x)
+    hessian!(H, s.potential, x)
+    G, xg, xHg = 0.0, 0.0, 0.0
+    for i in eachindex(g, x)
+        G += g[i]^2
+        xg += x[i] * g[i]
+        for k in eachindex(g)
+            xHg += x[i] * H[i, k] * g[k]
+        end
+    end
+    return c * v + 3d * s.τ^2 * s.λ * G + c * xg / 2 + d * s.τ^2 * s.λ * xHg
+end
+
 # Σ_j ∂(τ · (τ²λ/12) Σ_p |F_p|²)/∂τ = (τ²λ/4) Σ_j Σ_p |F_p|², the force term of the
 # thermodynamic energy under Takahashi-Imada with a pair potential; zero otherwise.
 function force_energy(s::System)
@@ -170,6 +195,14 @@ x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the position
 order; with a pair potential the gradient is the total force on the bead. The result of the second form is a buffer of the system, valid until the next call.
 """
 Base.@propagate_inbounds observed_slice(s::System, j::Int) = observed_slice(s.action, s, j)
+
+"""
+Throw an `ArgumentError` when the position estimator `name` is not defined under the action of
+`s`: those of [`Chin`](@ref), whose slices alternate, are not derived yet.
+"""
+check_positions(s::System, name::String) = check_positions(s.action, name)
+check_positions(::AbstractAction, ::String) = nothing
+check_positions(::Chin, name::String) = throw(ArgumentError("$name is not defined under the Chin action: its position estimators are not derived"))
 Base.@propagate_inbounds observed_slice(::Primitive, s::System, j::Int) = view(s.r, :, j, :)
 function observed_slice(::TakahashiImada, s::System, j::Int)
     checkbounds(s.r, :, j, :)
@@ -339,10 +372,13 @@ end
 default_density_bins(dim::Int) = min(100, floor(Int, 1.0e4^(1 / dim)))
 
 function Density(s::System; nbins::Integer = default_density_bins(s.dim))
-    return Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(grid_points(nbins, s.dim)))
+    h = Density(Int(nbins), s.dim, s.L, s.M, HistogramAccumulator(grid_points(nbins, s.dim)))
+    check_observable(h, s)
+    return h
 end
 
 function check_observable(h::Density, s::System)
+    check_positions(s, "Density")
     h.dim == s.dim && h.M == s.M && h.L == s.L ||
         throw(ArgumentError("Density was built for a different box, dimension or bead count"))
     return nothing
@@ -501,6 +537,7 @@ function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
 end
 
 function check_observable(g::PairDistance, s::System)
+    check_positions(s, "PairDistance")
     capacity(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
     fits_ensemble(g.acc, s) || throw(ArgumentError("PairDistance was built for a different ensemble"))
     return nothing
@@ -912,8 +949,11 @@ function check_observable(f::WindingSuperfluidFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim && fits(f.profile, s) && fits_ensemble(f.acc, s) ||
         throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count, box or ensemble"))
+    check_profile(f.profile, s)
     return nothing
 end
+check_profile(::GlobalWinding, ::System) = nothing
+check_profile(::LocalWinding, s::System) = check_positions(s, "The local winding profile")
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
     h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)
@@ -1066,6 +1106,7 @@ function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real
 end
 
 function check_observable(::RotationalSuperfluidFraction, s::System)
+    check_positions(s, "RotationalSuperfluidFraction")
     check_cloud_in_box(s, "area estimator")
     s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
     is_rotation_invariant(s.potential) || throw(ArgumentError("the area estimator needs a potential invariant under rotation about the origin"))
@@ -1794,8 +1835,8 @@ function regrow_ends!(c::EndCandidates, s::System)
     end
     for i in axes(c.heads, 2)
         head, tail = view(c.heads, :, i), view(c.tails, :, i)
-        c.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj) + end_force_weight(s, head, h.particle, h.slice)
-        c.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice) + end_force_weight(s, tail, t.particle, t.slice)
+        c.a[i] = end_log_weight(s, head, view(s.r, :, hj, hp), head, hp, hj, h.slice) + end_force_weight(s, head, h.particle, h.slice)
+        c.b[i] = end_log_weight(s, tail, tail, view(s.r, :, tj, tp), t.particle, t.slice, t.slice) + end_force_weight(s, tail, t.particle, t.slice)
     end
     normalise_log_weights!(c.a)
     normalise_log_weights!(c.b)
@@ -1806,10 +1847,10 @@ end
 Log weight of a worm end at `x` as a function of x alone: -τV(x) of its bead (the effective
 potential under [`TakahashiImada`](@ref)) plus the pair action of its one present link, from
 `a` on slice j to `a′`, against the present links of every other particle on slice j. `owner`
-is the particle whose link it is; x is `a′` for the head and `a` for the tail.
+is the particle whose link it is; x is `a′` for the head and `a` for the tail, a bead of slice `k`.
 """
-function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, owner::Int, j::Int)
-    logw = -s.τ * bead_potential(s, x)
+function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector{Float64}, a′::AbstractVector{Float64}, owner::Int, j::Int, k::Int)
+    logw = -s.τ * bead_potential(s, x, k)
     interacting(s.interaction) || return logw
     for q in 1:nparticles(s)
         (q == owner || !link_present(s, q, j)) && continue
