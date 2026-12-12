@@ -66,9 +66,19 @@ A GPU needs many chains to fill: the pair reaches the node at about 3·10³ chai
 
 **Memory.** A chain holds every array of a `System`, the pair caches and the trial buffers included: 3.6, 5.7 and 49 kB for the three workloads, so 46 GB hold 1.2·10⁷, 7.6·10⁶ and 9·10⁵ chains. The device memory never limited the useful chain counts; building 10⁶ chains of eight bosons on the host did.
 
-**CPU path.** A `System` of its own runs as fast as before: alternating runs of the parent commit and of this change on one core of a Xeon E5-2680 v3, four rounds each, differ by -0.9, +0.8, +0.9 and +0.1 % for a trapped particle, the pair, three and eight bosons (409, 678, 1040 and 4652 ns per step before).
+**CPU path.** The cost of the storage-generic `System` on the host is stated under Port measurements.
 
 **Generators on the GPU.** On an L40S a Box–Muller deviate of a `PhiloxStream` costs 1/(8.8·10⁹) s of the device, a ziggurat with its tables as constant tuples 1/(4.3·10¹⁰) s and the same bits as on the CPU in 32 768 of 32 768 draws. In the pair the normal deviates take about 2 % of the device's time, so the ziggurat is a later option for bit identity, not for speed.
+
+## Port measurements
+
+Measured on today's main with the port. All runs on scc.
+
+**Single `System`.** Golden files of `test/quality/golden.jl` are unchanged (bit-identical). Ten alternating rounds of main and the port on one core of a cascadelake node, each the best of five runs of 200 000 steps with all moves and the energy observable: the ratio of the port to main is 1.020 (interquartile range 1.017 to 1.025) for the pair and 1.028 (1.022 to 1.034) for three bosons. That is a cost of 2 to 3 %, outside the budget of 1 %. Bisecting by variants showed that the stats array, the tuned-size cell and the draws through `s.choices` cost nothing measurable, and that the state in a `Memory{Int}` instead of a `Vector{Int}` changes nothing. Removing the link-present test from the pair sums recovers `Reshape` (-0.8 % against main), so the cost is the worm state read from an array in the loops that store to other arrays: the compiler reloads it where it kept a struct field in a register. Hoisting `worm_open`, passing the state as a tuple and computing the absent particles once per slice (`absent_particles`, kept) did not close it. Whether the cost is acceptable for a `System` that runs on a device is the user's decision.
+
+**Correctness on the device.** RTX PRO 6000 Blackwell, CUDA 12.9, double precision, `ChainFirst`, shared choices, 4096 chains for 60 000 steps: the pair gives E = 4.92077 ± 0.00164 against the exact 4.918865 (pull +1.16) and three bosons 6.43236 ± 0.00239 against 6.431672 (pull +0.29); no chain diverges from the host run (0 of 4096), the energies of device and host are identical, and the caches differ from the host evaluation by at most 1 ULP in the potential and 4 ULP in the pair action (3 for three bosons). The device takes 10.1 s against 159 s for the host (pair) and 21.2 s against 254.5 s (three bosons). Eight bosons at 10⁵ chains give 22.2206 against 22.220944. On an RTX 2080 Ti the pair and three bosons have pulls within 1.6, and eight bosons at 10⁴ chains -1.97 (-1.25 on the spread error).
+
+**Throughput** (effective samples per second while measuring, RTX PRO 6000, against the node figures of the Measurements above): the pair at 10⁶ chains 2.46·10⁷ (16 times the node, 4246 B per chain), three bosons at 10⁶ 7.84·10⁶ (8.9 times, 6416 B), eight bosons at 10⁵ 4.25·10⁵ (5.6 times, 50 542 B) and at 10⁴ 1.38·10⁵. The peak chain steps per second are 6.2·10⁸, 1.9·10⁸ and 2.1·10⁷. All pulls of the throughput runs are within 0.84.
 
 ## Later options
 
