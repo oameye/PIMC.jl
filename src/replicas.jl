@@ -57,10 +57,11 @@ end
 
 # The system `s` with the generator of `seed`, sharing nothing mutable with it.
 function reseeded(s::System, seed::Int128)
+    rng = Xoshiro(seed)
     return System(
-        s.dim, duplicate(s.count), s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
-        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.worm),
-        seed, Xoshiro(seed), duplicate(s.work), duplicate(s.force_cache),
+        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.state),
+        seed, rng, rng, duplicate(s.work), duplicate(s.force_cache),
     )
 end
 

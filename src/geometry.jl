@@ -270,7 +270,7 @@ function free_walk!(rng::AbstractRNG, walk::AbstractMatrix{Float64}, L::Float64,
     Base.require_one_based_indexing(walk)
     σ = sqrt(2λ * τ)
     for i in 2:size(walk, 2), d in axes(walk, 1)
-        walk[d, i] = walk[d, i - 1] + σ * randn(rng)
+        walk[d, i] = walk[d, i - 1] + σ * normal(rng)
     end
     for i in 2:size(walk, 2), d in axes(walk, 1)
         walk[d, i] = wrap(walk[d, i], L)
@@ -286,7 +286,7 @@ could never be drawn either, and 0 is returned without consuming a random number
 function draw_image(rng::AbstractRNG, Δ::Float64, L::Float64, c::Float64)
     others = image_weight(Δ, L, c)
     others == 0.0 && return 0
-    u = rand(rng) * (1 + others)
+    u = uniform(rng) * (1 + others)
     u <= 1 && return 0
     acc = 1.0
     images = first_images(Δ, L, c)
@@ -328,7 +328,7 @@ function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Floa
         α = (K - 1) / K
         σ = sqrt(2λ * τ * α)
         for d in 1:dim
-            bridge[d, i] = α * bridge[d, i - 1] + (1 - α) * bridge[d, npoints] + σ * randn(rng)
+            bridge[d, i] = α * bridge[d, i - 1] + (1 - α) * bridge[d, npoints] + σ * normal(rng)
         end
     end
     @inbounds for i in 1:npoints, d in 1:dim # bounds: see above

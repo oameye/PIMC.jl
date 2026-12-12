@@ -46,8 +46,8 @@ across the box. Under the [`TakahashiImada`](@ref) action V is replaced by
 particle replaces |∇V|² (summed over the particles of a slice). `estimate(e)` returns the mean and its
 autocorrelation-corrected error.
 """
-struct ThermodynamicEnergy
-    acc::BinningAccumulator
+struct ThermodynamicEnergy{A <: BinningAccumulator}
+    acc::A
 end
 ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 
@@ -79,7 +79,7 @@ forces F_p, which needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interact
 ([`has_hessian`](@ref PIMC.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
 """
 struct VirialEnergy
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 function VirialEnergy(s::System)
@@ -618,7 +618,7 @@ For a closed configuration each sum is L times an integer, the winding of the pa
 takes the nearest image of every link: the links of a permutation cycle return to their
 first bead.
 """
-function winding_sum!(total::Vector{Float64}, s::System)
+function winding_sum!(total::AbstractVector{Float64}, s::System)
     checkbounds(total, 1:s.dim)
     fill!(total, 0.0)
     reach = 0.0
@@ -722,7 +722,7 @@ struct WindingNumber
     total::Vector{Float64}    # dim: link displacement sums of the current sample
     work::Vector{Float64}     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
     scratch::Vector{Float64}  # as work
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 """
@@ -1133,7 +1133,7 @@ and the estimate has no error.
 """
 struct ParticleNumber
     profile::HistogramAccumulator # capacity + 1 points, N = 0..capacity, over one shared denominator, the samples
-    acc::BinningAccumulator
+    acc::OwnBinningAccumulator
 end
 
 function ParticleNumber(s::System)
@@ -1263,8 +1263,8 @@ the estimator would divide by the constant C of another extended ensemble than t
 function check_worm(worm::OpenClose, s::System, moves::Tuple)
     worm_move(moves) === worm ||
         throw(ArgumentError("the G-sector estimator was built with another OpenClose than the one among the moves"))
-    worm_open(s) && s.worm.limit != largest_gap(worm, s) &&
-        throw(ArgumentError("the open worm has the largest gap $(s.worm.limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
+    worm_open(s) && worm_state(s).limit != largest_gap(worm, s) &&
+        throw(ArgumentError("the open worm has the largest gap $(worm_state(s).limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
     return nothing
 end
 
@@ -1675,8 +1675,8 @@ function regrow_ends!(c::EndCandidates, s::System)
     end
     σ = sqrt(2 * s.λ * s.τ)
     for i in 2:size(c.heads, 2), d in 1:s.dim
-        c.heads[d, i] = wrap(s.r[d, hj, hp] + σ * randn(s.rng), s.L)
-        c.tails[d, i] = wrap(s.r[d, tj, tp] + σ * randn(s.rng), s.L)
+        c.heads[d, i] = wrap(s.r[d, hj, hp] + σ * normal(s.rng), s.L)
+        c.tails[d, i] = wrap(s.r[d, tj, tp] + σ * normal(s.rng), s.L)
     end
     for i in axes(c.heads, 2)
         head, tail = view(c.heads, :, i), view(c.tails, :, i)

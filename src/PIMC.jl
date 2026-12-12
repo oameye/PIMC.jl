@@ -43,6 +43,7 @@ public pair_action, pair_action_derivative, pair_virial, pair_action_virial, has
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 
+include("random.jl")
 include("geometry.jl")
 include("accumulator.jl")
 include("potentials.jl")

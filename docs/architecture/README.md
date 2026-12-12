@@ -52,16 +52,16 @@ both. `replicas.jl` uses the driver and the accumulators and nothing uses it.
 | State | Owner | Invariant | Writers |
 |---|---|---|---|
 | bead positions `r` (dim × M × N), wrapped into [-L/2, L/2) | `System` | every coordinate in the box [-L/2, L/2) | `initialise_paths!` (construction), `write_chain!`, `move_worldline!`, `exchange_tails!`, `insert_worldline!`, `splice_worldline!`, `excise_worldline!`, `relabel_last!` (through `remove_worldline!` and `excise_worldline!`); `positions(s)` is read-only, and only the invariant tests write through `parent` |
-| particle count `N` (`count`, a `Ref`, read by `nparticles`) | `System` | N fixed in `Canonical`, 0 ≤ N ≤ capacity in `GrandCanonical`; particles 1..N present, arrays sized for the capacity | `insert_worldline!`, `splice_worldline!`, `relabel_last!` ([0030](decisions/0030-grand-canonical-worm.md)) |
+| particle count `N` (`state[COUNT]`, read by `nparticles`) | `System` | N fixed in `Canonical`, 0 ≤ N ≤ capacity in `GrandCanonical`; particles 1..N present, arrays sized for the capacity | `insert_worldline!`, `splice_worldline!`, `relabel_last!` ([0030](decisions/0030-grand-canonical-worm.md)) |
 | permutation `next` | `System` | a permutation of 1:N | `exchange_tails!`, `insert_worldline!`, `splice_worldline!`, `excise_worldline!`, `relabel_last!`; `permutation(s)` is read-only |
-| worm `worm` (head, slice, gap) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!`; read through `worm_head`, `worm_tail` and `worm_gap` ([0027](decisions/0027-open-worldline-readers.md)) |
+| worm (`state[HEAD]`, `state[SLICE]`, `state[GAP]`, `state[LIMIT]`, read by `worm_state`) | `System` | `head == slice == 0` when the gap is zero (closed configuration) | `set_worm!`; read through `worm_head`, `worm_tail` and `worm_gap` ([0027](decisions/0027-open-worldline-readers.md)) |
 | potential cache `pot` (M × N) | `System` | `pot[j, p] == potential(V, r[:, j, p])` bit for bit | the same writers as `r` |
 | force cache (dim × M × N forces, M sums, M stale flags), Takahashi-Imada with a pair potential only | `System` | a slice that is not stale holds the forces and the sum of squares that `trial_force_sum` returns for it, bit for bit | marked stale by the writers of `r`, `next` and `worm`; recomputed by `load_forces!` ([0068](decisions/0068-force-cache-of-the-total-force.md), [0066](decisions/0066-total-force-adopted.md)) |
 | pair cache `pairs` (N × N × M), interacting systems only | `System` | `pairs[q, p, j] == pairs[p, q, j] ==` the recomputed pair action of links j of p and q, bit for bit, when both are present, and zero when either is absent; a commit writes only the partners its move listed as near, the others holding zero already ([0043](decisions/0043-near-lists-not-cell-lists.md)) | `initialise_paths!`, `commit_pairs!`, `commit_mutual_pairs!`, `commit_worldline_pairs!`, `exchange_tails!`, `clear_links!` and `insert_worldline!` (zeros), `splice_worldline!`, `excise_worldline!`, `relabel_last!` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!`, `relabel_last!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
 | RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
-| move sizes and counters | each move | tuned only in `thermalise!` | `tune!`, `record!` |
+| move sizes and counters | each move, in arrays (a zero-dimensional cell for the size, `MoveStats.counts`) so that a batch of chains holds them per chain | tuned only in `thermalise!` | `tune!`, `record!` |
 | accumulated samples | each observable; a G-sector estimator also holds the `OpenClose` whose C it divides by ([0031](decisions/0031-g-sector-estimators.md)) | | `observe!` |
 
 `PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it

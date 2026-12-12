@@ -739,14 +739,14 @@ and steps of Advance/Recede by a whole worldline (§12.10).
 worm: head bead h = (p_h, j_h) and gap 1 ≤ g ≤ m̄, with m̄ ≤ M - 1 the largest gap of
 `OpenClose`. The g links that follow h along the
 chain, and the g - 1 beads between them, are absent; the tail t is the bead g links after
-h. Absent beads keep their storage (`Worm`), so N and the shape of r never change. The
+h. Absent beads keep their storage (`worm_state`), so N and the shape of r never change. The
 weight of Y is the product of §1 over the present beads and links only:
 
     π(Y) ∝ C · Π_{present links} ρ₀ · Π_{present beads} e^{-τV} · Π_{present link pairs} e^{u}
 
 with a constant C > 0. Any C and any m̄ leave the Z-sector conditional distribution equal to
 §1, because Z and G configurations are disjoint and both only say which G configurations
-exist and what they weigh. An open worm records its m̄ (`Worm`), so every move that changes
+exist and what they weigh. An open worm records its m̄ (`worm_state`), so every move that changes
 the gap sees the same limit. Observables of closed configurations are therefore measured in
 the Z sector only (`measure!` skips their samples in G), and for them C only controls how
 long the chain stays in G. The G-sector estimators of §12.7 divide by C, which makes the
