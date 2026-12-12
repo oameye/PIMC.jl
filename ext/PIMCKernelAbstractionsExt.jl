@@ -4,19 +4,35 @@
 module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
-using KernelAbstractions: Backend, @index, @kernel, get_backend, synchronize
-using PIMC: PIMC, BinningAccumulator, Chains, Displace, KernelEx, Permute, Reshape, ThermodynamicEnergy
+using KernelAbstractions: Backend, @index, @kernel, synchronize
+using PIMC: PIMC, BinningAccumulator, Chains, Compressibility, ContactPropagator, Density, Displace,
+    HistogramAccumulator, KernelEx, LocalWinding, OpticalLattice, PairDistance, PairPotentialPropagator,
+    ParticleNumber, PermutationCycles, Permute, RatioAccumulator, Reshape, RotationalSuperfluidFraction,
+    ThermodynamicEnergy, VirialEnergy, WindingNumber, WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
+Adapt.@adapt_structure OpticalLattice
+Adapt.@adapt_structure ContactPropagator
+Adapt.@adapt_structure PairPotentialPropagator
 Adapt.@adapt_structure PIMC.MoveStats
 Adapt.@adapt_structure Displace
 Adapt.@adapt_structure Reshape
 Adapt.@adapt_structure Permute
 Adapt.@adapt_structure BinningAccumulator
+Adapt.@adapt_structure RatioAccumulator
+Adapt.@adapt_structure HistogramAccumulator
 Adapt.@adapt_structure ThermodynamicEnergy
+Adapt.@adapt_structure VirialEnergy
+Adapt.@adapt_structure Density
+Adapt.@adapt_structure PairDistance
+Adapt.@adapt_structure PermutationCycles
+Adapt.@adapt_structure WindingNumber
+Adapt.@adapt_structure WindingSuperfluidFraction
+Adapt.@adapt_structure LocalWinding
+Adapt.@adapt_structure RotationalSuperfluidFraction
+Adapt.@adapt_structure ParticleNumber
+Adapt.@adapt_structure Compressibility
 
-# Work-items per group; the chains of a group run side by side.
-const WORKGROUP = 256
 # Steps of one launch at most, so that no launch runs for long.
 const LAUNCH_STEPS = 20_000
 
@@ -38,9 +54,9 @@ PIMC.to_host(::KernelEx{<:Backend}, b::Chains) = adapt(Array, b)
 # A launch of `n` steps continues the chains exactly where the last one stopped, and samples
 # stay `every` steps apart across launches because every launch but the last is a multiple of
 # `every` long.
-function PIMC.sweep_chains!(r::AbstractArray, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
-    backend = get_backend(r)
-    kernel! = sweep_kernel!(backend, WORKGROUP)
+function PIMC.sweep_chains!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+    backend = executor.backend
+    kernel! = sweep_kernel!(backend)
     chunk = observe ? every * max(1, LAUNCH_STEPS ÷ every) : LAUNCH_STEPS
     done = 0
     while done < steps

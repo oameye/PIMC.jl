@@ -48,8 +48,8 @@ end
 
 # The replicas of every workload that a batch takes, run by KernelEx on the CPU threads.
 @testset "inference, KernelEx of $name" for (name, build) in pairs(WORKLOADS)
-    s, moves, _ = build()
-    observables = (ThermodynamicEnergy(s),)
+    s, moves, measurements = build()
+    observables = Tuple(measurements)
     ex = KernelEx(HostLoop())
     r = Replicas(s, moves; count = 2, executor = ex)
     batchable = try

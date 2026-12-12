@@ -272,7 +272,7 @@ struct System{
     # STATE_ENTRIES: the particle count, written by insert_worldline! and remove_worldline!
     # only, and the worm, written by set_worm! only (see COUNT)
     state::S
-    seed::Int128
+    seed::NTuple{2, UInt64}
     rng::G
     # The generator of the state-independent choices of the moves: which move, which window,
     # which particle of a fixed N. A system of its own draws them from `rng` itself; the chains
@@ -366,7 +366,7 @@ function System(
     s = System(
         Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n),
-        IntegerState(Int(N)), Int128(seed), rng, rng, Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
+        IntegerState(Int(N)), seed_words(Int128(seed)), rng, rng, Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
     )
     initialise_paths!(s, Float64(initial_extent))
@@ -397,8 +397,11 @@ nslices(s::System) = s.M
 """Imaginary time step τ = β/M."""
 timestep(s::System) = s.τ
 
+seed_words(seed::Int128) = (reinterpret(UInt128, seed) % UInt64, (reinterpret(UInt128, seed) >> 64) % UInt64)
+seed_value(words::NTuple{2, UInt64}) = reinterpret(Int128, UInt128(words[1]) | (UInt128(words[2]) << 64))
+
 """Seed of the random number generator of `s`; `System(...; seed = rng_seed(s))` repeats the run."""
-rng_seed(s::System) = s.seed
+rng_seed(s::System) = seed_value(s.seed)
 
 """
     sector(s::System) -> Sector.T
@@ -463,7 +466,7 @@ Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVecto
 function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64})
     coupled_forces(s) && return potential(s.potential, x)
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
-    return v + s.τ^2 * s.λ / 12 * sum(abs2, s.work.gradient)
+    return v + s.τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
 end
 
 """

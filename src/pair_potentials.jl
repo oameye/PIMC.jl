@@ -152,19 +152,22 @@ step τ and kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare
 Prepare it once to share the table between systems with the same dimension, τ and λ;
 preparing it again checks that they match.
 """
-struct PairPotentialPropagator <: AbstractInteraction
+struct PairPotentialPropagator{A <: AbstractArray{Float64, 3}} <: AbstractInteraction
     dim::Int
     grid::PairTableGrid
     rmax::Float64    # last radius of the table
     # v = u - ln W at (sin(θ/2), r, r′) on the grid, W the image factor of a hard core (1 without)
-    action::Array{Float64, 3}
+    action::A
     # ∂v/∂τ on the same grid
-    derivative::Array{Float64, 3}
+    derivative::A
+    function PairPotentialPropagator(dim::Int, grid::PairTableGrid, rmax::Float64, action::A, derivative::A) where {A <: AbstractArray{Float64, 3}}
+        return new{A}(dim, grid, rmax, action, derivative)
+    end
     function PairPotentialPropagator(dim::Int, τ::Float64, λ::Float64, a::Float64, Δr::Float64, rmax::Float64, action::Array{Float64, 3}, derivative::Array{Float64, 3})
         n = size(action, 2)
         n >= 4 && size(action, 3) == n && size(derivative) == size(action) && size(action, 1) >= (dim == 1 ? 2 : 4) ||
             throw(ArgumentError("the tables must be equal in size, square in the radii, with at least 4 radii and enough angles"))
-        return new(dim, PairTableGrid(τ, λ, a, Δr, rmax), rmax, action, derivative)
+        return new{Array{Float64, 3}}(dim, PairTableGrid(τ, λ, a, Δr, rmax), rmax, action, derivative)
     end
 end
 
@@ -632,7 +635,7 @@ end
 end
 
 # Interpolation of `table` (v or ∂v/∂τ) at one link inside the table.
-@inline function interpolate_link(table::Array{Float64, 3}, U::PairPotentialPropagator, r::Float64, r′::Float64, rr, rr′, dd)
+@inline function interpolate_link(table::AbstractArray{Float64, 3}, U::PairPotentialPropagator, r::Float64, r′::Float64, rr, rr′, dd)
     n = size(table, 2)
     i, wi = cubic_stencil((r - U.grid.a) / U.grid.Δr, n)
     j, wj = cubic_stencil((r′ - U.grid.a) / U.grid.Δr, n)

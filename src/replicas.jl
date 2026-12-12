@@ -61,7 +61,7 @@ function reseeded(s::System, seed::Int128)
     return System(
         s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
         duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.state),
-        seed, rng, rng, duplicate(s.work), duplicate(s.force_cache),
+        seed_words(seed), rng, rng, duplicate(s.work), duplicate(s.force_cache),
     )
 end
 
@@ -85,10 +85,12 @@ end
 
 pool!(::AbstractArray, ::AbstractArray) = nothing
 pool!(::OpenClose, ::OpenClose) = nothing
-@generated function pool!(dest::T, src::T) where {T}
-    isbitstype(T) && return :dest
+@generated function pool!(dest::T1, src::T2) where {T1, T2}
+    T1.name === T2.name && fieldcount(T1) == fieldcount(T2) ||
+        return :(throw(ArgumentError("cannot pool $(typeof(dest)) with $(typeof(src))")))
+    isbitstype(T1) && return :dest
     return quote
-        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T))...)
+        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T1))...)
         return dest
     end
 end

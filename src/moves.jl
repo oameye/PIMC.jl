@@ -461,7 +461,7 @@ function attempt!(move::Displace, s::System)
     end
     logratio += force_change_shifted(s, ncycle)
     if interacting(s.interaction)
-        δ = sqrt(sum(abs2, w.shift))
+        δ = sqrt(sum_abs2(w.shift))
         # bounds: see above. Each column c of partners (N × N) receives distinct particles other
         # than its member p: here each q ∉ cycle at most once, below each other member at most
         # once, so npartners[c] ≤ N - 1 and every write lies inside the column.

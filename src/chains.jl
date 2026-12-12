@@ -85,12 +85,12 @@ moves the configurations and tuned move sizes back, so that a later [`measure!`]
 by another executor continues from them. [`measure!`](@ref) pools the observables of the chains into
 those given, in the order of the replicas, as for the other executors.
 
-`backend` is a KernelAbstractions backend (`CUDABackend()` and the like, with Adapt and
-KernelAbstractions loaded) or the default [`HostLoop`](@ref), which runs the same batch on
-the threads of the host. The replicas must hold a canonical system, the moves
-[`Displace`](@ref), [`Reshape`](@ref) and [`Permute`](@ref), and the observable
-[`ThermodynamicEnergy`](@ref); anything else throws an `ArgumentError`. The streams are
-[`PhiloxStream`](@ref)s, so the results agree with those of the other executors within
+`backend` is a KernelAbstractions backend (`CUDABackend()`, `ROCBackend()`, `oneAPIBackend()`,
+`KernelAbstractions.CPU()`, with Adapt and KernelAbstractions loaded) or the default
+[`HostLoop`](@ref), which runs the same batch on the threads of the host. The replicas must hold
+a canonical system, the canonical moves ([`Displace`](@ref), [`Reshape`](@ref) and
+[`Permute`](@ref)), and Z-sector observables; anything else throws an `ArgumentError`. The
+streams are [`PhiloxStream`](@ref)s, so the results agree with those of the other executors within
 statistics, not to the bit, and are the same on every backend. `layout` and `shared_choices`
 are as for [`Chains`](@ref).
 """
@@ -117,7 +117,7 @@ to_host(::KernelEx{HostLoop}, b::Chains) = b
 function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
     s = first(r.systems)
     R, layout, n = length(r), executor.layout, capacity(s)
-    setup = (; s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble, s.seed)
+    setup = (; s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
     arrays = map(a -> batched(layout, a, R), (; r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs), next = collect(1:n), state = zeros(Int, STATE_ENTRIES)))
     coupled = coupled_forces(s)
     work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, interacting(s.interaction), coupled)))
@@ -165,13 +165,18 @@ function copy_move!(dst::Reshape, src::Reshape)
 end
 copy_move!(dst::Permute, src::Permute) = (copyto!(dst.stats.counts, src.stats.counts); dst)
 
-# What a batch holds: a canonical system in the Z sector, three moves, one observable.
+is_batchable_observable(o) =
+    o isa ThermodynamicEnergy || o isa VirialEnergy || o isa Density || o isa PairDistance ||
+    o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
+    o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility
+
+# What a batch holds: a canonical system in the Z sector, canonical moves, and Z-sector observables.
 function check_batchable(r::Replicas, observables::Tuple)
     first(r.systems).ensemble isa Canonical || throw(ArgumentError("a batch holds canonical systems only"))
     all(m -> m isa Displace || m isa Reshape || m isa Permute, first(r.moves)) ||
         throw(ArgumentError("a batch applies Displace, Reshape and Permute only"))
-    all(o -> o isa ThermodynamicEnergy, observables) ||
-        throw(ArgumentError("a batch measures ThermodynamicEnergy only"))
+    all(is_batchable_observable, observables) ||
+        throw(ArgumentError("a batch measures Z-sector observables only"))
     return nothing
 end
 
@@ -194,7 +199,7 @@ move and observable applies to it, and what it changes is changed in `b`.
     return System(
         setup.dim, setup.M, setup.β, setup.τ, setup.L, setup.λ, setup.potential, setup.interaction, setup.action,
         setup.ensemble, v(arrays.r), v(arrays.pot), v(arrays.radius), v(arrays.pairs), v(arrays.next), v(arrays.state),
-        setup.seed, rng, choices, work, force_cache,
+        (UInt64(0), UInt64(0)), rng, choices, work, force_cache,
     )
 end
 
@@ -234,13 +239,89 @@ end
     return BinningAccumulator(v(acc.deviations), v(acc.squares), v(acc.counts), v(acc.pending), v(acc.sums))
 end
 
+function batched(acc::RatioAccumulator, layout::ChainLayout, R::Int)
+    return RatioAccumulator(batched(acc.numerator, layout, R), batched(acc.denominator, layout, R), batched(acc.sum, layout, R))
+end
+@inline function chain_view(acc::RatioAccumulator, layout::ChainLayout, c::Int)
+    return RatioAccumulator(chain_view(acc.numerator, layout, c), chain_view(acc.denominator, layout, c), chain_view(acc.sum, layout, c))
+end
+
+function batched(acc::HistogramAccumulator, layout::ChainLayout, R::Int)
+    return HistogramAccumulator(
+        batched(layout, zero(acc.numerators), R),
+        batched(layout, zero(acc.denominators), R),
+        batched(layout, [1, 0, 0, 0], R),
+    )
+end
+@inline function chain_view(acc::HistogramAccumulator, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return HistogramAccumulator(v(acc.numerators), v(acc.denominators), v(acc.state))
+end
+
+batched(p::GlobalWinding, ::ChainLayout, ::Int) = p
+@inline chain_view(p::GlobalWinding, ::ChainLayout, ::Int) = p
+
+function batched(p::LocalWinding, layout::ChainLayout, R::Int)
+    return LocalWinding(
+        p.nbins, p.L, batched(p.profile, layout, R),
+        batched(layout, zero(p.mean), R), batched(layout, zero(p.first), R),
+        batched(layout, zero(p.spread), R), batched(layout, zero(p.bin), R),
+    )
+end
+@inline function chain_view(p::LocalWinding, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return LocalWinding(p.nbins, p.L, chain_view(p.profile, layout, c), v(p.mean), v(p.first), v(p.spread), v(p.bin))
+end
+
 batched(o::ThermodynamicEnergy, layout::ChainLayout, R::Int) = ThermodynamicEnergy(batched(o.acc, layout, R))
 @inline chain_observable(o::ThermodynamicEnergy, layout::ChainLayout, c::Int) = ThermodynamicEnergy(chain_view(o.acc, layout, c))
 
-# The loop over chains. On a CPU every chain runs its sweep on a thread; a device backend adds
-# a method for its arrays (KernelAbstractions extension). Either way the chain is
-# `chain(b, c)` and its sweep is `sweep!`.
-function sweep_chains!(::Array, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+batched(o::VirialEnergy, layout::ChainLayout, R::Int) = VirialEnergy(batched(o.acc, layout, R))
+@inline chain_observable(o::VirialEnergy, layout::ChainLayout, c::Int) = VirialEnergy(chain_view(o.acc, layout, c))
+
+batched(o::Density, layout::ChainLayout, R::Int) = Density(o.nbins, o.dim, o.L, o.M, batched(o.acc, layout, R))
+@inline chain_observable(o::Density, layout::ChainLayout, c::Int) = Density(o.nbins, o.dim, o.L, o.M, chain_view(o.acc, layout, c))
+
+batched(o::PairDistance, layout::ChainLayout, R::Int) = PairDistance(o.rmax, batched(o.profile, layout, R), batched(o.acc, layout, R))
+@inline chain_observable(o::PairDistance, layout::ChainLayout, c::Int) = PairDistance(o.rmax, chain_view(o.profile, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::PermutationCycles, layout::ChainLayout, R::Int) =
+    PermutationCycles(batched(o.profile, layout, R), batched(o.acc, layout, R), batched(layout, zero(o.visited), R))
+@inline chain_observable(o::PermutationCycles, layout::ChainLayout, c::Int) =
+    PermutationCycles(chain_view(o.profile, layout, c), chain_view(o.acc, layout, c), chain_view(layout, o.visited, c))
+
+function batched(o::WindingNumber, layout::ChainLayout, R::Int)
+    return WindingNumber(
+        o.wmax, batched(o.profile, layout, R),
+        batched(layout, zero(o.total), R), batched(layout, zero(o.work), R), batched(layout, zero(o.scratch), R),
+        batched(o.acc, layout, R),
+    )
+end
+@inline function chain_observable(o::WindingNumber, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return WindingNumber(o.wmax, chain_view(o.profile, layout, c), v(o.total), v(o.work), v(o.scratch), chain_view(o.acc, layout, c))
+end
+
+batched(o::WindingSuperfluidFraction, layout::ChainLayout, R::Int) =
+    WindingSuperfluidFraction(batched(layout, zero(o.total), R), batched(o.profile, layout, R), batched(o.acc, layout, R))
+@inline chain_observable(o::WindingSuperfluidFraction, layout::ChainLayout, c::Int) =
+    WindingSuperfluidFraction(chain_view(layout, o.total, c), chain_view(o.profile, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::RotationalSuperfluidFraction, layout::ChainLayout, R::Int) =
+    RotationalSuperfluidFraction(o.rmax, batched(o.profile, layout, R), batched(o.acc, layout, R))
+@inline chain_observable(o::RotationalSuperfluidFraction, layout::ChainLayout, c::Int) =
+    RotationalSuperfluidFraction(o.rmax, chain_view(o.profile, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::ParticleNumber, layout::ChainLayout, R::Int) = ParticleNumber(batched(o.profile, layout, R), batched(o.acc, layout, R))
+@inline chain_observable(o::ParticleNumber, layout::ChainLayout, c::Int) = ParticleNumber(chain_view(o.profile, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::Compressibility, layout::ChainLayout, R::Int) = Compressibility(o.βV, batched(o.moments, layout, R))
+@inline chain_observable(o::Compressibility, layout::ChainLayout, c::Int) = Compressibility(o.βV, chain_view(o.moments, layout, c))
+
+# The loop over chains. On `HostLoop` every chain runs its sweep on a thread; a KernelAbstractions
+# backend adds a method for `KernelEx{<:Backend}` (in PIMCKernelAbstractionsExt). Either way the
+# chain is `chain(b, c)` and its sweep is `sweep!`.
+function sweep_chains!(::KernelEx{HostLoop}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
     Threads.@threads for c in 1:nchains(b)
         observables = observe ? chain_observables(b, c) : ()
         sweep!(chain(b, c), chain_moves(b, c), cumulative, steps, observables, every, tune)
@@ -253,7 +334,7 @@ end
 function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::Int, every::Int, tune::Bool)
     check_batchable(r, observables)
     b = to_device(executor, Chains(r, observables, executor))
-    sweep_chains!(b.arrays.r, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
+    sweep_chains!(executor, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
     h = to_host(executor, b)
     for c in 1:length(r)
         copy_configuration!(r.systems[c], chain(h, c))
@@ -267,11 +348,10 @@ thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx) = (run_batch!(
 function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::KernelEx)
     h = run_batch!(r, observables, executor, steps, every, false)
     for c in 1:length(r)
-        map(pool!, observables, chain_observables(h, c))
+        pool!(observables, chain_observables(h, c))
     end
     return nothing
 end
 
-measure_replicas!(::Replicas, ::NamedTuple, ::Int, ::Int, ::KernelEx) = throw(ArgumentError("KernelEx takes the observables as a tuple"))
-
-pool!(dest::ThermodynamicEnergy, src::ThermodynamicEnergy) = (pool!(dest.acc, src.acc); dest)
+measure_replicas!(r::Replicas, observables::NamedTuple, steps::Int, every::Int, executor::KernelEx) =
+    measure_replicas!(r, values(observables), steps, every, executor)

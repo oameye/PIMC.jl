@@ -198,7 +198,7 @@ written outside `(lo - n, hi + n)`. No weight is dropped when `reach` is the `im
 of the box.
 """
 function spread_over_images!(
-        to::Vector{Float64}, from::Vector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
+        to::AbstractVector{Float64}, from::AbstractVector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
     )
     checkbounds(from, lo:hi)
     checkbounds(to, (lo - reach):(hi + reach))
@@ -335,4 +335,15 @@ function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Floa
         bridge[d, i] = wrap(bridge[d, i], L)
     end
     return bridge
+end
+
+# Iterative sum of squares for small coordinate/gradient vectors; avoids Base.mapreduce_impl's
+# recursive pairwise path, which SPIR-V / OpenCL backends forbid in kernels.
+@inline function sum_abs2(x::AbstractVector{Float64})
+    s = 0.0
+    @inbounds for i in eachindex(x)
+        # bounds: `i` comes from `eachindex(x)`
+        s += abs2(x[i])
+    end
+    return s
 end

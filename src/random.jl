@@ -110,9 +110,24 @@ end
     return sqrt(-2 * log(u)) * cospi(2 * v)
 end
 
+Random.rng_native_52(::PhiloxStream) = UInt64
+
 Base.rand(r::PhiloxStream, ::Random.SamplerType{UInt64}) = (b = next_block!(r); join64(b[1], b[2]))
 Base.rand(r::PhiloxStream, ::Random.SamplerType{Bool}) = (b = next_block!(r); isodd(b[1]))
 Base.rand(r::PhiloxStream, ::Type{Float64}) = uniform(r)
 Base.rand(r::PhiloxStream) = uniform(r)
 Base.randn(r::PhiloxStream, ::Type{Float64}) = normal(r)
 Base.randn(r::PhiloxStream) = normal(r)
+
+# Bitmask rejection on 64-bit draws: exact, division-free, and free of 128-bit integer
+# arithmetic (which SPIR-V backends forbid in kernels).
+@inline function Base.rand(r::PhiloxStream, range::UnitRange{Int})
+    n = UInt64(max(length(range), 0))
+    n <= 1 && return first(range)
+    mask = (~UInt64(0)) >> leading_zeros(n - 1)
+    while true
+        x = rand(r, UInt64) & mask
+        x < n && return first(range) + Int(x)
+    end
+    return
+end

@@ -213,12 +213,15 @@ estimator that is a quotient of two averages. Its error is that of the linearise
 [`BinningAccumulator`](@ref): at each level the variance of a - R b follows from the block
 variances of a, b and a + b.
 """
-struct RatioAccumulator
-    numerator::OwnBinningAccumulator
-    denominator::OwnBinningAccumulator
-    sum::OwnBinningAccumulator
-    RatioAccumulator() = new(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
+struct RatioAccumulator{B <: BinningAccumulator}
+    numerator::B
+    denominator::B
+    sum::B
 end
+
+RatioAccumulator() = RatioAccumulator(BinningAccumulator(), BinningAccumulator(), BinningAccumulator())
+
+const OwnRatioAccumulator = RatioAccumulator{OwnBinningAccumulator}
 
 function Base.push!(acc::RatioAccumulator, a::Float64, b::Float64)
     push!(acc.numerator, a)
@@ -332,20 +335,23 @@ The memory is 64 histograms of numerators and 64 of denominators, whatever the r
 sample costs only its additions, as for a histogram of means; the error of each point
 follows from the spread of its block means ([`estimate`](@ref)).
 """
-mutable struct HistogramAccumulator
-    const numerators::Matrix{Float64}    # npoints × NBLOCKS: numerator sums of each block
-    const denominators::Matrix{Float64}  # 1 or npoints × NBLOCKS: denominator sums of each block
-    block_length::Int                    # samples per complete block
-    complete::Int                        # complete blocks; the next one is being filled
-    filling::Int                         # samples in the block being filled
-    samples::Int                         # samples in all, those of the pooled runs included
-    function HistogramAccumulator(npoints::Integer; denominators::Integer = 1)
-        npoints >= 1 || throw(ArgumentError("a histogram needs at least one point, got $npoints"))
-        npoints <= MAX_POINTS || throw(ArgumentError("a histogram holds at most $MAX_POINTS points, got $npoints"))
-        denominators in (1, npoints) ||
-            throw(ArgumentError("a histogram of $npoints points has 1 or $npoints denominators, got $denominators"))
-        return new(zeros(npoints, NBLOCKS), zeros(denominators, NBLOCKS), 1, 0, 0, 0)
-    end
+struct HistogramAccumulator{M <: AbstractArray{Float64}, Z <: AbstractArray{Int}}
+    numerators::M    # npoints × NBLOCKS: numerator sums of each block
+    denominators::M  # 1 or npoints × NBLOCKS: denominator sums of each block
+    state::Z         # HIST_STATE_ENTRIES: block_length, complete, filling, samples
+end
+
+const HIST_BLOCK_LENGTH, HIST_COMPLETE, HIST_FILLING, HIST_SAMPLES = 1, 2, 3, 4
+const HIST_STATE_ENTRIES = 4
+
+const OwnHistogramAccumulator = HistogramAccumulator{Matrix{Float64}, Vector{Int}}
+
+function HistogramAccumulator(npoints::Integer; denominators::Integer = 1)
+    npoints >= 1 || throw(ArgumentError("a histogram needs at least one point, got $npoints"))
+    npoints <= MAX_POINTS || throw(ArgumentError("a histogram holds at most $MAX_POINTS points, got $npoints"))
+    denominators in (1, npoints) ||
+        throw(ArgumentError("a histogram of $npoints points has 1 or $npoints denominators, got $denominators"))
+    return HistogramAccumulator(zeros(npoints, NBLOCKS), zeros(denominators, NBLOCKS), [1, 0, 0, 0])
 end
 
 """
@@ -355,7 +361,7 @@ Add `a` to the numerator of point `i` in the current sample. Throws a `BoundsErr
 point outside the histogram.
 """
 function add_numerator!(acc::HistogramAccumulator, i::Int, a::Float64)
-    acc.numerators[i, acc.complete + 1] += a
+    acc.numerators[i, acc.state[HIST_COMPLETE] + 1] += a
     return acc
 end
 
@@ -367,7 +373,7 @@ denominator, the point otherwise. Throws a `BoundsError` for a denominator the h
 does not have.
 """
 function add_denominator!(acc::HistogramAccumulator, j::Int, b::Float64)
-    acc.denominators[j, acc.complete + 1] += b
+    acc.denominators[j, acc.state[HIST_COMPLETE] + 1] += b
     return acc
 end
 
@@ -379,13 +385,24 @@ Close the current sample: what [`add_numerator!`](@ref PIMC.add_numerator!) and
 sample may add nothing, and then counts with zero numerators and denominators.
 """
 function end_sample!(acc::HistogramAccumulator)
-    acc.samples += 1
-    acc.filling += 1
-    acc.filling == acc.block_length || return acc
-    acc.filling = 0
-    acc.complete += 1
-    acc.complete == NBLOCKS && merge_blocks!(acc)
+    st = acc.state
+    st[HIST_SAMPLES] += 1
+    st[HIST_FILLING] += 1
+    st[HIST_FILLING] == st[HIST_BLOCK_LENGTH] || return acc
+    st[HIST_FILLING] = 0
+    st[HIST_COMPLETE] += 1
+    st[HIST_COMPLETE] == NBLOCKS && merge_blocks!(acc)
     return acc
+end
+
+function merge_histogram_array!(sums::AbstractMatrix{Float64})
+    for k in 1:(NBLOCKS ÷ 2), i in axes(sums, 1)
+        sums[i, k] = sums[i, 2k - 1] + sums[i, 2k]
+    end
+    for k in (NBLOCKS ÷ 2 + 1):NBLOCKS, i in axes(sums, 1)
+        sums[i, k] = 0.0
+    end
+    return sums
 end
 
 """
@@ -393,22 +410,18 @@ Merge the complete blocks in neighbouring pairs into `NBLOCKS ÷ 2` blocks of tw
 length, and clear the others.
 """
 function merge_blocks!(acc::HistogramAccumulator)
-    for sums in (acc.numerators, acc.denominators)
-        for k in 1:(NBLOCKS ÷ 2), i in axes(sums, 1)
-            sums[i, k] = sums[i, 2k - 1] + sums[i, 2k]
-        end
-        fill!(view(sums, :, (NBLOCKS ÷ 2 + 1):NBLOCKS), 0.0)
-    end
-    acc.complete = NBLOCKS ÷ 2
-    acc.block_length *= 2
+    merge_histogram_array!(acc.numerators)
+    merge_histogram_array!(acc.denominators)
+    acc.state[HIST_COMPLETE] = NBLOCKS ÷ 2
+    acc.state[HIST_BLOCK_LENGTH] *= 2
     return acc
 end
 
-Base.length(acc::HistogramAccumulator) = acc.samples
+Base.length(acc::HistogramAccumulator) = acc.state[HIST_SAMPLES]
 
 # The first `ncols` columns of `sums`, added in groups of `g`: the blocks of a run seen
 # through blocks `g` times as long. The last group may be short.
-function coarsen(sums::Matrix{Float64}, ncols::Int, g::Int)
+function coarsen(sums::AbstractMatrix{Float64}, ncols::Int, g::Int)
     out = zeros(size(sums, 1), cld(ncols, g))
     for l in 1:ncols, i in axes(sums, 1)
         out[i, cld(l, g)] += sums[i, l]
@@ -419,26 +432,27 @@ end
 # The blocks of `acc` at the block length `length`, the block being filled included as a
 # block of its own, which is a shorter cluster of samples.
 function blocks_at(acc::HistogramAccumulator, length::Int)
-    ncols = acc.complete + (acc.filling > 0)
-    g = length ÷ acc.block_length
+    st = acc.state
+    ncols = st[HIST_COMPLETE] + (st[HIST_FILLING] > 0)
+    g = length ÷ st[HIST_BLOCK_LENGTH]
     return coarsen(acc.numerators, ncols, g), coarsen(acc.denominators, ncols, g)
 end
 
 function pool!(dest::HistogramAccumulator, src::HistogramAccumulator)
     size(dest.numerators) == size(src.numerators) && size(dest.denominators) == size(src.denominators) ||
         throw(ArgumentError("cannot pool histograms of different shapes"))
-    src.samples == 0 && return dest
-    if dest.samples == 0
+    src.state[HIST_SAMPLES] == 0 && return dest
+    if dest.state[HIST_SAMPLES] == 0
         copyto!(dest.numerators, src.numerators)
         copyto!(dest.denominators, src.denominators)
-        dest.block_length, dest.complete, dest.filling, dest.samples = src.block_length, src.complete, src.filling, src.samples
+        copyto!(dest.state, src.state)
         return dest
     end
     # Both at the longer block length, and then block by block: the pooled block l is the sum
     # of the blocks l of the runs, a cluster of independent samples, whatever their number.
     # Neighbouring blocks of the run with the shorter blocks add up in groups, and the unmatched
     # blocks of the longer run stay as they are.
-    len = max(dest.block_length, src.block_length)
+    len = max(dest.state[HIST_BLOCK_LENGTH], src.state[HIST_BLOCK_LENGTH])
     A, B = blocks_at(dest, len)
     A′, B′ = blocks_at(src, len)
     K = max(size(A, 2), size(A′, 2))
@@ -448,8 +462,10 @@ function pool!(dest::HistogramAccumulator, src::HistogramAccumulator)
     dest.denominators[:, axes(B, 2)] .= B
     dest.numerators[:, axes(A′, 2)] .+= A′
     dest.denominators[:, axes(B′, 2)] .+= B′
-    dest.block_length, dest.complete, dest.filling = len, K, 0
-    dest.samples += src.samples
+    dest.state[HIST_BLOCK_LENGTH] = len
+    dest.state[HIST_COMPLETE] = K
+    dest.state[HIST_FILLING] = 0
+    dest.state[HIST_SAMPLES] += src.state[HIST_SAMPLES]
     return dest
 end
 
@@ -475,12 +491,12 @@ so that no point is defined.
 function estimate(acc::HistogramAccumulator)
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    A, B, k = acc.numerators, acc.denominators, acc.complete
+    A, B, k = acc.numerators, acc.denominators, acc.state[HIST_COMPLETE]
     npoints, shared = size(A, 1), size(B, 1) == 1
     shared && sum(view(B, 1, :)) == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
     # the block being filled is column k + 1 (zero when it holds no sample, as k < NBLOCKS
     # between samples) and is a fraction f of a block; with it the run has k + 1 block sums
-    f = acc.filling / acc.block_length
+    f = acc.state[HIST_FILLING] / acc.state[HIST_BLOCK_LENGTH]
     observations = f > 0 ? k + 1 : k
     mean, error = zeros(npoints), zeros(npoints)
     for i in 1:npoints
@@ -498,7 +514,7 @@ end
 # Σₗ zₗ z′ₗ over the blocks, with zₗ = Aᵢₗ - R Bⱼₗ the residual of point i, its denominator
 # row j and ratio R, and z′ that of the second point. The zₗ sum to zero over all blocks by the
 # definition of R; the block being filled, a fraction f of a block, has f times the variance.
-function block_products(A::Matrix{Float64}, B::Matrix{Float64}, k::Int, f::Float64, (i, j, R), (i′, j′, R′))
+function block_products(A::AbstractMatrix{Float64}, B::AbstractMatrix{Float64}, k::Int, f::Float64, (i, j, R), (i′, j′, R′))
     v = 0.0
     for l in 1:k
         v += (A[i, l] - R * B[j, l]) * (A[i′, l] - R′ * B[j′, l])
@@ -519,10 +535,10 @@ the accumulator's arrays.
 function covariance(acc::HistogramAccumulator; points)
     n = length(acc)
     n > 1 || throw(ArgumentError("need at least two samples, have $n"))
-    A, B, k = acc.numerators, acc.denominators, acc.complete
+    A, B, k = acc.numerators, acc.denominators, acc.state[HIST_COMPLETE]
     shared = size(B, 1) == 1
     shared && sum(view(B, 1, :)) == 0 && throw(ArgumentError("the shared denominator of the histogram sums to zero"))
-    f = acc.filling / acc.block_length
+    f = acc.state[HIST_FILLING] / acc.state[HIST_BLOCK_LENGTH]
     observations = f > 0 ? k + 1 : k
     # (point, denominator row, ratio) and the denominator sum of each selected point
     terms = map(points) do i
@@ -572,7 +588,7 @@ enters R as zero. Throws an `ArgumentError` before two complete blocks, when a s
 denominator sums to zero, and when it sums to zero once one block is left out.
 """
 function jackknife(f::F, acc::HistogramAccumulator) where {F}
-    k = acc.complete
+    k = acc.state[HIST_COMPLETE]
     k >= 2 || throw(ArgumentError("the jackknife needs two complete blocks, have $k"))
     A, B = view(acc.numerators, :, 1:k), view(acc.denominators, :, 1:k)
     a, b = vec(sum(A; dims = 2)), vec(sum(B; dims = 2))
