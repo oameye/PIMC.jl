@@ -235,6 +235,37 @@ function slice_force_scaling(s::System)
     return Q
 end
 
+"""
+`total` plus the τ-derivative of the pair action of every link of particle p against the link of
+particle q on its slice. With bead terms the term of the bead pair that two consecutive links
+share is evaluated once; the pair of beads that the link from slice M ends on belongs to the
+next particles of the permutation and is evaluated with it.
+"""
+function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
+    U = s.interaction
+    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
+    if has_bead_terms(U)
+        g = @inbounds bead_term(U, squared_distance(view(s.r, :, 1, p), view(s.r, :, 1, q), s.L))
+        @inbounds for j in 1:s.M
+            p′, j′ = successor(s, p, j)
+            q′, _ = successor(s, q, j)
+            g′ = bead_term(U, squared_distance(view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L))
+            total += bead_pair_action_derivative(U, g, g′, s.τ)
+            g = g′
+        end
+        return total
+    end
+    @inbounds for j in 1:s.M
+        p′, j′ = successor(s, p, j)
+        q′, _ = successor(s, q, j)
+        rr, rr′, dd = link_geometry(
+            U, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+        )
+        total += pair_action_derivative(U, rr, rr′, dd, s.τ, s.λ)
+    end
+    return total
+end
+
 function thermodynamic_energy(s::System)
     kinetic, reach, pot = 0.0, 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
@@ -252,15 +283,7 @@ function thermodynamic_energy(s::System)
     if interacting(s.interaction)
         @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
             apart(s, p, q, 0.0) && continue
-            for j in 1:s.M
-                p′, j′ = successor(s, p, j)
-                q′, _ = successor(s, q, j)
-                rr, rr′, dd = link_geometry(
-                    s.interaction,
-                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
-                )
-                pair += pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
-            end
+            pair = add_pair_derivatives(s, p, q, pair)
         end
     end
     return s.dim * nparticles(s) / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M

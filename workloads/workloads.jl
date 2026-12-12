@@ -255,6 +255,18 @@ function helium_N4_M20(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
 end
 
+# Bulk helium in a periodic box at n = 0.02198 Å⁻³, in the primitive approximation of the Aziz
+# potential cut at L/2 (bead terms: each bead pair of the pair sums is evaluated once), under
+# the worm moves, with a sector weight at which the sector of a system of this size settles.
+function helium_primitive_N64_M50(; seed::Integer = 1234)
+    N, n = 64, 0.02198
+    L = (N / n)^(1 / 3)
+    U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2)
+    s = System(NoPotential(), U; N, M = 50, β = 0.5, L, dim = 3, λ = 6.0596, seed)
+    moves = (Displace(0.5), Reshape(5), Permute(5), OpenClose(6; sector_weight = 0.33), AdvanceRecede(3), Swap(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
+end
+
 # Hard spheres in a three-dimensional trap on the squared table of a hard core, with the worm
 # moves: worldlines started straight beside the cores, links into a core that every move must
 # reject, and open links beside spheres.
@@ -274,11 +286,13 @@ end
 const INTERACTIONS = let
     helium = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4)
     core = PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 12, nangle = 8, nsquare = 4)
+    primitive = PrimitivePairInteraction(AzizPotential(); rmax = 3.5)
     (
         (NoInteraction(), 2), (HarmonicInteraction(0.5), 2), (ContactInteraction(1.0; rmax = 1.5, ngrid = 16), 2),
         (LiebLinigerInteraction(2.0), 1), (HardRodInteraction(0), 1), (HardRodInteraction(0.3), 1),
         (InverseSquareInteraction(1.0), 1), (InverseSquareInteraction(1.0), 2), (InverseSquareInteraction(1.0), 3),
         (helium, 2), (helium, 3), (core, 1), (core, 2), (core, 3),
+        (primitive, 2), (primitive, 3),
     )
 end
 
@@ -286,7 +300,7 @@ const WORKLOADS = (;
     trap_N1_M10, pair_N2_M10, lattice_N16_M100, contact_N8_M20, hardcore_N16_M20, free_N4_M16, images_N3_M4, worm_N4_M16, worm_free_N4_M8, worm_contact_N4_M12,
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
-    helium_N4_M20, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
+    helium_N4_M20, helium_primitive_N64_M50, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
     takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8,
 )
 
