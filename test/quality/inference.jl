@@ -58,6 +58,18 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
             @test_call target_modules = (PIMC,) covariance(m; points = 1:2)
         end
     end
+    buf = IOBuffer()
+    @test_opt target_modules = (PIMC,) write_state(buf, s, moves, measurements)
+    @test_call target_modules = (PIMC,) write_state(buf, s, moves, measurements)
+    seekstart(buf)
+    @test_opt target_modules = (PIMC,) read_state!(buf, s, moves, measurements)
+    @test_call target_modules = (PIMC,) read_state!(buf, s, moves, measurements)
+    seekstart(buf)
+    @test_opt target_modules = (PIMC,) read_observables!(buf, measurements)
+    @test_call target_modules = (PIMC,) read_observables!(buf, measurements)
+    seekstart(buf)
+    @test_opt target_modules = (PIMC,) pool_state!(measurements, buf)
+    @test_call target_modules = (PIMC,) pool_state!(measurements, buf)
 end
 
 @testset "inference: ScaledInteraction tempering" begin
