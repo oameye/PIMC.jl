@@ -1182,10 +1182,13 @@ end
 """
 Maximum-likelihood discrete Gaussian P(n) ∝ e^{-a(n - ν)²} on the integers `axis`, normalised
 over `axis` alone, for the point probabilities `p`; returns `(; a, ν)`. Without `shifted` the
-centre is ν = 0 and only `a` is fitted. The log-likelihood is concave in (a, 2aν) because P is
-an exponential family with the statistics (-n², n), so Newton's method with backtracking on the
-log-likelihood converges, and the maximum matches the model's ⟨n²⟩ (and ⟨n⟩) to the data's.
-It does not exist when the data lie on two points or fewer (one without `shifted`).
+centre is ν = 0 and only `a` is fitted. P is an exponential family with the statistics
+(-n², n) and natural parameters (a, 2aν), whose log-likelihood on the finite `axis` is concave
+for every real a, so Newton's method with backtracking on it finds the maximum, where the
+model's ⟨n²⟩ (and ⟨n⟩) equal the data's. Throws an `ArgumentError` when no fit with a > 0
+exists: the data lie on two points or fewer (one without `shifted`), where the maximum is at
+a = ∞; the data are as wide as the uniform distribution or wider, where it lies at a ≤ 0; or
+the iteration does not converge, as for data on the extreme points of `axis` alone.
 """
 function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVector{Float64}; shifted::Bool)
     free = shifted ? 2 : 1
@@ -1201,25 +1204,38 @@ function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVecto
     a0 = 1 / (2 * max(sum(q .* t .^ 2) - mean_t^2, 0.1))
     x = [a0, 2a0 * mean_t][1:free]
     w, ℓ = discrete_gaussian_model(T, q, x)
-    for _ in 1:200
+    converged = false
+    for _ in 1:500
         modelled = T' * w
         grad = data - modelled
+        if maximum(abs, grad) < 1.0e-8
+            converged = true
+            break
+        end
         step = (T' * (w .* T) - modelled * modelled') \ grad
-        α = 1.0
+        α, moved = 1.0, false
         while α > 1.0e-12
             trial = x + α * step
             wt, ℓt = discrete_gaussian_model(T, q, trial)
-            if trial[1] > 0 && ℓt >= ℓ
-                x, w, ℓ = trial, wt, ℓt
+            if ℓt >= ℓ
+                x, w, ℓ, moved = trial, wt, ℓt, true
                 break
             end
             α /= 2
         end
-        maximum(abs, grad) < 1.0e-12 && break
+        # a step that no longer raises the log-likelihood in floating point has reached its resolution
+        if !moved
+            converged = maximum(abs, grad) < 1.0e-6
+            break
+        end
     end
-    x[1] > 0 || throw(ArgumentError("the distribution is wider than the uniform one, so it has no discrete Gaussian fit"))
+    converged || throw(ArgumentError("the maximum-likelihood discrete Gaussian did not converge: the distribution has no fit with a > 0"))
+    x[1] > 0 || throw(ArgumentError("the distribution is as wide as the uniform one or wider, so it has no discrete Gaussian fit"))
     return (; a = x[1], ν = shifted ? n0 + x[2] / (2x[1]) : 0.0)
 end
+
+"""Probabilities `p` with the points of `support` raised to at least 10⁻⁹ and the others zero."""
+supported(p::Vector{Float64}, support::BitVector) = ifelse.(support, max.(p, 1.0e-9), 0.0)
 
 """
     luttinger_parameter(n::ParticleNumber, w::WindingNumber) -> (; mean, error)
@@ -1233,26 +1249,35 @@ K = π/(2√(ab)) without v (docs/derivations.md §22). The function fits a, ν 
 likelihood, each normalised over the range of its histogram, 0..capacity for N and
 -wmax..wmax for W, and returns K with the error of the delete-one-block jackknife over the
 32 to 63 blocks that the error analysis keeps (docs/derivations.md §16), the bias-corrected
-mean included. Both observables must have measured the same samples, and the error then holds
-the correlation of N and W. Unlike π√(⟨W²⟩⟨δN²⟩), which is K only when both distributions are
-wide, it holds when either is narrow: for hard points (a Tonks gas, K = 1) with ⟨δN²⟩ = 0.02
-that product is 0.46.
+mean included. Both observables should have measured the same samples, and the error then
+holds the correlation of N and W. Unlike π√(⟨W²⟩⟨δN²⟩), which is K only when both
+distributions are wide, it holds when either is narrow: for hard points (a Tonks gas, K = 1)
+at β = 1.7, L = 3, μ = 4.5, where ⟨δN²⟩ = 0.13, that product is 0.84 for the exact
+distributions (test/scenarios/luttinger_tonks.jl).
+
+A particle number or winding of the full histogram that a deleted block lacks enters the fit
+of that block with the probability 10⁻⁹, so that a rare value in one block widens the error
+and does not stop the call.
 
 The form holds when the temperature is low against the Fermi energy of the gas and the ring is
 long against the thermal length: the dispersion is then linear and only the zero modes
 matter. The error of the fit is a statistical one; the systematic error of the form itself
 is not included. The winding along one coordinate is read, so `w` must belong to a
 one-dimensional system. Throws an `ArgumentError` when the system has more than one
-coordinate, when the histograms were not filled by the same samples, when `n` lies on
-fewer than three particle numbers, as it does in the [`Canonical`](@ref) ensemble, where N
-does not fluctuate and a is not defined, or when `w` lies on a single winding.
+coordinate, when the histograms differ in block length or in the number of complete blocks, as
+they do when one observable has seen more samples than the other (a difference of less than
+a block is not detected), when `n` lies on fewer than three particle numbers, as it does in
+the [`Canonical`](@ref) ensemble, where N does not fluctuate and a is not defined, when `w`
+lies on a single winding, and when a fit with a > 0 does not exist, as for a histogram as
+wide as the uniform one.
 """
 function luttinger_parameter(n::ParticleNumber, w::WindingNumber)
     length(w.total) == 1 || throw(ArgumentError("the Luttinger parameter needs a one-dimensional system, WindingNumber has $(length(w.total)) coordinates"))
     N, W = collect(0:(npoints(n.profile) - 1)), collect((-w.wmax):w.wmax)
+    supportN, supportW = distribution(n).mean .> 0, distribution(w).mean .> 0
     return jackknife(n.profile, w.profile) do pN, pW
-        a = fit_discrete_gaussian(N, pN; shifted = true).a
-        b = fit_discrete_gaussian(W, pW; shifted = false).a
+        a = fit_discrete_gaussian(N, supported(pN, supportN); shifted = true).a
+        b = fit_discrete_gaussian(W, supported(pW, supportW); shifted = false).a
         return π / (2 * sqrt(a * b))
     end
 end
