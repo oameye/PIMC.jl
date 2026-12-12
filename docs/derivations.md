@@ -3061,3 +3061,56 @@ no test uses it.
 **Validated by** `test/observables/structure_factor.jl`: one particle in a periodic well, ideal
 bosons canonical (N = 2, 3) and grand-canonical (μ = 0, -1, capacity 4), and two hard points,
 each against the references above.
+
+## 22. Luttinger parameter from the zero modes (`luttinger_parameter`)
+
+**Zero-mode form.** At energies far below the Fermi energy a one-dimensional gas on a ring of
+length L is a Luttinger liquid with sound velocity v and Luttinger parameter K. Its spectrum
+separates into phonons, which do not depend on the particle number N or the winding, and the
+zero modes (ħ = 1)
+
+    E(N, m) = (πv/2KL) (N - N₀)² + (2πvK/L) m²,    m ∈ ℤ,
+
+with N₀ fixed by the density of the background and m the quantum number of the current of the
+bosons. A boundary twist e^{iθ} shifts m → m + θ/2π, and the grand-canonical weight of N
+shifts N₀ to a centre ν that absorbs μ. Summed over the phonons the partition function
+factorises into a sum over N and a sum over m. The first is
+
+    P(N) ∝ e^{-a(N - ν)²},    a = πβv/(2KL).
+
+The second is Ξ(θ) ∝ Σ_m e^{-A(m + θ/2π)²} with A = 2πβvK/L, and the Poisson summation
+Σ_m e^{-A(m + x)²} = √(π/A) Σ_W e^{-π²W²/A} e^{2πiWx} gives the Fourier series in θ whose
+coefficients are the probabilities of the winding number W (the number of times the
+worldlines go round the ring):
+
+    P(W) ∝ e^{-bW²},    b = πL/(2Kβv),    A b = π².
+
+N and W are independent in this form, and v cancels in the product:
+
+    K = π/(2√(ab)).
+
+**Validity.** The form needs T ≪ E_F, so that the dispersion is linear, and the cross term between N - ν and m that a curved dispersion adds is dropped. It needs no
+condition on the widths of the distributions: a and b of order one or larger are the regime in
+which the discreteness matters. When both are small, ⟨δN²⟩ → 1/2a and ⟨W²⟩ → 1/2b, and
+π√(⟨W²⟩⟨δN²⟩) → K, the moment form; when either is large it fails, since ⟨δN²⟩ ≈ 2e^{-a} for
+integer ν and a ≫ 1. For hard points (the Tonks gas), K = 1 and v = 2πλρ.
+The exact distributions of free fermions with the twist θ + π(N - 1) (the boson twist plus the
+sign of a cyclic permutation of N fermions), computed in `test/helpers/luttinger.jl`, give for
+β = 1.7, L = 3, ⟨N⟩ = 2.9 the fit K = 0.987, 1.3 % below one, and the moment form 0.84. This is
+the systematic error of the zero-mode form at that size, not of the estimator.
+
+**Estimator.** Each histogram is conditioned on its range (0..capacity for N, -wmax..wmax for
+W), so the likelihood of the probabilities pₙ of the histogram is Σₙ pₙ ln[e^{-a(n-ν)²}/Zₐ,ν] with
+Zₐ,ν the sum over that range alone. P(N) is an exponential family with the statistics
+(-n², n) and natural parameters (a, 2aν), P(W) with the statistic -W² and the parameter b, so
+the log-likelihood is concave and its maximum is where the model's moments equal those of the
+histogram. It is found by Newton's method with backtracking on the log-likelihood. The maximum
+lies at a = ∞ when N takes at most two values (one for W), and the function
+refuses; the canonical ensemble is the case of one value. K is formed from the two fits, and the error
+is the delete-one-block jackknife of §16 with block l deleted from both histograms, whose samples are the same and whose blocks therefore
+cover the same steps: the error holds the autocorrelation of both and their correlation. As
+N and W are independent in the model, its large-sample form is
+δK/K = ½ √((δa/a)² + (δb/b)²). The mean is bias-corrected by the jackknife as in §16.
+
+**Validated by** `test/scenarios/luttinger_tonks.jl`: hard points on a ring against the exact
+distributions at finite τ, and the moment form that is wrong at the same run.
