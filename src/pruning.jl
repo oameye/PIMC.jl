@@ -31,24 +31,24 @@ them. The bound holds for every step `Displace` accepts, also before `tune!` cla
 shift_rounding(s::System, step::Float64) = 4 * sqrt(s.dim) * eps(s.L + step)
 
 """Largest torus distance from `centre` to the first `m + 1` columns of `window`."""
-window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::Matrix{Float64}) =
+window_radius(s::System, centre::AbstractVector{Float64}, m::Int, window::AbstractMatrix{Float64}) =
     max_distance(view(window, :, 1:(m + 1)), centre, s.L)
 
 # The windows a move marks: one (a regrown gap, or the links a worm removes), an old and a
 # new one (Reshape, Swap), or two of each (Permute). A system that does not prune keeps the
 # identity list and sets its length to N. The radius is computed after that check, so such a
 # system does not measure its windows.
-function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64})
+function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::AbstractMatrix{Float64})
     pruned(s) || return mark_all!(s)
     return mark_within!(s, centre, window_radius(s, centre, m, a))
 end
-function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::Matrix{Float64}, b::Matrix{Float64})
+function mark_near!(s::System, centre::AbstractVector{Float64}, m::Int, a::AbstractMatrix{Float64}, b::AbstractMatrix{Float64})
     pruned(s) || return mark_all!(s)
     return mark_within!(s, centre, max(window_radius(s, centre, m, a), window_radius(s, centre, m, b)))
 end
 function mark_near!(
         s::System, centre::AbstractVector{Float64}, m::Int,
-        a::Matrix{Float64}, b::Matrix{Float64}, c::Matrix{Float64}, d::Matrix{Float64},
+        a::AbstractMatrix{Float64}, b::AbstractMatrix{Float64}, c::AbstractMatrix{Float64}, d::AbstractMatrix{Float64},
     )
     pruned(s) || return mark_all!(s)
     R = max(window_radius(s, centre, m, a), window_radius(s, centre, m, b), window_radius(s, centre, m, c), window_radius(s, centre, m, d))

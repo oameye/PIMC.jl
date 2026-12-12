@@ -51,15 +51,18 @@ function is_applicable end
 
 const TUNE_EVERY = 100
 
-"""Attempt and acceptance counts of one move: in total, and in the current tuning window."""
-mutable struct MoveStats
-    attempted::Int
-    accepted::Int
-    window_attempted::Int
-    window_accepted::Int
+"""
+Attempt and acceptance counts of one move, in total and in the current tuning window, held in
+an array of four (`ATTEMPTED`, `ACCEPTED`, `WINDOW_ATTEMPTED`, `WINDOW_ACCEPTED`) so that a
+chain of a batch holds them as a view; the batch itself holds them with a chain index.
+"""
+struct MoveStats{V <: AbstractArray{Int}}
+    counts::V
 end
 
-MoveStats() = MoveStats(0, 0, 0, 0)
+MoveStats() = MoveStats(zeros(Int, 4))
+
+const ATTEMPTED, ACCEPTED, WINDOW_ATTEMPTED, WINDOW_ACCEPTED = 1, 2, 3, 4
 
 function selection_weight(weight::Real)
     0 < weight < Inf || throw(ArgumentError("weight must be positive and finite, got $weight"))
@@ -68,34 +71,39 @@ end
 
 """Fraction of accepted attempts since construction."""
 function acceptance_rate(m::AbstractMove)
-    c = m.stats
-    return c.attempted == 0 ? 0.0 : c.accepted / c.attempted
+    c = m.stats.counts
+    return c[ATTEMPTED] == 0 ? 0.0 : c[ACCEPTED] / c[ATTEMPTED]
 end
 
 """Number of attempts since construction."""
-attempts(m::AbstractMove) = m.stats.attempted
+attempts(m::AbstractMove) = m.stats.counts[ATTEMPTED]
 
 function record!(c::MoveStats, accepted::Bool)
-    c.attempted += 1
-    c.window_attempted += 1
-    if accepted
-        c.accepted += 1
-        c.window_accepted += 1
+    n = c.counts
+    # bounds: `MoveStats()` holds four counts, and a batch four per chain (`batched`)
+    @inbounds begin
+        n[ATTEMPTED] += 1
+        n[WINDOW_ATTEMPTED] += 1
+        if accepted
+            n[ACCEPTED] += 1
+            n[WINDOW_ACCEPTED] += 1
+        end
     end
     return nothing
 end
 
 """Acceptance rate over the current tuning window; starts the next window."""
 function window_rate!(c::MoveStats)
-    rate = c.window_accepted / c.window_attempted
-    c.window_attempted = 0
-    c.window_accepted = 0
+    n = c.counts
+    rate = n[WINDOW_ACCEPTED] / n[WINDOW_ATTEMPTED]
+    n[WINDOW_ATTEMPTED] = 0
+    n[WINDOW_ACCEPTED] = 0
     return rate
 end
 
-window_full(c::MoveStats) = c.window_attempted >= TUNE_EVERY
+window_full(c::MoveStats) = @inbounds(c.counts[WINDOW_ATTEMPTED]) >= TUNE_EVERY   # bounds: see record!
 
-@inline metropolis(rng::AbstractRNG, logratio::Float64) = logratio >= 0 || rand(rng) < exp(logratio)
+@inline metropolis(rng::AbstractRNG, logratio::Float64) = logratio >= 0 || uniform(rng) < exp(logratio)
 
 # ---------------------------------------------------------------------------------------------
 # Action pieces. All take bead positions as vectors and the system for L, τ, λ.
@@ -195,7 +203,7 @@ function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
     return total
 end
 
-function gather_chain!(buffer::Matrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
+function gather_chain!(buffer::AbstractMatrix{Float64}, s::System, p0::Int, j0::Int, m::Int)
     check_window(s, buffer, p0, j0, m)
     @inbounds for i in 0:m # bounds: check_window
         p, j = chain_bead(s, p0, j0 + i)
@@ -211,7 +219,7 @@ Propose a window of m links: columns 1..m+1 of `bridge` become a free-particle b
 `start` to `finish` with interior beads sampled by [`levy_bridge!`](@ref).
 """
 function propose_bridge!(
-        s::System, bridge::Matrix{Float64}, start::AbstractVector{Float64}, finish::AbstractVector{Float64}, m::Int,
+        s::System, bridge::AbstractMatrix{Float64}, start::AbstractVector{Float64}, finish::AbstractVector{Float64}, m::Int,
     )
     for d in 1:s.dim
         bridge[d, 1] = start[d]
@@ -233,7 +241,7 @@ lw[k], k ∈ 1:n, by its relative weight exp(lw[k] - max) and returns (max, Σ�
 so that ln Σₖ exp(lw[k]) = max + ln(total). The buffer holds one entry per stored worldline,
 and those of absent particles are stale.
 """
-function normalise_weights!(lw::Vector{Float64}, n::Int)
+function normalise_weights!(lw::AbstractVector{Float64}, n::Int)
     maxw = -Inf
     for k in 1:n
         maxw = max(maxw, lw[k])
@@ -251,7 +259,7 @@ Change of the potential action -τ Σ V over the interior beads 2..m of the chai
 particle `p0`, slice `j0`, when they move to the columns of `new`. The new values are stored
 in `pot` for `write_chain!`; the old ones come from the system's cache.
 """
-function interior_potential_change!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, p0::Int, j0::Int, m::Int)
+function interior_potential_change!(pot::AbstractVector{Float64}, s::System, new::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int)
     ΔV = 0.0
     check_window(s, new, p0, j0, m)
     checkbounds(pot, m)
@@ -268,7 +276,7 @@ end
 Potential action -τ Σ V of columns `cols` of `new`, which are beads about to be created; the
 values are stored in `pot` for `write_chain!`.
 """
-function new_potential!(pot::Vector{Float64}, s::System, new::Matrix{Float64}, cols::UnitRange{Int})
+function new_potential!(pot::AbstractVector{Float64}, s::System, new::AbstractMatrix{Float64}, cols::UnitRange{Int})
     checkbounds(new, 1:s.dim, cols)
     checkbounds(pot, cols)
     V = 0.0
@@ -297,7 +305,7 @@ column i of `new` and is present: a bead that moves (Reshape, Swap) or one that 
 (closing or advancing a worm). The window is shorter than M, so every slice is met once.
 Zero unless the forces are coupled (`coupled_forces`).
 """
-function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, cols::UnitRange{Int})
+function force_change_placed(s::System, new::AbstractMatrix{Float64}, p0::Int, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
     Δ = 0.0
@@ -315,7 +323,7 @@ The same change for two chains, from particles `n1` and `n2`, whose beads on the
 take the columns of `newA` and `newB` (Permute).
 """
 function force_change_placed(
-        s::System, newA::Matrix{Float64}, n1::Int, newB::Matrix{Float64}, n2::Int, j0::Int, cols::UnitRange{Int},
+        s::System, newA::AbstractMatrix{Float64}, n1::Int, newB::AbstractMatrix{Float64}, n2::Int, j0::Int, cols::UnitRange{Int},
     )
     coupled_forces(s) || return 0.0
     checkbounds(newA, 1:s.dim, cols)
@@ -353,7 +361,7 @@ The same change when column i, i ∈ `cols`, of `new` is the bead of a new parti
 slice mod1(j0 + i - 1, M) (inserting a worldline, advancing by a whole worldline). Every
 slice is met once, as the columns span at most M slices.
 """
-function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::UnitRange{Int})
+function force_change_inserted(s::System, new::AbstractMatrix{Float64}, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
     p = nparticles(s) + 1   # move_bead! checks that the system has a label for it
@@ -406,25 +414,25 @@ both sectors: in the G sector the sums run over the present beads and links only
 beads of the worm's gap move with their worldline. Tuned towards 40–60 % acceptance, with
 step ≤ L/2.
 """
-mutable struct Displace <: AbstractMove
-    step::Float64
-    const weight::Float64
-    const stats::MoveStats
+struct Displace{F, S <: MoveStats} <: AbstractMove
+    step::F       # a cell holding the current maximal displacement
+    weight::Float64
+    stats::S
 end
 
 function Displace(step::Real; weight::Real = 1.0)
     0 < step < Inf || throw(ArgumentError("step must be positive and finite, got $step"))
-    return Displace(Float64(step), selection_weight(weight), MoveStats())
+    return Displace(Ref(Float64(step)), selection_weight(weight), MoveStats())
 end
 
-move_size(m::Displace) = m.step
+move_size(m::Displace) = m.step[]
 is_applicable(::Displace, ::Sector.T) = true
 
 function attempt!(move::Displace, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
     ncycle = 0
-    p = rand(rng, 1:nparticles(s))
+    p = rand(s.choices, 1:nparticles(s))
     while true
         ncycle += 1
         w.cycle[ncycle] = p
@@ -433,7 +441,7 @@ function attempt!(move::Displace, s::System)
         p == w.cycle[1] && break
     end
     for d in 1:s.dim
-        w.shift[d] = move.step * (2 * rand(rng) - 1)
+        w.shift[d] = move.step[] * (2 * uniform(rng) - 1)
     end
 
     logratio = 0.0
@@ -453,7 +461,7 @@ function attempt!(move::Displace, s::System)
     end
     logratio += force_change_shifted(s, ncycle)
     if interacting(s.interaction)
-        δ = sqrt(sum(abs2, w.shift))
+        δ = sqrt(sum_abs2(w.shift))
         # bounds: see above. Each column c of partners (N × N) receives distinct particles other
         # than its member p: here each q ∉ cycle at most once, below each other member at most
         # once, so npartners[c] ≤ N - 1 and every write lies inside the column.
@@ -495,7 +503,7 @@ function attempt!(move::Displace, s::System)
         # cache and in the action, and is skipped. Each evaluated term goes to both members'
         # trial layers and both members list each other as partners, so that
         # commit_worldline_pairs! stores exactly what the acceptance used.
-        ε = shift_rounding(s, move.step)
+        ε = shift_rounding(s, move.step[])
         # bounds: see above; each pair (c, e) is visited once, so the partner counts stay ≤ N - 1
         @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
             p, q = w.cycle[c], w.cycle[e]
@@ -543,9 +551,10 @@ end
 function tune!(move::Displace, s::System)
     window_full(move.stats) || return nothing
     rate = window_rate!(move.stats)
-    rate < 0.4 && (move.step *= 0.9)
-    rate > 0.6 && (move.step *= 1.1)
-    move.step = clamp(move.step, 1.0e-3 * (s.L / 2), s.L / 2)
+    step = move.step[]
+    rate < 0.4 && (step *= 0.9)
+    rate > 0.6 && (step *= 1.1)
+    move.step[] = clamp(step, 1.0e-3 * (s.L / 2), s.L / 2)
     return nothing
 end
 
@@ -559,18 +568,18 @@ kinetic action cancels against the proposal and the acceptance is
 exp(-τ ΔΣV + ΔΣ ln ρ_pair) over the window. Acts in both sectors; a window that meets the
 gap of an open worm is left as it is. Tuned towards 60–80 % acceptance.
 """
-mutable struct Reshape <: AbstractMove
-    slices::Int
-    const weight::Float64
-    const stats::MoveStats
+struct Reshape{C, S <: MoveStats} <: AbstractMove
+    slices::C     # a cell holding the current largest window
+    weight::Float64
+    stats::S
 end
 
 function Reshape(slices::Integer; weight::Real = 1.0)
     slices >= 2 || throw(ArgumentError("a reshape window needs at least two links, got $slices"))
-    return Reshape(Int(slices), selection_weight(weight), MoveStats())
+    return Reshape(Ref(Int(slices)), selection_weight(weight), MoveStats())
 end
 
-move_size(m::Reshape) = m.slices
+move_size(m::Reshape) = m.slices[]
 is_applicable(::Reshape, ::Sector.T) = true
 
 """
@@ -590,9 +599,9 @@ end
 function attempt!(move::Reshape, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to reshape
     rng, w = s.rng, s.work
-    m = rand(rng, 2:clamp(move.slices, 2, s.M - 1))
-    p0 = rand(rng, 1:nparticles(s))
-    j0 = rand(rng, 1:s.M)
+    m = rand(s.choices, 2:clamp(move.slices[], 2, s.M - 1))
+    p0 = rand(s.choices, 1:nparticles(s))
+    j0 = rand(s.choices, 1:s.M)
     window_present(s, p0, j0, m) || return false
     old, new = w.old_a, w.bridge_a
     gather_chain!(old, s, p0, j0, m)
@@ -622,9 +631,10 @@ end
 function tune!(move::Reshape, s::System)
     window_full(move.stats) || return nothing
     rate = window_rate!(move.stats)
-    rate < 0.6 && (move.slices -= 1)
-    rate > 0.8 && (move.slices += 1)
-    move.slices = clamp(move.slices, 2, s.M - 1)
+    slices = move.slices[]
+    rate < 0.6 && (slices -= 1)
+    rate > 0.8 && (slices += 1)
+    move.slices[] = clamp(slices, 2, s.M - 1)
     return nothing
 end
 
@@ -639,10 +649,10 @@ points and the permutation is exchanged. Detailed balance then requires the acce
 min(1, Σ(n₁)/Σ′(n₁) · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ evaluated in the new configuration.
 Choosing n₂ = n₁ is a rejected attempt. Not tuned.
 """
-struct Permute <: AbstractMove
+struct Permute{S <: MoveStats} <: AbstractMove
     slices::Int
     weight::Float64
-    stats::MoveStats
+    stats::S
 end
 
 function Permute(slices::Integer; weight::Real = 1.0)
@@ -664,8 +674,8 @@ function attempt!(move::Permute, s::System)
     nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 2, s.M - 1)
-    n1 = rand(rng, 1:nparticles(s))
-    j0 = rand(rng, 1:s.M)
+    n1 = rand(s.choices, 1:nparticles(s))
+    j0 = rand(s.choices, 1:s.M)
     jm = j0 + m
     t = m * s.τ
     x1, E1 = view(s.r, :, j0, n1), chain_end(s, n1, jm)
@@ -676,7 +686,7 @@ function attempt!(move::Permute, s::System)
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
     maxw, total = normalise_weights!(w.logweights, nparticles(s))
-    u = rand(rng) * total
+    u = uniform(rng) * total
     n2 = nparticles(s)
     acc = 0.0
     for k in 1:nparticles(s)
@@ -744,7 +754,7 @@ end
 
 # ---------------------------------------------------------------------------------------------
 # Canonical worm algorithm (docs/derivations.md §12). In the G sector one worldline is open:
-# the `gap` links after the head are absent (see `Worm`). The moves below act there, and
+# the `gap` links after the head are absent (see `worm_state`). The moves below act there, and
 # each pair of complementary updates is one move, so its selection probability cancels.
 
 """
@@ -805,7 +815,7 @@ mutable struct OpenClose <: AbstractMove
     window_open::Int              # attempts in the current tuning window that found a worm open
     tuned::Bool                   # whether the weight had settled when thermalisation last ended
     const weight::Float64
-    const stats::MoveStats
+    const stats::MoveStats{Vector{Int}}
 end
 
 # The tuning moves the sector weight on the grid first_weight · SECTOR_STEP^level; the levels
@@ -844,7 +854,7 @@ end
 # in the G sector, one step up otherwise, and a record of the level the window was taken at.
 function tune!(move::OpenClose, s::System)
     window_full(move.stats) || return nothing
-    too_heavy = move.window_open > G_TARGET * move.stats.window_attempted
+    too_heavy = move.window_open > G_TARGET * move.stats.counts[WINDOW_ATTEMPTED]
     window_rate!(move.stats)
     move.window_open = 0
     move.visits[move.level + SECTOR_LEVELS + 1] += 1
@@ -941,7 +951,7 @@ sector_constant(move::OpenClose, s::System) = exp(log_sector_constant(move, s, l
 Pair action of the proposed links of `window` (columns 1..m+1) on the chain from `p0`, slice
 `j0`, left in layer 1 of the trial buffer for `commit_pairs!`.
 """
-function window_pair_action(s::System, window::Matrix{Float64}, p0::Int, j0::Int, m::Int)
+function window_pair_action(s::System, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     centre = view(window, :, 1)
     mark_near!(s, centre, m, window)
@@ -998,7 +1008,7 @@ end
 
 # The open worm owns its largest gap m̄, which also enters C; g ≤ m̄ holds by construction.
 function close_worm!(move::OpenClose, s::System)
-    p, j, g, mbar = s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit
+    p, j, g, mbar = worm_state(s)
     w = s.work
     ends = gather_chain!(w.old_a, s, p, j, g)   # columns 1 and g+1: head and tail
     new = propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, g + 1), g)
@@ -1045,14 +1055,14 @@ tail_density(V::HarmonicTrap, s::System) = GaussianTail(min(cloud_size(V, s.λ, 
 """Draw a tail position `x` from the density `q` on the box of side `L`."""
 function draw_tail!(rng::AbstractRNG, x::AbstractVector{Float64}, ::UniformTail, L::Float64)
     for d in eachindex(x)
-        x[d] = wrap(L * (rand(rng) - 0.5), L)
+        x[d] = wrap(L * (uniform(rng) - 0.5), L)
     end
     return x
 end
 
 function draw_tail!(rng::AbstractRNG, x::AbstractVector{Float64}, q::GaussianTail, L::Float64)
     for d in eachindex(x)
-        x[d] = wrap(q.σ * randn(rng), L)
+        x[d] = wrap(q.σ * normal(rng), L)
     end
     return x
 end
@@ -1084,7 +1094,7 @@ log_insert_weight(s::System, move::OpenClose, mbar::Int, μ::Float64, n::Int, q:
 Pair action of the `m` links of a new worldline, columns 1..m+1 of `window` from slice `j0`
 on, against the present particles, left in layer 1 of the trial buffer for `commit_pairs!`.
 """
-function new_worldline_pair_action(s::System, window::Matrix{Float64}, j0::Int, m::Int)
+function new_worldline_pair_action(s::System, window::AbstractMatrix{Float64}, j0::Int, m::Int)
     interacting(s.interaction) || return 0.0
     mark_near!(s, view(window, :, 1), m, window)
     total = 0.0
@@ -1128,7 +1138,7 @@ end
 # evaluated at its tail x,
 #     A = min(1, q(x) e^{τ ΣV_removed - Σu_removed} / (e^{βμ} C(N + 1) M m̄)).
 function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
-    p, j, g, mbar = s.worm.head, s.worm.slice, s.worm.gap, s.worm.limit
+    p, j, g, mbar = worm_state(s)
     s.next[p] == p || return false   # the open worldline spans other particles
     links = s.M - g
     jt = mod1(j + g, s.M)
@@ -1174,7 +1184,7 @@ a particle of its own, this changes N inside exchange cycles too.
 struct AdvanceRecede <: AbstractMove
     slices::Int
     weight::Float64
-    stats::MoveStats
+    stats::MoveStats{Vector{Int}}
 end
 
 function AdvanceRecede(slices::Integer; weight::Real = 1.0)
@@ -1190,7 +1200,7 @@ attempt!(move::AdvanceRecede, s::System) = attempt!(move, s, s.ensemble)
 
 function attempt!(move::AdvanceRecede, s::System, ::Canonical)
     rng = s.rng
-    K = min(move.slices, s.worm.limit - 1)
+    K = min(move.slices, worm_state(s).limit - 1)
     K >= 1 || return false   # a worm of one link can neither grow nor shrink
     at_head, advance = rand(rng, Bool), rand(rng, Bool)
     return step_worm!(s, at_head, advance, rand(rng, 1:K))
@@ -1200,7 +1210,7 @@ end
 # 1/(K + 1), which K depends on through m̄ only (docs/derivations.md §12.10).
 function attempt!(move::AdvanceRecede, s::System, ensemble::GrandCanonical)
     rng = s.rng
-    K = min(move.slices, s.worm.limit - 1)
+    K = min(move.slices, worm_state(s).limit - 1)
     at_head, advance = rand(rng, Bool), rand(rng, Bool)
     k = rand(rng, 1:(K + 1))
     k <= K && return step_worm!(s, at_head, advance, k)
@@ -1221,7 +1231,7 @@ adds or removes at the head (`at_head`) or at the tail of the open worm: the bea
 head, or the tail itself. The bead before it is chain position σ - 1 of `a`.
 """
 function worldline_start(s::System, at_head::Bool)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    p, j, g = worm_state(s)
     a, j′ = at_head ? (p, j) : chain_bead(s, p, j + g - 1)
     return a, j′ + 1
 end
@@ -1254,7 +1264,7 @@ function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     accepted = metropolis(s.rng, logratio)
     if accepted
         q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
-        at_head && set_worm!(s, q, σ - 1, s.worm.gap)
+        at_head && set_worm!(s, q, σ - 1, worm_gap(s))
         p0, j0′ = chain_bead(s, a, j0)
         # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
         commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
@@ -1270,12 +1280,12 @@ end
 # worldline of its own leaves through Remove instead (OpenClose).
 #     A = min(1, e^{-βμ} n/(n - 1) · e^{τ ΣV_removed - Σu_removed})
 function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
-    p = s.worm.head
+    p = worm_state(s).head
     s.next[p] == p && return false
     n = nparticles(s)
     if at_head
         # the new head is M links before the old one, on the same slice of the predecessor
-        a, σ = predecessor(s, p), s.worm.slice + 1
+        a, σ = predecessor(s, p), worm_state(s).slice + 1
     else
         a, σ = worldline_start(s, false)
     end
@@ -1285,14 +1295,14 @@ function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     accepted = metropolis(s.rng, logratio)
     if accepted
         excise_worldline!(s, a, σ)
-        at_head && clear_links!(s, s.worm.head, s.worm.slice, 1)   # the link out of the new head
+        at_head && clear_links!(s, worm_state(s).head, worm_state(s).slice, 1)   # the link out of the new head
     end
     finish_force_proposal!(s, accepted)
     return accepted
 end
 
 function advance_worm!(s::System, k::Int)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    p, j, g = worm_state(s)
     k < g || return false
     w = s.work
     walk = view(w.bridge_a, :, 1:(k + 1))
@@ -1314,8 +1324,8 @@ function advance_worm!(s::System, k::Int)
 end
 
 function recede_worm!(s::System, k::Int)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
-    g + k <= s.worm.limit || return false
+    p, j, g = worm_state(s)
+    g + k <= worm_state(s).limit || return false
     # new head: k beads back along the chain, on the predecessor of p past slice 1
     p′, j′ = j > k ? (p, j - k) : (predecessor(s, p), j - k + s.M)
     logratio = s.τ * cached_potential(s, p′, j′, 2:(k + 1)) - cached_window_action(s, p′, j′, k) +
@@ -1332,7 +1342,7 @@ end
 # The tail grows backwards in imaginary time: the k absent beads before it are filled by a
 # free walk that starts at the tail, and the head stays where it is.
 function advance_tail!(s::System, k::Int)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    p, j, g = worm_state(s)
     k < g || return false
     w = s.work
     walk = view(w.old_a, :, 1:(k + 1))
@@ -1359,8 +1369,8 @@ function advance_tail!(s::System, k::Int)
 end
 
 function recede_tail!(s::System, k::Int)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
-    g + k <= s.worm.limit || return false
+    p, j, g = worm_state(s)
+    g + k <= worm_state(s).limit || return false
     pt, jt = chain_bead(s, p, j + g)   # the tail and the k - 1 beads after it leave
     logratio = s.τ * cached_potential(s, pt, jt, 1:k) - cached_window_action(s, pt, jt, k) +
         force_change_removed(s, pt, jt, 1:k)
@@ -1386,7 +1396,7 @@ in the new configuration. Acts in the G sector only; needs N ≥ 2. Not tuned.
 struct Swap <: AbstractMove
     slices::Int
     weight::Float64
-    stats::MoveStats
+    stats::MoveStats{Vector{Int}}
 end
 
 function Swap(slices::Integer; weight::Real = 1.0)
@@ -1402,7 +1412,7 @@ function attempt!(move::Swap, s::System)
     nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 1, s.M - 1)
-    p, j, g = s.worm.head, s.worm.slice, s.worm.gap
+    p, j, g = worm_state(s)
     jm, t = j + m, m * s.τ
     xh = view(s.r, :, j, p)
 
@@ -1411,7 +1421,7 @@ function attempt!(move::Swap, s::System)
         w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
     end
     maxw, total = normalise_weights!(w.logweights, nparticles(s))
-    u = rand(rng) * total
+    u = uniform(rng) * total
     d = 0
     acc = 0.0
     for k in 1:nparticles(s)

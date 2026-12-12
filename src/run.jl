@@ -80,7 +80,7 @@ end
 
 function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observables::Tuple, every::Int, tune::Bool)
     for step in 1:steps
-        select_and_step!(moves, cumulative, rand(s.rng), s, tune)
+        select_and_step!(moves, cumulative, uniform(s.choices), s, tune)
         step % every == 0 && observe_all!(observables, s, sector(s))
     end
     return nothing
@@ -234,7 +234,7 @@ function to_sector!(s::System, moves::Tuple, target::Sector.T; max_steps::Intege
     any(m -> m isa OpenClose, moves) || throw(ArgumentError("only OpenClose changes the sector, and the moves hold none"))
     check_tuned_all(moves)
     for _ in 1:Int(max_steps)
-        select_and_step!(moves, cumulative, rand(s.rng), s, false)
+        select_and_step!(moves, cumulative, uniform(s.choices), s, false)
         sector(s) == target && return nothing
     end
     error("the sector $target was not reached within $max_steps moves")

@@ -30,7 +30,7 @@ end
     @test displace isa Displace && reshape isa Reshape && permute isa Permute
     @test move_size(displace) ≈ sqrt(2 * 0.5 * 2.0)
     @test move_size(reshape) == 4 && move_size(permute) == 4
-    @test map(typeof, worm_moves(s)) == (Displace, Reshape, OpenClose, AdvanceRecede, Swap)
+    @test worm_moves(s) isa Tuple{Displace, Reshape, OpenClose, AdvanceRecede, Swap}
     # max(1, M/2) attempts of each window move per displacement: M = 16, 10 and 3
     for (M, ratio) in ((16, 8.0), (10, 5.0), (3, 1.5))
         t = System(HarmonicTrap(1.0); N = 3, M, β = 2.0, L = 20.0, seed = 1)

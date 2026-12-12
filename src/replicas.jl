@@ -57,10 +57,11 @@ end
 
 # The system `s` with the generator of `seed`, sharing nothing mutable with it.
 function reseeded(s::System, seed::Int128)
+    rng = Xoshiro(seed)
     return System(
-        s.dim, duplicate(s.count), s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
-        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.worm),
-        seed, Xoshiro(seed), duplicate(s.work), duplicate(s.force_cache),
+        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.state),
+        seed_words(seed), rng, rng, duplicate(s.work), duplicate(s.force_cache),
     )
 end
 
@@ -84,10 +85,12 @@ end
 
 pool!(::AbstractArray, ::AbstractArray) = nothing
 pool!(::OpenClose, ::OpenClose) = nothing
-@generated function pool!(dest::T, src::T) where {T}
-    isbitstype(T) && return :dest
+@generated function pool!(dest::T1, src::T2) where {T1, T2}
+    T1.name === T2.name && fieldcount(T1) == fieldcount(T2) ||
+        return :(throw(ArgumentError("cannot pool $(typeof(dest)) with $(typeof(src))")))
+    isbitstype(T1) && return :dest
     return quote
-        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T))...)
+        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T1))...)
         return dest
     end
 end
@@ -184,6 +187,11 @@ the method for a system throws on.
 function thermalise!(r::Replicas; steps::Integer, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     check_thermalise(first(r.systems), first(r.moves))
+    thermalise_replicas!(r, Int(steps), executor)
+    return nothing
+end
+
+function thermalise_replicas!(r::Replicas, steps::Int, executor::AbstractExecutor)
     foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
     return nothing
 end
@@ -204,8 +212,13 @@ throws on. Returns `nothing`.
 function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
+    check_measure(first(r.systems), first(r.moves), values(fresh(observables, first(r.moves))))
+    measure_replicas!(r, observables, Int(steps), Int(every), executor)
+    return nothing
+end
+
+function measure_replicas!(r::Replicas, observables::Union{Tuple, NamedTuple}, steps::Int, every::Int, executor::AbstractExecutor)
     first_part = fresh(observables, first(r.moves))
-    check_measure(first(r.systems), first(r.moves), values(first_part))
     parts = Vector{typeof(first_part)}(undef, length(r))
     parts[1] = first_part
     foreach_replica(i -> i > 1 && (parts[i] = fresh(observables, r.moves[i])), executor, length(r))

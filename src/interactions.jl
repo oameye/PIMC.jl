@@ -446,15 +446,18 @@ kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare_interaction
 once to share the table between systems with the same τ and λ; preparing it again checks
 that they match.
 """
-struct ContactPropagator <: AbstractInteraction
+struct ContactPropagator{M <: AbstractMatrix{Float64}} <: AbstractInteraction
     grid::PairTableGrid
-    R::Matrix{Float64}      # T/ρ₀ at |r - r′| = r + r′
-    dRdσ::Matrix{Float64}   # ∂R/∂σ at fixed r, r′
+    R::M      # T/ρ₀ at |r - r′| = r + r′
+    dRdσ::M   # ∂R/∂σ at fixed r, r′
+    function ContactPropagator(grid::PairTableGrid, R::M, dRdσ::M) where {M <: AbstractMatrix{Float64}}
+        return new{M}(grid, R, dRdσ)
+    end
     function ContactPropagator(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64, R::Matrix{Float64}, dRdσ::Matrix{Float64})
         n = size(R, 1)
         n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
-        return new(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ)
+        return new{Matrix{Float64}}(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ)
     end
 end
 
@@ -584,7 +587,7 @@ core_radius(U::ContactPropagator) = U.grid.a
 end
 
 # Bilinear interpolation of `table` in a cell from `table_cell`.
-@inline function interpolate_table(table::Matrix{Float64}, (i, j, fx, fy)::Tuple{Int, Int, Float64, Float64})
+@inline function interpolate_table(table::AbstractMatrix{Float64}, (i, j, fx, fy)::Tuple{Int, Int, Float64, Float64})
     checkbounds(table, i, j)
     checkbounds(table, i + 1, j + 1)
     # bounds: the two corners checked above span the cell
