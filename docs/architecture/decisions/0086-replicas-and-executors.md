@@ -85,6 +85,17 @@ travel with the accumulator, so the error between replicas survives pooling acro
 merges, which `DistributedEx` and the cluster merge of #144 need. It is defined for the scalar
 estimate of an observable; the points of a histogram have the error of their pooled clusters.
 
+**Measured.** On a cascadelake node with 8 threads (`julia -t 8`), steps per second per replica
+with 8 replicas on `ThreadedEx` against one `System`: 1444 against 1597 ksteps/s on
+`pair_N2_M10` (0.904) and 1004 against 1098 on `worm_N4_M16` (0.914). Replicas built on the
+main thread, one after the other, ran at 0.61 and 0.85: the small buffers of neighbouring
+replicas shared cache lines, the pitfall of ADR 0060. `Replicas` therefore builds each replica,
+and `measure!` each replica's observables, inside the task that runs it. The pooled energy of
+128 replicas of two trapped bosons agrees with the exact finite-M value, and the error from the
+spread of the replica means is 0.88 of the blocked error on average over 10 seeds (0.75 to
+1.0 for 48 replicas, 0.82 to 0.93 for 128): the blocked error is the largest over several
+levels and runs about 12 % high.
+
 ## Not adopted
 
 - **`Chains` as the CPU driver.** See the numbers above; it also fixes one layout of the memory of a replica that
