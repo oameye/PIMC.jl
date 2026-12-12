@@ -25,6 +25,9 @@ struct Workspace
     npartners::Vector{Int}        # N: the length of each column of partners
     pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
     pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
+    pair_rr::Vector{Float64}      # max(N, M): squared separations across partners or slices
+    pair_rr_next::Vector{Float64} # N: squared separations on the next slice in pair_sum_trial!
+    pair_sep::NTuple{3, Vector{Float64}} # three max(N, M) vectors: minimum-image components for dim ≤ 3
     bead_terms::Array{Float64, 3} # N × (M + 1) × 2, or empty: bead term of each window bead against the beads of its slice (see bead_terms!)
     gradient::Vector{Float64}     # dim: ∇V at one bead
     slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
@@ -68,6 +71,7 @@ Workspace(dim::Int, M::Int, N::Int, cached::Bool, beaded::Bool, coupled::Bool) =
     zeros(N), fill(false, N), zeros(Int, N), zeros(M + 1), zeros(M), zeros(dim, M, N), zeros(M, N), collect(1:N), Ref(N),
     cached ? zeros(Int, N, N) : zeros(Int, 0, 0), zeros(Int, N),
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
+    zeros(max(N, M)), zeros(N), (zeros(max(N, M)), zeros(max(N, M)), zeros(max(N, M))),
     beaded ? zeros(N, M + 1, 2) : zeros(0, 0, 0),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
     zeros(dim, coupled ? N : 0), fill(true, coupled ? N : 0), zeros(dim, coupled ? N : 0),
