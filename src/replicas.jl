@@ -84,15 +84,12 @@ end
 
 pool!(::AbstractArray, ::AbstractArray) = nothing
 pool!(::OpenClose, ::OpenClose) = nothing
-pool_fields!(dest, src, ::Val{0}) = nothing
-function pool_fields!(dest, src, ::Val{i}) where {i}
-    pool_fields!(dest, src, Val(i - 1))
-    pool!(getfield(dest, i), getfield(src, i))
-    return nothing
-end
-function pool!(dest::T, src::T) where {T}
-    isbitstype(T) || pool_fields!(dest, src, Val(fieldcount(T)))
-    return dest
+@generated function pool!(dest::T, src::T) where {T}
+    isbitstype(T) && return :dest
+    return quote
+        $((:(pool!(getfield(dest, $i), getfield(src, $i))) for i in 1:fieldcount(T))...)
+        return dest
+    end
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -129,10 +126,13 @@ function foreach_replica(f::F, ::SerialEx, count::Int) where {F}
 end
 
 function foreach_replica(f::F, ::ThreadedEx, count::Int) where {F}
-    # tasks migrate between threads, so nothing here is indexed by the thread
-    @sync for r in 1:count
-        Threads.@spawn f(r)
+    # Tasks migrate between threads, so nothing here is indexed by the thread. All tasks are
+    # waited for before a failure is rethrown, so none outlives the call.
+    tasks = Task[Threads.@spawn(f(r)) for r in 1:count]
+    for task in tasks
+        wait(task; throw = false)
     end
+    foreach(fetch, tasks)
     return nothing
 end
 
