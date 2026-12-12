@@ -2,7 +2,8 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 
 # The move timed and the workload it is timed on, one per code path: every move on a
 # harmonic pair interaction (unpruned, all pairs), on a pruned contact table in two
-# dimensions and on the squared Aziz table in three; the worm moves in the grand-canonical
+# dimensions and on the squared Aziz table in three, the primitive Aziz action of bulk helium in
+# three (bead terms: the pair sum of a window, of a whole worldline and of an insertion); the worm moves in the grand-canonical
 # ensemble in a trap with an interaction (Gaussian insertion tail, pair action of a new
 # worldline); Displace and Reshape under the Takahashi-Imada action (potential gradient at
 # every bead) and, with a pair potential, the squared total force of every slice (Displace
@@ -16,6 +17,7 @@ const MOVE_CASES = (
     (OpenClose, :worm_contact_N4_M12), (AdvanceRecede, :worm_contact_N4_M12), (Swap, :worm_contact_N4_M12),
     (Displace, :helium_N4_M20), (Reshape, :helium_N4_M20), (Permute, :helium_N4_M20),
     (OpenClose, :helium_N4_M20), (AdvanceRecede, :helium_N4_M20), (Swap, :helium_N4_M20),
+    (Displace, :helium_primitive_N64_M50), (Reshape, :helium_primitive_N64_M50), (OpenClose, :helium_primitive_N64_M50),
     (OpenClose, :grand_canonical_N2_M10), (AdvanceRecede, :grand_canonical_N2_M10), (Swap, :grand_canonical_N2_M10),
     (Displace, :takahashi_lattice_N16_M25), (Reshape, :takahashi_lattice_N16_M25),
     (Displace, :takahashi_pair_N3_M8), (Reshape, :takahashi_pair_N3_M8), (OpenClose, :takahashi_grand_canonical_pair_N2_M8),

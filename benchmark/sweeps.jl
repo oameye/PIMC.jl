@@ -4,10 +4,11 @@ using BenchmarkTools: BenchmarkGroup, @benchmarkable
 # interaction over all pairs, a contact gas at its largest hard core, hard spheres on a
 # squared table, hard rods, the inverse-square interaction in one dimension (one Bessel
 # function per link) and in three (a partial-wave sum per link), the Takahashi-Imada
-# virial and Hessian in a trap, and a box small enough that every link has periodic images.
+# virial and Hessian in a trap, a box small enough that every link has periodic images, and
+# bulk helium in the primitive approximation (bead terms, N = 64 over all pairs).
 const SWEEP_WORKLOADS = (
     :pair_N2_M10, :hardcore_N16_M20, :hard_spheres_N8_M12, :hard_rods_N4_M16, :calogero_N4_M16,
-    :inverse_square_N3_M8, :takahashi_trap_N2_M8, :images_N3_M4,
+    :inverse_square_N3_M8, :takahashi_trap_N2_M8, :images_N3_M4, :helium_primitive_N64_M50,
 )
 
 # Sweeps / Moves and observables / <workload>: 1000 steps of the full move set with its
