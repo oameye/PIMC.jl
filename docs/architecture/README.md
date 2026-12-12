@@ -27,6 +27,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `observables.jl` | estimators, distribution covariance, and the check that an observable fits a system |
 | `run.jl` | the driver: move selection, observation schedule, argument validation |
 | `replicas.jl` | independent replicas of one setup, their derived streams, the executors that run them and the pooling of their observables ([0086](decisions/0086-replicas-and-executors.md)) |
+| `chains.jl` | many chains of one setup stored side by side, each a `System` of views, and their loop on CPU threads ([0084](decisions/0084-chains-side-by-side.md)) |
 
 ```
 potentials ─────────────────────┬────────────────────────┐
@@ -34,7 +35,7 @@ geometry ──┬──► interactions ───┼─┬───────
            │                    │ ├──► inverse_square ───┤
            │                    │ ├──► pair_potentials ──┤
            │                    └─┴──► actions ──────────┤
-           └─────────────────────────────────────────────┼──► system ──► pruning ──┬──► moves ─────────┬──► run
+           └─────────────────────────────────────────────┼──► system ──► pruning ──┬──► moves ─────────┬──► run ──► chains
                                                                                    └──► observables ◄──┤
 accumulator ───────────────────────────────────────────────────────────────────────────────────────────┘ (observables only)
 ```
@@ -46,7 +47,9 @@ image of geometry; `actions.jl` checks a potential and an interaction against an
 `system.jl` uses geometry, potentials, interactions and actions; `observables.jl` also uses the accumulator and the pruning queries. Moves
 and measurements read the configuration and use none of each other's names; only
 `system.jl` writes the configuration, and the driver `run.jl` is the only file that knows
-both. `replicas.jl` uses the driver and the accumulators and nothing uses it.
+both. `replicas.jl` uses the driver and the accumulators and nothing uses it. `chains.jl` builds systems, moves and observables of views and calls the driver on
+them; the package extension `PIMCKernelAbstractionsExt` adds the loop over chains on a device
+and nothing else.
 
 ## State ownership
 

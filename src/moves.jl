@@ -307,7 +307,7 @@ column i of `new` and is present: a bead that moves (Reshape, Swap) or one that 
 (closing or advancing a worm). The window is shorter than M, so every slice is met once.
 Zero unless the forces are coupled (`coupled_forces`).
 """
-function force_change_placed(s::System, new::Matrix{Float64}, p0::Int, j0::Int, cols::UnitRange{Int})
+function force_change_placed(s::System, new::AbstractMatrix{Float64}, p0::Int, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
     Δ = 0.0
@@ -325,7 +325,7 @@ The same change for two chains, from particles `n1` and `n2`, whose beads on the
 take the columns of `newA` and `newB` (Permute).
 """
 function force_change_placed(
-        s::System, newA::Matrix{Float64}, n1::Int, newB::Matrix{Float64}, n2::Int, j0::Int, cols::UnitRange{Int},
+        s::System, newA::AbstractMatrix{Float64}, n1::Int, newB::AbstractMatrix{Float64}, n2::Int, j0::Int, cols::UnitRange{Int},
     )
     coupled_forces(s) || return 0.0
     checkbounds(newA, 1:s.dim, cols)
@@ -363,7 +363,7 @@ The same change when column i, i ∈ `cols`, of `new` is the bead of a new parti
 slice mod1(j0 + i - 1, M) (inserting a worldline, advancing by a whole worldline). Every
 slice is met once, as the columns span at most M slices.
 """
-function force_change_inserted(s::System, new::Matrix{Float64}, j0::Int, cols::UnitRange{Int})
+function force_change_inserted(s::System, new::AbstractMatrix{Float64}, j0::Int, cols::UnitRange{Int})
     coupled_forces(s) || return 0.0
     checkbounds(new, 1:s.dim, cols)
     p = nparticles(s) + 1   # move_bead! checks that the system has a label for it

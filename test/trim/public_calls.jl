@@ -14,6 +14,7 @@ using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, 
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
     pair_potential, core_radius
+using PIMC: Chains, ChainFirst, ChainLast, PhiloxStream, philox4x32, chain, nchains, uniform, normal
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 include(joinpath(@__DIR__, "pairwise_cover.jl"))
@@ -89,6 +90,19 @@ end
 let (s, moves, observables) = pair_N2_M10(; seed = 1)
     measure!(Replicas(s, moves; count = 2), NamedTuple{(:E, :C)}((observables[1], observables[4])); steps = 100)
 end
+
+# A batch of chains on the CPU threads, in both layouts, with shared choices and with
+# choices of its own, and the counter-based streams of its chains.
+for layout in (ChainLast(), ChainFirst()), shared_choices in (true, false)
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 3, M = 8, β = 1.0, L = 16.0, seed = 6, initial_extent = 2.0)
+    b = Chains(s, (Displace(1.0), Reshape(4), Permute(4)), (ThermodynamicEnergy(s),); count = 3, layout, shared_choices)
+    thermalise!(b; steps = 500)
+    measure!(b; steps = 500, every = 5)
+    estimate(b, 1), nchains(b), check_invariants(chain(b, 2))
+end
+stream = PhiloxStream(1, 2, Ref(UInt64(0)))
+uniform(stream), normal(stream), rand(stream, UInt64), rand(stream, Bool), rand(stream, 1:5)
+philox4x32((0x00000001, 0x00000002, 0x00000003, 0x00000004), (0x00000005, 0x00000006))
 
 # The observables of `builders` that the system accepts with the moves.
 function accepted(builders, s)

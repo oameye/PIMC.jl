@@ -1,8 +1,9 @@
-# The counter-based streams of chains that run side by side (ADR 0084): the known-answer
-# vectors of Random123, resumption from a stored counter, the moments of the draws, and the
-# standard-library generators drawing as they did before `uniform` and `normal`.
+# Chains side by side (docs/derivations.md §21, ADR 0084): the counter-based streams, a chain
+# of a batch as a System, independence of the storage layout, resumption, and the energy of a
+# batch against the exact finite-M value with shared and with own choices.
 using PIMC, Test, Random
-using PIMC: PhiloxStream, philox4x32, uniform, normal
+using PIMC: Chains, ChainFirst, ChainLast, PhiloxStream, chain, check_invariants, nchains, philox4x32, uniform, normal
+include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Philox4x32-10 known-answer vectors of Random123" begin
     z = 0x00000000
@@ -41,4 +42,78 @@ end
     a, b = Xoshiro(3), Xoshiro(3)
     @test [uniform(a) for _ in 1:10] == [rand(b) for _ in 1:10]
     @test [normal(a) for _ in 1:10] == [randn(b) for _ in 1:10]
+end
+
+pair_system(seed) = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
+
+@testset "a chain of a batch is a System" begin
+    s = pair_system(5)
+    b = Chains(s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s),); count = 6)
+    @test nchains(b) == 6
+    thermalise!(b; steps = 3_000)
+    measure!(b; steps = 3_000)
+    @test all(c -> check_invariants(chain(b, c)), 1:nchains(b))
+    # the chains are different chains
+    @test positions(chain(b, 1)) != positions(chain(b, 2))
+end
+
+@testset "the storage layout does not change the chains" begin
+    s = pair_system(6)
+    moves = (Displace(1.0), Reshape(5), Permute(5))
+    last = Chains(s, moves, (ThermodynamicEnergy(s),); count = 5, layout = ChainLast())
+    first = Chains(s, moves, (ThermodynamicEnergy(s),); count = 5, layout = ChainFirst())
+    for b in (last, first)
+        thermalise!(b; steps = 2_000)
+        measure!(b; steps = 2_000)
+    end
+    @test all(c -> positions(chain(last, c)) == positions(chain(first, c)), 1:5)
+    @test estimate(last, 1) == estimate(first, 1)
+end
+
+@testset "measuring in two calls is one call" begin
+    s = pair_system(8)
+    build() = Chains(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s),); count = 3)
+    one, two = build(), build()
+    thermalise!(one; steps = 1_000)
+    thermalise!(two; steps = 400)
+    thermalise!(two; steps = 600)
+    measure!(one; steps = 2_000)
+    measure!(two; steps = 1_200)
+    measure!(two; steps = 800)
+    @test all(c -> positions(chain(one, c)) == positions(chain(two, c)), 1:3)
+    @test estimate(one, 1) == estimate(two, 1)
+end
+
+@testset "energy of a batch, $(shared ? "shared" : "own") choices" for (shared, seed) in ((true, 21), (false, 22))
+    s = pair_system(seed)
+    b = Chains(s, (Displace(1.0), Reshape(5)), (ThermodynamicEnergy(s),); count = 32, shared_choices = shared)
+    thermalise!(b; steps = 10_000)
+    measure!(b; steps = 40_000)
+    exact = exact_energy_2(1.0, 10, 2; κ = 2.0, bosons = false)
+    e = estimate(b, 1)
+    @info "Chains, shared choices = $shared" exact e
+    @test agrees(e, exact)
+    @test abs(e.mean - exact) < 4 * e.spread_error
+end
+
+# Permute dominates: its shared start (n₁, j₀) with the partner drawn by each chain
+@testset "energy of three bosons, Permute with shared choices" begin
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 12, β = 1.0, L = 16.0, seed = 23, initial_extent = 2.0)
+    b = Chains(s, (Displace(1.0), Reshape(4), Permute(4; weight = 10)), (ThermodynamicEnergy(s),); count = 32)
+    thermalise!(b; steps = 10_000)
+    measure!(b; steps = 40_000)
+    exact = exact_3bosons(1.0, 12, 2; κ = 1.0)[1]
+    e = estimate(b, 1)
+    @info "Chains, three bosons" exact e
+    @test agrees(e, exact)
+    @test abs(e.mean - exact) < 4 * e.spread_error
+end
+
+@testset "what a batch holds" begin
+    s = pair_system(9)
+    @test_throws ArgumentError Chains(s, (Displace(1.0),), (ThermodynamicEnergy(s),); count = 0)
+    @test_throws ArgumentError Chains(s, (Displace(1.0), OpenClose(4)), (ThermodynamicEnergy(s),); count = 2)
+    @test_throws ArgumentError Chains(s, (Displace(1.0),), (PairDistance(s),); count = 2)
+    g = System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 16.0, ensemble = GrandCanonical(0.0; capacity = 3), seed = 1)
+    @test_throws ArgumentError Chains(g, (Displace(1.0),), (); count = 2)
 end

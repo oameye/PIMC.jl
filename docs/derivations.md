@@ -7,7 +7,7 @@ estimators (§12), the grand-canonical worm and the compressibility (§12.8), th
 per particle in the grand-canonical ensemble (§12.9), the whole worldlines that the worm gains
 and loses inside exchange cycles (§12.10), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
-fourth-order action (§17). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
+fourth-order action (§17) and the chains that run side by side (§21). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
@@ -2963,3 +2963,67 @@ disks and spheres; the box checks; dense hard-sphere starts),
 pair and hard rods, each move dominating) and `test/scenarios/pair_potential_pair_3d.jl` (two
 hard spheres in a three-dimensional trap), against the exact finite-M transfer matrix of the
 relative coordinate with the same table.
+
+## 21. Chains side by side (`Chains`)
+
+A `Chains` batch runs R chains of one setup at once, on CPU threads or one GPU work-item per
+chain, and each chain is a `System` whose arrays are views into the batch (ADR 0084). Two
+things differ from a system of its own: where the random numbers come from, and that the
+chains share the draws that do not depend on the configuration. Neither changes what a
+chain samples.
+
+**Streams.** Every draw of chain c takes one block of Philox4x32-10 (Salmon et al., SC11),
+the bijection n ↦ philox((n, c), k) of a 128-bit counter under a 64-bit key k derived from
+the seed: the 64-bit block number n is the chain's draw count, the 64-bit stream label is c,
+and the shared stream of the choices has the label 0. A uniform is the top 52 bits of the
+first 64 output bits as the mantissa of a number in [1, 2), minus one, which is exact; a
+normal deviate is the Box–Muller transform of the two halves of one block,
+√(-2 ln u) cos(2πv) with u ∈ (0, 1] and v ∈ [0, 1). The counter of a
+chain only increases and is stored with the chain, so no (key, counter, label) is used
+twice and a chain stopped at counter n continues exactly as if it had not stopped. Integers
+and uniforms are the same bits on every device; normal deviates pass through ln, √ and
+cos(π·), which a GPU evaluates with its own library, so two devices can differ in their last
+bits (see the validation below).
+
+**Shared choices.** At every step all chains read the same values from the shared stream S
+for the choices that do not depend on the configuration: the move i (probability wᵢ/Σw,
+§2), and the indices of its proposal: the particle whose cycle `Displace` moves (§4), the
+window (p₀, j₀, m) of `Reshape` (§5) and the start (n₁, j₀) of `Permute` (§6). Each chain
+draws the rest (displacements, bridges, n₂, the Metropolis uniform) from its own stream.
+
+1. *Each chain is stationary given the shared draws.* Fix the shared values c_t of step t.
+   The kernel K_{c_t} of a chain is then the kernel of move i_t with its indices fixed, and
+   it satisfies detailed balance with respect to π by itself: the reverse proposal has the
+   same indices, because `Displace` keeps the cycle of the chosen particle, `Reshape` the
+   permutation that defines its window, and `Permute` returns along the same (n₁, j₀); the
+   selection probabilities of the indices, which §4 to §6 cancel between the two
+   directions, are those of c_t in both. So π K_{c_t} = π for every c_t, and a chain started
+   in π stays in π whatever the shared sequence is. Averaged over S, the kernel of step t is
+   the mixture Σᵢ (wᵢ/Σw) Kᵢ of §2 with uniform indices, the kernel of a system of its own.
+2. *The chains are independent where it matters.* Given S the chains use disjoint streams,
+   so they are independent. In equilibrium E[f(X_t^a) | S] = π(f) for every chain a and
+   time t (point 1), so for chains a ≠ b
+
+       Cov(f(X_t^a), g(X_u^b)) = E[Cov(f, g | S)] + Cov(E[f | S], E[g | S]) = 0 + 0,
+
+   and the chain means are uncorrelated: the error from their spread is valid. Before
+   equilibrium E[f(X_t^a) | S] depends on S, so all chains relax along the same sequence of
+   moves and a bias left by too short a thermalisation is common to them; averaging over
+   chains does not remove it. The thermalisation of each chain must be long enough by
+   itself, as for a system of its own.
+3. *What the shared draws may depend on.* The value and the number of the draws from S must
+   not depend on the configuration of any chain, or point 1 fails (a choice correlated with
+   the state is a state-dependent proposal without its correction). They may depend on fixed
+   numbers: N, which is fixed in the canonical ensemble, M, and the move sizes, which are
+   frozen in `measure!`. The window length m of `Reshape` is drawn from 2..m̄ with the tuned
+   m̄ of each chain, one shared 64-bit value mapped to a range of its own per chain; the range
+   sampler takes a second value with probability below m̄/2⁶⁴, so the chains consume S in
+   step. The grand-canonical ensemble, where N varies, and the worm moves, whose choices
+   depend on the sector, draw everything from the chain's own stream.
+
+**Validated by** `test/moves/chains.jl`: the known-answer vectors of Random123 for
+Philox4x32-10; a chain of a batch keeps every invariant of `check_invariants`; a batch
+resumed from its counters reproduces an uninterrupted one bit for bit; and the energy of
+two trapped particles with a harmonic pair interaction from a batch with shared choices
+agrees with the exact finite-M value, as does the batch with choices of its own, and so does
+the energy of three trapped bosons with `Permute` dominating the shared schedule.
