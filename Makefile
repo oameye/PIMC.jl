@@ -65,7 +65,7 @@ benchmark: ## Run the benchmarks, save them under benchmark/results/ and compare
 
 format: ## Format sources, tests, benchmarks, workloads and examples with Runic
 	$(JULIA) --project=@runic -e 'using Pkg; Pkg.add(name="Runic", version="$(RUNIC_VERSION)")' >/dev/null
-	$(JULIA) --project=@runic -m Runic --inplace src/ test/ benchmark/ workloads/ examples/
+	$(JULIA) --project=@runic -m Runic --inplace src/ ext/ test/ benchmark/ workloads/ examples/
 
 deps: ## Instantiate the workspace (package, test, examples, benchmark)
 	$(JULIA) --project -e 'using Pkg; Pkg.instantiate()'

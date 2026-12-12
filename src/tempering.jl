@@ -24,6 +24,20 @@ function tempering_seed(systems::AbstractVector{<:System})
     return Int128((UInt128(1) << 126) | (UInt128(a >> 2) << 64) | UInt128(b))
 end
 
+# Deterministic 126-bit seed for one DEO pair `(pair_idx, pair_idx + 1)` on swap round
+# `round`, derived from the ladder's base seed so paired MPI ranks decide identically without
+# a central coordinator.
+function pair_swap_seed(base_seed::Int128, round::Int, pair_idx::Int)
+    bits = reinterpret(UInt128, base_seed)
+    lo = UInt64(bits & typemax(UInt64))
+    hi = UInt64(bits >> 64)
+    h = splitmix64(splitmix64(splitmix64(lo) ⊻ hi) ⊻ UInt64(round))
+    h = splitmix64(h ⊻ UInt64(pair_idx))
+    a = splitmix64(h)
+    b = splitmix64(a)
+    return Int128((UInt128(1) << 126) | (UInt128(a >> 2) << 64) | UInt128(b))
+end
+
 has_worm(::Tuple{}) = false
 has_worm(::Tuple{OpenClose, Vararg}) = true
 has_worm(moves::Tuple) = has_worm(Base.tail(moves))
@@ -259,6 +273,51 @@ function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
     return Δ
 end
 
+# Single-replica contribution ln[π_eval(X_cfg) / π_eval(X_eval)] to the swap log acceptance
+# ratio. Uses only the caches of `s_eval` and the raw configuration `(r, next, count, worm)` of
+# `s_cfg`, so two paired MPI ranks each compute their own half and sum `half_a + half_b`.
+function half_log_weight_difference(s_eval::System, m_eval::Tuple, s_cfg::System, m_cfg::Tuple)
+    Δ = s_eval.β * chemical_potential(s_eval.ensemble) * (nparticles(s_cfg) - nparticles(s_eval))
+
+    if has_worm(m_eval)
+        oc_eval = worm_move(m_eval)
+        mbar_eval = largest_gap(oc_eval, s_eval)
+        if worm_open(s_cfg)
+            s_cfg.worm.gap <= mbar_eval || return -Inf
+            Δ += log_sector_constant(oc_eval, s_eval, mbar_eval, nparticles(s_cfg))
+        end
+        if worm_open(s_eval)
+            Δ -= log_sector_constant(oc_eval, s_eval, mbar_eval, nparticles(s_eval))
+        end
+    elseif worm_open(s_eval) || worm_open(s_cfg)
+        return -Inf
+    end
+
+    same_hamiltonian(s_eval, s_cfg) && return Δ
+
+    if s_eval.τ != s_cfg.τ
+        Δ -= 0.5 * s_eval.dim * (present_links(s_cfg) - present_links(s_eval)) * log(s_eval.τ)
+        Δ += kinetic_log_weight(s_cfg, s_eval.τ) - kinetic_log_weight(s_eval, s_eval.τ)
+    end
+
+    if s_eval.τ != s_cfg.τ || s_eval.potential != s_cfg.potential
+        Δ += -s_eval.τ * cross_potential_sum(s_eval, s_cfg) + s_eval.τ * cached_potential_sum(s_eval)
+    end
+
+    if interacting(s_eval.interaction) && (s_eval.τ != s_cfg.τ || s_eval.interaction != s_cfg.interaction)
+        u = cross_pair_action_sum(s_eval, s_cfg)
+        u == -Inf && return -Inf
+        Δ += u - cached_pair_action_sum(s_eval)
+    end
+
+    if coupled_forces(s_eval)
+        Δ += -force_weight(s_eval) * cross_total_force_sum(s_eval, s_cfg) +
+            force_weight(s_eval) * cached_total_force_sum(s_eval)
+    end
+
+    return Δ
+end
+
 # ---------------------------------------------------------------------------------------------
 # Configuration exchange and cache refresh.
 
@@ -411,6 +470,8 @@ mutable struct Tempering{S <: System, M <: Tuple}
     const direction::Vector{Int8}
     trips::Int
     even::Bool
+    rounds::Int
+    const seed::Int128
     const rng::Xoshiro
 end
 
@@ -440,10 +501,11 @@ function Tempering(
 
     dir = fill(WALK_NONE, K)
     dir[1] = WALK_UP
+    base_seed = Int128(seed)
     return Tempering{S, M}(
         Vector{S}(systems), Vector{M}(moves),
         zeros(Int, K - 1), zeros(Int, K - 1),
-        dir, 0, true, Xoshiro(Int128(seed)),
+        dir, 0, true, 0, base_seed, Xoshiro(base_seed),
     )
 end
 
@@ -507,6 +569,7 @@ function swap_round!(t::Tempering)
         t.direction[1] = WALK_UP
     end
     t.even = !t.even
+    t.rounds += 1
     return nothing
 end
 
@@ -521,13 +584,43 @@ function sweep_from!(
     return nothing
 end
 
+function run_tempering_thermalise_local!(t::Tempering, steps::Int, swap_every::Int, executor::AbstractExecutor)
+    K = length(t)
+    cumulatives = [check_thermalise(t.systems[i], t.moves[i]) for i in 1:K]
+    for i in 1:K
+        resume_all!(t.moves[i])
+    end
+    done = 0
+    while done < steps
+        chunk = min(swap_every, steps - done)
+        foreach_replica(
+            i -> sweep!(t.systems[i], t.moves[i], cumulatives[i], chunk, (), typemax(Int), true),
+            executor, K,
+        )
+        done += chunk
+        chunk == swap_every && swap_round!(t)
+    end
+    for i in 1:K
+        settle_all!(t.moves[i])
+    end
+    return nothing
+end
+
+run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::SerialEx) =
+    run_tempering_thermalise_local!(t, steps, swap_every, executor)
+run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::ThreadedEx) =
+    run_tempering_thermalise_local!(t, steps, swap_every, executor)
+run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::AbstractExecutor) =
+    throw(missing_extension(executor))
+
 """
     thermalise!(t::Tempering; steps, swap_every = 100, executor = ThreadedEx())
 
 Apply `steps` local Monte Carlo moves per replica with move-size tuning, performing one
 deterministic even-odd swap round after every `swap_every` moves, and settle all move sizes
-at the end. Local exploration runs through `executor` ([`SerialEx`](@ref) or
-[`ThreadedEx`](@ref)); both give bit-identical results. Returns `nothing`.
+at the end. Local exploration runs through `executor` ([`SerialEx`](@ref),
+[`ThreadedEx`](@ref), or [`MPIEx`](@ref)); `SerialEx` and `ThreadedEx` give bit-identical
+results. Returns `nothing`.
 """
 function thermalise!(
         t::Tempering; steps::Integer, swap_every::Integer = 100,
@@ -535,28 +628,35 @@ function thermalise!(
     )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
+    return run_tempering_thermalise!(t, Int(steps), Int(swap_every), executor)
+end
+
+function run_tempering_measure_local!(
+        t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int,
+        executor::AbstractExecutor,
+    ) where {O <: Tuple}
     K = length(t)
-    cumulatives = [check_thermalise(t.systems[i], t.moves[i]) for i in 1:K]
-    for i in 1:K
-        resume_all!(t.moves[i])
-    end
+    cumulatives = [check_measure(t.systems[i], t.moves[i], obs[i]) for i in 1:K]
     done = 0
-    total = Int(steps)
-    period = Int(swap_every)
-    while done < total
-        chunk = min(period, total - done)
+    while done < steps
+        chunk = min(swap_every, steps - done)
+        offset = done
         foreach_replica(
-            i -> sweep!(t.systems[i], t.moves[i], cumulatives[i], chunk, (), typemax(Int), true),
+            i -> sweep_from!(t.systems[i], t.moves[i], cumulatives[i], offset, chunk, obs[i], every, false),
             executor, K,
         )
         done += chunk
-        chunk == period && swap_round!(t)
-    end
-    for i in 1:K
-        settle_all!(t.moves[i])
+        chunk == swap_every && swap_round!(t)
     end
     return nothing
 end
+
+run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::SerialEx) where {O <: Tuple} =
+    run_tempering_measure_local!(t, obs, steps, swap_every, every, executor)
+run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::ThreadedEx) where {O <: Tuple} =
+    run_tempering_measure_local!(t, obs, steps, swap_every, every, executor)
+run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::AbstractExecutor) where {O <: Tuple} =
+    throw(missing_extension(executor))
 
 function tempering_measure!(
         t::Tempering, obs::Vector{O}; steps::Integer, swap_every::Integer,
@@ -567,22 +667,7 @@ function tempering_measure!(
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
     K = length(t)
     length(obs) == K || throw(ArgumentError("need one observable tuple per replica: got $(length(obs)) for $K replicas"))
-    cumulatives = [check_measure(t.systems[i], t.moves[i], obs[i]) for i in 1:K]
-    done = 0
-    total = Int(steps)
-    period = Int(swap_every)
-    stride = Int(every)
-    while done < total
-        chunk = min(period, total - done)
-        offset = done
-        foreach_replica(
-            i -> sweep_from!(t.systems[i], t.moves[i], cumulatives[i], offset, chunk, obs[i], stride, false),
-            executor, K,
-        )
-        done += chunk
-        chunk == period && swap_round!(t)
-    end
-    return nothing
+    return run_tempering_measure!(t, obs, Int(steps), Int(swap_every), Int(every), executor)
 end
 
 """
@@ -592,8 +677,8 @@ Apply `steps` local Monte Carlo moves per replica with frozen move sizes, sampli
 `observables[i]` on replica `i` every `every` moves and performing one deterministic
 even-odd swap round after every `swap_every` moves. `observables` is a vector of `length(t)`
 tuples or named tuples, one per replica. Local exploration runs through `executor`
-([`SerialEx`](@ref) or [`ThreadedEx`](@ref)); both give bit-identical results. Returns
-`nothing`.
+([`SerialEx`](@ref), [`ThreadedEx`](@ref), or [`MPIEx`](@ref)); `SerialEx` and
+`ThreadedEx` give bit-identical results. Returns `nothing`.
 """
 function measure!(
         t::Tempering, observables::AbstractVector{O}; steps::Integer, swap_every::Integer = 100,
