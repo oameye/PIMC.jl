@@ -3066,3 +3066,94 @@ disks and spheres; the box checks; dense hard-sphere starts),
 pair and hard rods, each move dominating) and `test/scenarios/pair_potential_pair_3d.jl` (two
 hard spheres in a three-dimensional trap), against the exact finite-M transfer matrix of the
 relative coordinate with the same table.
+
+## 21. Non-reversible parallel tempering (`Tempering`)
+
+**Target and lifted state.** A tempering ladder of K >= 2 replicas samples the product
+distribution
+
+    π(X_1, ..., X_K) = Π_{i=1}^{K} π_i(X_i)
+
+where each replica i has its own inverse temperature β_i (with τ_i = β_i / M at fixed bead
+count M), external potential V_i, pair interaction U_i and chemical potential μ_i, on a common
+box L, dimension d, kinetic scale λ and stored particle capacity. Following Syed et al.
+(J. R. Stat. Soc. B 84, 321 (2022), arXiv:1905.02939), the deterministic even-odd (DEO)
+schedule lifts the state to (X, ε) with parity ε ∈ {Even, Odd} and stationary distribution
+
+    π̃(X, ε) = (1/2) π(X).
+
+**Global balance.** One tempering round applies three kernels in sequence:
+
+1. Local exploration L = L_1 ⊗ ... ⊗ L_K, where each L_i runs `swap_every` moves of replica i
+   with frozen move sizes (during `measure!`) and leaves π_i invariant, while leaving ε fixed.
+   Hence L preserves π̃.
+2. Communication C_ε = ⊗_{i ∈ I_ε} S_{i,i+1}, where I_Even = {1, 3, 5, ...} and
+   I_Odd = {2, 4, 6, ...} (with i ≤ K - 1). Because the pairs in I_ε are pairwise disjoint,
+   the swaps commute and each S_{i,i+1} satisfies detailed balance with respect to
+   π_i(X_i) π_{i+1}(X_{i+1}); hence C_ε satisfies detailed balance with respect to π and
+   preserves π̃.
+3. Deterministic parity flip F: (X, Even) ↦ (X, Odd), (X, Odd) ↦ (X, Even). Because
+   π̃(X, Even) = π̃(X, Odd), F preserves π̃.
+
+The composite kernel K = F ∘ C_ε ∘ L therefore satisfies global balance for π̃, and its
+marginal on X is π. Because C_Even and C_Odd do not commute, K is non-reversible: an accepted
+sequence of swaps carries a configuration ballistically across the ladder in O(K) rounds
+instead of the O(K²) diffusive scaling of reversible random-pair parallel tempering.
+
+**Exact swap acceptance ratio.** Proposing to exchange X_a and X_b between adjacent replicas a
+and b is symmetric, so the Metropolis acceptance probability is min(1, exp(Δ)) with
+
+    Δ = ln π_a(X_b) + ln π_b(X_a) - ln π_a(X_a) - ln π_b(X_b).
+
+Up to the particle-label factor 1/N! (which cancels because N_a! N_b! = N_b! N_a!), the log
+weight of a configuration X = (N, r, P, worm) with gap g (g = 0 in Sector.Z, 1 ≤ g ≤ m̄_k in
+Sector.G) and L_X = N M - g present links under replica k is (§1, §12.5, §12.8, §17)
+
+    ln π_k(X) = β_k μ_k N + 1_{g>0} ln C_k(N) - (d/2) L_X ln(4π λ τ_k)
+              + Σ_{present links} ln ρ̃_T(r_{p,j}, r_{s(p,j)}; τ_k)
+              - τ_k Σ_{present beads} W_k(r_{p,j})
+              + Σ_{present pairs, links} u_k(p, q, j)
+              - 1_{coupled} (τ_k³ λ / 12) Σ_{j=1}^{M} Σ_{p present} |F_{k,p,j}|².
+
+Here μ_k = 0 in the canonical ensemble, C_k(N) = w_k (4π λ m̄_k τ_k)^{-d/2} / (N M m̄_k) is the
+G-sector constant of replica k's `OpenClose` move, ρ̃_T is the image-summed torus propagator
+without its (4π λ τ_k)^{-d/2} normalisation (`torus_log_propagator`), W_k is V_k for
+`Primitive` and for coupled `TakahashiImada`, or V_k + (τ_k² λ / 12) |∇V_k|² for uncoupled
+`TakahashiImada` (`bead_potential`), u_k is the pair action (`pair_action`), and F_{k,p,j} is
+the total force on bead (p, j) for coupled `TakahashiImada`.
+
+Substituting ln π_k(X) into Δ gives:
+
+- **Support checks.** If X_b is open (g_b > 0) and replica a has no `OpenClose` or g_b > m̄_a
+  (or symmetrically for X_a in replica b), then π_a(X_b) = 0 and Δ = -∞. If any pair link of
+  X_b has u_a = -∞ (e.g. a hard-core overlap in replica a), Δ = -∞.
+- **Chemical potential.** (β_a μ_a - β_b μ_b)(N_b - N_a).
+- **G-sector weight.**
+  1_{g_b>0} [ln C_a(N_b) - ln C_b(N_b)] + 1_{g_a>0} [ln C_b(N_a) - ln C_a(N_a)].
+  When both configurations are in Z this is zero; when both are in G the N-dependent terms
+  cancel and the constant shifts cancel as well, giving zero; when one is in Z and the other
+  in G, the ratio C_a / C_b accounts for any difference in tuned sector weight w_k, largest
+  gap m̄_k, or time step τ_k. On an accepted swap, each open worm's recorded `limit` is set to
+  the receiving replica's m̄_k.
+- **Free propagator normalisation.** -(d/2)(L_b - L_a) ln(τ_a / τ_b), which vanishes whenever
+  τ_a = τ_b or L_a = L_b (such as canonical Z-sector swaps) and is exact when both β and the
+  link count differ.
+- **Action fast path.** When β_a = β_b, V_a = V_b and U_a = U_b (for example a μ-only
+  grand-canonical ladder), every configuration-dependent action term cancels identically:
+  Δ reduces to the chemical potential and G-sector terms in O(1) time, and on acceptance the
+  potential, pair-action, worldline-bound and force caches swap directly without recomputation.
+  Otherwise the differing action terms are evaluated and the caches of both systems are
+  recomputed on acceptance.
+
+**Round-trip count.** Each slot in 1..K carries a walker label in {Up, Down, Unlabelled},
+initialised to Up at slot 1 and Unlabelled elsewhere, and swapped alongside the
+configurations. After each swap round, an Up label at slot K flips to Down; a Down label at
+slot 1 increments `round_trips` and flips back to Up; an Unlabelled walker arriving at slot 1
+is labelled Up. Every increment of `round_trips` therefore records a completed 1 -> K -> 1
+traversal of the ladder.
+
+**Validated by** `test/system/tempering.jl` (boundary checks, `SerialEx` vs `ThreadedEx`
+bit-identity, `check_invariants` across `Primitive`, `TakahashiImada` with coupled and
+uncoupled forces, and canonical and grand-canonical ensembles, and exact finite-M stationarity
+on grand-canonical μ, canonical β and interaction coupling κ ladders).
+

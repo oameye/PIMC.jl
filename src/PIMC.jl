@@ -33,6 +33,7 @@ export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
 export Replicas, SerialEx, ThreadedEx, replica_error
+export Tempering, swap_rates, round_trips
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator
@@ -56,5 +57,6 @@ include("moves.jl")
 include("observables.jl")
 include("run.jl")
 include("replicas.jl")
+include("tempering.jl")
 
 end # module

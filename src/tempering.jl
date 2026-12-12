@@ -1,0 +1,534 @@
+# Non-reversible parallel tempering (Syed et al., J. R. Stat. Soc. B 84, 321 (2022),
+# arXiv:1905.02939) with the deterministic even-odd (DEO) swap schedule. It depends on
+# replicas.jl and run.jl, and nothing depends on it. Every replica owns its system, moves and
+# generator; local exploration runs in parallel through an executor, and swaps run in
+# deterministic pair order using the ladder's own generator, so SerialEx and ThreadedEx are
+# bit-identical (docs/architecture/decisions/0089-non-reversible-tempering.md).
+
+const WALK_NONE = Int8(0)
+const WALK_UP = Int8(1)
+const WALK_DOWN = Int8(-1)
+
+# Deterministic 126-bit seed for the swap generator derived from the replica seeds, using the
+# same SplitMix64 mixing as `replica_seed` so it never coincides with any system's stream.
+function tempering_seed(systems::AbstractVector{<:System})
+    h = UInt64(0x243f6a8885a308d3)
+    for s in systems
+        bits = reinterpret(UInt128, rng_seed(s))
+        lo = UInt64(bits & typemax(UInt64))
+        hi = UInt64(bits >> 64)
+        h = splitmix64(h ⊻ splitmix64(splitmix64(lo) ⊻ hi))
+    end
+    a = splitmix64(h)
+    b = splitmix64(a)
+    return Int128((UInt128(1) << 126) | (UInt128(a >> 2) << 64) | UInt128(b))
+end
+
+has_worm(::Tuple{}) = false
+has_worm(::Tuple{OpenClose, Vararg}) = true
+has_worm(moves::Tuple) = has_worm(Base.tail(moves))
+
+chemical_potential(::Canonical) = 0.0
+chemical_potential(e::GrandCanonical) = e.μ
+
+present_links(s::System) = nparticles(s) * s.M - s.worm.gap
+
+same_hamiltonian(s_a::System, s_b::System) =
+    s_a.β == s_b.β && s_a.potential == s_b.potential && s_a.interaction == s_b.interaction
+
+# ---------------------------------------------------------------------------------------------
+# Exact action evaluation for cross-replica swaps (docs/derivations.md §21).
+
+function kinetic_log_weight(s_cfg::System, τ::Float64)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for p in 1:n, j in 1:s_cfg.M
+        link_present(s_cfg, p, j) || continue
+        p′, j′ = successor(s_cfg, p, j)
+        total += torus_log_propagator(
+            view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′), s_cfg.L, s_cfg.λ, τ,
+        )
+    end
+    return total
+end
+
+function cached_potential_sum(s::System)
+    total = 0.0
+    n = nparticles(s)
+    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
+        bead_present(s, p, j) || continue
+        total += s.pot[j, p]
+    end
+    return total
+end
+
+function cross_potential_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for p in 1:n, j in 1:s_cfg.M
+        bead_present(s_cfg, p, j) || continue
+        total += bead_potential(s_eval, view(s_cfg.r, :, j, p))
+    end
+    return total
+end
+
+function cached_pair_action_sum(s::System)
+    pair_cached(s) || return cross_pair_action_sum(s, s)
+    total = 0.0
+    n = nparticles(s)
+    @inbounds for j in 1:s.M, p in 1:(n - 1), q in (p + 1):n # bounds: pairs is capacity × capacity × M
+        total += s.pairs[q, p, j]
+    end
+    return total
+end
+
+function cross_pair_action_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for j in 1:s_cfg.M, p in 1:(n - 1)
+        link_present(s_cfg, p, j) || continue
+        p′, j′ = successor(s_cfg, p, j)
+        for q in (p + 1):n
+            link_present(s_cfg, q, j) || continue
+            q′, _ = successor(s_cfg, q, j)
+            rr, rr′, dd = link_geometry(
+                s_eval.interaction,
+                view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′),
+                view(s_cfg.r, :, j, q), view(s_cfg.r, :, j′, q′),
+                NoShift(), s_eval.L,
+            )
+            u = pair_action(s_eval.interaction, rr, rr′, dd, s_eval.τ, s_eval.λ)
+            u == -Inf && return -Inf
+            total += u
+        end
+    end
+    return total
+end
+
+function cached_total_force_sum(s::System)
+    total = 0.0
+    for j in 1:s.M
+        total += force_sum(s, j)
+    end
+    return total
+end
+
+# Σ_p |F_p|² on slice `j` of `s_cfg` evaluated under the Hamiltonian of `s_eval`, using
+# `s_eval.work` as scratch space. Handles any particle count n <= capacity(s_eval).
+function cross_slice_force_sum(s_eval::System, s_cfg::System, j::Int)
+    x, present, F, g = s_eval.work.trial, s_eval.work.present, s_eval.work.forces, s_eval.work.gradient
+    n = nparticles(s_cfg)
+    dim = s_eval.dim
+    L = s_eval.L
+    @inbounds for p in 1:n # bounds: n <= capacity(s_cfg) == capacity(s_eval), j in 1:M, d in 1:dim
+        present[p] = bead_present(s_cfg, p, j)
+        for d in 1:dim
+            x[d, p] = s_cfg.r[d, j, p]
+        end
+    end
+    @inbounds for p in 1:n # bounds: n <= capacity(s_eval), g has length dim, F is dim × capacity(s_eval)
+        present[p] || continue
+        potential_and_gradient!(g, s_eval.potential, view(x, :, p))
+        for d in 1:dim
+            F[d, p] = g[d]
+        end
+    end
+    @inbounds for p in 1:(n - 1) # bounds: p < q <= n <= capacity(s_eval), x and F are dim × capacity(s_eval)
+        present[p] || continue
+        for q in (p + 1):n
+            present[q] || continue
+            rr = 0.0
+            for d in 1:dim
+                Δ = min_image(x[d, p] - x[d, q], L)
+                g[d] = Δ
+                rr += Δ^2
+            end
+            u = pair_gradient(s_eval.interaction, rr)
+            for d in 1:dim
+                F[d, p] += u * g[d]
+                F[d, q] -= u * g[d]
+            end
+        end
+    end
+    total = 0.0
+    @inbounds for p in 1:n # bounds: n <= capacity(s_eval), F is dim × capacity(s_eval)
+        present[p] || continue
+        for d in 1:dim
+            total += F[d, p]^2
+        end
+    end
+    return total
+end
+
+function cross_total_force_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    for j in 1:s_cfg.M
+        total += cross_slice_force_sum(s_eval, s_cfg, j)
+    end
+    return total
+end
+
+# Exact log acceptance ratio ln[π_a(X_b) π_b(X_a) / (π_a(X_a) π_b(X_b))] for swapping
+# configurations between replicas `a` and `b` (docs/derivations.md §21).
+function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
+    Δ = (s_a.β * chemical_potential(s_a.ensemble) - s_b.β * chemical_potential(s_b.ensemble)) *
+        (nparticles(s_b) - nparticles(s_a))
+
+    if has_worm(m_a)
+        oc_a, oc_b = worm_move(m_a), worm_move(m_b)
+        mbar_a, mbar_b = largest_gap(oc_a, s_a), largest_gap(oc_b, s_b)
+        if worm_open(s_b)
+            s_b.worm.gap <= mbar_a || return -Inf
+            Δ += log_sector_constant(oc_a, s_a, mbar_a, nparticles(s_b)) -
+                log_sector_constant(oc_b, s_b, mbar_b, nparticles(s_b))
+        end
+        if worm_open(s_a)
+            s_a.worm.gap <= mbar_b || return -Inf
+            Δ += log_sector_constant(oc_b, s_b, mbar_b, nparticles(s_a)) -
+                log_sector_constant(oc_a, s_a, mbar_a, nparticles(s_a))
+        end
+    elseif worm_open(s_a) || worm_open(s_b)
+        return -Inf
+    end
+
+    # Fast path when both replicas share β, V, U and action (e.g. a μ-only ladder).
+    same_hamiltonian(s_a, s_b) && return Δ
+
+    if s_a.τ != s_b.τ
+        Δ -= 0.5 * s_a.dim * (present_links(s_b) - present_links(s_a)) * log(s_a.τ / s_b.τ)
+        Δ += kinetic_log_weight(s_b, s_a.τ) + kinetic_log_weight(s_a, s_b.τ) -
+            kinetic_log_weight(s_a, s_a.τ) - kinetic_log_weight(s_b, s_b.τ)
+    end
+
+    if s_a.τ != s_b.τ || s_a.potential != s_b.potential
+        Δ += -s_a.τ * cross_potential_sum(s_a, s_b) - s_b.τ * cross_potential_sum(s_b, s_a) +
+            s_a.τ * cached_potential_sum(s_a) + s_b.τ * cached_potential_sum(s_b)
+    end
+
+    if interacting(s_a.interaction) && (s_a.τ != s_b.τ || s_a.interaction != s_b.interaction)
+        u_ab = cross_pair_action_sum(s_a, s_b)
+        u_ab == -Inf && return -Inf
+        u_b_on_a = cross_pair_action_sum(s_b, s_a)
+        u_b_on_a == -Inf && return -Inf
+        Δ += u_ab + u_b_on_a - cached_pair_action_sum(s_a) - cached_pair_action_sum(s_b)
+    end
+
+    if coupled_forces(s_a)
+        Δ += -force_weight(s_a) * cross_total_force_sum(s_a, s_b) -
+            force_weight(s_b) * cross_total_force_sum(s_b, s_a) +
+            force_weight(s_a) * cached_total_force_sum(s_a) +
+            force_weight(s_b) * cached_total_force_sum(s_b)
+    end
+
+    return Δ
+end
+
+# ---------------------------------------------------------------------------------------------
+# Configuration exchange and cache refresh.
+
+function swap_arrays!(a::AbstractArray{T}, b::AbstractArray{T}) where {T}
+    @inbounds for i in eachindex(a, b) # bounds: eachindex checks matching axes
+        a[i], b[i] = b[i], a[i]
+    end
+    return nothing
+end
+
+function refresh_caches!(s::System)
+    n = nparticles(s)
+    if cells_active(s)
+        fill!(s.cells.head, 0)
+        fill!(s.cells.next, 0)
+        fill!(s.cells.prev, 0)
+        fill!(s.cells.cell, 0)
+        s.cells.max_radius[] = 0.0
+    end
+    for p in 1:n
+        for j in 1:s.M
+            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
+        end
+        refresh_bounds!(s, p)
+    end
+    if pair_cached(s)
+        for j in 1:s.M, p in 1:n, q in 1:n
+            if p == q
+                s.pairs[q, p, j] = 0.0
+            elseif link_present(s, p, j) && link_present(s, q, j)
+                s.pairs[q, p, j] = link_action(s, p, q, j)
+            else
+                s.pairs[q, p, j] = 0.0
+            end
+        end
+    end
+    if coupled_forces(s)
+        invalidate_forces!(s)
+        fill!(s.force_cache.forces, 0.0)
+    end
+    return nothing
+end
+
+function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple, same_H::Bool)
+    swap_arrays!(s_a.r, s_b.r)
+    swap_arrays!(s_a.next, s_b.next)
+    swap_arrays!(s_a.prev, s_b.prev)
+    s_a.count[], s_b.count[] = s_b.count[], s_a.count[]
+
+    wa, wb = s_a.worm, s_b.worm
+    ha, sa, ga = wa.head, wa.slice, wa.gap
+    hb, sb, gb = wb.head, wb.slice, wb.gap
+    if has_worm(m_a)
+        mbar_a = largest_gap(worm_move(m_a), s_a)
+        mbar_b = largest_gap(worm_move(m_b), s_b)
+        wa.head, wa.slice, wa.gap, wa.limit = gb == 0 ? (0, 0, 0, 0) : (hb, sb, gb, mbar_a)
+        wb.head, wb.slice, wb.gap, wb.limit = ga == 0 ? (0, 0, 0, 0) : (ha, sa, ga, mbar_b)
+    end
+
+    if same_H && pair_cached(s_a) == pair_cached(s_b)
+        swap_arrays!(s_a.pot, s_b.pot)
+        pruned(s_a) && swap_arrays!(s_a.radius, s_b.radius)
+        if cells_active(s_a)
+            swap_arrays!(s_a.cells.head, s_b.cells.head)
+            swap_arrays!(s_a.cells.next, s_b.cells.next)
+            swap_arrays!(s_a.cells.prev, s_b.cells.prev)
+            swap_arrays!(s_a.cells.cell, s_b.cells.cell)
+            s_a.cells.max_radius[], s_b.cells.max_radius[] = s_b.cells.max_radius[], s_a.cells.max_radius[]
+        end
+        pair_cached(s_a) && swap_arrays!(s_a.pairs, s_b.pairs)
+        if coupled_forces(s_a)
+            swap_arrays!(s_a.force_cache.forces, s_b.force_cache.forces)
+            swap_arrays!(s_a.force_cache.sums, s_b.force_cache.sums)
+            swap_arrays!(s_a.force_cache.stale, s_b.force_cache.stale)
+        end
+    else
+        refresh_caches!(s_a)
+        refresh_caches!(s_b)
+    end
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------
+# Tempering
+
+"""
+    Tempering(systems, moves; seed)
+
+Non-reversible parallel tempering (Syed et al., J. R. Stat. Soc. B 84, 321 (2022)) across a
+ladder of `K >= 2` replicas with the deterministic even-odd (DEO) swap schedule. Every
+replica in `systems` must share the spatial dimension, bead count `M`, box side `L`, kinetic
+scale `λ`, and stored particle capacity (fixed `N` in [`Canonical`](@ref), `capacity` in
+[`GrandCanonical`](@ref)), and no two entries may alias the same [`System`](@ref).
+
+`moves` is either a vector of `K` move tuples (one per replica) or a single move tuple,
+which is duplicated once per replica so that replicas share no mutable state. Swaps are drawn
+from a dedicated `Xoshiro` generator seeded by `seed` (by default derived deterministically
+from the seeds of `systems`), so [`SerialEx`](@ref) and [`ThreadedEx`](@ref) give
+bit-identical results.
+
+Index `t[i]` reads the `i`-th replica system, `length(t)` is `K`, [`swap_rates`](@ref)
+returns the `K - 1` adjacent swap acceptance rates, and [`round_trips`](@ref) counts
+completed `1 -> K -> 1` traversals across the ladder.
+"""
+mutable struct Tempering{S <: System, M <: Tuple}
+    const systems::Vector{S}
+    const moves::Vector{M}
+    const swap_attempts::Vector{Int}
+    const swap_accepts::Vector{Int}
+    const direction::Vector{Int8}
+    trips::Int
+    even::Bool
+    const rng::Xoshiro
+end
+
+function Tempering(
+        systems::AbstractVector{S}, moves::AbstractVector{M};
+        seed::Integer = tempering_seed(systems),
+    ) where {S <: System, M <: Tuple}
+    K = length(systems)
+    K >= 2 || throw(ArgumentError("tempering needs at least 2 replicas, got $K"))
+    length(moves) == K || throw(ArgumentError("need one move tuple per replica: got $(length(moves)) for $K replicas"))
+    allunique(objectid, systems) || throw(ArgumentError("replicas must be distinct System instances"))
+    typemin(Int128) <= seed <= typemax(Int128) || throw(ArgumentError("seed must fit in an Int128"))
+
+    s1 = first(systems)
+    for i in 2:K
+        si = systems[i]
+        si.dim == s1.dim || throw(ArgumentError("replica $i has dim = $(si.dim), expected $(s1.dim)"))
+        si.M == s1.M || throw(ArgumentError("replica $i has M = $(si.M), expected $(s1.M)"))
+        si.L == s1.L || throw(ArgumentError("replica $i has L = $(si.L), expected $(s1.L)"))
+        si.λ == s1.λ || throw(ArgumentError("replica $i has λ = $(si.λ), expected $(s1.λ)"))
+        capacity(si) == capacity(s1) ||
+            throw(ArgumentError("replica $i has capacity $(capacity(si)), expected $(capacity(s1))"))
+    end
+    for m in moves
+        cumulative_weights(m)
+    end
+
+    dir = fill(WALK_NONE, K)
+    dir[1] = WALK_UP
+    return Tempering{S, M}(
+        Vector{S}(systems), Vector{M}(moves),
+        zeros(Int, K - 1), zeros(Int, K - 1),
+        dir, 0, true, Xoshiro(Int128(seed)),
+    )
+end
+
+function Tempering(
+        systems::AbstractVector{S}, moves::M;
+        seed::Integer = tempering_seed(systems),
+    ) where {S <: System, M <: Tuple}
+    return Tempering(systems, [duplicate(moves) for _ in eachindex(systems)]; seed)
+end
+
+Base.length(t::Tempering) = length(t.systems)
+Base.eachindex(t::Tempering) = eachindex(t.systems)
+Base.getindex(t::Tempering, i::Int) = t.systems[i]
+
+"""
+    swap_rates(t::Tempering) -> Vector{Float64}
+
+Acceptance rate of adjacent swap attempts for each of the `K - 1` pairs `(i, i + 1)` since
+construction, or `0.0` for a pair with no attempts yet.
+"""
+function swap_rates(t::Tempering)
+    rates = Vector{Float64}(undef, length(t.swap_attempts))
+    for i in eachindex(rates)
+        n = t.swap_attempts[i]
+        rates[i] = n == 0 ? 0.0 : t.swap_accepts[i] / n
+    end
+    return rates
+end
+
+"""
+    round_trips(t::Tempering) -> Int
+
+Number of completed `1 -> K -> 1` round trips of configurations across the tempering ladder
+since construction.
+"""
+round_trips(t::Tempering) = t.trips
+
+# One DEO communication round: attempt swaps on all disjoint even or odd adjacent pairs, then
+# update round-trip labels and flip the parity.
+function swap_round!(t::Tempering)
+    K = length(t)
+    start = t.even ? 1 : 2
+    for i in start:2:(K - 1)
+        t.swap_attempts[i] += 1
+        s_a, m_a = t.systems[i], t.moves[i]
+        s_b, m_b = t.systems[i + 1], t.moves[i + 1]
+        Δ = log_weight_difference(s_a, m_a, s_b, m_b)
+        if metropolis(t.rng, Δ)
+            swap_configurations!(s_a, m_a, s_b, m_b, same_hamiltonian(s_a, s_b))
+            t.swap_accepts[i] += 1
+            t.direction[i], t.direction[i + 1] = t.direction[i + 1], t.direction[i]
+        end
+    end
+    if t.direction[K] == WALK_UP
+        t.direction[K] = WALK_DOWN
+    end
+    if t.direction[1] == WALK_DOWN
+        t.trips += 1
+        t.direction[1] = WALK_UP
+    elseif t.direction[1] == WALK_NONE
+        t.direction[1] = WALK_UP
+    end
+    t.even = !t.even
+    return nothing
+end
+
+function sweep_from!(
+        s::System, moves::Tuple, cumulative::Tuple, offset::Int, chunk::Int,
+        observables::Tuple, every::Int, tune::Bool,
+    )
+    for step in (offset + 1):(offset + chunk)
+        select_and_step!(moves, cumulative, rand(s.rng), s, tune)
+        step % every == 0 && observe_all!(observables, s, sector(s))
+    end
+    return nothing
+end
+
+"""
+    thermalise!(t::Tempering; steps, swap_every = 100, executor = ThreadedEx())
+
+Apply `steps` local Monte Carlo moves per replica with move-size tuning, performing one
+deterministic even-odd swap round after every `swap_every` moves, and settle all move sizes
+at the end. Local exploration runs through `executor` ([`SerialEx`](@ref) or
+[`ThreadedEx`](@ref)); both give bit-identical results. Returns `nothing`.
+"""
+function thermalise!(
+        t::Tempering; steps::Integer, swap_every::Integer = 100,
+        executor::AbstractExecutor = ThreadedEx(),
+    )
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
+    K = length(t)
+    cumulatives = [check_thermalise(t.systems[i], t.moves[i]) for i in 1:K]
+    for i in 1:K
+        resume_all!(t.moves[i])
+    end
+    done = 0
+    total = Int(steps)
+    period = Int(swap_every)
+    while done < total
+        chunk = min(period, total - done)
+        foreach_replica(
+            i -> sweep!(t.systems[i], t.moves[i], cumulatives[i], chunk, (), typemax(Int), true),
+            executor, K,
+        )
+        done += chunk
+        chunk == period && swap_round!(t)
+    end
+    for i in 1:K
+        settle_all!(t.moves[i])
+    end
+    return nothing
+end
+
+function tempering_measure!(
+        t::Tempering, obs::Vector{O}; steps::Integer, swap_every::Integer,
+        every::Integer, executor::AbstractExecutor,
+    ) where {O <: Tuple}
+    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
+    every >= 1 || throw(ArgumentError("every must be positive"))
+    swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
+    K = length(t)
+    length(obs) == K || throw(ArgumentError("need one observable tuple per replica: got $(length(obs)) for $K replicas"))
+    cumulatives = [check_measure(t.systems[i], t.moves[i], obs[i]) for i in 1:K]
+    done = 0
+    total = Int(steps)
+    period = Int(swap_every)
+    stride = Int(every)
+    while done < total
+        chunk = min(period, total - done)
+        offset = done
+        foreach_replica(
+            i -> sweep_from!(t.systems[i], t.moves[i], cumulatives[i], offset, chunk, obs[i], stride, false),
+            executor, K,
+        )
+        done += chunk
+        chunk == period && swap_round!(t)
+    end
+    return nothing
+end
+
+"""
+    measure!(t::Tempering, observables; steps, swap_every = 100, every = 10, executor = ThreadedEx())
+
+Apply `steps` local Monte Carlo moves per replica with frozen move sizes, sampling
+`observables[i]` on replica `i` every `every` moves and performing one deterministic
+even-odd swap round after every `swap_every` moves. `observables` is a vector of `length(t)`
+tuples or named tuples, one per replica. Local exploration runs through `executor`
+([`SerialEx`](@ref) or [`ThreadedEx`](@ref)); both give bit-identical results. Returns
+`nothing`.
+"""
+function measure!(
+        t::Tempering, observables::AbstractVector{O}; steps::Integer, swap_every::Integer = 100,
+        every::Integer = 10, executor::AbstractExecutor = ThreadedEx(),
+    ) where {O <: Tuple}
+    return tempering_measure!(t, Vector{O}(observables); steps, swap_every, every, executor)
+end
+
+function measure!(
+        t::Tempering, observables::AbstractVector{O}; steps::Integer, swap_every::Integer = 100,
+        every::Integer = 10, executor::AbstractExecutor = ThreadedEx(),
+    ) where {O <: NamedTuple}
+    return tempering_measure!(t, [values(o) for o in observables]; steps, swap_every, every, executor)
+end
