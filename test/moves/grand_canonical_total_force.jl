@@ -15,10 +15,7 @@ const β, M, d, μ, κ, L, capacity = 4.0, 4, 2, 2.5, 2.0, 200.0, 3
 const Z, E = ti_pair_ladder(β, M, d, capacity; κ)
 const exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
 # the same ensemble under the primitive action, which the chain must not reproduce
-const Zp = harmonic_boson_ladder(β, M, d; κ)
-const primitive = grand_canonical_moments(
-    Zp, [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true), first(exact_3bosons(β, M, d; κ))], β, μ; V = L^d,
-)
+const primitive = grand_canonical_moments(pair_ladder(β, M, d, capacity; κ)..., β, μ; V = L^d)
 
 # Every move in turn carries most of the selection weight.
 const SETS = (

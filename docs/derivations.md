@@ -1560,11 +1560,11 @@ refuses a system of the other. An empty configuration adds a = b = 0 to both ser
 **Exact references.** P(N) ∝ e^{βμN} Z_N on N = 0..capacity as in §12.8, with the canonical
 finite-M values of each N. For ideal bosons on a ring, n_k of N particles averages to
 z_k Z_{N-k}/Z_N, and ⟨W²⟩_N is the twisted-boundary sum of §13, so
-⟨n_k⟩ = Σ_N P(N) z_k Z_{N-k}/Z_N and ⟨W²⟩ = Σ_N P(N) ⟨W²⟩_N. For up to three bosons in the
-harmonic trap with the pair potential κr²/2, the orthonormal Jacobi coordinates have unit
-Jacobian and the mode partition functions do not depend on the mass, so
-Z_N = (1/N!) Σ_P z_cm Π z_rel(P), with the relative rings twisted by the permutation as in
-§11 (`harmonic_boson_ladder`); at κ = 0 it is the ideal-boson recursion to 10⁻¹⁵. The
+⟨n_k⟩ = Σ_N P(N) z_k Z_{N-k}/Z_N and ⟨W²⟩ = Σ_N P(N) ⟨W²⟩_N. For bosons in the harmonic
+trap with the pair potential κr²/2, Σ_{p<q}|x_p - x_q|² = N Σ_p |x_p|² - N²|X|², so N bosons
+are N ideal bosons at ω′ = √(1 + Nκ) whose centre-of-mass ring, closed under every
+permutation, has ω = 1: Z_N is the ideal-boson recursion at ω′ times z_cm(1)/z_cm(ω′)
+(`pair_ladder`, the primitive counterpart of `ti_pair_ladder`). The
 canonical ⟨r²⟩ per pair and exchange fraction of N = 2 and 3 then give
 ⟨r²⟩ = (P(2) r²₂ + 3P(3) r²₃)/(P(2) + 3P(3)) and the exchange fraction
 (2P(2)p₂ + 3P(3)f₃)/⟨N⟩. The pair-distance distribution takes the same weights. In one
