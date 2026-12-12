@@ -2198,6 +2198,8 @@ struct StructureFactor{S <: AbstractMomenta}
     row::Vector{Int}                # vectors: the row of each, its shell or itself
     multiplicity::Vector{Int}       # rows: number of vectors in the row
     q::Vector{Float64}              # the wavevector axis: |q| per shell, or the q_a of one grid axis
+    partner::Vector{Int}            # vectors: the index of -n, the vector itself for n = 0
+    modes::Vector{ComplexF64}       # vectors buffer: ρ_q of the slice
     waves::Array{ComplexF64, 3}     # (2nmax + 1) × d × capacity buffer: e^{2πi m x_a/L} of the slice, m = -nmax..nmax
     profile::HistogramAccumulator   # 3 vectors + 1 points, each over its own denominator: |ρ_q|²/M over N, Re ρ_q/M and Im ρ_q/M over 1, then N over 1
 end
@@ -2208,13 +2210,15 @@ function StructureFactor(s::System, momenta::AbstractMomenta = MomentumShells();
     n = Int(nmax)
     vectors, row, multiplicity, q = momentum_rows(s.dim, n, s.L, momenta)
     points = 3 * size(vectors, 2) + 1
+    index = Dict(vectors[:, v] => v for v in axes(vectors, 2))
+    partner = [index[-vectors[:, v]] for v in axes(vectors, 2)]
     points <= MAX_POINTS || throw(
         ArgumentError(
             "StructureFactor at nmax = $n has $points points, more than the $MAX_POINTS of its histogram; lower nmax"
         ),
     )
     return StructureFactor{typeof(momenta)}(
-        s.L, s.M, vectors, row, multiplicity, q, zeros(ComplexF64, 2n + 1, s.dim, capacity(s)),
+        s.L, s.M, vectors, row, multiplicity, q, partner, zeros(ComplexF64, size(vectors, 2)), zeros(ComplexF64, 2n + 1, s.dim, capacity(s)),
         HistogramAccumulator(points; denominators = points),
     )
 end
@@ -2223,6 +2227,19 @@ function check_observable(o::StructureFactor, s::System)
     o.L == s.L && o.M == s.M && size(o.vectors, 1) == s.dim && size(o.waves, 3) == capacity(s) ||
         throw(ArgumentError("StructureFactor was built for a different box, bead count, dimension or capacity"))
     return nothing
+end
+
+"""ρ_q of vector `v` on the slice whose plane waves `o.waves` hold: Σᵢ Πₐ e^{2πi nₐ xₐᵢ/L}, the first `N` particles."""
+function density_mode(o::StructureFactor, v::Int, N::Int, nmax::Int)
+    ρ = zero(ComplexF64)
+    for i in 1:N
+        z = one(ComplexF64)
+        for a in axes(o.vectors, 1)
+            z *= o.waves[o.vectors[a, v] + nmax + 1, a, i]
+        end
+        ρ += z
+    end
+    return ρ
 end
 
 # The histogram indices stay bounds-checked: `observe!` is public and may be called with a
@@ -2234,14 +2251,9 @@ function observe!(o::StructureFactor, s::System)
     for j in 1:s.M
         plane_waves!(o.waves, observed_slice(s, j), N, o.L)
         for v in 1:V
-            ρ = zero(ComplexF64)
-            for i in 1:N
-                z = one(ComplexF64)
-                for a in axes(o.vectors, 1)
-                    z *= o.waves[o.vectors[a, v] + nmax + 1, a, i]
-                end
-                ρ += z
-            end
+            # ρ_{-q} = conj(ρ_q), so the vector of the larger index takes it from its partner
+            ρ = o.partner[v] < v ? conj(o.modes[o.partner[v]]) : density_mode(o, v, N, nmax)
+            o.modes[v] = ρ
             add_numerator!(o.profile, v, abs2(ρ) / o.M)
             add_numerator!(o.profile, V + v, real(ρ) / o.M)
             add_numerator!(o.profile, 2V + v, imag(ρ) / o.M)

@@ -3022,7 +3022,7 @@ shell mean of S_c averages the function of the vectors of the shell, each with i
 **Cost.** For each slice the factors e^{2πi m x_a/L}, m = -nmax..nmax, of every coordinate
 and particle are formed by powers of one exponential, as for the plane waves of the Green's
 function (§12.7), and ρ_q is the sum over the particles of the product of the d factors of
-the vector n: O(N d) per vector and slice, O(N M) per vector and sample, with no allocation.
+the vector n: O(N d) per vector and slice, O(N M) per vector and sample, with no allocation. Since ρ_{-q} = conj(ρ_q) bit for bit, the vectors of a set that holds n and -n sum one of the two.
 The plane waves have the period L of the box, so no image of a position needs choosing. Under
 `TakahashiImada` the beads are read at the shifted positions of `Density`.
 
@@ -3050,9 +3050,9 @@ whatever M. This holds for the references of the tests:
   |ρ_q|² = 2 + 2 cos(qx) depends on x alone. In the state j, ⟨cos(2πmx/L)⟩ = -δ_{jm}/2 for
   m ≥ 1, so S(2πm/L) = 1 - P(j = m)/2 with P(j) the thermal probability of the relative
   quantum number. Two hard points exchange without crossing, both advancing by about L/2,
-  so the chain needs a permutation move: with only `Displace` and `Reshape` it samples the
-  distinguishable statistics, with every n in the sum, which differ from the bosonic ones by
-  0.006 at the first two shells at β = 1, L = 3.
+  so the chain needs a permutation move: with only `Displace` and `Reshape` it stays in the
+  sector of zero winding, whose statistics are the distinguishable ones (every n in the
+  sum), which differ from the bosonic ones by 0.006 at the first two shells at β = 1, L = 3.
 
 For more than two hard points, the continuum S(q) of free fermions at finite temperature is
 not the finite-M value of the sampled weight, which contains the product of pair propagators:
