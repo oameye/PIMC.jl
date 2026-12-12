@@ -60,6 +60,13 @@ function exercise(s, moves, observables; steps = 2_000)
         to_sector!(s, moves, Sector.G)
         worm_head(s), worm_tail(s), worm_gap(s)
         to_sector!(s, moves, Sector.Z; max_steps = 100_000_000)
+        # canonical systems have no chemical potential, and one round rarely converges
+        try
+            chemical_potential(s)
+            tune_chemical_potential!(s, moves; target = 1.0, steps = 200, every = 5, max_rounds = 1)
+        catch e
+            e isa Union{ArgumentError, ErrorException} || rethrow()
+        end
     end
     return nothing
 end

@@ -1110,7 +1110,7 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     q = tail_density(s.potential, s)
     tail = draw_tail!(rng, view(walk, :, 1), q, s.L)
     free_walk!(rng, walk, s.L, s.τ, s.λ)
-    logratio = log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
+    logratio = log_insert_weight(s, move, mbar, ensemble.μ[], nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links) + force_change_inserted(s, w.bridge_a, jt, 1:(links + 1))
     accepted = metropolis(rng, logratio)
     if accepted
@@ -1133,7 +1133,7 @@ function remove_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     links = s.M - g
     jt = mod1(j + g, s.M)
     tail = view(s.r, :, jt, p)
-    logratio = -log_insert_weight(s, move, mbar, ensemble.μ, nparticles(s), tail_density(s.potential, s), tail) +
+    logratio = -log_insert_weight(s, move, mbar, ensemble.μ[], nparticles(s), tail_density(s.potential, s), tail) +
         s.τ * cached_potential(s, p, jt, 1:(links + 1)) -
         cached_window_action(s, p, jt, links) + force_change_removed(s, p, jt, 1:s.M)
     accepted = metropolis(s.rng, logratio)
@@ -1249,7 +1249,7 @@ function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
         w.bridge_a[d, i] = walk[d, at_head ? i : M + 2 - i]
     end
     new, j0 = at_head ? (2:(M + 1), σ - 1) : (1:M, σ)
-    logratio = s.β * ensemble.μ + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, new) +
+    logratio = s.β * ensemble.μ[] + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, new) +
         new_worldline_pair_action(s, w.bridge_a, mod1(j0, M), M) + force_change_inserted(s, w.bridge_a, j0, new)
     accepted = metropolis(s.rng, logratio)
     if accepted
@@ -1280,7 +1280,7 @@ function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
         a, σ = worldline_start(s, false)
     end
     p0, j0 = chain_bead(s, a, at_head ? σ - 1 : σ)   # first removed link
-    logratio = -s.β * ensemble.μ + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
+    logratio = -s.β * ensemble.μ[] + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
         cached_window_action(s, p0, j0, s.M) + force_change_removed(s, a, σ, 1:s.M)
     accepted = metropolis(s.rng, logratio)
     if accepted
