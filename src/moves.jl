@@ -989,7 +989,7 @@ function check_tuned(move::OpenClose)
     estimate = round(move.estimate; sigdigits = 2)
     throw(
         ArgumentError(
-            "the sector weight of OpenClose has not settled: the last two epochs of its tuning completed $(t.cycles) of the $SECTOR_CYCLES cycles between the sectors that it needs, and the weight is uncertain by a factor of $factor, more than $(round(exp(SECTOR_ERROR); sigdigits = 2)). Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $estimate, the estimate so far."
+            "the sector weight of OpenClose has not settled: its tuning completed $(t.cycles) of the $SECTOR_CYCLES cycles between the sectors that it needs, with the weight uncertain by a factor of $factor. Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $estimate, the estimate so far."
         )
     )
 end
