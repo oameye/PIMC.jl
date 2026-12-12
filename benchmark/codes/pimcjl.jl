@@ -51,7 +51,7 @@ function main(args)
             break
         catch err
             err isa ArgumentError || rethrow()
-            get(kv, "trace", "0") == "1" && println(stderr, round((time_ns() - t0) / 1.0e9; digits = 1), " s: ", err.msg)
+            get(kv, "trace", "0") == "1" && (println(stderr, round((time_ns() - t0) / 1.0e9; digits = 1), " s: ", err.msg); flush(stderr))
             thermalise!(s, moves; steps = therm)
         end
     end
@@ -67,7 +67,7 @@ function main(args)
             n = min(chunk, steps - done)
             measure!(s, moves, (E, Nobs); steps = n, every)
             done += n
-            println(stderr, round((time_ns() - t1) / 1.0e9; digits = 1), " s: ", done, " steps, sector ", sector(s), ", <N> ", estimate(Nobs).mean)
+            (println(stderr, round((time_ns() - t1) / 1.0e9; digits = 1), " s: ", done, " steps, sector ", sector(s), ", <N> ", estimate(Nobs).mean); flush(stderr))
         end
     else
         measure!(s, moves, (E, Nobs); steps, every)
