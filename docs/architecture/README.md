@@ -13,7 +13,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 
 | File | Owns |
 |---|---|
-| `random.jl` | the counter-based generator `PhiloxStream`, and the two draws (`uniform`, `normal`) every move takes ([0084](decisions/0084-chains-side-by-side.md)) |
+| `random.jl` | the counter-based generator `PhiloxStream`, and the two draws (`uniform`, `normal`) every move takes ([0087](decisions/0087-chains-side-by-side.md)) |
 | `geometry.jl` | periodic box arithmetic, minimum-image distances, periodic images of links, free-particle bridges |
 | `accumulator.jl` | online blocking analysis of scalars, ratios and histograms |
 | `potentials.jl` | external one-body potentials (extension point) |
@@ -27,7 +27,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `observables.jl` | estimators, distribution covariance, and the check that an observable fits a system |
 | `run.jl` | the driver: move selection, observation schedule, argument validation |
 | `replicas.jl` | independent replicas of one setup, their derived streams, the executors that run them and the pooling of their observables ([0086](decisions/0086-replicas-and-executors.md)) |
-| `chains.jl` | many chains of one setup stored side by side, each a `System` of views, and their loop on CPU threads ([0084](decisions/0084-chains-side-by-side.md)) |
+| `chains.jl` | many chains of one setup stored side by side, each a `System` of views, and their loop on CPU threads ([0087](decisions/0087-chains-side-by-side.md)) |
 
 ```
 potentials ─────────────────────┬────────────────────────┐

@@ -66,7 +66,7 @@ The choices that do not depend on the configuration (which move, which window, w
 particle) come with `shared_choices = true` from one stream that all chains follow, so they
 take the same branches side by side. Each chain then mixes the same reversible kernels in the
 same order, which leaves the equilibrium distribution of every chain stationary and the
-chains independent given the choices (docs/derivations.md §21). With `false` every chain
+chains independent given the choices (docs/derivations.md §24). With `false` every chain
 draws them from a stream of its own.
 
 The chains hold a canonical system in the Z sector: the ensemble of `s` must be

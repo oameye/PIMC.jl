@@ -1,4 +1,4 @@
-# Chains side by side (docs/derivations.md §21, ADR 0084): the counter-based streams, a chain
+# Chains side by side (docs/derivations.md §24, ADR 0087): the counter-based streams, a chain
 # of a batch as a System, independence of the storage layout, resumption, and the energy of a
 # batch against the exact finite-M value with shared and with own choices.
 using PIMC, Test, Random

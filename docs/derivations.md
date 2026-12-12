@@ -7,7 +7,7 @@ estimators (§12), the grand-canonical worm and the compressibility (§12.8), th
 per particle in the grand-canonical ensemble (§12.9), the whole worldlines that the worm gains
 and loses inside exchange cycles (§12.10), the
 winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
-fourth-order action (§17) and the chains that run side by side (§21). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
+fourth-order action (§17) and the chains that run side by side (§24). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
 where the code departs from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
@@ -2964,10 +2964,10 @@ pair and hard rods, each move dominating) and `test/scenarios/pair_potential_pai
 hard spheres in a three-dimensional trap), against the exact finite-M transfer matrix of the
 relative coordinate with the same table.
 
-## 21. Chains side by side (`Chains`)
+## 24. Chains side by side (`Chains`)
 
 A `Chains` batch runs R chains of one setup at once, on CPU threads or one GPU work-item per
-chain, and each chain is a `System` whose arrays are views into the batch (ADR 0084). Two
+chain, and each chain is a `System` whose arrays are views into the batch (ADR 0087). Two
 things differ from a system of its own: where the random numbers come from, and that the
 chains share the draws that do not depend on the configuration. Neither changes what a
 chain samples.
