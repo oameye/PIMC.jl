@@ -17,6 +17,15 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     done = observables -> estimate(first(observables)).error < target
     @test_opt target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     @test_call target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
+    r = Replicas(s, moves; count = 2)
+    @test_opt target_modules = (PIMC,) Replicas(s, moves; count = 2)
+    @test_call target_modules = (PIMC,) Replicas(s, moves; count = 2)
+    for executor in (SerialEx(), ThreadedEx())
+        @test_opt target_modules = (PIMC,) thermalise!(r; steps = 10, executor)
+        @test_call target_modules = (PIMC,) thermalise!(r; steps = 10, executor)
+        @test_opt target_modules = (PIMC,) measure!(r, measurements; steps = 10, executor)
+        @test_call target_modules = (PIMC,) measure!(r, measurements; steps = 10, executor)
+    end
     for m in measurements
         @test_opt target_modules = (PIMC,) sample_count(m)
         @test_call target_modules = (PIMC,) sample_count(m)
@@ -25,6 +34,10 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
         if hasmethod(estimate, Tuple{typeof(m)})
             @test_opt target_modules = (PIMC,) estimate(m)
             @test_call target_modules = (PIMC,) estimate(m)
+        end
+        if hasmethod(replica_error, Tuple{typeof(m)})
+            @test_opt target_modules = (PIMC,) replica_error(m)
+            @test_call target_modules = (PIMC,) replica_error(m)
         end
         if hasmethod(covariance, Tuple{typeof(m)})
             @test_opt target_modules = (PIMC,) covariance(m; points = 1:2)
