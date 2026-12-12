@@ -94,8 +94,7 @@ end
 # inserted or removed worldline enters every transition between one and two particles.
 @testset "Interacting bosons in a trap, capacity two" begin
     β, M, d, μ, κ, L = 1.0, 10, 1, 1.5, 3.0, 12.0
-    Z = harmonic_boson_ladder(β, M, d; κ)[1:3]
-    E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true)]
+    Z, E = pair_ladder(β, M, d, 2; κ)
     exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 72, ensemble = GrandCanonical(μ; capacity = 2))
     compare(grand_canonical_run(s), exact)
@@ -150,8 +149,7 @@ end
     # particle outside it, and every one of those pair terms enters the acceptance
     @testset "Interacting bosons in a trap, capacity three" begin
         β, M, d, μ, κ, L, capacity = 1.0, 10, 2, 1.0, 2.0, 12.0, 3
-        Z = harmonic_boson_ladder(β, M, d; κ)
-        E = [0.0, exact_energy_1(β, M, d), exact_energy_2(β, M, d; κ, bosons = true), first(exact_3bosons(β, M, d; κ))]
+        Z, E = pair_ladder(β, M, d, capacity; κ)
         exact = grand_canonical_moments(Z, E, β, μ; V = L^d)
         s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 82, ensemble = GrandCanonical(μ; capacity))
         compare(grand_canonical_run(s; moves = worldline_dominated(s)), exact)
