@@ -3,7 +3,7 @@ Continuous-space path integral Monte Carlo for bosons at finite temperature.
 
 A [`System`](@ref) holds `N` closed imaginary-time worldlines of `M` beads in a periodic
 box, an external [`AbstractPotential`](@ref), a pair [`AbstractInteraction`](@ref) and an
-action ([`Primitive`](@ref) or [`TakahashiImada`](@ref)).
+action ([`Primitive`](@ref), [`TakahashiImada`](@ref) or [`Chin`](@ref)).
 Moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), and the worm moves
 [`OpenClose`](@ref), [`AdvanceRecede`](@ref), [`Swap`](@ref)) are applied by
 [`thermalise!`](@ref) and [`measure!`](@ref), for a number of steps or until a stopping
@@ -24,7 +24,7 @@ export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, ScaledInteraction
 export AzizPotential, HardCorePotential, TabulatedPairPotential, read_lammps_table, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
 export EwaldCoulombInteraction, EwaldDipolarInteraction
-export Primitive, TakahashiImada
+export Primitive, TakahashiImada, Chin
 export Canonical, GrandCanonical
 export Displace, MultiTryDisplace, EventChainDisplace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
@@ -46,7 +46,7 @@ public AbstractExecutor, replica_seed, pool!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size, check_dimension, periods, is_inversion_symmetric
 public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, is_anisotropic, bead_term_vec, has_vector_gradient, pair_value_and_gradient_vec, interaction_self_energy, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, EwaldCoulomb, EwaldDipolar, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius, PairPotentialPropagator
-public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
+public slice_weights, observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 public uniform, normal, PhiloxStream, philox4x32
 public Chains, ChainLayout, ChainFirst, ChainLast, HostLoop, chain, nchains
 

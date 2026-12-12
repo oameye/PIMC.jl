@@ -203,7 +203,7 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                 w.point[d] = x
                 w.moved_cycle[d, j, c] = x
             end
-            v = PIMC.bead_potential(s, w.point)
+            v = PIMC.bead_potential(s, w.point, j)
             w.pot_cycle[j, c] = v
             PIMC.bead_present(s, pc, j) && (lr -= s.τ * (v - s.pot[j, pc]))
         end
@@ -834,7 +834,7 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                 new = PIMC.propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, m_links + 1), m_links)
                 logρ = PIMC.free_log_propagator(s, view(new, :, 1), view(new, :, m_links + 1), m_links * s.τ)
                 lr = PIMC.log_close_weight(s, move, mbar, m_links, logρ) +
-                    PIMC.new_potential!(w.pot_a, s, new, 2:m_links) +
+                    PIMC.new_potential!(w.pot_a, s, new, j, 2:m_links) +
                     PIMC.force_change_placed(s, new, p, j, 2:m_links)
             end
         else
@@ -851,7 +851,7 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                     tail = PIMC.draw_tail!(rng, view(walk, :, 1), q, s.L)
                     PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
                     lr = PIMC.log_insert_weight(s, move, mbar, PIMC.chemical_potential(s.ensemble), PIMC.nparticles(s) + 1, q, tail) +
-                        PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:(m_links + 1)) +
+                        PIMC.new_potential!(w.pot_a, s, w.bridge_a, j, 1:(m_links + 1)) +
                         PIMC.force_change_inserted(s, w.bridge_a, j, 1:(m_links + 1))
                 end
             else
@@ -963,7 +963,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                                 @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
                             end
                             PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) +
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, j_w, 2:(k + 1)) +
                                 PIMC.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
                         end
                     else
@@ -988,7 +988,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                                 w.bridge_a[d, i] = walk[d, k + 2 - i]
                             end
                             p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w - k)
-                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:k) +
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) +
                                 PIMC.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
                         end
                     else
@@ -1025,7 +1025,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                         aux2 = σ
                         aux3 = at_head ? 1 : 0
                         lr = s.β * PIMC.chemical_potential(s.ensemble) + log(n / (n + 1)) +
-                            PIMC.new_potential!(w.pot_a, s, w.bridge_a, new_range) +
+                            PIMC.new_potential!(w.pot_a, s, w.bridge_a, j_raw, new_range) +
                             PIMC.force_change_inserted(s, w.bridge_a, j_raw, new_range)
                     end
                 else
@@ -1060,7 +1060,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                                 @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
                             end
                             PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) +
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, j_w, 2:(k + 1)) +
                                 PIMC.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
                         end
                     else
@@ -1085,7 +1085,7 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                                 w.bridge_a[d, i] = walk[d, k + 2 - i]
                             end
                             p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w - k)
-                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:k) +
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) +
                                 PIMC.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
                         end
                     else
@@ -1423,7 +1423,7 @@ function wg_eval_multitry_batch!(
             else
                 0.0
             end
-            v = PIMC.bead_potential(s, PIMC.RegVec3(x1, x2, x3, dim))
+            v = PIMC.bead_potential(s, PIMC.RegVec3(x1, x2, x3, dim), j)
             local_sum -= τ * (v - s.pot[j, p])
         end
     end

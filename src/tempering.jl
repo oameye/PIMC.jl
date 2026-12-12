@@ -82,7 +82,7 @@ function cross_potential_sum(s_eval::System, s_cfg::System)
     n = nparticles(s_cfg)
     for p in 1:n, j in 1:s_cfg.M
         bead_present(s_cfg, p, j) || continue
-        total += bead_potential(s_eval, view(s_cfg.r, :, j, p))
+        total += bead_potential(s_eval, view(s_cfg.r, :, j, p), j)
     end
     return total
 end
@@ -337,7 +337,7 @@ end
 function refresh_potential!(s::System)
     n = nparticles(s)
     @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
-        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
+        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
     end
     return nothing
 end
