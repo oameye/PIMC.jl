@@ -3142,8 +3142,55 @@ Substituting ln π_k(X) into Δ gives:
   grand-canonical ladder), every configuration-dependent action term cancels identically:
   Δ reduces to the chemical potential and G-sector terms in O(1) time, and on acceptance the
   potential, pair-action, worldline-bound and force caches swap directly without recomputation.
-  Otherwise the differing action terms are evaluated and the caches of both systems are
-  recomputed on acceptance.
+  Otherwise only the caches whose parameters differ are recomputed on acceptance: the potential
+  cache swaps in place whenever τ_a = τ_b and V_a = V_b, the pair-action cache swaps in place
+  whenever τ_a = τ_b and U_a = U_b (and otherwise refreshes symmetrically over p < q), and the
+  pruning bounds swap in place whenever both replicas prune (since they depend only on r and L).
+
+**Interaction-strength and generalised parameter ladders (Zhao & Todo, arXiv:2602.05500).**
+Strong repulsive interactions suppress particle exchanges and winding-number fluctuations,
+slowing single-chain sampling even when β and μ are fixed. Following Zhao & Todo (Phys. Rev. E
+113, 065304 (2026), arXiv:2602.05500), an interaction-strength (or external-potential-depth)
+ladder holds β, M, L and λ fixed across all K replicas while varying the interaction U_k or
+external potential V_k. Because τ_a = τ_b = β/M, the free-particle kinetic action K and
+propagator normalisation cancel identically between replicas a and b, and the exact swap log
+acceptance ratio reduces to
+
+    ln A = -[(U_a(X_b) + U_b(X_a)) - (U_a(X_a) + U_b(X_b))],
+
+where U_k(X) is the full non-kinetic action of replica k:
+
+    U_k(X) = τ Σ_{present beads} W_k(r_{p,j})
+             - Σ_{present pairs, links} u_k(p, q, j)
+             + 1_{coupled} (τ³ λ / 12) Σ_{j=1}^{M} Σ_{p present} |F_{k,p,j}|².
+
+This holds identically for `Primitive` (W_k = V_k, no force term), uncoupled `TakahashiImada`
+(W_k = V_k + (τ² λ / 12) |∇V_k|²), coupled `TakahashiImada` (W_k = V_k plus the total-force
+action), and any exact pair-product propagator (u_k = ln(ρ_k / ρ₀)).
+
+To bridge any interaction U (including parameter-free pair potentials such as `AzizPotential`
+or strictly positive-coupling propagators such as `ContactInteraction`, `LiebLinigerInteraction`,
+`InverseSquareInteraction` and `HardRodInteraction`) from the non-interacting ideal Bose gas
+to the target system within one concrete `System` type, `ScaledInteraction(U, α)` multiplies
+the pair action (and its τ-derivative, gradient, Hessian and virial) by α ≥ 0, returning 0 at
+α = 0 even inside a hard core of U. Along a ladder 0 = α₁ < α₂ < ... < α_K = 1 sharing one
+prepared base interaction at fixed τ:
+
+- The α = 0 rung samples the exact ideal Bose gas (u = 0, core radius 0), where permutation
+  cycles and winding numbers mix freely.
+- The α = 1 rung samples the exact target interaction U.
+- For two rungs with α_a, α_b > 0 sharing the same base interaction u₀ at fixed τ, neither
+  configuration can have a hard-core overlap in the other, and the cached pair sums already
+  hold u_a(X_a) = α_a S_a and u_b(X_b) = α_b S_b. The pair-action swap contribution therefore
+  simplifies to
+
+      Δ_pair = (α_a - α_b)(S_b - S_a)
+             = (α_a / α_b - 1) u_b(X_b) + (α_b / α_a - 1) u_a(X_a),
+
+  requiring no `pair_action` evaluations per swap proposal.
+- When one rung has α = 0 (say α_a = 0, α_b > 0), u_a(X_b) = 0 identically, while u_b(X_a) is
+  evaluated by `cross_pair_action_sum(s_b, s_a)` and returns -∞ (rejecting the swap) whenever
+  the ideal-gas configuration violates a hard core of U.
 
 **Round-trip count.** Each slot in 1..K carries a walker label in {Up, Down, Unlabelled},
 initialised to Up at slot 1 and Unlabelled elsewhere, and swapped alongside the
@@ -3155,5 +3202,6 @@ traversal of the ladder.
 **Validated by** `test/system/tempering.jl` (boundary checks, `SerialEx` vs `ThreadedEx`
 bit-identity, `check_invariants` across `Primitive`, `TakahashiImada` with coupled and
 uncoupled forces, and canonical and grand-canonical ensembles, and exact finite-M stationarity
-on grand-canonical μ, canonical β and interaction coupling κ ladders).
+on grand-canonical μ, canonical β, 1D and 2D harmonic interaction coupling, `ScaledInteraction`
+ideal-gas-to-interacting ladders, and external potential depth ladders).
 

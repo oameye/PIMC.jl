@@ -2,7 +2,7 @@
 # SerialEx and ThreadedEx, invariants across actions and ensembles, swap rates, round trips,
 # and exact finite-M stationarity on grand-canonical μ, canonical β, and coupling κ ladders.
 using PIMC, Test
-using PIMC: check_invariants
+using PIMC: check_invariants, pair_action, prepare_interaction
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Boundary checks" begin
@@ -218,5 +218,137 @@ end
         @test agrees(estimate(obs[i].E), exact)
     end
     @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end
+
+@testset "ScaledInteraction boundary and zero-scale semantics" begin
+    @test_throws ArgumentError ScaledInteraction(HarmonicInteraction(1.0), -0.1)
+    @test_throws ArgumentError ScaledInteraction(HarmonicInteraction(1.0), Inf)
+    @test_throws ArgumentError ScaledInteraction(HarmonicInteraction(1.0), NaN)
+
+    U0 = ScaledInteraction(HardRodInteraction(0.3), 0.0)
+    U1 = ScaledInteraction(HardRodInteraction(0.3), 1.0)
+    @test pair_action(U0, 0.01, 0.01, 0.0, 0.1, 0.5) === 0.0
+    @test pair_action(U1, 0.01, 0.01, 0.0, 0.1, 0.5) == -Inf
+    @test prepare_interaction(U0, 1, 0.1, 0.5) === U0
+end
+
+@testset "2D ScaledInteraction ladder stationarity against exact finite-M" begin
+    β, M, dim, κ_max = 1.0, 8, 2, 2.0
+    scales = [0.0, 0.25, 0.5, 0.75, 1.0]
+    base = HarmonicInteraction(κ_max)
+    systems = [
+        System(HarmonicTrap(1.0), ScaledInteraction(base, α); N = 2, M, β, L = 16.0, dim, seed = 400 + i, initial_extent = 2.0)
+            for (i, α) in enumerate(scales)
+    ]
+    moves = [canonical_moves(s) for s in systems]
+    t = Tempering(systems, moves)
+    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
+    obs = [(; E = ThermodynamicEnergy(s), r2 = PairDistance(s; rmax = 6.0)) for s in systems]
+    measure!(t, obs; steps = 120_000, swap_every = 50, every = 10, executor = ThreadedEx())
+
+    for (i, α) in enumerate(scales)
+        @test check_invariants(t[i])
+        κ = α * κ_max
+        @test agrees(estimate(obs[i].E), exact_energy_2(β, M, dim; κ, bosons = true))
+        @test agrees(estimate(obs[i].r2), exact_pair_r2(β, M, dim; κ, bosons = true))
+    end
+    @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end
+
+@testset "1D ScaledInteraction ladder stationarity against exact finite-M" begin
+    β, M, dim, κ_max = 1.0, 8, 1, 2.0
+    scales = [0.0, 0.5, 1.0]
+    base = HarmonicInteraction(κ_max)
+    systems = [
+        System(HarmonicTrap(1.0), ScaledInteraction(base, α); N = 2, M, β, L = 16.0, dim, seed = 450 + i, initial_extent = 2.0)
+            for (i, α) in enumerate(scales)
+    ]
+    moves = [canonical_moves(s) for s in systems]
+    t = Tempering(systems, moves)
+    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
+    obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
+    measure!(t, obs; steps = 100_000, swap_every = 50, every = 10, executor = ThreadedEx())
+
+    for (i, α) in enumerate(scales)
+        @test check_invariants(t[i])
+        κ = α * κ_max
+        @test agrees(estimate(obs[i].E), exact_energy_2(β, M, dim; κ, bosons = true))
+    end
+    @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end
+
+@testset "Coupled TakahashiImada ScaledInteraction ladder and SerialEx/ThreadedEx bit-identity" begin
+    function run_ti_scaled(executor)
+        β, M, dim = 1.0, 6, 2
+        scales = [0.0, 0.5, 1.0]
+        base = HarmonicInteraction(1.5)
+        systems = [
+            System(
+                HarmonicTrap(1.0), ScaledInteraction(base, α);
+                N = 2, M, β, L = 16.0, dim, action = TakahashiImada(), seed = 500 + i, initial_extent = 2.0,
+            )
+                for (i, α) in enumerate(scales)
+        ]
+        t = Tempering(systems, [canonical_moves(s) for s in systems])
+        thermalise!(t; steps = 2_000, swap_every = 25, executor)
+        obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
+        measure!(t, obs; steps = 4_000, swap_every = 25, every = 10, executor)
+        for i in eachindex(t)
+            @test check_invariants(t[i])
+        end
+        return (means = [estimate(o.E) for o in obs], rates = swap_rates(t), trips = round_trips(t))
+    end
+
+    a = run_ti_scaled(SerialEx())
+    b = run_ti_scaled(ThreadedEx())
+    @test isequal(a.means, b.means)
+    @test isequal(a.rates, b.rates)
+    @test a.trips == b.trips
+    @test all(>(0.1), a.rates)
+    @test a.trips > 0
+end
+
+@testset "Shared-table ContactPropagator ScaledInteraction ladder from ideal gas" begin
+    β, M, dim, λ = 1.0, 8, 2, 0.5
+    τ = β / M
+    U_prep = prepare_interaction(ContactInteraction(1.0; rmax = 3.0, ngrid = 32), dim, τ, λ)
+    scales = [0.0, 0.5, 1.0]
+    systems = [
+        System(HarmonicTrap(1.0), ScaledInteraction(U_prep, α); N = 2, M, β, L = 16.0, dim, λ, seed = 600 + i, initial_extent = 2.0)
+            for (i, α) in enumerate(scales)
+    ]
+    t = Tempering(systems, [canonical_moves(s) for s in systems])
+    thermalise!(t; steps = 10_000, swap_every = 50, executor = ThreadedEx())
+    obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
+    measure!(t, obs; steps = 80_000, swap_every = 50, every = 10, executor = ThreadedEx())
+
+    for i in eachindex(t)
+        @test check_invariants(t[i])
+    end
+    # Rung 1 (scale = 0.0) samples the exact non-interacting ideal Bose gas.
+    @test agrees(estimate(obs[1].E), exact_energy_2bosons(β, M, dim))
+    @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end
+
+@testset "External potential depth ladder preserves pair cache invariants" begin
+    β, M, dim = 1.0, 6, 2
+    angles = lattice_angles(1)
+    depths = [0.0, 2.0, 4.0]
+    systems = [
+        System(OpticalLattice(depth, angles; scale = 0.5), HarmonicInteraction(0.5); N = 2, M, β, L = 8.0, dim, seed = 700 + i)
+            for (i, depth) in enumerate(depths)
+    ]
+    t = Tempering(systems, [canonical_moves(s) for s in systems])
+    thermalise!(t; steps = 1_500, swap_every = 25, executor = ThreadedEx())
+    obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
+    measure!(t, obs; steps = 3_000, swap_every = 25, every = 10, executor = ThreadedEx())
+    for i in eachindex(t)
+        @test check_invariants(t[i])
+    end
+    @test all(>(0.05), swap_rates(t))
     @test round_trips(t) > 0
 end

@@ -33,8 +33,9 @@ chemical_potential(e::GrandCanonical) = e.μ
 
 present_links(s::System) = nparticles(s) * s.M - s.worm.gap
 
-same_hamiltonian(s_a::System, s_b::System) =
-    s_a.β == s_b.β && s_a.potential == s_b.potential && s_a.interaction == s_b.interaction
+same_potential(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.potential == s_b.potential
+same_interaction(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.interaction == s_b.interaction
+same_hamiltonian(s_a::System, s_b::System) = same_potential(s_a, s_b) && same_interaction(s_a, s_b)
 
 # ---------------------------------------------------------------------------------------------
 # Exact action evaluation for cross-replica swaps (docs/derivations.md §21).
@@ -168,8 +169,45 @@ function cross_total_force_sum(s_eval::System, s_cfg::System)
     return total
 end
 
+# Pair-action contribution u_a(X_b) + u_b(X_a) - u_a(X_a) - u_b(X_b) to the swap log ratio.
+# When both replicas wrap the same base interaction in `ScaledInteraction` at the same τ,
+# positive scales read the ratio directly from the cached pair sums without re-evaluating
+# `pair_action`, while a zero-scale ideal-gas rung skips its own zero cross sum and still
+# checks the interacting rung for hard-core overlaps.
+function pair_action_swap_delta(s_a::System, s_b::System)
+    u_a, u_b = s_a.interaction, s_b.interaction
+    if u_a isa ScaledInteraction && u_b isa ScaledInteraction &&
+            s_a.τ == s_b.τ && u_a.interaction == u_b.interaction
+        α_a, α_b = u_a.scale, u_b.scale
+        if α_a == 0.0 && α_b == 0.0
+            return 0.0
+        elseif α_a > 0.0 && α_b > 0.0
+            return (α_a / α_b - 1.0) * cached_pair_action_sum(s_b) +
+                (α_b / α_a - 1.0) * cached_pair_action_sum(s_a)
+        elseif α_a == 0.0
+            u_b_on_a = cross_pair_action_sum(s_b, s_a)
+            u_b_on_a == -Inf && return -Inf
+            return u_b_on_a - cached_pair_action_sum(s_b)
+        else
+            u_ab = cross_pair_action_sum(s_a, s_b)
+            u_ab == -Inf && return -Inf
+            return u_ab - cached_pair_action_sum(s_a)
+        end
+    end
+    u_ab = cross_pair_action_sum(s_a, s_b)
+    u_ab == -Inf && return -Inf
+    u_b_on_a = cross_pair_action_sum(s_b, s_a)
+    u_b_on_a == -Inf && return -Inf
+    return u_ab + u_b_on_a - cached_pair_action_sum(s_a) - cached_pair_action_sum(s_b)
+end
+
 # Exact log acceptance ratio ln[π_a(X_b) π_b(X_a) / (π_a(X_a) π_b(X_b))] for swapping
 # configurations between replicas `a` and `b` (docs/derivations.md §21).
+# At fixed β and M (same τ, so the free-particle kinetic action K and propagator
+# normalisation cancel identically), this reduces to
+#     ln A = -[(U_a(X_b) + U_b(X_a)) - (U_a(X_a) + U_b(X_b))],
+# where U_k is the full external-potential, pair-action and (for coupled TakahashiImada)
+# total-force action of replica k (Zhao & Todo, Phys. Rev. E 113, 065304 (2026)).
 function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
     Δ = (s_a.β * chemical_potential(s_a.ensemble) - s_b.β * chemical_potential(s_b.ensemble)) *
         (nparticles(s_b) - nparticles(s_a))
@@ -200,17 +238,15 @@ function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
             kinetic_log_weight(s_a, s_a.τ) - kinetic_log_weight(s_b, s_b.τ)
     end
 
-    if s_a.τ != s_b.τ || s_a.potential != s_b.potential
+    if !same_potential(s_a, s_b)
         Δ += -s_a.τ * cross_potential_sum(s_a, s_b) - s_b.τ * cross_potential_sum(s_b, s_a) +
             s_a.τ * cached_potential_sum(s_a) + s_b.τ * cached_potential_sum(s_b)
     end
 
-    if interacting(s_a.interaction) && (s_a.τ != s_b.τ || s_a.interaction != s_b.interaction)
-        u_ab = cross_pair_action_sum(s_a, s_b)
-        u_ab == -Inf && return -Inf
-        u_b_on_a = cross_pair_action_sum(s_b, s_a)
-        u_b_on_a == -Inf && return -Inf
-        Δ += u_ab + u_b_on_a - cached_pair_action_sum(s_a) - cached_pair_action_sum(s_b)
+    if interacting(s_a.interaction) && !same_interaction(s_a, s_b)
+        Δ_pair = pair_action_swap_delta(s_a, s_b)
+        Δ_pair == -Inf && return -Inf
+        Δ += Δ_pair
     end
 
     if coupled_forces(s_a)
@@ -233,8 +269,16 @@ function swap_arrays!(a::AbstractArray{T}, b::AbstractArray{T}) where {T}
     return nothing
 end
 
-function refresh_caches!(s::System)
+function refresh_potential!(s::System)
     n = nparticles(s)
+    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
+        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
+    end
+    return nothing
+end
+
+function refresh_bounds_and_cells!(s::System)
+    pruned(s) || return nothing
     if cells_active(s)
         fill!(s.cells.head, 0)
         fill!(s.cells.next, 0)
@@ -242,31 +286,32 @@ function refresh_caches!(s::System)
         fill!(s.cells.cell, 0)
         s.cells.max_radius[] = 0.0
     end
-    for p in 1:n
-        for j in 1:s.M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
-        end
+    for p in 1:nparticles(s)
         refresh_bounds!(s, p)
-    end
-    if pair_cached(s)
-        for j in 1:s.M, p in 1:n, q in 1:n
-            if p == q
-                s.pairs[q, p, j] = 0.0
-            elseif link_present(s, p, j) && link_present(s, q, j)
-                s.pairs[q, p, j] = link_action(s, p, q, j)
-            else
-                s.pairs[q, p, j] = 0.0
-            end
-        end
-    end
-    if coupled_forces(s)
-        invalidate_forces!(s)
-        fill!(s.force_cache.forces, 0.0)
     end
     return nothing
 end
 
-function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple, same_H::Bool)
+function refresh_pairs!(s::System)
+    pair_cached(s) || return nothing
+    if s.interaction isa ScaledInteraction && s.interaction.scale == 0.0
+        fill!(s.pairs, 0.0)
+        return nothing
+    end
+    n = nparticles(s)
+    @inbounds for j in 1:s.M, p in 1:n # bounds: n <= capacity(s), pairs is capacity × capacity × M
+        s.pairs[p, p, j] = 0.0
+        lp = link_present(s, p, j)
+        for q in (p + 1):n
+            u = lp && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
     swap_arrays!(s_a.r, s_b.r)
     swap_arrays!(s_a.next, s_b.next)
     swap_arrays!(s_a.prev, s_b.prev)
@@ -282,25 +327,56 @@ function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple, 
         wb.head, wb.slice, wb.gap, wb.limit = ga == 0 ? (0, 0, 0, 0) : (ha, sa, ga, mbar_b)
     end
 
-    if same_H && pair_cached(s_a) == pair_cached(s_b)
+    same_pot = same_potential(s_a, s_b)
+    same_int = same_interaction(s_a, s_b)
+
+    if same_pot
         swap_arrays!(s_a.pot, s_b.pot)
-        pruned(s_a) && swap_arrays!(s_a.radius, s_b.radius)
-        if cells_active(s_a)
+    else
+        refresh_potential!(s_a)
+        refresh_potential!(s_b)
+    end
+
+    if pruned(s_a) && pruned(s_b)
+        swap_arrays!(s_a.radius, s_b.radius)
+        if cells_active(s_a) && cells_active(s_b) && s_a.cells.ncells == s_b.cells.ncells
             swap_arrays!(s_a.cells.head, s_b.cells.head)
             swap_arrays!(s_a.cells.next, s_b.cells.next)
             swap_arrays!(s_a.cells.prev, s_b.cells.prev)
             swap_arrays!(s_a.cells.cell, s_b.cells.cell)
             s_a.cells.max_radius[], s_b.cells.max_radius[] = s_b.cells.max_radius[], s_a.cells.max_radius[]
+        else
+            cells_active(s_a) && refresh_bounds_and_cells!(s_a)
+            cells_active(s_b) && refresh_bounds_and_cells!(s_b)
         end
-        pair_cached(s_a) && swap_arrays!(s_a.pairs, s_b.pairs)
-        if coupled_forces(s_a)
+    else
+        refresh_bounds_and_cells!(s_a)
+        refresh_bounds_and_cells!(s_b)
+    end
+
+    if pair_cached(s_a) && pair_cached(s_b)
+        if same_int
+            swap_arrays!(s_a.pairs, s_b.pairs)
+        else
+            refresh_pairs!(s_a)
+            refresh_pairs!(s_b)
+        end
+    else
+        refresh_pairs!(s_a)
+        refresh_pairs!(s_b)
+    end
+
+    if coupled_forces(s_a)
+        if same_pot && same_int
             swap_arrays!(s_a.force_cache.forces, s_b.force_cache.forces)
             swap_arrays!(s_a.force_cache.sums, s_b.force_cache.sums)
             swap_arrays!(s_a.force_cache.stale, s_b.force_cache.stale)
+        else
+            invalidate_forces!(s_a)
+            fill!(s_a.force_cache.forces, 0.0)
+            invalidate_forces!(s_b)
+            fill!(s_b.force_cache.forces, 0.0)
         end
-    else
-        refresh_caches!(s_a)
-        refresh_caches!(s_b)
     end
     return nothing
 end
@@ -416,7 +492,7 @@ function swap_round!(t::Tempering)
         s_b, m_b = t.systems[i + 1], t.moves[i + 1]
         Δ = log_weight_difference(s_a, m_a, s_b, m_b)
         if metropolis(t.rng, Δ)
-            swap_configurations!(s_a, m_a, s_b, m_b, same_hamiltonian(s_a, s_b))
+            swap_configurations!(s_a, m_a, s_b, m_b)
             t.swap_accepts[i] += 1
             t.direction[i], t.direction[i + 1] = t.direction[i + 1], t.direction[i]
         end
