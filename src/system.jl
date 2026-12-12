@@ -269,6 +269,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     radius::Vector{Float64}     # capacity: worldline bound, see refresh_bounds!
     pairs::Array{Float64, 3}    # capacity × capacity × M: pair action of link j of p against link j of q, see commit_pairs!
     next::Vector{Int}           # capacity: the permutation on 1..N
+    prev::Vector{Int}           # capacity: inverse permutation on 1..N (prev[next[p]] == p)
     worm::Worm
     seed::Int128
     rng::Xoshiro
@@ -380,7 +381,7 @@ function System(
     is_pruned = interacting(U) && isfinite(interaction_range(U))
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
-        zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
+        zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), collect(1:n), Worm(0, 0, 0, 0),
         Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
         CellList(Int(dim), Float64(L), n, is_pruned, interaction_range(U), Float64(λ), Float64(β)),
@@ -839,10 +840,8 @@ Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j 
 
 """The particle whose bead M links to bead 1 of particle `p`."""
 function predecessor(s::System, p::Int)
-    for q in 1:nparticles(s)
-        s.next[q] == p && return q
-    end
-    throw(ArgumentError("particle $p has no predecessor"))
+    1 <= p <= nparticles(s) || throw(ArgumentError("particle $p has no predecessor"))
+    return @inbounds s.prev[p] # bounds: checked above, 1:N ⊆ 1:capacity
 end
 
 """Particle and slice holding chain position `j` (which may exceed `M`) of the chain starting at particle `p`."""
@@ -1218,7 +1217,9 @@ function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
         end
         s.pot[j, n1], s.pot[j, n2] = s.pot[j, n2], s.pot[j, n1]
     end
-    s.next[n1], s.next[n2] = s.next[n2], s.next[n1]
+    s1, s2 = s.next[n1], s.next[n2]
+    s.next[n1], s.next[n2] = s2, s1
+    s.prev[s2], s.prev[s1] = n1, n2
     # The cache follows the beads as their labels change. The caller commits force candidates
     # for any positions changed by the proposal.
     for j in from:s.M
@@ -1258,6 +1259,7 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
         end
     end
     s.next[p] = p
+    s.prev[p] = p
     s.count[] = p
     s.radius[p] = 0.0
     refresh_bounds!(s, p)
@@ -1288,6 +1290,7 @@ function relabel_last!(s::System, p::Int)
     last = nparticles(s)
     1 <= p <= last || throw(ArgumentError("particle $p is not present"))
     s.next[p] = p   # unlinked: no particle points to p, and p must not be found as a predecessor
+    s.prev[p] = p
     if p != last
         # bounds: p, last ∈ 1:N ⊆ 1:capacity, q ∈ 1:N and j ∈ 1:M under the System shape invariant
         @inbounds for j in 1:s.M
@@ -1304,12 +1307,17 @@ function relabel_last!(s::System, p::Int)
             end
         end
         if s.next[last] != last
-            s.next[predecessor(s, last)] = p
-            s.next[p] = s.next[last]
+            pr = s.prev[last]
+            nx = s.next[last]
+            s.next[pr] = p
+            s.prev[p] = pr
+            s.next[p] = nx
+            s.prev[nx] = p
         end
         s.worm.head == last && (s.worm.head = p)
     end
     s.next[last] = last
+    s.prev[last] = last
     s.count[] = last - 1
     if pruned(s)
         old_p = s.radius[p]
@@ -1384,8 +1392,11 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
             end
         end
     end
-    s.next[q] = s.next[a]
+    nx = s.next[a]
+    s.next[q] = nx
+    s.prev[nx] = q
     s.next[a] = q
+    s.prev[q] = a
     s.count[] = q
     s.radius[q] = 0.0
     for j in σ:s.M
@@ -1424,7 +1435,9 @@ function excise_worldline!(s::System, a::Int, σ::Int)
             s.pairs[a, x, j] = s.pairs[b, x, j]
         end
     end
-    s.next[a] = s.next[b]
+    nx = s.next[b]
+    s.next[a] = nx
+    s.prev[nx] = a
     for j in σ:s.M
         exchange_force_columns!(s, j, a, b)
     end
@@ -1478,6 +1491,9 @@ function check_invariants(s::System)
     0 <= nparticles(s) <= capacity(s) || error("the particle number $(nparticles(s)) is not in 0:capacity")
     fixed_particle_number(s) && nparticles(s) != capacity(s) && error("a canonical system has lost or gained a particle")
     sort(view(s.next, 1:nparticles(s))) == 1:nparticles(s) || error("the permutation `next` is not a bijection")
+    for p in 1:nparticles(s)
+        s.prev[s.next[p]] == p || error("inverse permutation `prev` is inconsistent at particle $p")
+    end
     (; head, slice, gap, limit) = s.worm
     0 <= gap <= limit < s.M || error("the worm gap $gap is not in 0:limit with limit $limit below M")
     if gap == 0

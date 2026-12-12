@@ -59,7 +59,7 @@ end
 function reseeded(s::System, seed::Int128)
     return System(
         s.dim, duplicate(s.count), s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
-        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.worm),
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.worm),
         seed, Xoshiro(seed), duplicate(s.work), duplicate(s.force_cache), duplicate(s.cells),
     )
 end

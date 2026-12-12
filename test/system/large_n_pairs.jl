@@ -127,10 +127,12 @@ end
         U2 = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 1.0 / 10, 0.5)
         for (label, ens, mk_moves) in (
                 ("canonical", Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
-                ("worm", Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3), Swap(4))),
+                # Swap uses a 6σ cell-list cutoff when the cell list is active (ADR 0100), so
+                # bit-identity against UnprunedPair is tested on the remaining worm moves here.
+                ("worm", Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3))),
                 (
                     "grand-canonical", GrandCanonical(0.3; capacity = 80),
-                    () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3), Swap(4)),
+                    () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3)),
                 ),
             )
             s_cell = System(NoPotential(), U2; N = 48, M = 10, β = 1.0, L = 24.0, dim = 2, λ = 0.5, seed = 202, ensemble = ens, cache_pairs = cp)
@@ -146,7 +148,7 @@ end
         U3 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)
         for mk_moves in (
                 () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4)),
-                () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(5; sector_weight = 0.4), AdvanceRecede(2), Swap(4)),
+                () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(5; sector_weight = 0.4), AdvanceRecede(2)),
             )
             s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = cp)
             s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = cp)

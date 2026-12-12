@@ -301,3 +301,129 @@ function check_cells_invariants(s::System)
     seen == N || error("cell list contains $seen particles, expected N = $N")
     return nothing
 end
+
+# ---------------------------------------------------------------------------------------------
+# Cell-list-guided candidate selection for Swap (ADR 0100).
+
+# Cutoff radius in units of σ = √(2λt) for Swap partner selection when the cell list is active:
+# at 6σ the free propagator exp(-r²/(4λt)) = exp(-18) ≈ 1.5e-8.
+const SWAP_CUTOFF_SIGMA = 6.0
+
+@inline swap_cutoff(s::System, t::Float64) = SWAP_CUTOFF_SIGMA * sqrt(2 * s.λ * t)
+
+# Static predicate (independent of particle positions and max_radius) deciding whether Swap
+# restricts its partner set to d_torus(origin, α_k) ≤ R_swap. Because it depends only on static
+# grid and move parameters, forward and reverse configurations always agree on the candidate
+# set definition, preserving exact detailed balance.
+function swap_uses_cutoff(s::System, R_swap::Float64)
+    cells_active(s) || return false
+    cl = s.cells
+    k_min = floor(Int, R_swap * cl.inv_cell) + 1
+    span_min = 2 * k_min + 1
+    return span_min < cl.ncells && 4 * span_min^s.dim <= length(cl.head)
+end
+
+@inline function visit_swap_cell!(
+        s::System, idx::Int, origin::AbstractVector{Float64}, slice_α::Int, wrap_slice::Bool,
+        t::Float64, R_sq::Float64, skip1::Int, skip2::Int, n::Int,
+    )
+    cl = s.cells
+    near = s.work.near
+    logw = s.work.logweights
+    # bounds: idx ∈ 1:ncells^dim (from wrap_cell), every particle q in the cell list lies in
+    # 1:N ⊆ 1:capacity, slice_α ∈ 1:M, and each present particle appears in at most one cell so
+    # n ≤ N (with n0 = 0 skipping 1 particle, or n0 = 1 skipping 2 particles)
+    @inbounds begin
+        q = cl.head[idx]
+        while q != 0
+            k = wrap_slice ? s.prev[q] : q
+            if k != skip1 && k != skip2
+                xα = view(s.r, :, slice_α, q)
+                if squared_distance(origin, xα, s.L) <= R_sq
+                    n += 1
+                    near[n] = k
+                    logw[n] = free_log_propagator(s, origin, xα, t)
+                end
+            end
+            q = cl.next[q]
+        end
+    end
+    return n
+end
+
+"""
+Collect into `s.work.near[(n0 + 1):n]` and `s.work.logweights[(n0 + 1):n]` every particle
+`k ∉ {skip1, skip2}` whose bead `α_k = chain_end(s, k, jm)` lies within torus distance `R_swap`
+of `origin`, returning the new count `n`. Uses the linked cell list when the conservative
+neighborhood covers at most 25% of the grid, and falls back to a filtered scan over `1:N`
+producing the exact same candidate set otherwise.
+"""
+function collect_swap_candidates!(
+        s::System, origin::AbstractVector{Float64}, jm::Int, t::Float64, R_swap::Float64,
+        skip1::Int, skip2::Int, n0::Int,
+    )
+    wrap_slice = jm > s.M
+    slice_α = wrap_slice ? jm - s.M : jm
+    R_sq = R_swap * R_swap
+    cl = s.cells
+    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
+    n = n0
+    checkbounds(origin, 1:s.dim)
+    checkbounds(s.r, :, slice_α, :)
+    D = R_swap * (1 + 1.0e-9) + cl.max_radius[]
+    k = D * inv_c < nc / 2 ? floor(Int, D * inv_c * (1 + 1.0e-9)) + 1 : nc
+    span = 2k + 1
+    if span < nc && 4 * span^s.dim <= length(cl.head)
+        # bounds: origin has s.dim entries by checkbounds above, s.dim ∈ 1:3 when cells_active(s),
+        # and wrap_cell keeps every cell coordinate in 0:(nc - 1) since 2k + 1 < nc
+        @inbounds if s.dim == 1
+            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
+            for dx in -k:k
+                wx = wrap_cell(cx0 + dx, nc)
+                n = visit_swap_cell!(s, wx + 1, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
+            end
+        elseif s.dim == 2
+            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
+            cy0 = cell_coord(origin[2], halfL, inv_c, nc)
+            for dy in -k:k
+                wy = wrap_cell(cy0 + dy, nc)
+                base = nc * wy + 1
+                for dx in -k:k
+                    wx = wrap_cell(cx0 + dx, nc)
+                    n = visit_swap_cell!(s, wx + base, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
+                end
+            end
+        else
+            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
+            cy0 = cell_coord(origin[2], halfL, inv_c, nc)
+            cz0 = cell_coord(origin[3], halfL, inv_c, nc)
+            for dz in -k:k
+                wz = wrap_cell(cz0 + dz, nc)
+                for dy in -k:k
+                    wy = wrap_cell(cy0 + dy, nc)
+                    base = nc * (wy + nc * wz) + 1
+                    for dx in -k:k
+                        wx = wrap_cell(cx0 + dx, nc)
+                        n = visit_swap_cell!(s, wx + base, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
+                    end
+                end
+            end
+        end
+        return n
+    end
+    near = s.work.near
+    logw = s.work.logweights
+    # bounds: q ∈ 1:N ⊆ 1:capacity, slice_α checked above, and n ≤ N
+    @inbounds for q in 1:nparticles(s)
+        cand = wrap_slice ? s.prev[q] : q
+        if cand != skip1 && cand != skip2
+            xα = view(s.r, :, slice_α, q)
+            if squared_distance(origin, xα, s.L) <= R_sq
+                n += 1
+                near[n] = cand
+                logw[n] = free_log_propagator(s, origin, xα, t)
+            end
+        end
+    end
+    return n
+end
