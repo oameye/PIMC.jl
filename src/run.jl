@@ -37,6 +37,16 @@ function check_sector(s::System, moves::Tuple)
     return nothing
 end
 
+# The worm moves change the number of beads and the open worldline, whose weights under
+# `Chin` are not derived (docs/derivations.md §23).
+check_action_moves(s::System, moves::Tuple) = check_action_moves(s.action, moves)
+check_action_moves(::AbstractAction, ::Tuple) = nothing
+function check_action_moves(::Chin, moves::Tuple)
+    any(m -> m isa OpenClose || m isa AdvanceRecede || m isa Swap, moves) &&
+        throw(ArgumentError("the worm moves OpenClose, AdvanceRecede and Swap are not defined under the Chin action"))
+    return nothing
+end
+
 # A grand-canonical system thermalised without OpenClose would keep its initial N, so its
 # ensemble would never be reached. `measure!` accepts any moves: a move alone is one
 # component of the mixture, which leaves the ensemble invariant.
@@ -107,6 +117,7 @@ function thermalise!(s::System, moves::Tuple; steps::Integer)
     cumulative = cumulative_weights(moves)
     check_sector(s, moves)
     check_ensemble(s, moves)
+    check_action_moves(s, moves)
     resume_all!(moves)
     probed = Int(steps) ÷ 2
     sweep!(s, moves, cumulative, Int(steps) - probed, (), typemax(Int), true)
@@ -251,6 +262,7 @@ function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, e
     every >= 1 || throw(ArgumentError("every must be positive"))
     cumulative = cumulative_weights(moves)
     check_all(observables, s, moves)
+    check_action_moves(s, moves)
     check_sector(s, moves)
     check_tuned_all(moves)
     return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)

@@ -129,13 +129,15 @@ end
 # The box of 8 holds four periods of the lattice, six cloud sizes of the trap on each side and
 # twice the range of the contact and the pair-potential tables.
 potentials = (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(1); scale = 0.5))
-actions = (Primitive(), TakahashiImada())
+actions = (Primitive(), TakahashiImada(), Chin())
 modes = ((Canonical(), canonical_moves), (Canonical(), worm_moves), (GrandCanonical(0.5; capacity = 4), worm_moves))
 cover_system(V, U, dim, action, ensemble) = System(V, U; N = 3, M = 8, β = 2.0, L = 8.0, dim, action, ensemble, seed = 3)
 
 built = Any[]
 pairwise_cover((length(potentials), length(prepared_cases), length(actions), length(modes))) do (v, u, a, m)
     ensemble, default = modes[m]
+    # the worm moves are refused under Chin
+    actions[a] isa Chin && default !== canonical_moves && return false
     s = try
         cover_system(potentials[v], prepared_cases[u][3], prepared_cases[u][2], actions[a], ensemble)
     catch e

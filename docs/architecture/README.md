@@ -19,7 +19,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `interactions.jl` | pair propagators (extension point) |
 | `inverse_square.jl` | the inverse-square interaction g/r², its exact pair propagator in one, two and three dimensions, and the scaled Bessel function it sums |
 | `pair_potentials.jl` | isotropic pair potentials (extension point) and their pair action by matrix squaring, tabulated when a system is built |
-| `actions.jl` | the factorisation of one time step: the primitive and Takahashi-Imada actions, and the check that an action fits a potential and an interaction |
+| `actions.jl` | the factorisation of one time step: the primitive, Takahashi-Imada and Chin actions, and the check that an action fits a potential and an interaction |
 | `system.jl` | the configuration, its ensemble and sector, and every write to it; `positions` and `permutation` are read-only views |
 | `pruning.jl` | pair-pruning queries over the worldline bounds that `system.jl` maintains: which particle pairs can interact |
 | `moves.jl` | Metropolis–Hastings moves and their bookkeeping (MoveStats) |

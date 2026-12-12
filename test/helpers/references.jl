@@ -380,3 +380,48 @@ function relative_chain(kernel, β, M; n, X, bosons::Bool)
     relative = map(richardson, at(2n - 1), at(n))
     return (; energy = relative.energy + mode_energy(periodic(M), τ, 1.0, M), relative.exchange)
 end
+
+# Chin action (docs/derivations.md §23). In the trap V = r²/2 with λ = 1/2 the potential term
+# of bead j is U_j = (c_j + d_j (τω)²) ω² x²/2, harmonic with a frequency of its own on the odd
+# and on the even slices. Two slices make one cell of the ring, whose Bloch modes of the cell
+# angle φ have the determinant
+#     D(φ) = (2 + u₁)(2 + u₂) - 2 - 2 cos φ,    u_j = τ² ω² (c_j + d_j τ² ω²),
+# so that ln z = -½ Σ_φ ln D, and E = -∂ ln z/∂β at fixed M is (1/2M) Σ_φ ∂_τ D/D. The cell angles
+# are φ = 4πk/M for the closed ring and (2k + 1) 2π/M for the ring closed onto -x, k < M/2.
+chin_cell_angles(M, closed::Bool) = closed ? (4π * k / M for k in 0:(M ÷ 2 - 1)) : ((2k + 1) * 2π / M for k in 0:(M ÷ 2 - 1))
+
+function chin_cell(τ, ω, α)
+    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    u(c, d) = τ^2 * ω^2 * (c + d * τ^2 * ω^2)
+    du(c, d) = 2τ * ω^2 * c + 4τ^3 * ω^4 * d
+    return u(c₁, d₁), u(c₂, d₂), du(c₁, d₁), du(c₂, d₂)
+end
+
+chin_mode_lnz(φs, τ, ω, α) = begin
+    u₁, u₂, _, _ = chin_cell(τ, ω, α)
+    -0.5 * sum(log((2 + u₁) * (2 + u₂) - 2 - 2cos(φ)) for φ in φs)
+end
+
+function chin_mode_energy(φs, τ, ω, M, α)
+    u₁, u₂, v₁, v₂ = chin_cell(τ, ω, α)
+    return sum((v₁ * (2 + u₂) + v₂ * (2 + u₁)) / ((2 + u₁) * (2 + u₂) - 2 - 2cos(φ)) for φ in φs) / (2M)
+end
+
+"""Exact finite-M energy of one particle in a d-dimensional harmonic trap under the Chin action."""
+chin_energy_1(β, M, d, α) = d * chin_mode_energy(chin_cell_angles(M, true), β / M, 1.0, M, α)
+
+"""Probability of the exchanged permutation for two bosons in the trap under the Chin action."""
+function chin_exchange_probability(β, M, d, α)
+    τ = β / M
+    a = d * chin_mode_lnz(chin_cell_angles(M, true), τ, 1.0, α)
+    b = d * chin_mode_lnz(chin_cell_angles(M, false), τ, 1.0, α)
+    return 1 / (1 + exp(a - b))
+end
+
+"""Exact finite-M energy of two bosons in the trap under the Chin action: the centre of mass is periodic, the relative coordinate periodic or antiperiodic."""
+function chin_energy_2bosons(β, M, d, α)
+    τ = β / M
+    p = chin_exchange_probability(β, M, d, α)
+    E(closed) = d * chin_mode_energy(chin_cell_angles(M, closed), τ, 1.0, M, α)
+    return E(true) + (1 - p) * E(true) + p * E(false)
+end
