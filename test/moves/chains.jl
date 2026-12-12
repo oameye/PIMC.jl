@@ -35,6 +35,9 @@ end
     @test abs(sum(x) / n) < 5 / sqrt(n)
     @test abs(sum(abs2, x) / n - 1) < 5 * sqrt(2 / n)
     @test abs(sum(y -> y^4, x) / n - 3) < 5 * sqrt(96 / n)
+    # Tail beyond the ziggurat cutoff (ZIG_R ≈ 3.654): expected prob ≈ 2.58e-4 (~52 in 200k)
+    ntail = count(y -> abs(y) > 3.6541528853610092, x)
+    @test 20 <= ntail <= 100
     @test all(i -> 1 <= rand(r, 1:3) <= 3, 1:100)
 end
 
@@ -192,6 +195,22 @@ end
 end
 
 struct UnknownObservable end
+
+@testset "multi-device KernelEx shards replicas and pools in order" begin
+    @test_throws ArgumentError KernelEx(HostLoop(), identity, Int[])
+    seen = Threads.Atomic{Int}(0)
+    ex = KernelEx(HostLoop(), d -> Threads.atomic_add!(seen, d), 1:3; layout = ChainLast())
+    s = pair_system(21)
+    r = Replicas(s, moves_of_pair(); count = 10, executor = ex)
+    thermalise!(r; steps = 200, executor = ex)
+    @test seen[] == 1 + 2 + 3
+    obs = (energy = ThermodynamicEnergy(s), virial = VirialEnergy(s))
+    measure!(r, obs; steps = 200, every = 10, executor = ex)
+    @test sample_count(obs.energy) == 10 * 20
+    @test sample_count(obs.virial) == 10 * 20
+    @test replica_error(obs.energy) > 0
+    @test seen[] == 2 * (1 + 2 + 3)
+end
 
 @testset "what a batch holds" begin
     s = pair_system(9)
