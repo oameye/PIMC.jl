@@ -51,6 +51,7 @@ function main(args)
             break
         catch err
             err isa ArgumentError || rethrow()
+            get(kv, "trace", "0") == "1" && println(stderr, round((time_ns() - t0) / 1.0e9; digits = 1), " s: ", err.msg)
             thermalise!(s, moves; steps = therm)
         end
     end
@@ -60,7 +61,17 @@ function main(args)
     E, Nobs = ThermodynamicEnergy(s), ParticleNumber(s)
     t1 = time_ns()
     every = haskey(kv, "every") ? geti(kv, "every", 0) : sampling_interval(s)
-    measure!(s, moves, (E, Nobs); steps, every)
+    if get(kv, "trace", "0") == "1"
+        chunk, done = cld(10_000_000, every) * every, 0
+        while done < steps
+            n = min(chunk, steps - done)
+            measure!(s, moves, (E, Nobs); steps = n, every)
+            done += n
+            println(stderr, round((time_ns() - t1) / 1.0e9; digits = 1), " s: ", done, " steps, sector ", sector(s), ", <N> ", estimate(Nobs).mean)
+        end
+    else
+        measure!(s, moves, (E, Nobs); steps, every)
+    end
     t2 = time_ns()
     e, n = estimate(E), estimate(Nobs)
     tprod = (t2 - t1) / 1.0e9
