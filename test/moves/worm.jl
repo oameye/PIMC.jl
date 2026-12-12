@@ -179,16 +179,16 @@ end
     @test runs[1] == runs[2]
 end
 
-# A weight that is still on its way from a first value twelve orders of magnitude off is not
-# a tuned weight: measure! says so instead of starting, and a further thermalise! continues.
+# A first weight twelve orders of magnitude off is not a tuned weight before the tuning has
+# gone through its cycles between the sectors: measure! says so instead of starting, and a
+# further thermalise! continues.
 @testset "measure! refuses a sector weight that did not settle" begin
     s = trap_system(1; seed = 5)
     moves = (OpenClose(4; sector_weight = 1.0e12), AdvanceRecede(3), Reshape(5))
-    thermalise!(s, moves; steps = 20_000)
-    w = sector_weight(moves[1])
-    @test w < 1.0e12
+    thermalise!(s, moves; steps = 300)
+    @test sector_weight(moves[1]) < 1.0e12
     @test_throws ArgumentError measure!(s, moves, (); steps = 10)
-    thermalise!(s, moves; steps = 400_000)
+    thermalise!(s, moves; steps = 600_000)
     measure!(s, moves, (); steps = 10)
     @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
     # a move that was never tuned keeps its weight and is not refused
@@ -198,11 +198,11 @@ end
 end
 
 # The message says what to do, and following it works: a move built with the first weight it
-# suggests settles within the same short thermalisation that did not settle before.
+# suggests settles in a thermalisation of the length that the message asks for.
 @testset "The unsettled-weight error names a weight that settles" begin
     s = trap_system(1; seed = 6)
     moves = (OpenClose(4; sector_weight = 1.0e4), AdvanceRecede(3), Reshape(5))
-    thermalise!(s, moves; steps = 20_000)
+    thermalise!(s, moves; steps = 300)
     err = try
         measure!(s, moves, (); steps = 10)
     catch e
@@ -219,6 +219,34 @@ end
     thermalise!(s, moves; steps = 20_000)
     measure!(s, moves, (); steps = 10)
     @test 1.0e-2 < sector_weight(moves[1]) < 1.0e2
+end
+
+# Two bosons with a stiff pair interaction close their worm rarely: a stay in a sector lasts
+# tens of tuning windows, and a tuning that follows the stays never settles. The sector
+# weight settles within a million thermalisation steps on every seed, and the G sector then
+# takes about its target share of the time.
+@testset "The sector weight settles when the stays in a sector last many windows" begin
+    build(seed) = System(HarmonicTrap(1.0), HarmonicInteraction(2000.0); N = 2, M = 10, β = 1.0, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)
+    shares = map(1:8) do seed
+        s = build(seed)
+        moves = worm_moves(s)
+        for _ in 1:20
+            thermalise!(s, moves; steps = 50_000)
+            try
+                measure!(s, moves, (); steps = 1)
+                break
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        open = 0
+        for _ in 1:20_000
+            measure!(s, moves, (); steps = 10)
+            open += sector(s) == Sector.G
+        end
+        open / 20_000
+    end
+    @test 0.35 < sum(shares) / length(shares) < 0.65
 end
 
 # The open worm owns its largest gap: a worm opened with gaps up to 9 is closed with that
