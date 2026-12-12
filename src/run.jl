@@ -346,6 +346,7 @@ function to_sector!(s::System, moves::Tuple, target::Sector.T; max_steps::Intege
     max_steps >= 0 || throw(ArgumentError("max_steps must be non-negative"))
     sector(s) == target && return nothing
     cumulative = cumulative_weights(moves)
+    check_action_moves(s, moves)
     any(m -> m isa OpenClose, moves) || throw(ArgumentError("only OpenClose changes the sector, and the moves hold none"))
     check_tuned_all(moves)
     for _ in 1:Int(max_steps)

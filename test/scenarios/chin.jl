@@ -61,9 +61,11 @@ end
     @test all(<(3.4), o)
 end
 
-β, M = 3.0, 6
-# At these time steps the energies of the Chin action lie several errors from the primitive one.
+# β = 4, M = 4 (τ = 1): the exact energies of α = 0, 0.5 and 1 are 1.0236, 1.0488 and 1.0634 in
+# two dimensions (the primitive action gives 0.9333 and the continuum 1.0373), at least 7 errors
+# of the thermodynamic estimator apart, so every estimate also excludes the other two values of α.
 @testset "Harmonic trap, one particle, α = $α" for (α, seed) in ((0.0, 61), (0.5, 62), (1.0, 63))
+    β, M = 4.0, 4
     s = System(HarmonicTrap(1.0); N = 1, M, β, L = 200.0, dim = 2, action = Chin(; α), seed, initial_extent = 2.0)
     E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 1_000_000)
     exact = chin_energy_1(β, M, 2, α)
@@ -71,8 +73,12 @@ end
     @test agrees(estimate(E), exact)
     @test agrees(estimate(Ev), exact)
     @test !agrees(estimate(E), exact_energy_1(β, M, 2))
+    for other in (0.0, 0.5, 1.0)
+        other == α || @test !agrees(estimate(E), chin_energy_1(β, M, 2, other))
+    end
 end
 
+β, M = 3.0, 6
 # Each move with most of the weight: the potential term of the acceptance depends on the parity
 # of the slice, so a wrong parity in one of them shifts the energy.
 @testset "Stationarity, $name" for (name, N, moves, seed) in (
@@ -92,14 +98,23 @@ end
 @testset "What the Chin action refuses" begin
     trap(; action, M = 8, kwargs...) = System(HarmonicTrap(1.0); N = 2, M, β = 2.0, L = 12.0, seed = 1, action, kwargs...)
     @test trap(action = Chin()) isa System{HarmonicTrap, NoInteraction, Chin}
-    @test_throws ArgumentError Chin(α = 1.5)
-    @test_throws ArgumentError Chin(α = -0.1)
-    @test_throws ArgumentError trap(action = Chin(), M = 7)
-    @test_throws ArgumentError System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = Chin())
+    @test_throws "α must lie" Chin(α = 1.5)
+    @test_throws "α must lie" Chin(α = -0.1)
+    @test_throws "even bead count" trap(action = Chin(), M = 6 + 1)
+    @test_throws "exact two-body propagator" System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = Chin())
+    @test_throws "Canonical ensemble only" trap(action = Chin(), ensemble = GrandCanonical(1.0; capacity = 4))
     s = trap(action = Chin())
-    @test_throws ArgumentError measure!(s, (OpenClose(4), Reshape(3)), (); steps = 10)
-    @test_throws ArgumentError thermalise!(s, (OpenClose(4), Reshape(3)); steps = 10)
-    @test_throws ArgumentError Density(s)
-    @test_throws ArgumentError PairDistance(s)
-    @test_throws ArgumentError RotationalSuperfluidFraction(s)
+    worm = (OpenClose(4), Reshape(3))
+    @test_throws "worm moves" measure!(s, worm, (); steps = 10)
+    @test_throws "worm moves" thermalise!(s, worm; steps = 10)
+    @test_throws "worm moves" to_sector!(s, worm, Sector.G)
+    @test_throws "not defined under the Chin action" Density(s)
+    @test_throws "not defined under the Chin action" PairDistance(s)
+    @test_throws "not defined under the Chin action" RotationalSuperfluidFraction(s)
+    # the global winding fraction reads links only; the local profile bins beads
+    w = System(NoPotential(); N = 2, M = 8, β = 2.0, L = 4.0, seed = 1, action = Chin())
+    @test_throws "not defined under the Chin action" WindingSuperfluidFraction(w, Cells(4))
+    f = WindingSuperfluidFraction(w)
+    measure!(w, canonical_moves(w), (f,); steps = 200)
+    @test sample_count(f) > 0
 end

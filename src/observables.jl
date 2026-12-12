@@ -949,8 +949,11 @@ function check_observable(f::WindingSuperfluidFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim && fits(f.profile, s) && fits_ensemble(f.acc, s) ||
         throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count, box or ensemble"))
+    check_profile(f.profile, s)
     return nothing
 end
+check_profile(::GlobalWinding, ::System) = nothing
+check_profile(::LocalWinding, s::System) = check_positions(s, "The local winding profile")
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
     h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)

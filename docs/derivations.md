@@ -3176,7 +3176,7 @@ of the links) do not depend on the potential term. Detailed balance is therefore
 primitive action with a different bead weight. `Displace` shifts every bead of a cycle at its
 slice, `Reshape` re-draws the interior beads of a window at their chain positions, and `Permute`
 leaves every bead where it is. The potential cache holds U_j at each bead. The worm moves of §12
-are refused, because the weights of the open sector and the estimators of §12.7 have not been
+and the grand-canonical ensemble are refused, because the weights of the open sector and the estimators of §12.7 have not been
 derived for slices that alternate.
 
 **Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c V + 3 d τ²λ|∇V|²:
@@ -3207,7 +3207,7 @@ is 2^4.000 at α = 0 and 2^3.999 at α = 0.5 and 1).
 the weight that a density needs: the source ηA(x) added to V enters U_j as η[c_j A + 2 d_j τ²λ g·∇A],
 which suggests a density that is weighted by c_j and shifted by 2 d_j τ²λ ∇V/c_j, as in §17 for c = 1,
 d = 1/12. That estimator is not tested, so `Density`, `PairDistance` and `RotationalSuperfluidFraction`
-are refused under `Chin`.
+and the local profile of `WindingSuperfluidFraction` are refused under `Chin`.
 
 **Validated by** `test/scenarios/chin.jl`: the exact finite-M energies converge as τ⁴ for every α;
 one step applied to a smooth state on a grid agrees with exp(-εH) to the order ε^4.7 to ε^4.8 (the
@@ -3215,4 +3215,4 @@ Takahashi-Imada step gives ε^2.7 to ε^2.8, the order ε³ of the leftover C₁
 off-diagonal property; one particle in the trap at α = 0, 0.5, 1 with the thermodynamic and virial
 estimators against the exact finite-M energy; and the moves `Displace`, `Reshape` and `Permute`,
 each dominating the chain, for one particle and for two bosons, against the exact energy and the
-exchange probability. A wrong slice parity in `Reshape` moves the energy by more than 4 errors.
+exchange probability. A swap of the parity of every slice is a relabelling and changes nothing; a parity in `Reshape` that differs from that of the cache and the estimators (`Reshape` weighing bead j at slice j + 1) was run on the one-particle test at α = 0: the thermodynamic energy reads 1.1078 ± 0.0018 and the virial energy 1.1734 ± 0.0039 against the exact 1.0236, 46 and 38 errors off. The exact energies of α = 0, 0.5 and 1 are at least 7 errors apart in that test, which also excludes the other values of α.

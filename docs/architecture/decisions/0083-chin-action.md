@@ -24,11 +24,15 @@ its slice, which no earlier action needed.
   position of its first column. Primitive and Takahashi-Imada ignore it, so their chains are
   bit-identical (the golden files are unchanged).
 - **Scope of the first change.** The moves `Displace`, `Reshape` and `Permute`; the estimators
-  `ThermodynamicEnergy` and `VirialEnergy` (derived in §23), `PermutationCycles`, the winding
-  estimators and the particle-number estimators that do not read the potential term. The
-  action refuses at the boundary an interaction that is not an exact propagator, the worm
-  moves, and the position estimators `Density`, `PairDistance` and
-  `RotationalSuperfluidFraction`, each with an `ArgumentError`.
+  `ThermodynamicEnergy` and `VirialEnergy` (derived in §23), `PermutationCycles` and the global
+  `WindingSuperfluidFraction`, which do not read the potential term. The action refuses
+  with an `ArgumentError` an interaction that is not an exact propagator, the
+  grand-canonical ensemble (construction), the worm moves (`thermalise!`, `measure!` and
+  `to_sector!`), and the position estimators `Density`, `PairDistance`,
+  `RotationalSuperfluidFraction` and the local profile of `WindingSuperfluidFraction`
+  (`WindingSuperfluidFraction(s, Cells(n))`, which bins beads through `observed_slice`). A
+  review found the last and `to_sector!` unguarded; both are refused now, with tests on the
+  message.
 - **Tests.** Exact finite-M energies from the Gaussian ring with a two-site cell, one-step
   operator accuracy against the Mehler kernel on a grid, stationarity of each canonical move.
 
