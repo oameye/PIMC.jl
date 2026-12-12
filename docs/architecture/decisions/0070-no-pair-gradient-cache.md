@@ -43,4 +43,4 @@ the staging mask and the row copies on commit cost as much.
 - The force cache of 0068 is unchanged.
 - The larger repeated work under an expensive pair potential is elsewhere: the potential at a
   moved bead's new separation is evaluated by the pair action of both links it ends and again by
-  `pair_gradient`. Whether a joint evaluation is worth its interface cost is open in #217.
+  `pair_gradient`. A joint evaluation is not adopted (#217): only `HarmonicInteraction` has `pair_gradient`, and it has no transcendental call to save.
