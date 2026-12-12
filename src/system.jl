@@ -25,6 +25,7 @@ struct Workspace
     npartners::Vector{Int}        # N: the length of each column of partners
     pair_trial::Array{Float64, 3} # N × M × N: pair action of proposed links (see commit_pairs!)
     pair_mutual::Vector{Float64}  # M: pair action between two proposed windows
+    bead_terms::Array{Float64, 3} # N × (M + 1) × 2, or empty: bead term of each window bead against the beads of its slice (see bead_terms!)
     gradient::Vector{Float64}     # dim: ∇V at one bead
     slice::Matrix{Float64}        # dim × N: the beads of one slice as an observable reads them
     hessian::Matrix{Float64}      # dim × dim: Hessian of V at one bead
@@ -62,11 +63,12 @@ ForceCache(dim::Int, M::Int, N::Int, coupled::Bool) =
 
 # The near list starts as the identity: a system that does not prune keeps it, and only the
 # count changes (see mark_near!).
-Workspace(dim::Int, M::Int, N::Int, cached::Bool, coupled::Bool) = Workspace(
+Workspace(dim::Int, M::Int, N::Int, cached::Bool, beaded::Bool, coupled::Bool) = Workspace(
     zeros(dim, M + 1), zeros(dim, M), zeros(dim, M + 1), zeros(dim, M), zeros(dim), zeros(dim),
     zeros(N), fill(false, N), zeros(Int, N), zeros(M + 1), zeros(M), zeros(dim, M, N), zeros(M, N), collect(1:N), Ref(N),
     cached ? zeros(Int, N, N) : zeros(Int, 0, 0), zeros(Int, N),
     cached ? zeros(N, M, N) : zeros(0, 0, 0), zeros(M),
+    beaded ? zeros(N, M + 1, 2) : zeros(0, 0, 0),
     zeros(dim), zeros(dim, N), zeros(dim, dim),
     zeros(dim, coupled ? N : 0), fill(true, coupled ? N : 0), zeros(dim, coupled ? N : 0),
 )
@@ -278,6 +280,15 @@ function check_pair_box(U::AbstractInteraction, dim::Int, L::Float64, τ::Float6
     return nothing
 end
 
+# The bead terms of a window are tabulated against every particle, so an interaction that
+# declares them is a primitive pair potential of infinite range (see `has_bead_terms`).
+function check_bead_terms(U::AbstractInteraction)
+    has_bead_terms(U) || return nothing
+    is_exact_propagator(U) && throw(ArgumentError("an exact pair propagator has no bead terms: its link action does not separate"))
+    isfinite(interaction_range(U)) && throw(ArgumentError("an interaction with bead terms must have an infinite interaction_range"))
+    return nothing
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
@@ -308,11 +319,12 @@ function System(
     isfinite(reach) && 2reach >= L &&
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
     check_action(action, potential, U)
+    check_bead_terms(U)
     n = stored_particles(ensemble, Int(N))
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U), coupled_forces(action, U)),
+        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U), has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
     )
     initialise_paths!(s, Float64(initial_extent))
@@ -891,7 +903,8 @@ end
 # dim × M × n, pot is M × n, radius and next have n entries, and every Workspace array has the
 # size its field comment states with N read as n, partners among them n × n. For an
 # interacting system pairs is n × n × M and pair_trial n × M × n; otherwise both are empty
-# and every use sits behind `interacting`. The constructor fixes these sizes and nothing resizes them. The particle
+# and every use sits behind `interacting`; bead_terms is n × (M + 1) × 2 when the interaction
+# has bead terms and empty otherwise. The constructor fixes these sizes and nothing resizes them. The particle
 # count satisfies 0 ≤ N ≤ n, and next restricted to 1:N is a permutation of 1:N, so a loop
 # over p, q ∈ 1:N, or over next[p] for such p, stays inside every array.
 
