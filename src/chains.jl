@@ -78,6 +78,7 @@ end
 
 """
     KernelEx(backend = HostLoop(); layout = ChainFirst(), shared_choices = true)
+    KernelEx(backend, activate, devices; layout = ChainFirst(), shared_choices = true)
 
 The executor that runs the replicas of a [`Replicas`](@ref) side by side in the batch of a
 [`Chains`](@ref), one work-item per replica: it moves the replicas into the batch, runs it, and
@@ -87,12 +88,16 @@ those given, in the order of the replicas, as for the other executors.
 
 `backend` is a KernelAbstractions backend (`CUDABackend()`, `ROCBackend()`, `oneAPIBackend()`,
 `KernelAbstractions.CPU()`, with Adapt and KernelAbstractions loaded) or the default
-[`HostLoop`](@ref), which runs the same batch on the threads of the host. The replicas must hold
-a canonical system, the canonical moves ([`Displace`](@ref), [`Reshape`](@ref) and
-[`Permute`](@ref)), and Z-sector observables; anything else throws an `ArgumentError`. The
-streams are [`PhiloxStream`](@ref)s, so the results agree with those of the other executors within
-statistics, not to the bit, and are the same on every backend. `layout` and `shared_choices`
-are as for [`Chains`](@ref).
+[`HostLoop`](@ref), which runs the same batch on the threads of the host. Passing `activate`
+(such as `CUDA.device!` or `AMDGPU.device!`) and a non-empty collection `devices` shards the
+replicas evenly across those devices on separate tasks, calling `activate(d)` on each task
+before launching its batch, and pools the observables in shard order.
+
+The replicas must hold a canonical system, the canonical moves ([`Displace`](@ref),
+[`Reshape`](@ref) and [`Permute`](@ref)), and Z-sector observables; anything else throws an
+`ArgumentError`. The streams are [`PhiloxStream`](@ref)s, so the results agree with those of
+the other executors within statistics, not to the bit, and are the same on every backend.
+`layout` and `shared_choices` are as for [`Chains`](@ref).
 """
 struct KernelEx{B, L <: ChainLayout} <: AbstractExecutor
     backend::B
@@ -101,11 +106,26 @@ struct KernelEx{B, L <: ChainLayout} <: AbstractExecutor
 end
 KernelEx(backend = HostLoop(); layout::ChainLayout = ChainFirst(), shared_choices::Bool = true) = KernelEx(backend, layout, shared_choices)
 
+struct MultiKernelEx{B, F, D, L <: ChainLayout} <: AbstractExecutor
+    backend::B
+    activate::F
+    devices::Vector{D}
+    layout::L
+    shared_choices::Bool
+end
+
+function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirst(), shared_choices::Bool = true) where {F}
+    devs = collect(devices)
+    isempty(devs) && throw(ArgumentError("KernelEx needs at least one device"))
+    return MultiKernelEx(backend, activate, devs, layout, shared_choices)
+end
+
 """The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
 struct HostLoop end
 
 # The replicas are made on the host, one after the other.
 foreach_replica(f::F, ::KernelEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
+foreach_replica(f::F, ::MultiKernelEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
 
 # A backend moves the batch to its device and back; the host loop keeps it where it is.
 to_device(::KernelEx{HostLoop}, b::Chains) = b
@@ -182,6 +202,11 @@ end
 
 """Number of chains in `b`."""
 nchains(b::Chains) = length(b.counters.rng)
+
+# The same batch with `observables = ()`: lets move and observe kernels compile independently
+# without passing unrelated observable buffers in kernel arguments.
+@inline without_observables(b::Chains) =
+    Chains(b.layout, b.setup, b.arrays, b.work, b.forces, b.counters, b.key, b.shared, b.moves, ())
 
 """
     chain(b::Chains, c) -> System
@@ -354,4 +379,53 @@ function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::I
 end
 
 measure_replicas!(r::Replicas, observables::NamedTuple, steps::Int, every::Int, executor::KernelEx) =
+    measure_replicas!(r, values(observables), steps, every, executor)
+
+# Partition `1:R` into `k` contiguous non-empty ranges (differing in length by at most 1).
+function shard_range(R::Int, nshards::Int, k::Int)
+    q, rem = divrem(R, nshards)
+    lo = (k - 1) * q + min(k - 1, rem) + 1
+    hi = lo + q + (k <= rem ? 1 : 0) - 1
+    return lo:hi
+end
+
+function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiKernelEx)
+    check_batchable(r, ())
+    nshards = min(length(executor.devices), length(r))
+    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices)
+    tasks = map(1:nshards) do k
+        range = shard_range(length(r), nshards, k)
+        dev = executor.devices[k]
+        Threads.@spawn begin
+            executor.activate(dev)
+            sub = Replicas(r.systems[range], r.moves[range])
+            thermalise_replicas!(sub, steps, single)
+        end
+    end
+    foreach(fetch, tasks)
+    return nothing
+end
+
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiKernelEx)
+    check_batchable(r, observables)
+    nshards = min(length(executor.devices), length(r))
+    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices)
+    tasks = map(1:nshards) do k
+        range = shard_range(length(r), nshards, k)
+        dev = executor.devices[k]
+        Threads.@spawn begin
+            executor.activate(dev)
+            sub = Replicas(r.systems[range], r.moves[range])
+            local_obs = fresh(observables, first(sub.moves))
+            measure_replicas!(sub, local_obs, steps, every, single)
+            local_obs
+        end
+    end
+    for t in tasks
+        pool!(observables, fetch(t))
+    end
+    return nothing
+end
+
+measure_replicas!(r::Replicas, observables::NamedTuple, steps::Int, every::Int, executor::MultiKernelEx) =
     measure_replicas!(r, values(observables), steps, every, executor)

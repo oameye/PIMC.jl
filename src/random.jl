@@ -103,11 +103,69 @@ end
 
 @inline uniform(r::PhiloxStream) = (b = next_block!(r); unit_interval(join64(b[1], b[2])))
 
+# 256-layer Marsaglia-Tsang ziggurat tables for standard normal deviates in Float64.
+# 98.9 % of draws take one Philox block, one table lookup and one multiply with no
+# transcendental function, so they are bit-identical across CPU and GPU backends.
+const ZIG_R = 3.6541528853610092
+const ZIG_V = 0.004928673233974648
+const ZIG_SCALE = ldexp(1.0, 55)
+
+function ziggurat_tables()
+    x = Vector{Float64}(undef, 256)
+    f = Vector{Float64}(undef, 256)
+    x[1] = ZIG_R
+    f[1] = exp(-0.5 * ZIG_R * ZIG_R)
+    for i in 2:255
+        y = f[i - 1] + ZIG_V / x[i - 1]
+        x[i] = sqrt(-2 * log(y))
+        f[i] = y
+    end
+    x[256] = 0.0
+    f[256] = 1.0
+    x0 = ZIG_V / f[1]
+    k = Vector{UInt64}(undef, 256)
+    w = Vector{Float64}(undef, 256)
+    k[1] = floor(UInt64, (ZIG_R / x0) * ZIG_SCALE)
+    w[1] = x0 / ZIG_SCALE
+    for i in 2:256
+        k[i] = floor(UInt64, (x[i] / x[i - 1]) * ZIG_SCALE)
+        w[i] = x[i - 1] / ZIG_SCALE
+    end
+    return Tuple(k), Tuple(w), Tuple(f)
+end
+
+const ZIG_K, ZIG_W, ZIG_F = ziggurat_tables()
+
+@inline function normal_tail(r::PhiloxStream, sign::Float64)
+    while true
+        b = next_block!(r)
+        x = -log(1.0 - unit_interval(join64(b[1], b[2]))) / ZIG_R
+        y = -log(1.0 - unit_interval(join64(b[3], b[4])))
+        2 * y >= x * x && return sign * (ZIG_R + x)
+    end
+    return 0.0
+end
+
 @inline function normal(r::PhiloxStream)
-    b = next_block!(r)
-    u = 1.0 - unit_interval(join64(b[1], b[2]))   # (0, 1]: the logarithm stays finite
-    v = unit_interval(join64(b[3], b[4]))
-    return sqrt(-2 * log(u)) * cospi(2 * v)
+    while true
+        b = next_block!(r)
+        u = join64(b[1], b[2])
+        idx = Int(u & 0xff) + 1
+        sign = ifelse((u & 0x0100) == 0, 1.0, -1.0)
+        mag = u >> 9
+        # bounds: idx ∈ 1:256 on 256-element tuples ZIG_K, ZIG_W, ZIG_F
+        @inbounds if mag < ZIG_K[idx]
+            return sign * (Float64(mag) * ZIG_W[idx])
+        end
+        idx == 1 && return normal_tail(r, sign)
+        @inbounds begin
+            x = Float64(mag) * ZIG_W[idx]
+            u2 = unit_interval(join64(b[3], b[4]))
+            flo, fhi = ZIG_F[idx - 1], ZIG_F[idx]
+            flo + u2 * (fhi - flo) < exp(-0.5 * x * x) && return sign * x
+        end
+    end
+    return 0.0
 end
 
 Random.rng_native_52(::PhiloxStream) = UInt64
