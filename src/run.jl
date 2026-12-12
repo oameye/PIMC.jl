@@ -86,6 +86,23 @@ function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observab
     return nothing
 end
 
+# The cumulative weights of `moves`, after the checks that `thermalise!` makes before it runs.
+function check_thermalise(s::System, moves::Tuple)
+    cumulative = cumulative_weights(moves)
+    check_sector(s, moves)
+    check_ensemble(s, moves)
+    return cumulative
+end
+
+# The cumulative weights of `moves`, after the checks that `measure!` makes before it runs.
+function check_measure(s::System, moves::Tuple, observables::Tuple)
+    cumulative = cumulative_weights(moves)
+    check_all(observables, s, moves)
+    check_sector(s, moves)
+    check_tuned_all(moves)
+    return cumulative
+end
+
 """
     thermalise!(s, moves::Tuple; steps)
 
@@ -98,9 +115,7 @@ alone changes N; otherwise this throws an `ArgumentError`. Returns `nothing`.
 """
 function thermalise!(s::System, moves::Tuple; steps::Integer)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
-    cumulative = cumulative_weights(moves)
-    check_sector(s, moves)
-    check_ensemble(s, moves)
+    cumulative = check_thermalise(s, moves)
     resume_all!(moves)
     sweep!(s, moves, cumulative, Int(steps), (), typemax(Int), true)
     settle_all!(moves)
@@ -134,10 +149,7 @@ measures, and it stops earlier at the first check where the rule's condition hol
 function measure!(s::System, moves::Tuple, observables::Tuple; steps::Integer, every::Integer = 10)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
-    cumulative = cumulative_weights(moves)
-    check_all(observables, s, moves)
-    check_sector(s, moves)
-    check_tuned_all(moves)
+    cumulative = check_measure(s, moves, observables)
     return sweep!(s, moves, cumulative, Int(steps), observables, Int(every), false)
 end
 measure!(s::System, moves::Tuple, observables::NamedTuple; steps::Integer, every::Integer = 10) =
