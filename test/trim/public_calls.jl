@@ -33,6 +33,16 @@ end
 # Every public call on a system with its moves and observables.
 function exercise(s, moves, observables; steps = 2_000)
     thermalise!(s, moves; steps)
+    # a sector weight that has not settled is tuned on until measure! accepts it
+    for _ in 1:400
+        try
+            measure!(s, moves, (); steps = 0)
+            break
+        catch e
+            e isa ArgumentError || rethrow()
+            thermalise!(s, moves; steps)
+        end
+    end
     measure!(s, moves, observables; steps, every = 5)
     measure!(s, moves, (); steps = 10)
     # the rule reads the move counters, which exist whatever the samples of the observables

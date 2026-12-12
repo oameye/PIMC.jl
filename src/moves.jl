@@ -747,6 +747,84 @@ end
 # the `gap` links after the head are absent (see `Worm`). The moves below act there, and
 # each pair of complementary updates is one move, so its selection probability cancels.
 
+# The time the chain spent in each sector, weighted so that their ratio estimates r = Z_G/Z_Z
+# whatever the weight was: a G attempt at weight w counts 1/w, a Z attempt 1. A cycle is one
+# stay in each sector, from the opening of a worm to the next, and the sums over the completed
+# cycles give the uncertainty of the estimate (docs/derivations.md §12.4).
+struct SectorTally
+    g::Float64         # Σ 1/w over the G attempts
+    z::Float64         # Z attempts
+    attempts::Float64
+    cycles::Int
+    g_cycles::Float64  # g and z of the completed cycles, and the sums of their squares and products
+    z_cycles::Float64
+    gg::Float64
+    gz::Float64
+    zz::Float64
+end
+
+SectorTally() = SectorTally(0.0, 0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+Base.:+(a::SectorTally, b::SectorTally) = SectorTally(
+    a.g + b.g, a.z + b.z, a.attempts + b.attempts, a.cycles + b.cycles, a.g_cycles + b.g_cycles, a.z_cycles + b.z_cycles,
+    a.gg + b.gg, a.gz + b.gz, a.zz + b.zz
+)
+
+# The tuning keeps the tally of the last two epochs, the windows from 2^(j-1) to 2^j and the
+# running one: the transient of the first windows, which a stay in a sector that outlasts the
+# weight carries into the sums, is forgotten once the tuning has run twice as long.
+mutable struct SectorLedger
+    current::SectorTally
+    previous::SectorTally
+    g_now::Float64     # the cycle in progress
+    z_now::Float64
+    windows::Int
+    epoch_end::Int     # window at which `current` becomes `previous`
+    was_open::Bool
+    begun::Bool        # whether the first cycle has started; what precedes it is not a cycle
+end
+
+# Windows of the first epoch.
+const SECTOR_EPOCH = 16
+
+SectorLedger() = SectorLedger(SectorTally(), SectorTally(), 0.0, 0.0, 0, SECTOR_EPOCH, false, false)
+
+sector_tally(l::SectorLedger) = l.previous + l.current
+
+function tally!(l::SectorLedger, open::Bool, w::Float64)
+    t = l.current
+    if open && !l.was_open
+        if l.begun
+            t = SectorTally(
+                t.g, t.z, t.attempts, t.cycles + 1, t.g_cycles + l.g_now, t.z_cycles + l.z_now,
+                t.gg + l.g_now^2, t.gz + l.g_now * l.z_now, t.zz + l.z_now^2
+            )
+        end
+        l.begun = true
+        l.g_now = 0.0
+        l.z_now = 0.0
+    end
+    l.was_open = open
+    if open
+        l.g_now += 1 / w
+        l.current = SectorTally(t.g + 1 / w, t.z, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
+    else
+        l.z_now += 1
+        l.current = SectorTally(t.g, t.z + 1, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
+    end
+    return nothing
+end
+
+function next_window!(l::SectorLedger)
+    l.windows += 1
+    if l.windows == l.epoch_end
+        l.previous = l.current
+        l.current = SectorTally()
+        l.epoch_end *= 2
+    end
+    return nothing
+end
+
 """
     OpenClose(slices; sector_weight = 1.0, weight = 1)
 
@@ -764,17 +842,21 @@ over the images of their separation, the acceptances are
     open:  the inverse ratio, with ΣV and Σ ln ρ_pair over the removed beads and links.
 
 w sets the time spent in the G sector and leaves the Z-sector distribution unchanged, and so
-does m̄. During thermalisation w moves up or down by a factor 1.25 after every 100 attempts,
-down when more than half of them found a worm open. At the end of every
-[`thermalise!`](@ref) the move takes the median of the values w went through since it was
-built, which one long stay in the G sector does not move, and a further `thermalise!` resumes
-the tuning where it stopped, so thermalising in several calls is the same chain as one call of
-the same length. If the middle half of those values spans more than a factor of about 100, no
+does m̄. During thermalisation w is set to the value that gives the G sector half of the
+`OpenClose` attempts. At fixed w the G sector holds a fraction w r/(1 + w r) of them, with r the
+ratio of the partition functions of the two sectors, so the move estimates r from the time spent
+in each sector, every G attempt counted as 1/w of a Z attempt, and sets w = 1/r̂ after every 100
+attempts. The estimate pools all attempts of the thermalisation, which makes the changes of w
+shrink as the thermalisation goes on, and a stay in a sector that lasts many windows moves it
+only by its share of the attempts. The uncertainty of ln r̂ follows from the cycles, one stay in
+each sector, that the thermalisation completed. At the end of every [`thermalise!`](@ref) the
+move takes the weight of the completed cycles, and a further `thermalise!` resumes the tuning
+where it stopped, so thermalising in several calls is the same chain as one call of the same
+length. If fewer than 10 cycles were completed, or their uncertainty of ln r̂ exceeds 0.7, no
 weight has been found yet: [`measure!`](@ref) then throws an `ArgumentError` instead of
 starting, and its message suggests a first `sector_weight`. That happens when the
-thermalisation is short against the approach from the first weight, which is far from the
-tuned one in large or strongly interacting systems. [`sector_weight`](@ref) returns the
-current value.
+thermalisation is short against the time the system needs to go through 10 stays in each
+sector. [`sector_weight`](@ref) returns the current value.
 
 In the [`GrandCanonical`](@ref) ensemble the move also inserts and removes whole worldlines:
 in the Z sector it opens or inserts, in the G sector it closes or removes, each with
@@ -799,29 +881,17 @@ spreads far beyond the thermal cloud, where it cannot close.
 mutable struct OpenClose <: AbstractMove
     const slices::Int
     sector_weight::Float64
-    const first_weight::Float64   # the weight the move was built with: level 0 of the tuning
-    level::Int                    # sector_weight = first_weight · SECTOR_STEP^level
-    const visits::Vector{Int}     # tuning windows spent at each level, at index level + SECTOR_LEVELS + 1
-    window_open::Int              # attempts in the current tuning window that found a worm open
+    estimate::Float64             # the weight of the last tuning window, which `resume!` restores
+    const ledger::SectorLedger
     tuned::Bool                   # whether the weight had settled when thermalisation last ended
     const weight::Float64
     const stats::MoveStats
 end
 
-# The tuning moves the sector weight on the grid first_weight · SECTOR_STEP^level; the levels
-# span the factor 10^±100.
-const SECTOR_STEP = 1.25
-const SECTOR_LEVELS = 1032
-# Fraction of the attempts of a tuning window that should find a worm open. The cost of the
-# exchange fraction falls from 1/3 to 1/2 without a loss in the energy, and no larger target
-# gains consistently in either (docs/derivations.md §12.4).
-const G_TARGET = 0.5
-
 function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.0)
     slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
     0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
-    w = Float64(sector_weight)
-    return OpenClose(Int(slices), w, w, 0, zeros(Int, 2 * SECTOR_LEVELS + 1), 0, true, selection_weight(weight), MoveStats())
+    return OpenClose(Int(slices), Float64(sector_weight), Float64(sector_weight), SectorLedger(), true, selection_weight(weight), MoveStats())
 end
 
 move_size(m::OpenClose) = m.slices
@@ -834,77 +904,92 @@ Current weight w of the G sector relative to the Z sector (see [`OpenClose`](@re
 """
 sector_weight(m::OpenClose) = m.sector_weight
 
-function set_level!(move::OpenClose, level::Int)
-    move.level = clamp(level, -SECTOR_LEVELS, SECTOR_LEVELS)
-    move.sector_weight = move.first_weight * SECTOR_STEP^move.level
-    return nothing
+# Tuning pulls the weight into this range, a factor 10^±100.
+const SECTOR_RANGE = 1.0e100
+# Fraction of the attempts that should find a worm open. The cost of the exchange fraction
+# falls from 1/3 to 1/2 without a loss in the energy, and no larger target gains consistently
+# in either (docs/derivations.md §12.4).
+const G_TARGET = 0.5
+# A weight counts as tuned when the thermalisation completed at least this many cycles (a
+# stay in each sector) and ln r̂ is uncertain by at most SECTOR_ERROR, a factor of 2, which
+# leaves the G fraction within 0.17 of its target (docs/derivations.md §12.4).
+const SECTOR_CYCLES = 10
+const SECTOR_ERROR = 0.7
+
+# Each sector holds at least this fraction of the attempts as far as the estimate goes.
+# Without it a sector that the tuning has not left yet moves the weight by the number of
+# attempts, and one stay in a sector then sends the weight down by many orders of magnitude;
+# with it by a power of the number of windows. Once both sectors have their share the floor
+# does nothing.
+const SECTOR_FLOOR = 0.25
+
+# The weight that gives the G sector its target share, G_TARGET/(1 - G_TARGET) · Z_Z/Z_G, from
+# the G and Z time of the tally.
+function target_weight(t::SectorTally, w::Float64)
+    ratio = max(t.z, SECTOR_FLOOR * t.attempts) / max(t.g, SECTOR_FLOOR * t.attempts / w)
+    return clamp(G_TARGET / (1 - G_TARGET) * ratio, 1 / SECTOR_RANGE, SECTOR_RANGE)
 end
 
-# One step down the grid after a window with more than the target fraction of its attempts
-# in the G sector, one step up otherwise, and a record of the level the window was taken at.
+# Uncertainty of ln r̂ from the completed cycles: the regenerative estimate of the variance of
+# a ratio of sums, Σ (g_i - r̂ z_i)² / (Σ g_i)².
+function log_ratio_error(t::SectorTally)
+    t.cycles >= 2 || return Inf
+    r = t.g_cycles / t.z_cycles
+    return sqrt(max(t.gg - 2r * t.gz + r^2 * t.zz, 0.0)) / t.g_cycles
+end
+
+# After every window, the weight of the estimate from the last two epochs.
 function tune!(move::OpenClose, s::System)
+    l = move.ledger
+    tally!(l, worm_open(s), move.sector_weight)
     window_full(move.stats) || return nothing
-    too_heavy = move.window_open > G_TARGET * move.stats.window_attempted
     window_rate!(move.stats)
-    move.window_open = 0
-    move.visits[move.level + SECTOR_LEVELS + 1] += 1
-    set_level!(move, move.level + (too_heavy ? -1 : 1))
+    next_window!(l)
+    move.estimate = target_weight(sector_tally(l), move.sector_weight)
+    move.sector_weight = move.estimate
     return nothing
 end
-
-# Level below which a fraction `q` of the tuning windows lies.
-function level_quantile(move::OpenClose, q::Float64)
-    total = sum(move.visits)
-    seen = 0
-    for (i, n) in pairs(move.visits)
-        seen += n
-        seen >= q * total && return i - SECTOR_LEVELS - 1
-    end
-    return SECTOR_LEVELS
-end
-
-# Largest spread, in levels, of the middle half of the tuning windows for which their median
-# counts as a tuned weight: a factor of about 100.
-const SECTOR_SPREAD = 21
 
 """
-Whether the levels of the tuning windows have settled: their middle half spans at most a
-factor of about 100. Otherwise their median is not a tuned weight either: the weight was still
-on its way from its first value, or most of the thermalisation was one long stay in a sector.
-A move that was never tuned keeps the weight it was built with and counts as settled.
+Whether the thermalisation found the weight: the last two epochs of its tuning hold at least
+10 cycles and the uncertainty of ln r̂ is at most 0.7. Otherwise the weight is still on its
+way from its first value, or the sector stays were too long for the thermalisation. A move
+that was never tuned keeps the weight it was built with and counts as settled.
 """
 function settled(move::OpenClose)
-    sum(move.visits) == 0 && return true
-    return level_quantile(move, 0.75) - level_quantile(move, 0.25) <= SECTOR_SPREAD
+    t = sector_tally(move.ledger)
+    return move.ledger.windows == 0 || (t.cycles >= SECTOR_CYCLES && log_ratio_error(t) <= SECTOR_ERROR)
 end
 
 """
-Leave tuning: the sector weight becomes the median of the levels of all tuning windows since
-the move was built. One long stay in the G sector drives the level down for as long as it
-lasts and the level then climbs back, so the level at which thermalisation happens to end can
-be off by many orders of magnitude; the median moves only by the share of the windows spent
-that way. The level of the tuning itself is kept for `resume!`, and a
-weight that has not `settled` is left as the current level for `measure!` to refuse.
+Leave tuning: the sector weight becomes that of the completed cycles, which hold no stay
+that was still going on. The weight of the last window is kept for `resume!`, and a weight
+that has not `settled` stays the current one for `measure!` to refuse.
 """
 function settle!(move::OpenClose)
-    # recorded here, where the windows last changed: `measure!` reads it on every call, and
-    # the quantiles walk all levels
+    # recorded here, where the cycles last changed: `measure!` reads it on every call
     move.tuned = settled(move)
-    move.tuned || return nothing
-    move.sector_weight = move.first_weight * SECTOR_STEP^level_quantile(move, 0.5)
+    if move.tuned && move.ledger.windows > 0
+        t = sector_tally(move.ledger)
+        move.sector_weight = clamp(G_TARGET / (1 - G_TARGET) * t.z_cycles / t.g_cycles, 1 / SECTOR_RANGE, SECTOR_RANGE)
+    end
     return nothing
 end
 
-"""Resume tuning: the sector weight is again that of the level where the tuning stopped."""
-resume!(move::OpenClose) = set_level!(move, move.level)
+"""Resume tuning: the sector weight is again that of the last tuning window."""
+function resume!(move::OpenClose)
+    move.sector_weight = move.estimate
+    return nothing
+end
 
 function check_tuned(move::OpenClose)
     move.tuned && return nothing
-    factor = round(SECTOR_STEP^(level_quantile(move, 0.75) - level_quantile(move, 0.25)); sigdigits = 2)
-    median = round(move.first_weight * SECTOR_STEP^level_quantile(move, 0.5); sigdigits = 2)
+    t = sector_tally(move.ledger)
+    factor = round(exp(log_ratio_error(t)); sigdigits = 2)
+    estimate = round(move.estimate; sigdigits = 2)
     throw(
         ArgumentError(
-            "the sector weight of OpenClose has not settled: the middle half of its tuning windows spans a factor of $factor, more than 100. Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $median, the median so far."
+            "the sector weight of OpenClose has not settled: its tuning completed $(t.cycles) of the $SECTOR_CYCLES cycles between the sectors that it needs, with the weight uncertain by a factor of $factor. Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $estimate, the estimate so far."
         )
     )
 end
@@ -958,7 +1043,6 @@ attempt!(move::OpenClose, s::System) = attempt!(move, s, s.ensemble)
 
 function attempt!(move::OpenClose, s::System, ::Canonical)
     if worm_open(s)
-        move.window_open += 1
         return close_worm!(move, s)
     end
     return open_worm!(move, s)
@@ -969,7 +1053,6 @@ end
 function attempt!(move::OpenClose, s::System, ensemble::GrandCanonical)
     worldline = rand(s.rng, Bool)
     if worm_open(s)
-        move.window_open += 1
         return worldline ? remove_worm!(move, s, ensemble) : close_worm!(move, s)
     end
     return worldline ? insert_worm!(move, s, ensemble) : open_worm!(move, s)

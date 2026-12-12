@@ -911,31 +911,70 @@ cloud to escape from, the order reverses: M - 1 has the lowest costs, by factors
 1.9 to 2.7 times shorter. `worm_moves` therefore takes m̄ = M/2 for a `is_confining` potential
 and m̄ = M - 1 otherwise.
 
-**Sector weight.** P(G)/P(Z) is proportional to w. During thermalisation w moves on the grid
-w₀ · 1.25^k: one step down after a window of 100 `OpenClose` attempts of which more than half
-found a worm open, one step up otherwise. A stay in G that lasts n windows drives w down by
-1.25^n, and w needs as long to climb back, so the last value is unreliable: with the
-previous rule, which kept it, chains of the trap system above ended thermalisation with
-weights between 10⁻²² and 10⁻², and those with a collapsed weight never opened a worm in
-the following measurement. `thermalise!` leaves the median of the levels of all its windows
-instead (`settle!`), which such a stay moves only by its share of the windows. Over 256 seeds
-the tuned weights then differ by a factor of at most 1.25 in every system of the table up
-to 36 particles, and of 2.4 for 24 bosons with a harmonic pair interaction, whose weight is
-near 10⁻³. The weight that acts while tuning is still the current one: falling during a
-long stay is what ends it.
+**Sector weight.** At a fixed weight w the chain samples the G and the Z sector with
+P(G)/P(Z) = w r, with r = Z_G/Z_Z the ratio of the sector partition functions at w = 1. The
+fraction of the `OpenClose` attempts that find a worm open is P(G), since the move is selected
+with the same probability in both sectors. The weight that gives P(G) = G_TARGET = 1/2 is
+w* = G_TARGET/(1 - G_TARGET) / r = 1/r, and the tuning estimates r.
 
-The median fails when more than half of the windows belong to one such stay, or to the
-approach from a first value far away. Both show in the spread of the levels: when the middle
-half of the windows spans more than 21 levels, a factor of about 100, `measure!` refuses to
-start with that weight, and a further `thermalise!` continues the search. The median is only
-the weight left for the measurement: the tuning keeps its own level, and the next
-`thermalise!` resumes from it, so a thermalisation cut into several calls is the same chain
-as one call. Resetting the walk to the median at the end of every call instead anchors it at
-the first weight when the calls are short: 200 calls of 10³ steps from w₀ = 10⁴ on one trapped
-particle left w = 2.1·10³ with a narrow spread, against 0.35 from one call. On two trapped bosons
-with a harmonic pair interaction (κ = 2, β = 1, M = 10), where the previous rule left 7 of
-400 chains after 2·10⁴ thermalisation steps with weights near 10⁻⁴ and exchange fractions as
-low as zero, the weights of the same 400 chains now lie between 0.26 and 0.41.
+*Estimator.* For any weight, E[1_G/w] = r/(1 + wr) and E[1_Z] = 1/(1 + wr), so
+
+    r = E[1_G/w] / E[1_Z]
+
+whatever w is. The tuning therefore counts every Z attempt as 1 and every G attempt as 1/w, with
+the w that acted, adds the counts of all attempts of the thermalisation, and takes r̂ = g/z,
+the ratio of the two sums. After every window of 100 attempts it sets w = 1/r̂. No window is
+singled out, so a stay in a sector that lasts many windows enters as the share of the attempts
+that it is.
+
+*Convergence.* Each term 1_G/w - r 1_Z has zero mean in the stationary state of the chain at
+the weight that acted, so the sum S_K = Σ (1_G/w - r 1_Z) over K attempts is a sum of terms of
+zero mean, whatever the weights were. The weights change after every window by a relative
+amount of order 1/K, since one window adds a share 1/K of the sums: the kernels of the chain
+vary slowly. The chain is ergodic at every fixed w, uniformly on a compact range of w, so the
+law of large numbers of Markov chains with slowly varying kernels (the standard condition of
+adaptive Markov chain Monte Carlo is a diminishing change per step) gives S_K/K → 0. With
+z/K → P(Z) > 0 this is r̂ → r, and w → w*. The long stays do not enter the argument: they
+change the rate at which S_K/K tends to zero, not the limit. The variance of r̂ is that of a
+ratio of sums over the regeneration cycles of the chain, one stay in each sector, which begin
+when a worm opens. With g_i and z_i the sums over cycle i of the n completed ones, and
+r̂ = Σ g_i/Σ z_i,
+
+    var(ln r̂) = Σ (g_i - r̂ z_i)² / (Σ g_i)² ,
+
+and the stays enter through the cycles, so the uncertainty falls with their number whatever
+their length. Over 40 seeds of two trapped bosons with a harmonic pair interaction (κ = 200,
+β = 1, M = 10) the spread of ln r̂ is 0.23, 0.10 for 2·10⁴ and 8·10⁴ thermalisation steps,
+against the mean of this estimate, 0.19 and 0.096; at κ = 2000, where a stay lasts tens of
+windows and the 40 seeds are 24, the spread is 0.43 and 0.21 for 2·10⁵ and 8·10⁵ steps against
+0.41 and 0.20.
+
+*Two safeguards that leave the limit alone.* First, a sector that the tuning has not left
+yet gives z = 0 or g = 0. The estimate then counts at least a fraction 1/4 of the attempts
+in each sector, z ≥ a/4 and g ≥ a/(4w) with a the number of attempts. Without the floor a
+stay in one sector multiplies w by the number of attempts of every window, about 10² for as long
+as it lasts: in 24 trapped bosons with a harmonic pair interaction (β = 4, M = 16) the weight fell
+from 1 to 10⁻¹⁹ within the first 50 windows, with the first stay. With it the sums grow as
+K^4 over K windows of one stay, a factor 10⁸ for 10² windows, and a first weight off by 10¹² is
+left after about 10³ windows. Once both sectors hold their share, which is 1/2 at w*, the floor
+does nothing. Second, the attempts of a chain that has not equilibrated at the
+weights that acted, a worm opened in the initial configuration, enter the sums with a weight
+1/w that the stay does not justify, and one such term outweighs all later windows. The sums
+therefore hold the last two epochs only: windows 2^j to 2^(j+1) and the running one, with the
+first epoch of 16 windows, so that they forget the first part of the thermalisation once it has
+run twice as long. At least half of the windows are in the sums at every moment, and the
+limit is unchanged because the weights converge.
+
+*Settling.* At the end of every `thermalise!` the weight is r̂ over the completed cycles of the
+sums, which holds no stay that was still going on. The tuning is settled when these cycles number
+at least 30 and the uncertainty of ln r̂ is at most 0.3, a factor of 1.35 in w, which leaves
+P(G) within 0.08 of its target, 0.3/4. The tuning keeps the weight of its last window, and the
+next `thermalise!` resumes from it, so a thermalisation cut into several calls is the same chain
+as one call. Otherwise `measure!` refuses to start and says how many cycles are missing. From a
+first weight of 10¹² on one trapped particle the criterion needed 1.5·10⁵ steps; from a weight
+within a factor 10³ of the tuned one it needs the time of 30 stays in each sector: 4·10⁴ steps
+for 24 trapped bosons with a harmonic pair interaction (w ≈ 1.3·10⁻³), 5·10³ to 2·10⁴ for two
+bosons at κ = 2 to 200, and 2·10⁵ to 5·10⁵ at κ = 2000.
 
 The target of one half is taken from the same cost measure, with the default m̄ of each
 system (160 replicas as above):

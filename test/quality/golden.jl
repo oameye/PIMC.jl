@@ -18,6 +18,19 @@ const MAX_RUNS = 10
 function golden_run(label, build; seed)
     s, moves, _ = build(; seed)
     thermalise!(s, moves; steps = STEPS)
+    # a chain whose sector weight has not settled continues, deterministically, until it has
+    thermalised = 1
+    while true
+        try
+            measure!(s, moves, (); steps = 0)
+            break
+        catch e
+            e isa ArgumentError || rethrow()
+            thermalised < MAX_RUNS || error("$label: sector weight not settled in $(thermalised * STEPS) steps")
+            thermalise!(s, moves; steps = STEPS)
+            thermalised += 1
+        end
+    end
     energy = ThermodynamicEnergy(s)
     measure!(s, moves, (energy,); steps = STEPS)
     # compared after a fixed number of steps, in whichever sector the chain is then
@@ -40,9 +53,9 @@ end
     golden_run(name, build; seed = 42)
 end
 
-# The latest first sample of the seed scan above: when recorded, the worm of this seed was open
-# at every scheduled sample of the first 1,690 of the 2,000 measured steps, so the chain is
-# compared after a run spent mostly in the G sector. The continuation is not reached here.
+# A seed whose worm was open for most of a short run (the latest first sample of a seed scan of
+# worm_N4_M16 before the sector weight was tuned from the time in each sector), so the chain is
+# compared after a run that starts in the G sector.
 @testset "golden worm_N4_M16, worm open for most of the run" begin
     golden_run("worm_N4_M16_late", worm_N4_M16; seed = 87135)
 end
