@@ -74,7 +74,7 @@ function pair_action_derivative end
 Whether the link action of `U` separates into one term per bead, so that the moves evaluate
 the term of a bead pair once for the two links of the pair that share it. Declare it for a
 primitive pair potential, whose link action -τ/2 (V(r) + V(r′)) is a function of the terms
-V(r) and V(r′) of the two ends. The contract for `has_bead_terms(U) = true`:
+V(r) and V(r′) of the two ends, as [`PrimitivePairInteraction`](@ref) does. The contract for `has_bead_terms(U) = true`:
 
 - [`bead_term`](@ref PIMC.bead_term)`(U, rr)` is the term of one bead pair at squared
   separation `rr`, and
@@ -383,13 +383,8 @@ struct HarmonicInteraction <: AbstractInteraction
     HarmonicInteraction(κ::Real) = isfinite(κ) ? new(Float64(κ)) : throw(ArgumentError("κ must be finite"))
 end
 
-has_bead_terms(::HarmonicInteraction) = true
-bead_term(::HarmonicInteraction, rr) = rr
-bead_pair_action(U::HarmonicInteraction, g, g′, τ) = -τ / 2 * (U.κ / 2) * (g + g′)
-bead_pair_action_derivative(U::HarmonicInteraction, g, g′, τ) = -(U.κ / 2) * (g + g′) / 2
-pair_action(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = bead_pair_action(U, bead_term(U, rr), bead_term(U, rr′), τ)
-pair_action_derivative(U::HarmonicInteraction, rr, rr′, dd, τ, λ) =
-    bead_pair_action_derivative(U, bead_term(U, rr), bead_term(U, rr′), τ)
+pair_action(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
+pair_action_derivative(U::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
 has_virial(::HarmonicInteraction) = true
 has_gradient(::HarmonicInteraction) = true
 pair_gradient(U::HarmonicInteraction, rr) = U.κ

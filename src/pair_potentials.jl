@@ -145,6 +145,42 @@ function PairPotentialInteraction(
 end
 
 """
+    PrimitivePairInteraction(V; rmax)
+
+Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)) in the
+primitive approximation: the link action is -τ/2 (V(r) + V(r′)), with r and r′ the minimum-image
+separations of the two ends of the link, and V = 0 beyond the cutoff `rmax`. Unlike
+[`PairPotentialInteraction`](@ref) it needs no table, is correct to first order in τ only,
+and is not an exact propagator, so it takes no hard core (`core_radius(V) > 0` throws an
+`ArgumentError`) and its range is infinite: pairs are not pruned, and `rmax` is a cut of the
+minimum-image distance, not a bound that the box must exceed. V is evaluated at every
+separation below `rmax`, contact included, so it must be finite there.
+
+It declares bead terms ([`has_bead_terms`](@ref PIMC.has_bead_terms)), so the moves evaluate
+V once per pair of beads rather than once for each of the two links that share it.
+"""
+struct PrimitivePairInteraction{P <: AbstractPairPotential} <: AbstractInteraction
+    potential::P
+    rmax::Float64
+    function PrimitivePairInteraction(V::P, rmax::Float64) where {P <: AbstractPairPotential}
+        core_radius(V) == 0 ||
+            throw(ArgumentError("a hard core has no primitive pair action: use PairPotentialInteraction"))
+        0 < rmax < Inf || throw(ArgumentError("the cutoff rmax must be positive and finite, got $rmax"))
+        return new{P}(V, rmax)
+    end
+end
+
+PrimitivePairInteraction(V::AbstractPairPotential; rmax::Real) = PrimitivePairInteraction(V, Float64(rmax))
+
+has_bead_terms(::PrimitivePairInteraction) = true
+bead_term(U::PrimitivePairInteraction, rr) = rr > U.rmax^2 ? 0.0 : pair_potential(U.potential, sqrt(rr))
+bead_pair_action(::PrimitivePairInteraction, g, g′, τ) = -τ / 2 * (g + g′)
+bead_pair_action_derivative(::PrimitivePairInteraction, g, g′, τ) = -(g + g′) / 2
+pair_action(U::PrimitivePairInteraction, rr, rr′, dd, τ, λ) = bead_pair_action(U, bead_term(U, rr), bead_term(U, rr′), τ)
+pair_action_derivative(U::PrimitivePairInteraction, rr, rr′, dd, τ, λ) =
+    bead_pair_action_derivative(U, bead_term(U, rr), bead_term(U, rr′), τ)
+
+"""
     PairPotentialPropagator
 
 The pair action of a [`PairPotentialInteraction`](@ref) tabulated for one dimension, time
