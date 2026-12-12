@@ -26,6 +26,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `observables.jl` | estimators, distribution covariance, and the check that an observable fits a system |
 | `run.jl` | the driver: move selection, observation schedule, argument validation |
 | `replicas.jl` | independent replicas of one setup, their derived streams, the executors that run them and the pooling of their observables ([0086](decisions/0086-replicas-and-executors.md)) |
+| `ext/PIMCDistributedExt.jl` | the methods of `DistributedEx`: replicas sent to worker processes, run there and brought back; loaded with `Distributed`, not covered by the trim check ([0088](decisions/0088-distributed-executor.md)) |
 
 ```
 potentials ─────────────────────┬────────────────────────┐
