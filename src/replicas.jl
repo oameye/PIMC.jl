@@ -241,6 +241,8 @@ end
 
 Base.length(r::Replicas) = length(r.systems)
 
+check_invariants(r::Replicas) = all(check_invariants, r.systems)
+
 """
     thermalise!(r::Replicas; steps, executor = ThreadedEx())
 
