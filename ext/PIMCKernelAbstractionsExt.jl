@@ -81,7 +81,7 @@ function Adapt.adapt_structure(to, o::StructureFactor{S}) where {S}
     return StructureFactor{S}(
         o.L, o.M,
         adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
-        adapt(to, o.waves), adapt(to, o.profile),
+        adapt(to, o.partner), adapt(to, o.modes), adapt(to, o.waves), adapt(to, o.profile),
     )
 end
 

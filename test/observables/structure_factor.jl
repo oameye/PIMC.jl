@@ -75,8 +75,9 @@ end
     @info "ideal bosons on a ring, N = $N" mean = d.mean exact error = d.error
     @test d.mean[1] ≈ N
     @test d.connected[1] ≈ 0 atol = 1.0e-9
-    # distinguishable particles have S = 1 at q ≠ 0
-    @test all(!agrees((d.mean[i], d.error[i]), 1.0; nσ = 6) for i in 2:2)
+    # distinguishable particles have S = 1 at q ≠ 0: the first shell is 40 errors away, and the
+    # shells beyond are not distinguishable from it (0 to 1.5 errors)
+    @test !agrees((d.mean[2], d.error[2]), 1.0; nσ = 6)
 end
 
 @testset "Ideal bosons on a ring, grand-canonical, μ = $μ" for (μ, seed) in ((0.0, 904), (-1.0, 905))
@@ -85,7 +86,7 @@ end
     moves = (OpenClose(M - 1; sector_weight = 0.3), AdvanceRecede(2), Swap(2), Reshape(2), Displace(1.0))
     S = StructureFactor(s; nmax)
     thermalise!(s, moves; steps = 20_000)
-    measure!(s, moves, (S,); steps = 3_000_000, every = 5)
+    measure!(s, moves, (S,); steps = 12_000_000, every = 5)
     Z = canonical_partition_functions(k -> free_cycle(k, β, L, λ).z, capacity)
     P = grand_canonical_weights(Z, β, μ)
     N = sum(n * P[n + 1] for n in 0:capacity)
@@ -97,7 +98,11 @@ end
     per_sample = [sum(P[n + 1] * (n + (j == 0 ? n * (n - 1) : mode_pairs(β, L, λ, Z, n, j))) / n for n in 1:capacity) / (1 - P[1]) for j in 0:nmax]
     d = compare_shells(S, exact, exact_connected)
     @info "ideal bosons on a ring, grand-canonical, μ = $μ" mean = d.mean exact error = d.error connected = d.connected exact_connected per_sample
+    # The per-sample ratio differs from the ratio of averages by 50 to 100 errors at q = 0 and by
+    # 8 to 10 at the first shell with these steps (4.7 at 3·10⁶ steps); at the shells beyond, S
+    # hardly depends on N and no step count of this size separates them.
     @test !agrees((d.mean[1], d.error[1]), per_sample[1]; nσ = 6)
+    @test !agrees((d.mean[2], d.error[2]), per_sample[2]; nσ = 6)
 end
 
 # The relative coordinate x = x₁ - x₂ ∈ (0, L) of two hard points has the states sin(πjx/L)
@@ -121,7 +126,7 @@ end
     moves = canonical_moves(s)
     S = StructureFactor(s; nmax)
     thermalise!(s, moves; steps = 20_000)
-    measure!(s, moves, (S,); steps = 3_000_000, every = 5)
+    measure!(s, moves, (S,); steps = 12_000_000, every = 5)
     d = compare_shells(S, bosons, bosons)
     @info "Tonks pair on a ring" mean = d.mean bosons distinguishable error = d.error
     @test all(!agrees((d.mean[i], d.error[i]), distinguishable[i]; nσ = 6) for i in 2:3)

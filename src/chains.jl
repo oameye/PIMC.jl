@@ -536,15 +536,16 @@ function batched(o::StructureFactor{S}, layout::ChainLayout, R::Int) where {S}
     return StructureFactor{S}(
         o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
-        batched(layout, zero(o.waves), R),
+        o.partner, batched(layout, zero(o.modes), R), batched(layout, zero(o.waves), R),
         batched(o.profile, layout, R),
     )
 end
 @inline function chain_observable(o::StructureFactor{S}, layout::ChainLayout, c::Int) where {S}
+    v = a -> chain_view(layout, a, c)
     return StructureFactor{S}(
         o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
-        chain_view(layout, o.waves, c),
+        o.partner, v(o.modes), v(o.waves),
         chain_view(o.profile, layout, c),
     )
 end
