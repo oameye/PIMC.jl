@@ -13,6 +13,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 
 | File | Owns |
 |---|---|
+| `random.jl` | the counter-based generator `PhiloxStream`, and the two draws (`uniform`, `normal`) every move takes ([0084](decisions/0084-chains-side-by-side.md)) |
 | `geometry.jl` | periodic box arithmetic, minimum-image distances, periodic images of links, free-particle bridges |
 | `accumulator.jl` | online blocking analysis of scalars, ratios and histograms |
 | `potentials.jl` | external one-body potentials (extension point) |
@@ -60,7 +61,7 @@ both. `replicas.jl` uses the driver and the accumulators and nothing uses it.
 | pair cache `pairs` (N × N × M), interacting systems only | `System` | `pairs[q, p, j] == pairs[p, q, j] ==` the recomputed pair action of links j of p and q, bit for bit, when both are present, and zero when either is absent; a commit writes only the partners its move listed as near, the others holding zero already ([0043](decisions/0043-near-lists-not-cell-lists.md)) | `initialise_paths!`, `commit_pairs!`, `commit_mutual_pairs!`, `commit_worldline_pairs!`, `exchange_tails!`, `clear_links!` and `insert_worldline!` (zeros), `splice_worldline!`, `excise_worldline!`, `relabel_last!` |
 | worldline radii `radius` (N) | `System` | every bead of p within `radius[p]` of its centre bead, when pruning is active | `refresh_bounds!`, `relabel_last!` |
 | scratch buffers | `Workspace` in `System` | none across moves | moves |
-| RNG | `System` (`Xoshiro`, and its seed for `rng_seed`) | the only source of randomness | every draw takes it explicitly |
+| RNG | `System`: `rng`, and `choices` for the draws that do not depend on the configuration (the same `Xoshiro` for a system of its own, `PhiloxStream`s with counters stored in the batch for a chain of a batch); the seed for `rng_seed` | the only source of randomness; no (key, counter, label) of a `PhiloxStream` is used twice | every draw takes it explicitly, through `uniform`, `normal` and `rand(rng, range)` |
 | move sizes and counters | each move, in arrays (a zero-dimensional cell for the size, `MoveStats.counts`) so that a batch of chains holds them per chain | tuned only in `thermalise!` | `tune!`, `record!` |
 | accumulated samples | each observable; a G-sector estimator also holds the `OpenClose` whose C it divides by ([0031](decisions/0031-g-sector-estimators.md)) | | `observe!` |
 
