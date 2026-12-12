@@ -27,7 +27,7 @@ once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility
 | `observables.jl` | estimators, distribution covariance, and the check that an observable fits a system |
 | `run.jl` | the driver: move selection, observation schedule, argument validation |
 | `replicas.jl` | independent replicas of one setup, their derived streams, the executors that run them and the pooling of their observables ([0086](decisions/0086-replicas-and-executors.md)) |
-| `chains.jl` | many chains of one setup stored side by side, each a `System` of views, and their loop on CPU threads ([0087](decisions/0087-chains-side-by-side.md)) |
+| `chains.jl` | the replicas of a `Replicas` stored side by side as chains, each a `System` of views, the executor `KernelEx` that runs them and their loop on CPU threads ([0087](decisions/0087-chains-side-by-side.md)) |
 
 ```
 potentials ─────────────────────┬────────────────────────┐

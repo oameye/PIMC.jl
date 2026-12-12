@@ -2,7 +2,8 @@
 # are views into the batch's storage, its moves and observables are views into theirs, and
 # `sweep!` runs on it unchanged: the physics has one implementation, and only the loop over
 # chains differs between a CPU (a threaded loop, here) and a GPU (a kernel with one work-item
-# per chain, in the KernelAbstractions extension). It depends on every earlier file.
+# per chain, in the KernelAbstractions extension). The executor `KernelEx` moves the replicas
+# of a `Replicas` into a batch, runs it and moves them back. It depends on every earlier file.
 
 """
     ChainLayout
@@ -46,21 +47,14 @@ const OWN_CHOICES = UInt64(1) << 63
 fields(x) = ntuple(i -> getfield(x, i), Val(nfields(x)))
 
 """
-    Chains(s::System, moves::Tuple, observables::Tuple; count, layout = ChainLast(),
-           shared_choices = true, initial_extent)
+    Chains
 
-`count` independent chains of the setup of `s` (potential, interaction, action, N, M, β, L,
-dim, λ), each with the moves `moves` and the observables `observables`, stored side by side
-so that they run together: on CPU threads, or with `Adapt.adapt(CuArray, chains)` and
-KernelAbstractions loaded, one GPU work-item per chain. [`thermalise!`](@ref) and
-[`measure!`](@ref) take the chains alone, and [`estimate`](@ref)`(chains, i)` combines
-observable `i` over them.
-
-Every chain starts from its own initial configuration, drawn as for a [`System`](@ref) with
-`initial_extent` (the default of `System`), and tunes its own move sizes from those of
-`moves`. Its random numbers come from Philox4x32-10 streams ([`PhiloxStream`](@ref)) keyed by
-`rng_seed(s)` and labelled by the chain index, so the chain is the same on every device and
-is resumed exactly from its stored counters.
+The storage of the replicas of a [`Replicas`](@ref) side by side, built and run by
+[`KernelEx`](@ref): every array of a [`System`](@ref), its workspace, its moves and its
+observables with a chain index, laid out by a [`ChainLayout`](@ref). [`chain`](@ref)`(b, c)` is
+chain `c` as a `System` of views. Its random numbers come from Philox4x32-10 streams
+([`PhiloxStream`](@ref)) labelled by the chain index, so a chain is the same on every device
+and is resumed exactly from its stored counters.
 
 The choices that do not depend on the configuration (which move, which window, which
 particle) come with `shared_choices = true` from one stream that all chains follow, so they
@@ -68,11 +62,6 @@ take the same branches side by side. Each chain then mixes the same reversible k
 same order, which leaves the equilibrium distribution of every chain stationary and the
 chains independent given the choices (docs/derivations.md §24). With `false` every chain
 draws them from a stream of its own.
-
-The chains hold a canonical system in the Z sector: the ensemble of `s` must be
-[`Canonical`](@ref), the moves among [`Displace`](@ref), [`Reshape`](@ref) and
-[`Permute`](@ref), and the observables [`ThermodynamicEnergy`](@ref); anything else throws an
-`ArgumentError`.
 """
 struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F <: Tuple, K <: NamedTuple, MV <: Tuple, OB <: Tuple}
     layout::L
@@ -87,38 +76,103 @@ struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F 
     observables::OB   # the observables, every accumulator with a chain index
 end
 
-function Chains(
-        s::System, moves::Tuple, observables::Tuple; count::Integer, layout::ChainLayout = ChainLast(),
-        shared_choices::Bool = true,
-        initial_extent::Real = min(s.L / 2, 3 * cloud_size(s.potential, s.λ, s.β)),
-    )
-    count >= 1 || throw(ArgumentError("need at least one chain, got count = $count"))
-    s.ensemble isa Canonical || throw(ArgumentError("Chains holds canonical systems only"))
-    0 < initial_extent <= s.L / 2 || throw(ArgumentError("initial_extent must lie in (0, L/2]"))
-    isempty(moves) && throw(ArgumentError("need at least one move"))
-    all(m -> m isa Displace || m isa Reshape || m isa Permute, moves) ||
-        throw(ArgumentError("Chains applies Displace, Reshape and Permute only"))
-    all(o -> o isa ThermodynamicEnergy, observables) ||
-        throw(ArgumentError("Chains measures ThermodynamicEnergy only"))
-    R = Int(count)
-    n = capacity(s)
+"""
+    KernelEx(backend = HostLoop(); layout = ChainFirst(), shared_choices = true)
+
+The executor that runs the replicas of a [`Replicas`](@ref) side by side in the batch of a
+[`Chains`](@ref), one work-item per replica: it moves the replicas into the batch, runs it, and
+moves the configurations and tuned move sizes back, so that a later [`measure!`](@ref) or a run
+by another executor continues from them. [`measure!`](@ref) pools the observables of the chains into
+those given, in the order of the replicas, as for the other executors.
+
+`backend` is a KernelAbstractions backend (`CUDABackend()` and the like, with Adapt and
+KernelAbstractions loaded) or the default [`HostLoop`](@ref), which runs the same batch on
+the threads of the host. The replicas must hold a canonical system, the moves
+[`Displace`](@ref), [`Reshape`](@ref) and [`Permute`](@ref), and the observable
+[`ThermodynamicEnergy`](@ref); anything else throws an `ArgumentError`. The streams are
+[`PhiloxStream`](@ref)s, so the results agree with those of the other executors within
+statistics, not to the bit, and are the same on every backend. `layout` and `shared_choices`
+are as for [`Chains`](@ref).
+"""
+struct KernelEx{B, L <: ChainLayout} <: AbstractExecutor
+    backend::B
+    layout::L
+    shared_choices::Bool
+end
+KernelEx(backend = HostLoop(); layout::ChainLayout = ChainFirst(), shared_choices::Bool = true) = KernelEx(backend, layout, shared_choices)
+
+"""The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
+struct HostLoop end
+
+# The replicas are made on the host, one after the other.
+foreach_replica(f::F, ::KernelEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
+
+# A backend moves the batch to its device and back; the host loop keeps it where it is.
+to_device(::KernelEx{HostLoop}, b::Chains) = b
+to_host(::KernelEx{HostLoop}, b::Chains) = b
+
+# The batch of the replicas `r`, each chain starting from its replica's configuration, with
+# empty observables like `observables`. The key of the streams is drawn from the generator of the
+# first replica, so that a second call starts new streams.
+function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
+    s = first(r.systems)
+    R, layout, n = length(r), executor.layout, capacity(s)
     setup = (; s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble, s.seed)
-    state = [nparticles(s); zeros(Int, STATE_ENTRIES - 1)]
-    arrays = map(a -> batched(layout, a, R), (; r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs), next = collect(1:n), state))
+    arrays = map(a -> batched(layout, a, R), (; r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs), next = collect(1:n), state = zeros(Int, STATE_ENTRIES)))
     coupled = coupled_forces(s)
     work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, interacting(s.interaction), coupled)))
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
-    seed = s.seed
-    key = (seed % UInt64) ⊻ ((seed >> 64) % UInt64)
     b = Chains(
-        layout, setup, arrays, work, forces, counters, key, shared_choices,
-        map(m -> batched(m, layout, R), moves), map(o -> batched(o, layout, R), observables),
+        layout, setup, arrays, work, forces, counters, rand(s.rng, UInt64), executor.shared_choices,
+        map(m -> batched(m, layout, R), first(r.moves)), map(o -> batched(o, layout, R), observables),
     )
     for c in 1:R
-        initialise_paths!(chain(b, c), Float64(initial_extent))
+        copy_configuration!(chain(b, c), r.systems[c])
+        foreach(copy_move!, chain_moves(b, c), r.moves[c])
     end
     return b
+end
+
+# The configuration of `src` in `dst`: the arrays of the positions, their caches and the forces.
+function copy_configuration!(dst::System, src::System)
+    copyto!(dst.r, src.r)
+    copyto!(dst.pot, src.pot)
+    copyto!(dst.radius, src.radius)
+    copyto!(dst.pairs, src.pairs)
+    copyto!(dst.next, src.next)
+    copy_state!(dst.state, src.state)
+    df, sf = dst.force_cache, src.force_cache
+    copyto!(df.forces, sf.forces)
+    copyto!(df.sums, sf.sums)
+    copyto!(df.stale, sf.stale)
+    copyto!(df.proposal_forces, sf.proposal_forces)
+    copyto!(df.proposal_sums, sf.proposal_sums)
+    copyto!(df.proposed, sf.proposed)
+    return dst
+end
+
+# The tuned size and the statistics of the move `src` in `dst`.
+function copy_move!(dst::Displace, src::Displace)
+    dst.step[] = src.step[]
+    copyto!(dst.stats.counts, src.stats.counts)
+    return dst
+end
+function copy_move!(dst::Reshape, src::Reshape)
+    dst.slices[] = src.slices[]
+    copyto!(dst.stats.counts, src.stats.counts)
+    return dst
+end
+copy_move!(dst::Permute, src::Permute) = (copyto!(dst.stats.counts, src.stats.counts); dst)
+
+# What a batch holds: a canonical system in the Z sector, three moves, one observable.
+function check_batchable(r::Replicas, observables::Tuple)
+    first(r.systems).ensemble isa Canonical || throw(ArgumentError("a batch holds canonical systems only"))
+    all(m -> m isa Displace || m isa Reshape || m isa Permute, first(r.moves)) ||
+        throw(ArgumentError("a batch applies Displace, Reshape and Permute only"))
+    all(o -> o isa ThermodynamicEnergy, observables) ||
+        throw(ArgumentError("a batch measures ThermodynamicEnergy only"))
+    return nothing
 end
 
 """Number of chains in `b`."""
@@ -194,54 +248,30 @@ function sweep_chains!(::Array, b::Chains, cumulative::Tuple, steps::Int, every:
     return nothing
 end
 
-"""
-    thermalise!(b::Chains; steps)
-
-Apply `steps` moves to every chain of `b`, tuning the move sizes of each chain from its own
-acceptance, as [`thermalise!`](@ref) does for one system. Returns `nothing`.
-"""
-function thermalise!(b::Chains; steps::Integer)
-    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
-    sweep_chains!(b.arrays.r, b, cumulative_weights(b.moves), Int(steps), typemax(Int), true, false)
-    return nothing
-end
-
-"""
-    measure!(b::Chains; steps, every = 10)
-
-Apply `steps` moves with frozen move sizes to every chain of `b` and take one sample of every
-observable of each chain after each `every` moves, as [`measure!`](@ref) does for one system.
-Returns `nothing`; [`estimate`](@ref)`(b, i)` combines the samples of observable `i`.
-"""
-function measure!(b::Chains; steps::Integer, every::Integer = 10)
-    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
-    every >= 1 || throw(ArgumentError("every must be positive"))
-    sweep_chains!(b.arrays.r, b, cumulative_weights(b.moves), Int(steps), Int(every), false, true)
-    return nothing
-end
-
-"""
-    estimate(b::Chains, i) -> (; mean, error, effective_samples, spread_error, chains)
-
-Observable `i` of `b` combined over its chains, each of which took the same number of
-samples: the mean of the chain means, its error from the blocking errors of the chains
-(√Σ errorᵢ²/R for R chains), the summed effective sample size, and the error from the spread
-of the chain means, ‖mean_c - mean‖/√(R(R - 1)), an estimate that needs no blocking. The two
-errors agree when every chain has reached equilibrium and has many effective samples; a
-spread error well above the blocking error signals chains that have not. The storage of `b`
-must be host arrays (`Adapt.adapt(Array, b)` brings device chains back).
-"""
-function estimate(b::Chains, i::Integer)
-    o = b.observables[i]
-    R = nchains(b)
-    means, sq, neff = zeros(R), 0.0, 0.0
-    for c in 1:R
-        e = estimate(chain_observable(o, b.layout, c))
-        means[c] = e.mean
-        sq += e.error^2
-        neff += e.effective_samples
+# The batch of `r` with `observables`, run for `steps` moves, and the replicas it came from
+# written back; returns the batch on the host.
+function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::Int, every::Int, tune::Bool)
+    check_batchable(r, observables)
+    b = to_device(executor, Chains(r, observables, executor))
+    sweep_chains!(b.arrays.r, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
+    h = to_host(executor, b)
+    for c in 1:length(r)
+        copy_configuration!(r.systems[c], chain(h, c))
+        foreach(copy_move!, r.moves[c], chain_moves(h, c))
     end
-    mean = sum(means) / R
-    spread = R > 1 ? sqrt(sum(abs2, means .- mean) / (R * (R - 1))) : 0.0
-    return (; mean, error = sqrt(sq) / R, effective_samples = neff, spread_error = spread, chains = R)
+    return h
 end
+
+thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx) = (run_batch!(r, (), executor, steps, typemax(Int), true); nothing)
+
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::KernelEx)
+    h = run_batch!(r, observables, executor, steps, every, false)
+    for c in 1:length(r)
+        map(pool!, observables, chain_observables(h, c))
+    end
+    return nothing
+end
+
+measure_replicas!(::Replicas, ::NamedTuple, ::Int, ::Int, ::KernelEx) = throw(ArgumentError("KernelEx takes the observables as a tuple"))
+
+pool!(dest::ThermodynamicEnergy, src::ThermodynamicEnergy) = (pool!(dest.acc, src.acc); dest)

@@ -185,6 +185,11 @@ the method for a system throws on.
 function thermalise!(r::Replicas; steps::Integer, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     check_thermalise(first(r.systems), first(r.moves))
+    thermalise_replicas!(r, Int(steps), executor)
+    return nothing
+end
+
+function thermalise_replicas!(r::Replicas, steps::Int, executor::AbstractExecutor)
     foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
     return nothing
 end
@@ -205,8 +210,13 @@ throws on. Returns `nothing`.
 function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
+    check_measure(first(r.systems), first(r.moves), values(fresh(observables, first(r.moves))))
+    measure_replicas!(r, observables, Int(steps), Int(every), executor)
+    return nothing
+end
+
+function measure_replicas!(r::Replicas, observables::Union{Tuple, NamedTuple}, steps::Int, every::Int, executor::AbstractExecutor)
     first_part = fresh(observables, first(r.moves))
-    check_measure(first(r.systems), first(r.moves), values(first_part))
     parts = Vector{typeof(first_part)}(undef, length(r))
     parts[1] = first_part
     foreach_replica(i -> i > 1 && (parts[i] = fresh(observables, r.moves[i])), executor, length(r))

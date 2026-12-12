@@ -2,7 +2,7 @@
 # analysed through its public entry points: construction, thermalise!, measure!, each observable
 # and its estimate.
 using PIMC, JET, Test
-using PIMC: Chains, observe!
+using PIMC: Chains, HostLoop, observe!
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 @testset "inference: $name" for (name, build) in pairs(WORKLOADS)
@@ -46,25 +46,25 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     end
 end
 
-# A batch of chains of every workload that `Chains` takes, run on the CPU threads.
-@testset "inference, chains of $name" for (name, build) in pairs(WORKLOADS)
+# The replicas of every workload that a batch takes, run by KernelEx on the CPU threads.
+@testset "inference, KernelEx of $name" for (name, build) in pairs(WORKLOADS)
     s, moves, _ = build()
     observables = (ThermodynamicEnergy(s),)
-    b = try
-        Chains(s, moves, observables; count = 2)
+    ex = KernelEx(HostLoop())
+    r = Replicas(s, moves; count = 2, executor = ex)
+    batchable = try
+        thermalise!(r; steps = 10, executor = ex)
+        true
     catch e
         e isa ArgumentError || rethrow()
-        nothing
+        false
     end
-    if b !== nothing
-        @test_opt target_modules = (PIMC,) Chains(s, moves, observables; count = 2)
-        @test_call target_modules = (PIMC,) Chains(s, moves, observables; count = 2)
-        @test_opt target_modules = (PIMC,) thermalise!(b; steps = 10)
-        @test_call target_modules = (PIMC,) thermalise!(b; steps = 10)
-        @test_opt target_modules = (PIMC,) measure!(b; steps = 10)
-        @test_call target_modules = (PIMC,) measure!(b; steps = 10)
-        measure!(b; steps = 40, every = 2)
-        @test_opt target_modules = (PIMC,) estimate(b, 1)
-        @test_call target_modules = (PIMC,) estimate(b, 1)
+    if batchable
+        @test_opt target_modules = (PIMC,) Chains(r, observables, ex)
+        @test_call target_modules = (PIMC,) Chains(r, observables, ex)
+        @test_opt target_modules = (PIMC,) thermalise!(r; steps = 10, executor = ex)
+        @test_call target_modules = (PIMC,) thermalise!(r; steps = 10, executor = ex)
+        @test_opt target_modules = (PIMC,) measure!(r, observables; steps = 10, executor = ex)
+        @test_call target_modules = (PIMC,) measure!(r, observables; steps = 10, executor = ex)
     end
 end

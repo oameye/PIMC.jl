@@ -1,11 +1,11 @@
-# Chains on a device: one work-item per chain, each running the `sweep!` of the core on its
-# chain. Adapt moves the storage of a `Chains` batch to a device (`adapt(CuArray, chains)`)
-# and back (`adapt(Array, chains)`); the kernel is the loop over chains and nothing else.
+# The executor `KernelEx(backend)` on a device: one work-item per chain, each running the `sweep!` of
+# the core on its chain. Adapt moves the storage of a `Chains` batch to the device and back; the
+# kernel is the loop over chains and nothing else.
 module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
-using KernelAbstractions: @index, @kernel, get_backend, synchronize
-using PIMC: PIMC, BinningAccumulator, Chains, Displace, Permute, Reshape, ThermodynamicEnergy
+using KernelAbstractions: Backend, @index, @kernel, get_backend, synchronize
+using PIMC: PIMC, BinningAccumulator, Chains, Displace, KernelEx, Permute, Reshape, ThermodynamicEnergy
 
 Adapt.@adapt_structure Chains
 Adapt.@adapt_structure PIMC.MoveStats
@@ -30,6 +30,10 @@ const LAUNCH_STEPS = 20_000
         PIMC.sweep!(s, moves, cumulative, steps, (), every, tune)
     end
 end
+
+# The batch goes to the device of the backend and comes back as host arrays.
+PIMC.to_device(executor::KernelEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
+PIMC.to_host(::KernelEx{<:Backend}, b::Chains) = adapt(Array, b)
 
 # A launch of `n` steps continues the chains exactly where the last one stopped, and samples
 # stay `every` steps apart across launches because every launch but the last is a multiple of
