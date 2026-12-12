@@ -917,3 +917,69 @@ load_state!(path::AbstractString, s::System, moves::Tuple, observables::NamedTup
     open(io -> read_state!(io, s, moves, observables), path, "r")
 load_state!(path::AbstractString, observables::Tuple) = open(io -> read_state!(io, observables), path, "r")
 load_state!(path::AbstractString, observables::NamedTuple) = open(io -> read_state!(io, observables), path, "r")
+
+"""
+    run_checkpointed!(path::AbstractString, s::System, moves::Tuple, observables;
+        total_steps, chunk_steps, every = 10, wall_seconds = Inf, completed_steps = 0) -> Int
+
+Measure `s` with `moves` into `observables` (a `Tuple` or `NamedTuple`) in chunks of
+`chunk_steps` steps up to `total_steps`, starting from `completed_steps`, saving an atomic
+checkpoint to `path` via [`save_state`](@ref) after every chunk.
+
+`chunk_steps` must be a multiple of `every`, so that samples stay evenly spaced across
+checkpoint boundaries and a run resumed via [`load_state!`](@ref) reproduces an
+uninterrupted [`measure!`](@ref) call bit for bit. After each saved checkpoint, if elapsed
+wall time has reached `wall_seconds`, the loop exits cleanly and returns the total number of
+completed steps (`< total_steps`); otherwise it runs to `total_steps` and returns
+`total_steps`.
+"""
+function run_checkpointed!(
+        path::AbstractString,
+        s::System,
+        moves::Tuple,
+        observables::Tuple;
+        total_steps::Integer,
+        chunk_steps::Integer,
+        every::Integer = 10,
+        wall_seconds::Real = Inf,
+        completed_steps::Integer = 0,
+    )
+    total_steps >= 0 || throw(ArgumentError("total_steps must be non-negative, got $total_steps"))
+    completed_steps >= 0 || throw(ArgumentError("completed_steps must be non-negative, got $completed_steps"))
+    chunk_steps >= 1 || throw(ArgumentError("chunk_steps must be positive, got $chunk_steps"))
+    every >= 1 || throw(ArgumentError("every must be positive, got $every"))
+    chunk_steps % every == 0 || throw(ArgumentError("chunk_steps must be a multiple of every, so that samples stay evenly spaced across checkpoints"))
+    wall_s = Float64(wall_seconds)
+    wall_s > 0.0 && !isnan(wall_s) || throw(ArgumentError("wall_seconds must be positive, got $wall_seconds"))
+    check_measure(s, moves, observables)
+
+    start_ns = time_ns()
+    wall_ns = isfinite(wall_s) ? wall_s * 1.0e9 : Inf
+    done = Int(completed_steps)
+    target = Int(total_steps)
+    chunk = Int(chunk_steps)
+    stride = Int(every)
+
+    while done < target
+        n = min(chunk, target - done)
+        measure!(s, moves, observables; steps = n, every = stride)
+        done += n
+        save_state(path, s, moves, observables)
+        if done < target && Float64(time_ns() - start_ns) >= wall_ns
+            break
+        end
+    end
+    return done
+end
+
+run_checkpointed!(
+    path::AbstractString,
+    s::System,
+    moves::Tuple,
+    observables::NamedTuple;
+    total_steps::Integer,
+    chunk_steps::Integer,
+    every::Integer = 10,
+    wall_seconds::Real = Inf,
+    completed_steps::Integer = 0,
+) = run_checkpointed!(path, s, moves, values(observables); total_steps, chunk_steps, every, wall_seconds, completed_steps)

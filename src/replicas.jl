@@ -140,16 +140,18 @@ end
 # Replicas
 
 """
-    Replicas(s::System, moves::Tuple; count, executor = ThreadedEx())
+    Replicas(s::System, moves::Tuple; count, offset = 0, executor = ThreadedEx())
 
 `count` independent copies of the system `s` and of its `moves`, the moves with their tuned
-sizes and statistics, each with a generator seeded by [`replica_seed`](@ref)`(rng_seed(s), r)`
-for the replica `r = 1, ..., count`. Every copy starts from the configuration of `s`; `s`
-and `moves` are not changed and share nothing mutable with the replicas. The potential, the
-interaction, the action and the ensemble are immutable and shared. A move or an observable of
-a type of your own is copied through the default constructor of its type, and must give its
-fields in the order they are declared. The `executor` makes the copies, each by the task that
-will run it, so that the buffers of neighbouring replicas do not share cache lines.
+sizes and statistics, each with a generator seeded by [`replica_seed`](@ref)`(rng_seed(s),
+offset + r)` for `r = 1, ..., count`. Setting `offset` to the number of replicas already run
+launches a fresh independent batch whose streams do not overlap earlier batches. Every copy
+starts from the configuration of `s`; `s` and `moves` are not changed and share nothing
+mutable with the replicas. The potential, the interaction, the action and the ensemble are
+immutable and shared. A move or an observable of a type of your own is copied through the
+default constructor of its type, and must give its fields in the order they are declared.
+The `executor` makes the copies, each by the task that will run it, so that the buffers of
+neighbouring replicas do not share cache lines.
 
 [`thermalise!`](@ref) and [`measure!`](@ref) take a `Replicas` and an executor
 ([`SerialEx`](@ref), [`ThreadedEx`](@ref)); `count` is data, any positive number. Thermalise
@@ -161,14 +163,17 @@ struct Replicas{S <: System, M <: Tuple}
     moves::Vector{M}
 end
 
-function Replicas(s::System, moves::Tuple; count::Integer, executor::AbstractExecutor = ThreadedEx())
+function Replicas(s::System, moves::Tuple; count::Integer, offset::Integer = 0, executor::AbstractExecutor = ThreadedEx())
     count >= 1 || throw(ArgumentError("count must be positive, got $count"))
+    offset >= 0 || throw(ArgumentError("offset must be non-negative, got $offset"))
     cumulative_weights(moves)
     systems = Vector{typeof(s)}(undef, count)
     copies = Vector{typeof(moves)}(undef, count)
+    base_seed = rng_seed(s)
+    off = Int(offset)
     # Each replica is built by the task that will run it: the small buffers of neighbouring
     # replicas then lie apart in memory, not on one cache line.
-    foreach_replica(r -> (systems[r] = reseeded(s, replica_seed(rng_seed(s), r)); copies[r] = duplicate(moves)), executor, Int(count))
+    foreach_replica(r -> (systems[r] = reseeded(s, replica_seed(base_seed, off + r)); copies[r] = duplicate(moves)), executor, Int(count))
     return Replicas(systems, copies)
 end
 

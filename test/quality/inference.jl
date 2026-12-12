@@ -18,8 +18,8 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     @test_opt target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     @test_call target_modules = (PIMC,) measure!(s, moves, measurements, Until(done; chunk = 10, min_steps = 10); steps = 30)
     r = Replicas(s, moves; count = 2)
-    @test_opt target_modules = (PIMC,) Replicas(s, moves; count = 2)
-    @test_call target_modules = (PIMC,) Replicas(s, moves; count = 2)
+    @test_opt target_modules = (PIMC,) Replicas(s, moves; count = 2, offset = 2)
+    @test_call target_modules = (PIMC,) Replicas(s, moves; count = 2, offset = 2)
     for executor in (SerialEx(), ThreadedEx())
         @test_opt target_modules = (PIMC,) thermalise!(r; steps = 10, executor)
         @test_call target_modules = (PIMC,) thermalise!(r; steps = 10, executor)
@@ -70,6 +70,23 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     seekstart(buf)
     @test_opt target_modules = (PIMC,) pool_state!(measurements, buf)
     @test_call target_modules = (PIMC,) pool_state!(measurements, buf)
+    mktempdir() do dir
+        path = joinpath(dir, "checkpoint.bin")
+        @test_opt target_modules = (PIMC,) run_checkpointed!(path, s, moves, measurements; total_steps = 20, chunk_steps = 10, every = 5, wall_seconds = 60.0)
+        @test_call target_modules = (PIMC,) run_checkpointed!(path, s, moves, measurements; total_steps = 20, chunk_steps = 10, every = 5, wall_seconds = 60.0)
+    end
+end
+
+@testset "inference: next_allocation" begin
+    errs = [0.2, 0.5, 0.1]
+    cnts = [2, 2, 2]
+    tgts = [0.1, 0.4, 0.2]
+    @test_opt target_modules = (PIMC,) next_allocation(errs, cnts)
+    @test_call target_modules = (PIMC,) next_allocation(errs, cnts)
+    @test_opt target_modules = (PIMC,) next_allocation(errs, cnts, 0.3)
+    @test_call target_modules = (PIMC,) next_allocation(errs, cnts, 0.3)
+    @test_opt target_modules = (PIMC,) next_allocation(errs, cnts, tgts)
+    @test_call target_modules = (PIMC,) next_allocation(errs, cnts, tgts)
 end
 
 @testset "inference: ScaledInteraction tempering" begin

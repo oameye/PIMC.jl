@@ -34,7 +34,8 @@ export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, Conde
 export estimate, distribution, sample_count, covariance
 export Replicas, SerialEx, ThreadedEx, replica_error
 export Tempering, swap_rates, round_trips
-export write_state, read_state!, save_state, load_state!, read_observables!, pool_state!
+export write_state, read_state!, save_state, load_state!, read_observables!, pool_state!, run_checkpointed!
+export next_allocation
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator
@@ -60,5 +61,6 @@ include("run.jl")
 include("replicas.jl")
 include("tempering.jl")
 include("state_io.jl")
+include("adaptive.jl")
 
 end # module
