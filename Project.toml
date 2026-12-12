@@ -13,7 +13,14 @@ QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
 
+[weakdeps]
+Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+
+[extensions]
+PIMCDistributedExt = "Distributed"
+
 [compat]
+Distributed = "1"
 EnumX = "1"
 LinearAlgebra = "1"
 QuadGK = "2"

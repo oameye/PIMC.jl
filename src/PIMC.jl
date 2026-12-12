@@ -32,7 +32,7 @@ export ThermodynamicEnergy, VirialEnergy, Density, PairDistance, PermutationCycl
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
-export Replicas, SerialEx, ThreadedEx, replica_error
+export Replicas, SerialEx, ThreadedEx, DistributedEx, replica_error
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator
