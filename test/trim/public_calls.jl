@@ -13,7 +13,7 @@ using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_nume
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
     check_dimension, periods, is_inversion_symmetric
 using PIMC: pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
-    pair_potential, core_radius
+    pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius
 using PIMC: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
@@ -257,6 +257,17 @@ end
 PIMC.scaled_besseli(1.3, 2.0), PIMC.scaled_besseli_slope(1.3, 2.0)
 pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 pair_potential(HardCorePotential(0.3), 0.5), core_radius(HardCorePotential(0.3))
+let
+    r_u = collect(range(0.0, 4.0; length = 17))
+    r_nu = [0.0, 0.2, 0.5, 1.0, 2.0, 4.0]
+    for rv in (r_u, r_nu)
+        Vtab = TabulatedPairPotential(rv, [pair_potential(AzizPotential(), r) for r in rv])
+        pair_potential(Vtab, 2.5), pair_potential_derivative(Vtab, 2.5), pair_potential_second_derivative(Vtab, 2.5), core_radius(Vtab)
+    end
+    io = IOBuffer("AZIZ\nN 4 R 1.0 4.0\n\n1 1.0 10.0 -5.0\n2 2.0 2.0 -2.0\n3 3.0 0.5 -0.5\n4 4.0 0.0 0.0\n")
+    Vlam = read_lammps_table(io; section = "AZIZ")
+    pair_potential(Vlam, 2.5)
+end
 for (specified, dim, U) in specified_cases
     interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
     prepare_interaction(U, dim, COVER_STEP, COVER_λ)

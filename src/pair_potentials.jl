@@ -179,6 +179,346 @@ pair_potential(::HardCorePotential, ::Float64) = 0.0
 core_radius(V::HardCorePotential) = V.a
 
 """
+    TabulatedPairPotential(r, u; core = 0.0)
+
+Isotropic pair potential V(r) interpolated from tabulated separations `r` and potential values
+`u` by a C² not-a-knot cubic spline. Both uniform and non-uniform radial grids are supported:
+a uniform grid uses O(1) index lookup (`inv_dr > 0`), and a non-uniform grid uses O(log n)
+binary search (`inv_dr == 0`).
+
+Requires `length(r) == length(u) >= 4`, `0 <= r[1] < r[2] < ... < r[end]`, all entries finite,
+and `0 <= core < r[end]` (throws `ArgumentError` otherwise).
+
+Inside `[r[1], r[end]]`, `pair_potential`, `pair_potential_derivative` and
+`pair_potential_second_derivative` evaluate the cubic spline and its exact first and second
+derivatives (`has_gradient` and `has_hessian` are `true`), enabling
+[`CutoffMode`](@ref)`.ShiftedForce`, [`VirialEnergy`](@ref), [`CentroidVirialEnergy`](@ref)
+and [`TakahashiImada`](@ref). Below `r[1]`, the potential continues by C¹ linear extrapolation
+`V(r[1]) + V′(r[1]) * (r - r[1])` so a repulsive inner wall stays repulsive; above `r[end]`,
+the potential and its derivatives return `0.0`.
+"""
+struct TabulatedPairPotential{V <: AbstractVector{Float64}} <: AbstractPairPotential
+    r::V
+    a::V
+    b::V
+    c::V
+    d::V
+    rmin::Float64
+    rmax::Float64
+    inv_dr::Float64
+    core::Float64
+end
+
+function not_a_knot_spline(r::Vector{Float64}, u::Vector{Float64})
+    n = length(r)
+    nm1 = n - 1
+    m = n - 2
+    h = Vector{Float64}(undef, nm1)
+    δ = Vector{Float64}(undef, nm1)
+    for i in 1:nm1
+        hi = r[i + 1] - r[i]
+        h[i] = hi
+        δ[i] = (u[i + 1] - u[i]) / hi
+    end
+
+    # Strictly diagonally dominant (n - 2) x (n - 2) tridiagonal system for M[2:(n - 1)],
+    # where M[i] = S″(r[i]) and M[1], M[n] are eliminated via the not-a-knot conditions
+    # d[1] == d[2] and d[n - 2] == d[n - 1].
+    sub = Vector{Float64}(undef, m)
+    diag = Vector{Float64}(undef, m)
+    sup = Vector{Float64}(undef, m)
+    rhs = Vector{Float64}(undef, m)
+
+    sub[1] = 0.0
+    diag[1] = h[1] + 2.0 * h[2]
+    sup[1] = h[2] - h[1]
+    rhs[1] = (6.0 * h[2] / (h[1] + h[2])) * (δ[2] - δ[1])
+
+    for k in 2:(m - 1)
+        sub[k] = h[k]
+        diag[k] = 2.0 * (h[k] + h[k + 1])
+        sup[k] = h[k + 1]
+        rhs[k] = 6.0 * (δ[k + 1] - δ[k])
+    end
+
+    sub[m] = h[m] - h[m + 1]
+    diag[m] = 2.0 * h[m] + h[m + 1]
+    sup[m] = 0.0
+    rhs[m] = (6.0 * h[m] / (h[m] + h[m + 1])) * (δ[m + 1] - δ[m])
+
+    # Thomas algorithm (unconditionally stable without pivoting by strict diagonal dominance).
+    for k in 2:m
+        w = sub[k] / diag[k - 1]
+        diag[k] -= w * sup[k - 1]
+        rhs[k] -= w * rhs[k - 1]
+    end
+    M = Vector{Float64}(undef, n)
+    M[n - 1] = rhs[m] / diag[m]
+    for k in (m - 1):-1:1
+        M[k + 1] = (rhs[k] - sup[k] * M[k + 2]) / diag[k]
+    end
+    M[1] = ((h[1] + h[2]) * M[2] - h[1] * M[3]) / h[2]
+    M[n] = ((h[n - 2] + h[n - 1]) * M[n - 1] - h[n - 1] * M[n - 2]) / h[n - 2]
+
+    a = Vector{Float64}(undef, nm1)
+    b = Vector{Float64}(undef, nm1)
+    c = Vector{Float64}(undef, nm1)
+    d = Vector{Float64}(undef, nm1)
+    for i in 1:nm1
+        hi = h[i]
+        a[i] = u[i]
+        b[i] = δ[i] - (hi / 6.0) * (2.0 * M[i] + M[i + 1])
+        c[i] = 0.5 * M[i]
+        d[i] = (M[i + 1] - M[i]) / (6.0 * hi)
+    end
+    return a, b, c, d
+end
+
+function TabulatedPairPotential(r::AbstractVector{<:Real}, u::AbstractVector{<:Real}; core::Real = 0.0)
+    n = length(r)
+    length(u) == n || throw(ArgumentError("r and u must have the same length, got $n and $(length(u))"))
+    n >= 4 || throw(ArgumentError("TabulatedPairPotential requires at least 4 grid points, got $n"))
+    rf = Vector{Float64}(undef, n)
+    uf = Vector{Float64}(undef, n)
+    k = 1
+    for (ri, ui) in zip(r, u)
+        rf_i = Float64(ri)
+        uf_i = Float64(ui)
+        isfinite(rf_i) || throw(ArgumentError("tabulated radii must be finite, got r[$k] = $rf_i"))
+        isfinite(uf_i) || throw(ArgumentError("tabulated potential values must be finite, got u[$k] = $uf_i"))
+        rf[k] = rf_i
+        uf[k] = uf_i
+        k += 1
+    end
+    rf[1] >= 0.0 || throw(ArgumentError("tabulated radii must be non-negative, got r[1] = $(rf[1])"))
+    for i in 1:(n - 1)
+        rf[i + 1] > rf[i] || throw(ArgumentError("tabulated radii must be strictly increasing, got r[$i] = $(rf[i]) >= r[$(i + 1)] = $(rf[i + 1])"))
+    end
+    core_f = Float64(core)
+    0.0 <= core_f < rf[n] || throw(ArgumentError("core radius must satisfy 0 <= core < r[end] ($(rf[n])), got $core"))
+
+    a, b, c, d = not_a_knot_spline(rf, uf)
+    rmin = rf[1]
+    rmax = rf[n]
+    dr = (rmax - rmin) / (n - 1)
+    tol = 1.0e-10 * dr
+    uniform = true
+    for i in 2:(n - 1)
+        if abs(rf[i] - (rmin + (i - 1) * dr)) > tol
+            uniform = false
+            break
+        end
+    end
+    inv_dr = uniform ? inv(dr) : 0.0
+    return TabulatedPairPotential(rf, a, b, c, d, rmin, rmax, inv_dr, core_f)
+end
+
+@inline function spline_interval(V::TabulatedPairPotential, r::Float64)
+    n = length(V.r)
+    nm1 = n - 1
+    r <= V.rmin && return 1
+    r >= V.rmax && return nm1
+    if V.inv_dr > 0.0
+        i = unsafe_trunc(Int, (r - V.rmin) * V.inv_dr) + 1
+        return i < 1 ? 1 : (i > nm1 ? nm1 : i)
+    end
+    lo = 1
+    hi = n
+    while hi - lo > 1
+        mid = (lo + hi) >>> 1
+        # bounds: 1 <= lo < mid < hi <= n == length(V.r)
+        if @inbounds V.r[mid] <= r
+            lo = mid
+        else
+            hi = mid
+        end
+    end
+    return lo
+end
+
+@inline function pair_potential(V::TabulatedPairPotential, r::Float64)
+    r > V.rmax && return 0.0
+    if r < V.rmin
+        # bounds: constructor guarantees length(V.a) == length(V.b) >= 3
+        @inbounds return V.a[1] + V.b[1] * (r - V.rmin)
+    end
+    i = spline_interval(V, r)
+    # bounds: spline_interval returns 1 <= i <= length(V.r) - 1 == length(V.a) == length(V.b) == length(V.c) == length(V.d)
+    @inbounds begin
+        x = r - V.r[i]
+        return V.a[i] + x * (V.b[i] + x * (V.c[i] + x * V.d[i]))
+    end
+end
+
+@inline function pair_potential_derivative(V::TabulatedPairPotential, r::Float64)
+    r > V.rmax && return 0.0
+    if r < V.rmin
+        # bounds: constructor guarantees length(V.b) >= 3
+        @inbounds return V.b[1]
+    end
+    i = spline_interval(V, r)
+    # bounds: spline_interval returns 1 <= i <= length(V.r) - 1 == length(V.b) == length(V.c) == length(V.d)
+    @inbounds begin
+        x = r - V.r[i]
+        return V.b[i] + x * (2.0 * V.c[i] + 3.0 * x * V.d[i])
+    end
+end
+
+@inline function pair_potential_second_derivative(V::TabulatedPairPotential, r::Float64)
+    (r > V.rmax || r < V.rmin) && return 0.0
+    i = spline_interval(V, r)
+    # bounds: spline_interval returns 1 <= i <= length(V.r) - 1 == length(V.c) == length(V.d)
+    @inbounds begin
+        x = r - V.r[i]
+        return 2.0 * V.c[i] + 6.0 * x * V.d[i]
+    end
+end
+
+@inline function pair_potential_and_derivative(V::TabulatedPairPotential, r::Float64)
+    r > V.rmax && return (0.0, 0.0)
+    if r < V.rmin
+        # bounds: constructor guarantees length(V.a) == length(V.b) >= 3
+        @inbounds return (V.a[1] + V.b[1] * (r - V.rmin), V.b[1])
+    end
+    i = spline_interval(V, r)
+    # bounds: spline_interval returns 1 <= i <= length(V.r) - 1 == length(V.a) == length(V.b) == length(V.c) == length(V.d)
+    @inbounds begin
+        x = r - V.r[i]
+        ai = V.a[i]
+        bi = V.b[i]
+        ci = V.c[i]
+        di = V.d[i]
+        v = ai + x * (bi + x * (ci + x * di))
+        dv = bi + x * (2.0 * ci + 3.0 * x * di)
+        return (v, dv)
+    end
+end
+
+has_gradient(::TabulatedPairPotential) = true
+has_hessian(::TabulatedPairPotential) = true
+core_radius(V::TabulatedPairPotential) = V.core
+
+function next_table_line(io::IO)
+    while !eof(io)
+        s = strip(readline(io))
+        if !isempty(s) && !startswith(s, '#')
+            return (true, String(s))
+        end
+    end
+    return (false, "")
+end
+
+function parse_table_int(tok::AbstractString, label::String)
+    v = tryparse(Int, tok)
+    v === nothing && throw(ArgumentError("invalid $label in LAMMPS table: \"$tok\""))
+    return v
+end
+
+function parse_table_float(tok::AbstractString, label::String)
+    v = tryparse(Float64, tok)
+    v === nothing && throw(ArgumentError("invalid $label in LAMMPS table: \"$tok\""))
+    return v
+end
+
+function parse_lammps_header(line::String, title::String)
+    tokens = split(line)
+    n = 0
+    has_n = false
+    idx = 1
+    while idx <= length(tokens)
+        key = tokens[idx]
+        if key == "N"
+            idx + 1 <= length(tokens) || throw(ArgumentError("missing count after N in LAMMPS table section \"$title\""))
+            n = parse_table_int(tokens[idx + 1], "N")
+            has_n = true
+            idx += 2
+        elseif key == "R" || key == "RSQ" || key == "FPRIME"
+            idx + 2 <= length(tokens) || throw(ArgumentError("missing values after $key in LAMMPS table section \"$title\""))
+            v1 = parse_table_float(tokens[idx + 1], "$key low")
+            v2 = parse_table_float(tokens[idx + 2], "$key high")
+            if (key == "R" || key == "RSQ") && !(isfinite(v1) && isfinite(v2) && v1 < v2)
+                throw(ArgumentError("invalid $key bounds ($v1, $v2) in LAMMPS table section \"$title\""))
+            end
+            idx += 3
+        elseif key == "EQ"
+            idx + 1 <= length(tokens) || throw(ArgumentError("missing value after EQ in LAMMPS table section \"$title\""))
+            parse_table_float(tokens[idx + 1], "EQ")
+            idx += 2
+        elseif key == "BITMAP"
+            idx + 1 <= length(tokens) || throw(ArgumentError("missing value after BITMAP in LAMMPS table section \"$title\""))
+            parse_table_int(tokens[idx + 1], "BITMAP")
+            idx += 2
+        else
+            throw(ArgumentError("unrecognized parameter \"$key\" in LAMMPS table section \"$title\""))
+        end
+    end
+    has_n || throw(ArgumentError("missing required N parameter in LAMMPS table section \"$title\""))
+    n >= 4 || throw(ArgumentError("LAMMPS table section \"$title\" needs at least 4 entries, got N = $n"))
+    return n
+end
+
+"""
+    read_lammps_table(io_or_path; section = "", core = 0.0) -> TabulatedPairPotential
+
+Read a standard LAMMPS `pair_style table` file or `IO` stream into a
+[`TabulatedPairPotential`](@ref). Each section consists of a header keyword line, a parameter
+line containing `N <n>` (and optionally `R <rlo> <rhi>`, `RSQ <rlo> <rhi>`, `FPRIME <f1> <f2>`,
+`EQ <req>` or `BITMAP <m>`), and `n` data rows of the form `idx r energy force`. Comment lines
+starting with `#` and blank lines are skipped.
+
+When `section` is empty (the default), the first section is read; otherwise sections are
+scanned until one matching `section` is found. The spline is constructed from the `(r, energy)`
+columns so that `pair_potential`, `pair_potential_derivative` and
+`pair_potential_second_derivative` are mutually exact derivatives of one C² spline. Throws
+`ArgumentError` if the file or section is missing or malformed.
+"""
+function read_lammps_table(io::IO; section::AbstractString = "", core::Real = 0.0)
+    want_any = isempty(section)
+    found_any = false
+    while true
+        found, title = next_table_line(io)
+        if !found
+            if want_any && !found_any
+                throw(ArgumentError("no sections found in LAMMPS table"))
+            end
+            throw(ArgumentError("LAMMPS table section \"$section\" not found"))
+        end
+        found_any = true
+        has_params, param_line = next_table_line(io)
+        has_params || throw(ArgumentError("missing parameter line in LAMMPS table section \"$title\""))
+        n = parse_lammps_header(param_line, title)
+        if want_any || title == section
+            r = Vector{Float64}(undef, n)
+            u = Vector{Float64}(undef, n)
+            for k in 1:n
+                ok, row = next_table_line(io)
+                ok || throw(ArgumentError("unexpected end of LAMMPS table in section \"$title\": expected $n rows, got $(k - 1)"))
+                cols = split(row)
+                length(cols) >= 4 || throw(ArgumentError("expected 4 columns (index r energy force) in LAMMPS table section \"$title\" row $k, got $(length(cols))"))
+                parse_table_int(cols[1], "row index")
+                r[k] = parse_table_float(cols[2], "radius")
+                u[k] = parse_table_float(cols[3], "energy")
+                parse_table_float(cols[4], "force")
+            end
+            return TabulatedPairPotential(r, u; core)
+        else
+            for k in 1:n
+                ok, _ = next_table_line(io)
+                ok || throw(ArgumentError("unexpected end of LAMMPS table in section \"$title\": expected $n rows, got $(k - 1)"))
+            end
+        end
+    end
+    return
+end
+
+function read_lammps_table(path::AbstractString; section::AbstractString = "", core::Real = 0.0)
+    isfile(path) || throw(ArgumentError("LAMMPS table file not found: \"$path\""))
+    return open(path, "r") do io
+        read_lammps_table(io; section, core)
+    end
+end
+
+"""
     CutoffMode
 
 Truncation mode at `rmax` for [`PrimitivePairInteraction`](@ref) and
@@ -298,6 +638,9 @@ struct PrimitivePairInteraction{P <: AbstractPairPotential} <: AbstractInteracti
     cutoff::CutoffMode.T
     v_rmax::Float64
     dv_rmax::Float64
+    function PrimitivePairInteraction(V::P, rmax::Float64, cutoff::CutoffMode.T, v_rmax::Float64, dv_rmax::Float64) where {P <: AbstractPairPotential}
+        return new{P}(V, rmax, cutoff, v_rmax, dv_rmax)
+    end
     function PrimitivePairInteraction(V::P, rmax::Float64, cutoff::CutoffMode.T) where {P <: AbstractPairPotential}
         core_radius(V) == 0 ||
             throw(ArgumentError("a hard core has no primitive pair action: use PairPotentialInteraction"))

@@ -22,7 +22,7 @@ export System, nparticles, nslices, positions, permutation, timestep, rng_seed, 
 export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, ScaledInteraction
-export AzizPotential, HardCorePotential, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
+export AzizPotential, HardCorePotential, TabulatedPairPotential, read_lammps_table, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, MultiTryDisplace, EventChainDisplace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
