@@ -703,3 +703,19 @@ end
     end
     return s
 end
+
+# Register-resident coordinate or shift vector for dim <= 3, used inside GPU kernels and
+# checkerboard cell updates without stack or heap allocation.
+struct RegVec3 <: AbstractVector{Float64}
+    x1::Float64
+    x2::Float64
+    x3::Float64
+    dim::Int
+end
+Base.size(v::RegVec3) = (v.dim,)
+Base.IndexStyle(::Type{RegVec3}) = IndexLinear()
+@inline function Base.getindex(v::RegVec3, d::Int)
+    d == 1 && return v.x1
+    d == 2 && return v.x2
+    return v.x3
+end

@@ -3415,7 +3415,6 @@ workgroup-per-chain `KernelEx` across dense harmonic, pruned `ContactInteraction
 `HardCorePotential` (`-Inf` rejection), and `TakahashiImada`, plus `write_state`/`read_state!`
 round-trip and JET inference checks.
 
-
 ## 27. Rejection-free lifted event-chain worldline move (`EventChainDisplace`)
 
 `EventChainDisplace(chain_length; weight = 1.0)` implements continuous-time lifted Event-Chain
@@ -3521,3 +3520,90 @@ hard-core bosons (including superfluid exchange cycles `PermutationCycles` and
 matching both `ThermodynamicEnergy` and `CentroidVirialEnergy`), `HarmonicInteraction`, and
 `HardRodInteraction`, plus `check_invariants`, `state_io` round-trip, `Chains(HostLoop())`,
 and JET inference checks.
+
+---
+
+## 28. Checkerboard spatial domain decomposition (`CheckerboardEx`)
+
+**Goal.** Parallelise Metropolis updates *within* a single chain (or a small replica batch
+$R = 1\text{--}16$) at ultra-large particle counts ($N = 10^3\text{--}65536$) on GPUs and
+multicore CPUs while preserving exact finite-$M$ detailed balance (Anderson et al., CPC 184,
+1524 (2013), arXiv:1211.1646; HOOMD-blue, arXiv:1509.04692).
+
+**Spatial decomposition and $2^d$-coloring.** Consider a periodic cubic box $[-L/2, L/2)^d$
+($d \in \{1, 2, 3\}$) with a short-range pair interaction of finite cutoff $r_{\mathrm{cut}}$
+(exact zero beyond $r_{\mathrm{cut}}$ on a time slice: `NoInteraction`, `PrimitivePairInteraction`
+with `rmax`, `ContactInteraction`, `PairPotentialInteraction`, or `ScaledInteraction` thereof)
+under the `Primitive` action in the `Canonical` Z-sector. Partition each axis into an even number
+$n_c \ge 4$ of equal-width cells of width $h = L / n_c > r_{\mathrm{cut}}$ and shift the cell
+grid by a uniform random origin $\vec{\xi} \in [0, L)^d$ at the start of each sweep:
+
+    c_α(x; ξ) = ⌊ mod(x_α + L/2 - ξ_α, L) / h ⌋ ∈ {0, 1, ..., n_c - 1}.
+
+Partition the $n_c^d$ cells into $2^d$ disjoint colors by coordinate parity
+$(c_1 \bmod 2, \dots, c_d \bmod 2)$. Because $n_c \ge 4$ is even, any two distinct cells of the
+same color are separated along at least one periodic axis by at least one full cell width
+$h > r_{\mathrm{cut}}$. Consequently, no two beads in distinct cells of the same color can
+interact, and all $n_c^d / 2^d$ cells of a given color are updated concurrently with zero data
+races. Moreover, because $n_c \ge 4$, the $3^d$ periodic neighboring cells of any cell are
+strictly distinct.
+
+**Non-adjacent imaginary-time slice grouping.** Under the `Primitive` action, updating bead
+$(p, j)$ on slice $j$ couples only to adjacent slices $j - 1$ and $j + 1 \pmod M$ (via the two
+kinetic springs and, for pair-product propagators, links $j - 1 \to j$ and $j \to j + 1$).
+Partitioning $1, \dots, M$ into non-adjacent groups (two groups for even $M$: even slices then
+odd slices; three groups for odd $M \ge 3$: even slices $2, 4, \dots, M - 1$, odd slices
+$1, 3, \dots, M - 2$, and slice $M$) allows all slices in a group to be updated simultaneously
+in a single kernel launch per color, multiplying GPU occupancy by $\lfloor M/2 \rfloor$ and
+reducing launch count from $M \cdot 2^d$ to $2 \cdot 2^d$ per sweep for even $M$.
+
+**Single-bead checkerboard update (exact detailed balance).** Within each active cell
+$C = (c_1, \dots, c_d)$ on slice $j$, the owning work-item iterates deterministically over the
+beads $(p, j)$ in $C$ using a counter-based Philox4x32-10 stream keyed by
+`(key, cell, slice, sweep, chain)`. Let $a = r_{p_{\mathrm{prev}}, j-1}$ and
+$b = r_{p_{\mathrm{next}}, j+1}$ be the adjacent beads along the worldline (fixed throughout the
+slice group).
+
+1. **Proposal:** Propose $x'$ from the exact 2-link torus Lévy bridge between $a$ and $b$,
+   drawing each coordinate's winding image $k_\alpha$ with exact weight
+   $\exp(-(\Delta_\alpha + k_\alpha L)^2 / (8\lambda\tau))$ and sampling
+   $x'_\alpha = \mathrm{wrap}(a_\alpha + \tfrac{1}{2}(\Delta_\alpha + k_\alpha L) + \sqrt{\lambda\tau}\,z_\alpha, L)$,
+   $z_\alpha \sim \mathcal{N}(0, 1)$. Its exact proposal density on the torus is
+
+       T_bridge(x' | a, b) = ρ_0(a, x'; τ) ρ_0(x', b; τ) / ρ_0(a, b; 2τ).
+
+2. **Symmetric cell-boundary rejection:** Evaluate $C' = \mathrm{cell}_\xi(x')$. If $C' \neq C$,
+   reject immediately. Because $x \in C$ already, the indicator $\mathbb{1}[x' \in C]$ is
+   strictly symmetric between $x \to x'$ and $x' \to x$.
+3. **Metropolis-Hastings acceptance:** When $x' \in C$, evaluate the external potential change
+   and the pair-action change against all $q \neq p$ in the $3^d$ neighboring cells of $C$ on
+   slice $j$ (skipping any $q$ with both $|x - r_{q,j}| > r_{\mathrm{cut}}$ and
+   $|x' - r_{q,j}| > r_{\mathrm{cut}}$, where the pair action is exact zero). Accept with
+
+       A(x → x') = min(1, exp(-τ (V(x') - V(x)) + ΔU_pair(j - 1) + ΔU_pair(j))),
+
+   evaluated in `Float64` without `@fastmath` (`-Inf` on hard-core overlap rejects outright).
+   The free propagators $\rho_0(a, x'; \tau)\rho_0(x', b; \tau)$ cancel identically in the
+   Hastings ratio:
+
+       π(x) T_bridge(x' | a, b) 𝟙[x' ∈ C] A(x → x') = π(x') T_bridge(x | a, b) 𝟙[x ∈ C] A(x' → x).
+
+**Whole-worldline checkerboard `Displace` (exact detailed balance).** To eliminate $O(M^2)$
+center-of-mass slowing at large $M$, an optional whole-worldline checkerboard pass bins
+worldlines by their center bead $r_{p, j_c}$ into an even grid $n_{c,\mathrm{wl}} \ge 4$ with
+cell width $h_{\mathrm{wl}} > r_{\mathrm{cut}} + 2 R_{\max}$ (where
+$R_{\max} = \max_q \mathrm{radius}[q]$). For each 1-cycle worldline (`next[p] == p`) in cell
+$C$, a rigid shift $\delta \sim \mathrm{Uniform}([-\Delta, \Delta]^d)$ is proposed, rejected
+immediately if $\mathrm{cell}_\xi(r_{p, j_c} + \delta) \neq C$, and otherwise accepted with
+standard Metropolis probability over its $M$ beads against the $3^d$ neighboring cells. Because
+rigid translations preserve every worldline's radius and permutation cycle, $R_{\max}$ and
+$n_{c,\mathrm{wl}}$ are invariant across the entire pass, preserving exact detailed balance.
+Reversing the color order on alternating sweeps and redrawing $\vec{\xi} \in [0, L)^d$ every
+sweep ensures ergodicity across cell boundaries.
+
+**Validated by** `test/moves/gpu_checkerboard.jl`: boundary validation (`ArgumentError`), exact
+numerical agreement (`rtol = 1e-12`) between `CheckerboardEx(HostLoop())` and
+`CheckerboardEx(KernelAbstractions.CPU())`, and exact finite-$M$ stationarity (energy and pair
+correlation $g(r)$) against analytic `exact_energy_1` and serial `System` in 2D and 3D across
+`ContactInteraction`, `HardCorePotential`, and bulk $^4\text{He}$ `AzizPotential`
+(`CutoffMode.ShiftedForce`).

@@ -6,15 +6,15 @@ module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
-using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, Compressibility,
-    CondensateFraction, ContactPropagator, Density, Displace, GreensFunction, HistogramAccumulator, KernelEx,
-    LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairCorrelation, PairDistance,
-    PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute, RatioAccumulator, RegionDensityMatrix,
-    Reshape, RotationalSuperfluidFraction, ScaledInteraction, Swap, ThermodynamicEnergy, VirialEnergy,
-    WindingNumber,
-    WindingSuperfluidFraction
+using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
+    Compressibility, CondensateFraction, ContactPropagator, Density, Displace, GreensFunction,
+    HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
+    OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
+    RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction, ScaledInteraction, Swap,
+    ThermodynamicEnergy, VirialEnergy, WindingNumber, WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
+Adapt.@adapt_structure PIMC.CheckerboardState
 Adapt.@adapt_structure PIMC.TemperingState
 Adapt.@adapt_structure PIMC.CellList
 Adapt.@adapt_structure OpticalLattice
@@ -38,8 +38,8 @@ Adapt.@adapt_structure ThermodynamicEnergy
 Adapt.@adapt_structure VirialEnergy
 Adapt.@adapt_structure CentroidVirialEnergy
 Adapt.@adapt_structure Density
-Adapt.@adapt_structure PairDistance
 Adapt.@adapt_structure PairCorrelation
+Adapt.@adapt_structure PairDistance
 Adapt.@adapt_structure PermutationCycles
 Adapt.@adapt_structure WindingNumber
 Adapt.@adapt_structure WindingSuperfluidFraction
@@ -1324,21 +1324,6 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
     return nothing
 end
 
-# Register-resident coordinate / shift vector for dim <= 3 in warp-parallel Multi-Try Metropolis.
-struct RegVec3 <: AbstractVector{Float64}
-    x1::Float64
-    x2::Float64
-    x3::Float64
-    dim::Int
-end
-Base.size(v::RegVec3) = (v.dim,)
-Base.IndexStyle(::Type{RegVec3}) = IndexLinear()
-@inline function Base.getindex(v::RegVec3, d::Int)
-    d == 1 && return v.x1
-    d == 2 && return v.x2
-    return v.x3
-end
-
 # Evaluate a batch of `B <= W` Multi-Try Metropolis displacements in parallel across `W` lanes.
 # Lanes are partitioned into `B` groups of `g = W ÷ B` lanes; each group evaluates one trial's
 # potential and pair-action change (using `CellList` when active) and reduces into `trial_lw[1:B]`.
@@ -1359,7 +1344,7 @@ function wg_eval_multitry_batch!(
     @inbounds s3 = dim >= 3 ? trial_shifts[3, t] : 0.0
     δ_shift = sqrt(s1 * s1 + s2 * s2 + s3 * s3)
     δ_bound_t = from_chosen ? δ_chosen + δ_shift : δ_shift
-    eff_shift = from_chosen ? RegVec3(c1 + s1, c2 + s2, c3 + s3, dim) : RegVec3(s1, s2, s3, dim)
+    eff_shift = from_chosen ? PIMC.RegVec3(c1 + s1, c2 + s2, c3 + s3, dim) : PIMC.RegVec3(s1, s2, s3, dim)
 
     local_sum = 0.0
     if active
@@ -1384,7 +1369,7 @@ function wg_eval_multitry_batch!(
             else
                 0.0
             end
-            v = PIMC.bead_potential(s, RegVec3(x1, x2, x3, dim))
+            v = PIMC.bead_potential(s, PIMC.RegVec3(x1, x2, x3, dim))
             local_sum -= τ * (v - s.pot[j, p])
         end
     end
@@ -2197,6 +2182,336 @@ function PIMC.tempering_loop!(
     end
     synchronize(backend)
     return parity
+end
+
+# ---------------------------------------------------------------------------------------------
+# Checkerboard spatial domain decomposition kernels (CheckerboardEx).
+
+PIMC.to_device(executor::CheckerboardEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
+PIMC.to_host(::CheckerboardEx{<:Backend}, b::Chains) = adapt(Array, b)
+PIMC.to_device(executor::CheckerboardEx{<:Backend}, cb::PIMC.CheckerboardState) = adapt(executor.backend, cb)
+PIMC.to_host(::CheckerboardEx{<:Backend}, cb::PIMC.CheckerboardState) = adapt(Array, cb)
+
+@kernel function cb_draw_shifts_kernel!(shifts, k0::UInt32, k1::UInt32, sweep_idx::Int, pass_tag::Int, L::Float64)
+    c = @index(Global, Linear)
+    key = (k0, k1)
+    c1 = UInt32(pass_tag)
+    c2 = UInt32(sweep_idx)
+    c3 = UInt32(c) | (UInt32(2) << 28)
+    u1, ctr = PIMC.cb_philox_uniform(key, c1, c2, c3, UInt32(0))
+    u2, ctr = PIMC.cb_philox_uniform(key, c1, c2, c3, ctr)
+    u3, _ = PIMC.cb_philox_uniform(key, c1, c2, c3, ctr)
+    # bounds: shifts has size (3, R) and c ∈ 1:R
+    @inbounds begin
+        shifts[1, c] = u1 * L
+        shifts[2, c] = u2 * L
+        shifts[3, c] = u3 * L
+    end
+end
+
+@kernel function cb_assign_slice_cells_kernel!(b, cb, N::Int, M::Int, ::Val{D}) where {D}
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    p = tmp % N + 1
+    tmp ÷= N
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    s = PIMC.chain(b, c)
+    L = s.L
+    halfL = 0.5 * L
+    nc = cb.ncells
+    inv_cell = nc / L
+    # bounds: p ∈ 1:N, j ∈ 1:M, c ∈ 1:R on CheckerboardState and System.r
+    @inbounds begin
+        cx = PIMC.cb_cell_coord(s.r[1, j, p], cb.shifts[1, c], halfL, L, inv_cell, nc)
+        cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, j, p], cb.shifts[2, c], halfL, L, inv_cell, nc) : 0
+        cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, j, p], cb.shifts[3, c], halfL, L, inv_cell, nc) : 0
+        cb.cell_of[p, j, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc, Val(D)))
+    end
+end
+
+@kernel function cb_link_slice_cells_kernel!(cb, N::Int, M::Int)
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    # bounds: cell_of ∈ 1:nc^D, p ∈ 1:N, j ∈ 1:M, c ∈ 1:R
+    @inbounds for p in 1:N
+        cell = Int(cb.cell_of[p, j, c])
+        cb.next[p, j, c] = cb.head[cell, j, c]
+        cb.head[cell, j, c] = Int32(p)
+    end
+end
+
+@kernel function cb_bead_color_kernel!(
+        b, cb, g::Int, glen::Int, col::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, ::Val{D},
+    ) where {D}
+    idx = @index(Global, Linear)
+    ncells_color = cb.ncells_color
+    tmp = idx - 1
+    cell_in_col = tmp % ncells_color + 1
+    tmp ÷= ncells_color
+    k_slice = tmp % glen + 1
+    c = tmp ÷ glen + 1
+    s = PIMC.chain(b, c)
+    j = PIMC.cb_slice_in_group(s.M, g, k_slice)
+    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
+    @inbounds begin
+        ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+        st = cb.step[c]
+    end
+    PIMC.cb_update_bead_cell!(
+        s, cb.head, cb.next, j, c, cx, cy, cz, cb.ncells, ξ1, ξ2, ξ3,
+        cb.r_cut2, (k0, k1), sweep_idx, st, Val(D),
+    )
+end
+
+@kernel function cb_refresh_radii_kernel!(b, N::Int)
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    p = tmp % N + 1
+    c = tmp ÷ N + 1
+    s = PIMC.chain(b, c)
+    jc = PIMC.centre_slice(s)
+    # bounds: p ∈ 1:N on s.radius and s.r
+    @inbounds s.radius[p] = PIMC.max_distance(view(s.r, :, :, p), view(s.r, :, jc, p), s.L)
+end
+
+@kernel function cb_max_radius_kernel!(b, cb, N::Int)
+    c = @index(Global, Linear)
+    s = PIMC.chain(b, c)
+    m = 0.0
+    # bounds: p ∈ 1:N on s.radius, c ∈ 1:R on cb.max_radius
+    @inbounds for p in 1:N
+        rp = s.radius[p]
+        m = ifelse(rp > m, rp, m)
+    end
+    @inbounds cb.max_radius[c] = m
+end
+
+@kernel function cb_assign_wl_cells_kernel!(b, cb, N::Int, nc_wl::Int, ::Val{D}) where {D}
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    p = tmp % N + 1
+    c = tmp ÷ N + 1
+    s = PIMC.chain(b, c)
+    L = s.L
+    halfL = 0.5 * L
+    inv_cell = nc_wl / L
+    jc = PIMC.centre_slice(s)
+    # bounds: p ∈ 1:N, c ∈ 1:R, jc ∈ 1:M
+    @inbounds begin
+        cx = PIMC.cb_cell_coord(s.r[1, jc, p], cb.shifts[1, c], halfL, L, inv_cell, nc_wl)
+        cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, jc, p], cb.shifts[2, c], halfL, L, inv_cell, nc_wl) : 0
+        cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, jc, p], cb.shifts[3, c], halfL, L, inv_cell, nc_wl) : 0
+        cb.wl_cell_of[p, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc_wl, Val(D)))
+    end
+end
+
+@kernel function cb_link_wl_cells_kernel!(cb, N::Int, ntotal::Int)
+    c = @index(Global, Linear)
+    # bounds: ntotal <= size(wl_head, 1), p ∈ 1:N, c ∈ 1:R
+    @inbounds begin
+        for i in 1:ntotal
+            cb.wl_head[i, c] = Int32(0)
+        end
+        for p in 1:N
+            cell = Int(cb.wl_cell_of[p, c])
+            cb.wl_next[p, c] = cb.wl_head[cell, c]
+            cb.wl_head[cell, c] = Int32(p)
+        end
+    end
+end
+
+@kernel function cb_wl_color_kernel!(
+        b, cb, nc_wl::Int, ncells_wl_col::Int, col::Int,
+        k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, ::Val{D},
+    ) where {D}
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    cell_in_col = tmp % ncells_wl_col + 1
+    c = tmp ÷ ncells_wl_col + 1
+    s = PIMC.chain(b, c)
+    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+    # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
+    @inbounds begin
+        ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+        st = cb.step[c]
+    end
+    PIMC.cb_update_wl_cell!(
+        s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
+        cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
+    )
+end
+
+@kernel function cb_energy_cell_kernel!(b, cb, ntotal::Int, M::Int, ::Val{D}) where {D}
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    cell_linear = tmp % ntotal + 1
+    tmp ÷= ntotal
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    nc = cb.ncells
+    k = cell_linear - 1
+    cx = k % nc
+    cy = D >= 2 ? (k ÷ nc) % nc : 0
+    cz = D == 3 ? (k ÷ (nc * nc)) : 0
+    PIMC.cb_energy_cell!(
+        cb.e_kin, cb.e_pot, cb.e_pair, cb.e_reach,
+        PIMC.chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, Val(D),
+    )
+end
+
+@kernel function cb_energy_reduce_kernel!(b, cb, observable, ntotal::Int, M::Int, ::Val{W}) where {W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    local_kin = 0.0
+    local_pot = 0.0
+    local_pair = 0.0
+    local_reach = 0.0
+    total_items = ntotal * M
+    # bounds: cell ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R on e_kin, e_pot, e_pair, e_reach
+    @inbounds for idx in lane:W:total_items
+        cell = (idx - 1) % ntotal + 1
+        j = (idx - 1) ÷ ntotal + 1
+        local_kin += cb.e_kin[cell, j, c]
+        local_pot += cb.e_pot[cell, j, c]
+        local_pair += cb.e_pair[cell, j, c]
+        rk = cb.e_reach[cell, j, c]
+        local_reach = ifelse(rk > local_reach, rk, local_reach)
+    end
+    kin = wg_sum(smem, local_kin, lane, Val(W))
+    pot = wg_sum(smem, local_pot, lane, Val(W))
+    pair = wg_sum(smem, local_pair, lane, Val(W))
+    reach = wg_max(smem, local_reach, lane, Val(W))
+    if lane == 1
+        s = PIMC.chain(b, c)
+        o = PIMC.chain_observable(observable, b.layout, c)
+        PIMC.images_vanish(reach, s.L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = PIMC.link_image_sums(s)[1])
+        E = s.dim * PIMC.nparticles(s) / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
+        push!(o.acc, E)
+    end
+end
+
+@kernel function cb_refresh_system_cells_kernel!(b)
+    c = @index(Global, Linear)
+    s = PIMC.chain(b, c)
+    PIMC.cells_active(s) && PIMC.refresh_bounds_and_cells!(s)
+end
+
+cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Val{D}) where {D} = nothing
+function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int, M::Int, ntotal::Int, ::Val{D}) where {D}
+    obs = first(observables)
+    if obs isa ThermodynamicEnergy
+        cb_energy_cell_kernel!(backend)(b_state, cb, ntotal, M, Val(D); ndrange = R * M * ntotal)
+        cb_energy_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
+    else
+        observe_kernel!(backend)(b_state, obs; ndrange = R)
+    end
+    return cb_launch_observables!(backend, b_state, cb, Base.tail(observables), R, M, ntotal, Val(D))
+end
+
+has_non_energy_observable(::Tuple{}) = false
+has_non_energy_observable(obs::Tuple) =
+    !(first(obs) isa ThermodynamicEnergy) || has_non_energy_observable(Base.tail(obs))
+
+function sweep_checkerboard_backend!(
+        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PIMC.CheckerboardState,
+        steps::Int, every::Int, tune::Bool, observe::Bool, ::Val{D},
+    ) where {D}
+    backend = executor.backend
+    R = PIMC.nchains(b)
+    M = b.setup.M
+    L = b.setup.L
+    N = size(cb.next, 1)
+    nc = cb.ncells
+    ntotal = nc^D
+    ncolors = cb.ncolors
+    ncells_color = cb.ncells_color
+    k0, k1 = PIMC.split64(b.key)
+    ngroups = PIMC.cb_slice_group_count(M)
+    b_state = PIMC.without_observables(b)
+    need_sys_cells = observe && has_non_energy_observable(b.observables)
+    need_energy = observe && PIMC.has_thermodynamic_energy(b.observables)
+
+    draw_shifts! = cb_draw_shifts_kernel!(backend)
+    assign_slice! = cb_assign_slice_cells_kernel!(backend)
+    link_slice! = cb_link_slice_cells_kernel!(backend)
+    bead_color! = cb_bead_color_kernel!(backend)
+    refresh_radii! = cb_refresh_radii_kernel!(backend)
+    max_rad! = cb_max_radius_kernel!(backend)
+    assign_wl! = cb_assign_wl_cells_kernel!(backend)
+    link_wl! = cb_link_wl_cells_kernel!(backend)
+    wl_color! = cb_wl_color_kernel!(backend)
+    refresh_sys_cells! = cb_refresh_system_cells_kernel!(backend)
+
+    for sw in 1:steps
+        draw_shifts!(cb.shifts, k0, k1, sw, 0, L; ndrange = R)
+        assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
+        fill!(cb.head, Int32(0))
+        link_slice!(cb, N, M; ndrange = R * M)
+        rev = iseven(sw)
+        for g in 1:ngroups
+            glen = PIMC.cb_slice_group_len(M, g)
+            for ci in 0:(ncolors - 1)
+                col = rev ? (ncolors - 1 - ci) : ci
+                bead_color!(b_state, cb, g, glen, col, k0, k1, sw, Val(D); ndrange = R * glen * ncells_color)
+            end
+        end
+        if executor.worldline_sweeps > 0 && M >= 2
+            refresh_radii!(b_state, N; ndrange = R * N)
+            max_rad!(b_state, cb, N; ndrange = R)
+            synchronize(backend)
+            max_rad = maximum(adapt(Array, cb.max_radius))
+            nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, nc)
+            if nc_wl >= 4
+                ntotal_wl = nc_wl^D
+                ncells_wl_col = ntotal_wl ÷ ncolors
+                for wpass in 1:executor.worldline_sweeps
+                    draw_shifts!(cb.shifts, k0, k1, sw, wpass, L; ndrange = R)
+                    assign_wl!(b_state, cb, N, nc_wl, Val(D); ndrange = R * N)
+                    link_wl!(cb, N, ntotal_wl; ndrange = R)
+                    for ci in 0:(ncolors - 1)
+                        col = rev ? (ncolors - 1 - ci) : ci
+                        wl_color!(
+                            b_state, cb, nc_wl, ncells_wl_col, col, k0, k1, sw, wpass, Val(D);
+                            ndrange = R * ncells_wl_col,
+                        )
+                    end
+                end
+            end
+        end
+        if observe && sw % every == 0
+            if executor.worldline_sweeps > 0 && M >= 2 && need_energy
+                assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
+                fill!(cb.head, Int32(0))
+                link_slice!(cb, N, M; ndrange = R * M)
+            end
+            if need_sys_cells
+                refresh_sys_cells!(b_state; ndrange = R)
+            end
+            cb_launch_observables!(backend, b_state, cb, b.observables, R, M, ntotal, Val(D))
+        end
+    end
+    synchronize(backend)
+    return nothing
+end
+
+function PIMC.sweep_checkerboard!(
+        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PIMC.CheckerboardState,
+        steps::Int, every::Int, tune::Bool, observe::Bool,
+    )
+    D = b.setup.dim
+    if D == 2
+        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(2))
+    elseif D == 3
+        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(3))
+    else
+        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(1))
+    end
+    return nothing
 end
 
 end # module
