@@ -151,8 +151,8 @@ is_rotation_invariant(::HarmonicTrap) = true
 # ⟨x²⟩ = (ħ/2mω) coth(βħω/2) with ħω = √(2λk) and ħ/mω = √(2λ/k)
 cloud_size(V::HarmonicTrap, λ::Float64, β::Float64) =
     V.k > 0 && λ > 0 && β > 0 ? sqrt(sqrt(2λ / V.k) / (2 * tanh(β * sqrt(2λ * V.k) / 2))) : Inf
-potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x)
-virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
+potential(V::HarmonicTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum_abs2(x)
+virial(V::HarmonicTrap, x::AbstractVector{Float64}) = V.k * sum_abs2(x)
 
 has_gradient(::HarmonicTrap) = true
 has_hessian(::HarmonicTrap) = true
@@ -212,17 +212,20 @@ evaluated as (2 Σ cos(kⱼ·x))² over one beam of each pair, which is what
 [`is_inversion_symmetric`](@ref PIMC.is_inversion_symmetric) reports. Every lattice of
 [`lattice_angles`](@ref) is of this kind. Any other beam set is summed in full.
 """
-struct OpticalLattice <: AbstractPotential
+struct OpticalLattice{V <: AbstractVector{Float64}} <: AbstractPotential
     depth::Float64
-    kx::Vector{Float64}    # the beams that are summed: all of them, or one of each ±k pair
-    ky::Vector{Float64}
+    kx::V    # the beams that are summed: all of them, or one of each ±k pair
+    ky::V
     nbeams::Int
     paired::Bool           # every beam has a partner at -k, and kx, ky hold one of each pair
+    function OpticalLattice(depth::Float64, kx::V, ky::V, nbeams::Int, paired::Bool) where {V <: AbstractVector{Float64}}
+        return new{V}(depth, kx, ky, nbeams, paired)
+    end
     function OpticalLattice(depth::Float64, kx::Vector{Float64}, ky::Vector{Float64})
         axes(kx) == axes(ky) || throw(ArgumentError("kx and ky need one entry per beam"))
         half = inversion_half(kx, ky)
-        isempty(half) && return new(depth, copy(kx), copy(ky), length(kx), false)
-        return new(depth, kx[half], ky[half], length(kx), true)
+        isempty(half) && return new{Vector{Float64}}(depth, copy(kx), copy(ky), length(kx), false)
+        return new{Vector{Float64}}(depth, kx[half], ky[half], length(kx), true)
     end
 end
 

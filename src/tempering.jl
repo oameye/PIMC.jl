@@ -45,7 +45,7 @@ has_worm(moves::Tuple) = has_worm(Base.tail(moves))
 chemical_potential(::Canonical) = 0.0
 chemical_potential(e::GrandCanonical) = e.μ
 
-present_links(s::System) = nparticles(s) * s.M - s.worm.gap
+present_links(s::System) = nparticles(s) * s.M - worm_gap(s)
 
 same_potential(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.potential == s_b.potential
 same_interaction(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.interaction == s_b.interaction
@@ -230,12 +230,12 @@ function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
         oc_a, oc_b = worm_move(m_a), worm_move(m_b)
         mbar_a, mbar_b = largest_gap(oc_a, s_a), largest_gap(oc_b, s_b)
         if worm_open(s_b)
-            s_b.worm.gap <= mbar_a || return -Inf
+            worm_gap(s_b) <= mbar_a || return -Inf
             Δ += log_sector_constant(oc_a, s_a, mbar_a, nparticles(s_b)) -
                 log_sector_constant(oc_b, s_b, mbar_b, nparticles(s_b))
         end
         if worm_open(s_a)
-            s_a.worm.gap <= mbar_b || return -Inf
+            worm_gap(s_a) <= mbar_b || return -Inf
             Δ += log_sector_constant(oc_b, s_b, mbar_b, nparticles(s_a)) -
                 log_sector_constant(oc_a, s_a, mbar_a, nparticles(s_a))
         end
@@ -283,7 +283,7 @@ function half_log_weight_difference(s_eval::System, m_eval::Tuple, s_cfg::System
         oc_eval = worm_move(m_eval)
         mbar_eval = largest_gap(oc_eval, s_eval)
         if worm_open(s_cfg)
-            s_cfg.worm.gap <= mbar_eval || return -Inf
+            worm_gap(s_cfg) <= mbar_eval || return -Inf
             Δ += log_sector_constant(oc_eval, s_eval, mbar_eval, nparticles(s_cfg))
         end
         if worm_open(s_eval)
@@ -374,16 +374,25 @@ function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
     swap_arrays!(s_a.r, s_b.r)
     swap_arrays!(s_a.next, s_b.next)
     swap_arrays!(s_a.prev, s_b.prev)
-    s_a.count[], s_b.count[] = s_b.count[], s_a.count[]
+    na, nb = nparticles(s_a), nparticles(s_b)
+    set_state_count!(s_a.state, nb)
+    set_state_count!(s_b.state, na)
 
-    wa, wb = s_a.worm, s_b.worm
-    ha, sa, ga = wa.head, wa.slice, wa.gap
-    hb, sb, gb = wb.head, wb.slice, wb.gap
+    ha, sa, ga = worm_state(s_a)
+    hb, sb, gb = worm_state(s_b)
     if has_worm(m_a)
         mbar_a = largest_gap(worm_move(m_a), s_a)
         mbar_b = largest_gap(worm_move(m_b), s_b)
-        wa.head, wa.slice, wa.gap, wa.limit = gb == 0 ? (0, 0, 0, 0) : (hb, sb, gb, mbar_a)
-        wb.head, wb.slice, wb.gap, wb.limit = ga == 0 ? (0, 0, 0, 0) : (ha, sa, ga, mbar_b)
+        if gb == 0
+            set_worm!(s_a, 0, 0, 0, 0)
+        else
+            set_worm!(s_a, hb, sb, gb, mbar_a)
+        end
+        if ga == 0
+            set_worm!(s_b, 0, 0, 0, 0)
+        else
+            set_worm!(s_b, ha, sa, ga, mbar_b)
+        end
     end
 
     same_pot = same_potential(s_a, s_b)

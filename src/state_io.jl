@@ -134,16 +134,17 @@ function write_system(io::IO, s::System)
     write_scalar(io, s.L)
     write_scalar(io, s.λ)
     write_scalar(io, Int64(N))
-    write_scalar(io, s.seed)
+    write_scalar(io, rng_seed(s))
     write_scalar(io, s.rng.s0)
     write_scalar(io, s.rng.s1)
     write_scalar(io, s.rng.s2)
     write_scalar(io, s.rng.s3)
     write_scalar(io, s.rng.s4)
-    write_scalar(io, Int64(s.worm.head))
-    write_scalar(io, Int64(s.worm.slice))
-    write_scalar(io, Int64(s.worm.gap))
-    write_scalar(io, Int64(s.worm.limit))
+    (; head, slice, gap, limit) = worm_state(s)
+    write_scalar(io, Int64(head))
+    write_scalar(io, Int64(slice))
+    write_scalar(io, Int64(gap))
+    write_scalar(io, Int64(limit))
     for p in 1:N
         write_scalar(io, Int64(s.next[p]))
     end
@@ -263,16 +264,13 @@ function read_system!(io::IO, s::System)
     end
 
     # Commit validated state and recompute all derived caches.
-    s.count[] = N
+    set_state_count!(s.state, N)
     s.rng.s0 = s0
     s.rng.s1 = s1
     s.rng.s2 = s2
     s.rng.s3 = s3
     s.rng.s4 = s4
-    s.worm.head = head
-    s.worm.slice = slice
-    s.worm.gap = gap
-    s.worm.limit = limit
+    set_worm!(s, head, slice, gap, limit)
     for p in 1:N
         q = next_buf[p]
         s.next[p] = q
@@ -287,10 +285,10 @@ end
 # Moves section
 
 function write_stats(io::IO, c::MoveStats)
-    write_scalar(io, Int64(c.attempted))
-    write_scalar(io, Int64(c.accepted))
-    write_scalar(io, Int64(c.window_attempted))
-    write_scalar(io, Int64(c.window_accepted))
+    write_scalar(io, Int64(c.counts[ATTEMPTED]))
+    write_scalar(io, Int64(c.counts[ACCEPTED]))
+    write_scalar(io, Int64(c.counts[WINDOW_ATTEMPTED]))
+    write_scalar(io, Int64(c.counts[WINDOW_ACCEPTED]))
     return nothing
 end
 
@@ -302,17 +300,17 @@ function read_stats!(io::IO, c::MoveStats)
     attempted >= 0 && accepted >= 0 && accepted <= attempted &&
         window_attempted >= 0 && window_accepted >= 0 && window_accepted <= window_attempted ||
         throw(ArgumentError("invalid move statistics counts"))
-    c.attempted = attempted
-    c.accepted = accepted
-    c.window_attempted = window_attempted
-    c.window_accepted = window_accepted
+    c.counts[ATTEMPTED] = attempted
+    c.counts[ACCEPTED] = accepted
+    c.counts[WINDOW_ATTEMPTED] = window_attempted
+    c.counts[WINDOW_ACCEPTED] = window_accepted
     return nothing
 end
 
 function write_move(io::IO, m::Displace)
     write_scalar(io, MOVE_DISPLACE)
     write_stats(io, m.stats)
-    write_scalar(io, m.step)
+    write_scalar(io, m.step[])
     return nothing
 end
 
@@ -322,14 +320,14 @@ function read_move!(io::IO, m::Displace)
     read_stats!(io, m.stats)
     step = read_scalar(io, Float64)
     0 < step < Inf || throw(ArgumentError("invalid Displace step $step"))
-    m.step = step
+    m.step[] = step
     return nothing
 end
 
 function write_move(io::IO, m::Reshape)
     write_scalar(io, MOVE_RESHAPE)
     write_stats(io, m.stats)
-    write_scalar(io, Int64(m.slices))
+    write_scalar(io, Int64(m.slices[]))
     return nothing
 end
 
@@ -339,7 +337,7 @@ function read_move!(io::IO, m::Reshape)
     read_stats!(io, m.stats)
     slices = Int(read_scalar(io, Int64))
     slices >= 2 || throw(ArgumentError("invalid Reshape slices $slices"))
-    m.slices = slices
+    m.slices[] = slices
     return nothing
 end
 
@@ -512,11 +510,11 @@ function write_binning(io::IO, acc::BinningAccumulator)
         write_scalar(io, Int64(c))
     end
     write_array(io, acc.pending)
-    write_scalar(io, acc.total)
-    write_scalar(io, acc.shift)
-    write_scalar(io, Int64(acc.parts))
-    write_scalar(io, acc.part_deviations)
-    write_scalar(io, acc.part_squares)
+    write_scalar(io, acc.sums[TOTAL])
+    write_scalar(io, acc.sums[SHIFT])
+    write_scalar(io, Int64(acc.sums[PARTS]))
+    write_scalar(io, acc.sums[PART_DEVIATIONS])
+    write_scalar(io, acc.sums[PART_SQUARES])
     return nothing
 end
 
@@ -547,11 +545,11 @@ function read_binning!(io::IO, acc::BinningAccumulator)
     copyto!(acc.squares, squares)
     copyto!(acc.counts, counts)
     copyto!(acc.pending, pending)
-    acc.total = total
-    acc.shift = shift
-    acc.parts = parts
-    acc.part_deviations = part_deviations
-    acc.part_squares = part_squares
+    acc.sums[TOTAL] = total
+    acc.sums[SHIFT] = shift
+    acc.sums[PARTS] = Float64(parts)
+    acc.sums[PART_DEVIATIONS] = part_deviations
+    acc.sums[PART_SQUARES] = part_squares
     return acc
 end
 
@@ -577,10 +575,10 @@ function write_histogram(io::IO, acc::HistogramAccumulator)
     write_scalar(io, Int64(size(acc.numerators, 1)))
     write_scalar(io, Int64(size(acc.denominators, 1)))
     write_scalar(io, Int64(size(acc.numerators, 2)))
-    write_scalar(io, Int64(acc.block_length))
-    write_scalar(io, Int64(acc.complete))
-    write_scalar(io, Int64(acc.filling))
-    write_scalar(io, Int64(acc.samples))
+    write_scalar(io, Int64(acc.state[HIST_BLOCK_LENGTH]))
+    write_scalar(io, Int64(acc.state[HIST_COMPLETE]))
+    write_scalar(io, Int64(acc.state[HIST_FILLING]))
+    write_scalar(io, Int64(acc.state[HIST_SAMPLES]))
     write_array(io, acc.numerators)
     write_array(io, acc.denominators)
     return nothing
@@ -609,10 +607,10 @@ function read_histogram!(io::IO, acc::HistogramAccumulator)
     read_array!(io, den_buf)
     copyto!(acc.numerators, num_buf)
     copyto!(acc.denominators, den_buf)
-    acc.block_length = block_length
-    acc.complete = complete
-    acc.filling = filling
-    acc.samples = samples
+    acc.state[HIST_BLOCK_LENGTH] = block_length
+    acc.state[HIST_COMPLETE] = complete
+    acc.state[HIST_FILLING] = filling
+    acc.state[HIST_SAMPLES] = samples
     return acc
 end
 
