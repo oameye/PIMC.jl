@@ -89,6 +89,10 @@ function exercise_replicas(s, moves, observables)
         end
     end
     replica_seed(rng_seed(s), 1)
+    Replicas(s, moves; count = 2, offset = 2, executor = SerialEx())
+    next_allocation([0.2, 0.5, 0.1], [2, 2, 2])
+    next_allocation([0.2, 0.5, 0.1], [2, 2, 2], 0.3)
+    next_allocation([0.2, 0.5, 0.1], [2, 2, 2], [0.1, 0.4, 0.2])
     return nothing
 end
 
@@ -106,6 +110,7 @@ function exercise_state_io(s, moves, observables)
         save_state(path, s, moves, observables)
         load_state!(path, s, moves, observables)
         pool_state!(observables, path)
+        run_checkpointed!(path, s, moves, observables; total_steps = 20, chunk_steps = 10, every = 5, wall_seconds = 60.0)
     end
     return nothing
 end
