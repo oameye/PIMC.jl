@@ -219,17 +219,38 @@ function slice_force_scaling(s::System)
             Q += x[a, p] * H[a, b] * F[b, p]
         end
     end
-    @inbounds for p in 1:(n - 1)
-        present[p] || continue
-        for q in (p + 1):n
-            present[q] || continue
-            rr, rF = 0.0, 0.0
-            for d in 1:dim
-                Δ = min_image(x[d, p] - x[d, q], L)
-                rr += Δ^2
-                rF += Δ * (F[d, p] - F[d, q])
+    if cells_active(s)
+        jc = centre_slice(s)
+        near = s.work.near
+        # bounds: see above; near[1:nnear[]] ⊆ 1:N ⊆ 1:capacity
+        @inbounds for p in 1:(n - 1)
+            present[p] || continue
+            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+            for k in 1:s.work.nnear[]
+                q = near[k]
+                (q > p && present[q]) || continue
+                rr, rF = 0.0, 0.0
+                for d in 1:dim
+                    Δ = min_image(x[d, p] - x[d, q], L)
+                    rr += Δ^2
+                    rF += Δ * (F[d, p] - F[d, q])
+                end
+                Q += pair_hessian(s.interaction, rr) * rF
             end
-            Q += pair_hessian(s.interaction, rr) * rF
+        end
+    else
+        @inbounds for p in 1:(n - 1)
+            present[p] || continue
+            for q in (p + 1):n
+                present[q] || continue
+                rr, rF = 0.0, 0.0
+                for d in 1:dim
+                    Δ = min_image(x[d, p] - x[d, q], L)
+                    rr += Δ^2
+                    rF += Δ * (F[d, p] - F[d, q])
+                end
+                Q += pair_hessian(s.interaction, rr) * rF
+            end
         end
     end
     return Q
@@ -315,9 +336,22 @@ function thermodynamic_energy(s::System)
     pot += force_energy(s)
     pair = 0.0
     if interacting(s.interaction)
-        @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-            apart(s, p, q, 0.0) && continue
-            pair = add_pair_derivatives(s, p, q, pair)
+        if cells_active(s)
+            jc = centre_slice(s)
+            near = s.work.near
+            @inbounds for p in 1:(nparticles(s) - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
+                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+                for k in 1:s.work.nnear[]
+                    q = near[k]
+                    q > p || continue
+                    pair = add_pair_derivatives(s, p, q, pair)
+                end
+            end
+        else
+            @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
+                apart(s, p, q, 0.0) && continue
+                pair = add_pair_derivatives(s, p, q, pair)
+            end
         end
     end
     return s.dim * nparticles(s) / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
@@ -339,6 +373,26 @@ function link_image_sums(s::System)
     return square, excess
 end
 
+function add_pair_virials(s::System, p::Int, q::Int, total::Float64)
+    U = s.interaction
+    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
+    if has_pair_action_virial(U)
+        @inbounds for j in 1:s.M
+            p′, j′ = successor(s, p, j)
+            q′, _ = successor(s, q, j)
+            rr, rr′, dd = link_geometry(
+                U, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+            )
+            total += pair_action_virial(U, rr, rr′, dd, s.τ, s.λ)
+        end
+    else
+        @inbounds for j in 1:s.M
+            total += pair_virial(U, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+        end
+    end
+    return total
+end
+
 function virial_energy(s::System)
     total, reach = 0.0, 0.0
     # bounds: here and below, p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
@@ -349,17 +403,21 @@ function virial_energy(s::System)
         reach = ifelse(far > reach, far, reach)
     end
     if interacting(s.interaction)
-        @inbounds for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-            if has_pair_action_virial(s.interaction)
-                p′, j′ = successor(s, p, j)
-                q′, _ = successor(s, q, j)
-                rr, rr′, dd = link_geometry(
-                    s.interaction,
-                    view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
-                )
-                total += pair_action_virial(s.interaction, rr, rr′, dd, s.τ, s.λ)
-            else
-                total += pair_virial(s.interaction, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+        if cells_active(s)
+            jc = centre_slice(s)
+            near = s.work.near
+            @inbounds for p in 1:(nparticles(s) - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
+                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+                for k in 1:s.work.nnear[]
+                    q = near[k]
+                    q > p || continue
+                    total = add_pair_virials(s, p, q, total)
+                end
+            end
+        else
+            @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
+                apart(s, p, q, 0.0) && continue
+                total = add_pair_virials(s, p, q, total)
             end
         end
     end

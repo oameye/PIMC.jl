@@ -1755,31 +1755,69 @@ function attempt!(move::Swap, s::System)
     jm, t = j + m, m * s.τ
     xh = view(s.r, :, j, p)
 
-    # every particle other than the head's has a present path from slice j to its α (§12)
-    for k in 1:nparticles(s)
-        w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
-    end
-    maxw, total = normalise_weights!(w.logweights, nparticles(s))
-    u = rand(rng) * total
-    d = 0
-    acc = 0.0
-    for k in 1:nparticles(s)
-        acc += w.logweights[k]
-        if u <= acc && k != p
-            d = k
-            break
+    # When the cell list is active and the 6σ Gaussian cutoff R_swap covers at most 25% of the
+    # grid (a static predicate identical in forward and reverse states), restrict candidates to
+    # C_X = {k ≠ p : d_torus(xh, α_k) ≤ R_swap} and sample d ∈ C_X with probability
+    # ρ₀(xh, α_d; t) / Σ_X, where Σ_X = Σ_{k ∈ C_X} ρ₀(xh, α_k; t). In the proposed state X′,
+    # α′_p = α_d, so the reverse move can choose p if and only if d_torus(xδ, α_d) ≤ R_swap.
+    # Rejecting whenever d_torus(xδ, α_d) > R_swap makes the forward and reverse transition
+    # supports identical, giving exact detailed balance with acceptance
+    #     A = min(1, Σ_X / Σ′_{X′} · exp(-τ ΔΣV + ΔΣ ln ρ_pair)),
+    # where Σ′_{X′} = Σ_{k ∈ C_{X′}} ρ₀(xδ, α′_k; t) (ADR 0100).
+    R_swap = swap_cutoff(s, t)
+    if swap_uses_cutoff(s, R_swap)
+        ncand = collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0)
+        ncand == 0 && return false
+        maxw, total = normalise_weights!(w.logweights, ncand)
+        u = rand(rng) * total
+        idx = 0
+        acc = 0.0
+        @inbounds for i in 1:ncand # bounds: ncand ≤ N ≤ capacity = length(w.logweights)
+            acc += w.logweights[i]
+            if u <= acc
+                idx = i
+                break
+            end
         end
-    end
-    d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
-    logΣ = maxw + log(total)
+        idx == 0 && (idx = ncand)   # u beyond the rounded total
+        d = @inbounds w.near[idx] # bounds: idx ∈ 1:ncand ⊆ 1:capacity
+        logΣ = maxw + log(total)
 
-    # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
-    xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
-    for k in 1:nparticles(s)
-        w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
+        xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
+        squared_distance(xδ, Eα, s.L) <= R_swap * R_swap || return false
+
+        # Σ′ around the new head δ: p ∈ C_{X′} is verified above and placed at slot 1
+        @inbounds w.logweights[1] = free_log_propagator(s, xδ, Eα, t) # bounds: capacity ≥ N ≥ 2
+        ncand′ = collect_swap_candidates!(s, xδ, jm, t, R_swap, d, p, 1)
+        maxw′, total′ = normalise_weights!(w.logweights, ncand′)
+        logΣ′ = maxw′ + log(total′)
+    else
+        # every particle other than the head's has a present path from slice j to its α (§12)
+        for k in 1:nparticles(s)
+            w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
+        end
+        maxw, total = normalise_weights!(w.logweights, nparticles(s))
+        u = rand(rng) * total
+        d = 0
+        acc = 0.0
+        for k in 1:nparticles(s)
+            acc += w.logweights[k]
+            if u <= acc && k != p
+                d = k
+                break
+            end
+        end
+        d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
+        logΣ = maxw + log(total)
+
+        # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
+        xδ, Eα = view(s.r, :, j, d), chain_end(s, d, jm)
+        for k in 1:nparticles(s)
+            w.logweights[k] = k == d ? -Inf : free_log_propagator(s, xδ, k == p ? Eα : chain_end(s, k, jm), t)
+        end
+        maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
+        logΣ′ = maxw′ + log(total′)
     end
-    maxw′, total′ = normalise_weights!(w.logweights, nparticles(s))
-    logΣ′ = maxw′ + log(total′)
 
     old = gather_chain!(w.old_a, s, d, j, m)
     new = propose_bridge!(s, w.bridge_a, xh, view(old, :, m + 1), m)
