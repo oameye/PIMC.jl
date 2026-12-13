@@ -610,23 +610,54 @@ function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3
     return Q
 end
 
-function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
-    U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
-    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; delta is checked by centroid_virial_energy
-    @inbounds for j in 1:M
+@inline function centroid_pair_virial_bead(
+        U::AbstractInteraction, r::AbstractArray{Float64, 3}, delta::AbstractArray{Float64, 3},
+        p::Int, q::Int, j::Int, dim::Int, L::Float64, invL::Float64, τ::Float64, λ::Float64,
+    )
+    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; callers check delta and System shape invariants
+    @inbounds if dim == 3
+        rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+        rz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
+        rr = (rx * rx + ry * ry) + rz * rz
+        dRr = (delta[1, j, p] - delta[1, j, q]) * rx +
+            (delta[2, j, p] - delta[2, j, q]) * ry +
+            (delta[3, j, p] - delta[3, j, q]) * rz
+    elseif dim == 2
+        rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+        rr = rx * rx + ry * ry
+        dRr = (delta[1, j, p] - delta[1, j, q]) * rx +
+            (delta[2, j, p] - delta[2, j, q]) * ry
+    elseif dim == 1
+        rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        rr = rx * rx
+        dRr = (delta[1, j, p] - delta[1, j, q]) * rx
+    else
         rr, dRr = 0.0, 0.0
         for d in 1:dim
-            r_d = min_image(s.r[d, j, p] - s.r[d, j, q], L)
+            r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
             rr += r_d^2
             dRr += (delta[d, j, p] - delta[d, j, q]) * r_d
         end
-        u, g = pair_value_and_gradient(U, rr, τ, λ)
-        total += u + 0.5 * g * dRr
+    end
+    u, g = pair_value_and_gradient(U, rr, τ, λ)
+    return u + 0.5 * g * dRr
+end
+
+function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
+    U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
+    invL = inv(L)
+    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; delta is checked by centroid_virial_energy
+    @inbounds for j in 1:M
+        total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
     end
     return total
 end
 
-function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
+# Unwrap every permutation cycle of `s`, fill `e.delta` with the centroid deviations
+# δR_{p,j} = u_{p,j} - ū_C, and return the cycle kinetic term dK/(2β) - Σ_C |W_C L|²/(4λβ² l_C).
+function centroid_cycle_kinetic!(e::CentroidVirialEnergy, s::System)
     n = nparticles(s)
     n == 0 && return 0.0
     dim, M, L, β, λ = s.dim, s.M, s.L, s.β, s.λ
@@ -704,6 +735,15 @@ function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
             p == p0 && break
         end
     end
+    return kinetic
+end
+
+function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
+    n = nparticles(s)
+    n == 0 && return 0.0
+    M = s.M
+    delta = e.delta
+    kinetic = centroid_cycle_kinetic!(e, s)
     pot = 0.0
     if !(s.potential isa NoPotential)
         @inbounds for p in 1:n, j in 1:M
@@ -1023,6 +1063,59 @@ function check_observable(g::PairCorrelation, s::System)
     return nothing
 end
 
+@inline function pair_correlation_uses_cells(g::PairCorrelation, s::System)
+    n = nparticles(s)
+    (n >= 2 && cells_active(s) && s.action isa Primitive) || return false
+    cl = s.cells
+    nc = cl.ncells
+    D_max = g.rmax * (1 + 1.0e-9) + 2.0 * cl.max_radius[]
+    k_max = floor(Int, D_max * cl.inv_cell * (1 + 1.0e-9)) + 1
+    span = 2 * k_max + 1
+    return span < nc && 4 * span^s.dim <= length(cl.head)
+end
+
+@inline function bead_squared_distance(
+        r::AbstractArray{Float64, 3}, p::Int, q::Int, j::Int, L::Float64, invL::Float64, dim::Int,
+    )
+    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim under the System shape invariant
+    @inbounds if dim == 3
+        dx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        dy = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+        dz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
+        return (dx * dx + dy * dy) + dz * dz
+    elseif dim == 2
+        dx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        dy = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+        return dx * dx + dy * dy
+    elseif dim == 1
+        dx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        return dx * dx
+    else
+        return squared_distance(view(r, :, j, p), view(r, :, j, q), L)
+    end
+end
+
+@inline function matrix_pair_squared_distance(
+        x::AbstractMatrix{Float64}, p::Int, q::Int, L::Float64, invL::Float64, dim::Int,
+    )
+    # bounds: p, q ∈ 1:N, d ∈ 1:dim under the System shape invariant
+    @inbounds if dim == 3
+        dx = min_image_inv(x[1, p] - x[1, q], L, invL)
+        dy = min_image_inv(x[2, p] - x[2, q], L, invL)
+        dz = min_image_inv(x[3, p] - x[3, q], L, invL)
+        return (dx * dx + dy * dy) + dz * dz
+    elseif dim == 2
+        dx = min_image_inv(x[1, p] - x[1, q], L, invL)
+        dy = min_image_inv(x[2, p] - x[2, q], L, invL)
+        return dx * dx + dy * dy
+    elseif dim == 1
+        dx = min_image_inv(x[1, p] - x[1, q], L, invL)
+        return dx * dx
+    else
+        return squared_distance(view(x, :, p), view(x, :, q), L)
+    end
+end
+
 function observe!(g::PairCorrelation, s::System)
     nbins = npoints(g.profile)
     Δ = g.rmax / nbins
@@ -1030,15 +1123,7 @@ function observe!(g::PairCorrelation, s::System)
     n, dim = nparticles(s), s.dim
     twoV = 2.0 * s.L^dim
     rr_buf = s.work.pair_rr
-    use_cells = false
-    if n >= 2 && cells_active(s) && s.action isa Primitive
-        cl = s.cells
-        nc = cl.ncells
-        D_max = g.rmax * (1 + 1.0e-9) + 2.0 * cl.max_radius[]
-        k_max = floor(Int, D_max * cl.inv_cell * (1 + 1.0e-9)) + 1
-        span = 2 * k_max + 1
-        use_cells = span < nc && 4 * span^dim <= length(cl.head)
-    end
+    use_cells = pair_correlation_uses_cells(g, s)
     if use_cells
         cl = s.cells
         near = s.work.near

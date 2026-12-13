@@ -8,7 +8,7 @@ using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
 using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, Compressibility,
     CondensateFraction, ContactPropagator, Density, Displace, GreensFunction, HistogramAccumulator, KernelEx,
-    LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairDistance,
+    LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairCorrelation, PairDistance,
     PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute, RatioAccumulator, RegionDensityMatrix,
     Reshape, RotationalSuperfluidFraction, ScaledInteraction, Swap, ThermodynamicEnergy, VirialEnergy,
     WindingNumber,
@@ -39,6 +39,7 @@ Adapt.@adapt_structure VirialEnergy
 Adapt.@adapt_structure CentroidVirialEnergy
 Adapt.@adapt_structure Density
 Adapt.@adapt_structure PairDistance
+Adapt.@adapt_structure PairCorrelation
 Adapt.@adapt_structure PermutationCycles
 Adapt.@adapt_structure WindingNumber
 Adapt.@adapt_structure WindingSuperfluidFraction
@@ -1799,6 +1800,280 @@ function launch_observable!(backend, b_state, obs::ThermodynamicEnergy, n::Int, 
         observe_energy_workgroup_kernel!(backend, 4)(b_state, obs, Val(4); ndrange = n * 4)
     elseif W == 2
         observe_energy_workgroup_kernel!(backend, 2)(b_state, obs, Val(2); ndrange = n * 2)
+    else
+        observe_kernel!(backend)(b_state, obs; ndrange = n)
+    end
+    return nothing
+end
+
+# Workgroup-per-chain CentroidVirialEnergy observable kernel: lane 1 unwraps permutation cycles
+# into `o.delta` and computes the cycle kinetic term, then all `W` lanes split the external
+# potential/virial and pair-virial loops (CellList-accelerated when `cells_active(s)` holds)
+# and reduce via `wg_sum` in `@localmem`.
+@kernel function observe_centroid_virial_workgroup_kernel!(b, observable, ::Val{W}) where {W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    g_smem = @localmem Float64 (3, W)
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    active = PIMC.observes(o, PIMC.sector(s))
+    N = active ? PIMC.nparticles(s) : 0
+    M = s.M
+    dim = s.dim
+    delta = o.delta
+
+    kinetic = 0.0
+    if lane == 1 && N > 0
+        kinetic = PIMC.centroid_cycle_kinetic!(o, s)
+    end
+    @synchronize()
+
+    local_ext = 0.0
+    if N > 0 && !(s.potential isa PIMC.NoPotential)
+        if s.action isa PIMC.Primitive && dim <= 3
+            g_lane = view(g_smem, 1:dim, lane)
+            total_beads = N * M
+            # bounds: p ∈ 1:N, j ∈ 1:M, d ∈ 1:dim ≤ 3 on System arrays and g_smem
+            @inbounds for idx in lane:W:total_beads
+                p = (idx - 1) ÷ M + 1
+                j = idx - (p - 1) * M
+                v = PIMC.potential_and_gradient!(g_lane, s.potential, view(s.r, :, j, p))
+                dg = 0.0
+                for d in 1:dim
+                    dg += delta[d, j, p] * g_lane[d]
+                end
+                local_ext += v + 0.5 * dg
+            end
+        elseif lane == 1
+            # bounds: p ∈ 1:N, j ∈ 1:M under the System shape invariant
+            @inbounds for p in 1:N, j in 1:M
+                local_ext += PIMC.centroid_virial_potential(s.action, s, delta, j, p)
+            end
+        end
+    end
+    ext_pot = wg_sum(smem, local_ext, lane, Val(W))
+
+    local_pair = 0.0
+    if N >= 2 && PIMC.interacting(s.interaction)
+        L = s.L
+        invL = inv(L)
+        if PIMC.cells_active(s)
+            jc = PIMC.centre_slice(s)
+            near = s.work.near
+            for p in 1:(N - 1)
+                p > 1 && @synchronize()
+                if lane == 1
+                    # bounds: p ∈ 1:N, jc ∈ 1:M under the System shape invariant
+                    @inbounds PIMC.mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+                end
+                @synchronize()
+                n_cand = s.work.nnear[]
+                total_items = n_cand * M
+                # bounds: k ∈ 1:n_cand, j ∈ 1:M, near[k] ∈ 1:N
+                @inbounds for idx in lane:W:total_items
+                    k = (idx - 1) ÷ M + 1
+                    j = idx - (k - 1) * M
+                    q = near[k]
+                    q > p || continue
+                    local_pair += PIMC.centroid_pair_virial_bead(
+                        s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
+                    )
+                end
+            end
+        else
+            # bounds: p, q ∈ 1:N, j ∈ 1:M under the System shape invariant
+            @inbounds for p in 1:(N - 1)
+                n_q = N - p
+                total_items = n_q * M
+                for idx in lane:W:total_items
+                    k = (idx - 1) ÷ M
+                    j = idx - k * M
+                    q = p + 1 + k
+                    PIMC.apart(s, p, q, 0.0) && continue
+                    local_pair += PIMC.centroid_pair_virial_bead(
+                        s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
+                    )
+                end
+            end
+        end
+    end
+    pair_pot = wg_sum(smem, local_pair, lane, Val(W))
+
+    if lane == 1 && active
+        if N == 0
+            push!(o.acc, 0.0)
+        else
+            pot = ext_pot + pair_pot + PIMC.centroid_force_virial(s, delta)
+            push!(o.acc, kinetic + pot / M)
+        end
+    end
+end
+
+function launch_observable!(backend, b_state, obs::CentroidVirialEnergy, n::Int, W::Int)
+    if W == 1
+        observe_kernel!(backend)(b_state, obs; ndrange = n)
+    elseif W == 32
+        observe_centroid_virial_workgroup_kernel!(backend, 32)(b_state, obs, Val(32); ndrange = n * 32)
+    elseif W == 16
+        observe_centroid_virial_workgroup_kernel!(backend, 16)(b_state, obs, Val(16); ndrange = n * 16)
+    elseif W == 64
+        observe_centroid_virial_workgroup_kernel!(backend, 64)(b_state, obs, Val(64); ndrange = n * 64)
+    elseif W == 8
+        observe_centroid_virial_workgroup_kernel!(backend, 8)(b_state, obs, Val(8); ndrange = n * 8)
+    elseif W == 4
+        observe_centroid_virial_workgroup_kernel!(backend, 4)(b_state, obs, Val(4); ndrange = n * 4)
+    elseif W == 2
+        observe_centroid_virial_workgroup_kernel!(backend, 2)(b_state, obs, Val(2); ndrange = n * 2)
+    else
+        observe_kernel!(backend)(b_state, obs; ndrange = n)
+    end
+    return nothing
+end
+
+# Workgroup-per-chain PairCorrelation g(r) observable kernel: accumulates exact integer bin counts
+# per lane in bank-conflict-free `@localmem Int32 (W, B)` tiles (16 KB total, single pass for
+# `nbins <= B`, e.g. `B = 128` at `W = 32`), then reduces disjoint bins across lanes with zero
+# atomics and zero race conditions. Uses `CellList` when `pair_correlation_uses_cells(o, s)` holds.
+@kernel function observe_pair_correlation_workgroup_kernel!(b, observable, ::Val{W}, ::Val{B}) where {W, B}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    hist_smem = @localmem Int32 (W, B)
+    iscratch = @localmem Int (2,)
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    active = PIMC.observes(o, PIMC.sector(s))
+    N = active ? PIMC.nparticles(s) : 0
+    nbins = PIMC.npoints(o.profile)
+    Δ = o.rmax / nbins
+    rmax2 = nextfloat(o.rmax * o.rmax)
+    dim = s.dim
+    M = s.M
+    L = s.L
+    invL = inv(L)
+    twoV = 2.0 * L^dim
+    use_cells = active && PIMC.pair_correlation_uses_cells(o, s)
+
+    bin_lo = 1
+    while bin_lo <= nbins
+        bin_hi = min(nbins, bin_lo + B - 1)
+        tile_len = bin_hi - bin_lo + 1
+        # bounds: lane ∈ 1:W, b_idx ∈ 1:tile_len ≤ B on hist_smem
+        @inbounds for b_idx in 1:tile_len
+            hist_smem[lane, b_idx] = Int32(0)
+        end
+
+        if N >= 2
+            if use_cells
+                cl = s.cells
+                near = s.work.near
+                rmax_pad = o.rmax * (1 + 1.0e-9)
+                max_rad = cl.max_radius[]
+                inv_c_pad = cl.inv_cell * (1 + 1.0e-9)
+                for p in 1:(N - 1)
+                    p > 1 && @synchronize()
+                    if lane == 1
+                        # bounds: p ∈ 1:N on s.radius, iscratch has 2 entries
+                        @inbounds begin
+                            kp = floor(Int, (rmax_pad + s.radius[p] + max_rad) * inv_c_pad) + 1
+                            iscratch[1] = PIMC.collect_pairs_within_cells!(s, p, o.rmax, kp)
+                        end
+                    end
+                    @synchronize()
+                    @inbounds n_cand = iscratch[1] # bounds: iscratch has 2 entries
+                    total_items = n_cand * M
+                    # bounds: k ∈ 1:n_cand, j ∈ 1:M, near[k] ∈ 1:N, i - bin_lo + 1 ∈ 1:tile_len ≤ B
+                    @inbounds for idx in lane:W:total_items
+                        k = (idx - 1) ÷ M + 1
+                        j = idx - (k - 1) * M
+                        q = near[k]
+                        rr = PIMC.bead_squared_distance(s.r, p, q, j, L, invL, dim)
+                        rr <= rmax2 || continue
+                        i = floor(Int, sqrt(rr) / Δ) + 1
+                        if bin_lo <= i <= bin_hi
+                            hist_smem[lane, i - bin_lo + 1] += Int32(1)
+                        end
+                    end
+                end
+            elseif s.action isa PIMC.Primitive
+                # bounds: p, q ∈ 1:N, j ∈ 1:M, i - bin_lo + 1 ∈ 1:tile_len ≤ B
+                @inbounds for p in 1:(N - 1)
+                    n_q = N - p
+                    total_items = n_q * M
+                    for idx in lane:W:total_items
+                        k = (idx - 1) ÷ M
+                        j = idx - k * M
+                        q = p + 1 + k
+                        rr = PIMC.bead_squared_distance(s.r, p, q, j, L, invL, dim)
+                        rr <= rmax2 || continue
+                        i = floor(Int, sqrt(rr) / Δ) + 1
+                        if bin_lo <= i <= bin_hi
+                            hist_smem[lane, i - bin_lo + 1] += Int32(1)
+                        end
+                    end
+                end
+            else
+                for j in 1:M
+                    j > 1 && @synchronize()
+                    if lane == 1
+                        PIMC.observed_slice(s, j)
+                    end
+                    @synchronize()
+                    x = s.work.slice
+                    # bounds: p, q ∈ 1:N on x, i - bin_lo + 1 ∈ 1:tile_len ≤ B
+                    @inbounds for p in 1:(N - 1)
+                        for q in (p + lane):W:N
+                            rr = PIMC.matrix_pair_squared_distance(x, p, q, L, invL, dim)
+                            rr <= rmax2 || continue
+                            i = floor(Int, sqrt(rr) / Δ) + 1
+                            if bin_lo <= i <= bin_hi
+                                hist_smem[lane, i - bin_lo + 1] += Int32(1)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        @synchronize()
+        if active
+            # bounds: l ∈ 1:W, b_idx ∈ 1:tile_len ≤ B; lanes own disjoint bins i ∈ bin_lo:bin_hi
+            @inbounds for b_idx in lane:W:tile_len
+                cnt = Int32(0)
+                for l in 1:W
+                    cnt += hist_smem[l, b_idx]
+                end
+                if cnt != 0
+                    i = bin_lo + b_idx - 1
+                    PIMC.add_numerator!(o.profile, i, Float64(cnt) * (twoV / PIMC.radial_shell_volume(dim, Δ, i)))
+                end
+            end
+        end
+        @synchronize()
+        bin_lo += B
+    end
+
+    if lane == 1 && active
+        PIMC.add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
+        PIMC.end_sample!(o.profile)
+    end
+end
+
+function launch_observable!(backend, b_state, obs::PairCorrelation, n::Int, W::Int)
+    if W == 1
+        observe_kernel!(backend)(b_state, obs; ndrange = n)
+    elseif W == 32
+        observe_pair_correlation_workgroup_kernel!(backend, 32)(b_state, obs, Val(32), Val(128); ndrange = n * 32)
+    elseif W == 16
+        observe_pair_correlation_workgroup_kernel!(backend, 16)(b_state, obs, Val(16), Val(256); ndrange = n * 16)
+    elseif W == 64
+        observe_pair_correlation_workgroup_kernel!(backend, 64)(b_state, obs, Val(64), Val(64); ndrange = n * 64)
+    elseif W == 8
+        observe_pair_correlation_workgroup_kernel!(backend, 8)(b_state, obs, Val(8), Val(512); ndrange = n * 8)
+    elseif W == 4
+        observe_pair_correlation_workgroup_kernel!(backend, 4)(b_state, obs, Val(4), Val(1024); ndrange = n * 4)
+    elseif W == 2
+        observe_pair_correlation_workgroup_kernel!(backend, 2)(b_state, obs, Val(2), Val(2048); ndrange = n * 2)
     else
         observe_kernel!(backend)(b_state, obs; ndrange = n)
     end
