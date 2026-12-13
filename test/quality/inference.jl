@@ -132,3 +132,22 @@ end
         @test_call target_modules = (PIMC,) measure!(r, observables; steps = 10, executor = ex)
     end
 end
+
+@testset "inference, TemperingBatch" begin
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
+    moves = canonical_moves(s)
+    betas = [0.8, 1.2]
+    ex = KernelEx(HostLoop())
+    tb = TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+    obs = [(ThermodynamicEnergy(s), VirialEnergy(s)) for _ in eachindex(betas)]
+    @test_opt target_modules = (PIMC,) TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+    @test_call target_modules = (PIMC,) TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+    @test_opt target_modules = (PIMC,) thermalise!(tb; steps = 10, swap_every = 5, executor = ex)
+    @test_call target_modules = (PIMC,) thermalise!(tb; steps = 10, swap_every = 5, executor = ex)
+    @test_opt target_modules = (PIMC,) measure!(tb, obs; steps = 10, every = 5, swap_every = 5, executor = ex)
+    @test_call target_modules = (PIMC,) measure!(tb, obs; steps = 10, every = 5, swap_every = 5, executor = ex)
+    @test_opt target_modules = (PIMC,) swap_rates(tb)
+    @test_call target_modules = (PIMC,) swap_rates(tb)
+    @test_opt target_modules = (PIMC,) round_trips(tb)
+    @test_call target_modules = (PIMC,) round_trips(tb)
+end
