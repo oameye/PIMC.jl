@@ -200,7 +200,7 @@ specified_cases = []
 prepared_cases = []
 for (specified, dim) in INTERACTIONS
     any(c -> typeof(c[1]) === typeof(specified), specified_cases) && continue
-    U = prepare_interaction(specified, dim, COVER_STEP, COVER_λ)
+    U = prepare_interaction(specified, dim, COVER_STEP, COVER_λ, 8.0)
     push!(specified_cases, (specified, dim, U))
     any(c -> typeof(c[3]) === typeof(U), prepared_cases) || push!(prepared_cases, (specified, dim, U))
 end
@@ -270,8 +270,13 @@ let
 end
 for (specified, dim, U) in specified_cases
     interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
-    prepare_interaction(U, dim, COVER_STEP, COVER_λ)
+    prepare_interaction(U, dim, COVER_STEP, COVER_λ, 8.0)
     pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+    if PIMC.is_anisotropic(U)
+        PIMC.bead_term_vec(U, 0.5, -0.4, 0.6)
+        PIMC.has_vector_gradient(U) && PIMC.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6)
+        PIMC.interaction_self_energy(U)
+    end
     if has_virial(U)
         has_pair_action_virial(U) ? pair_action_virial(U, 0.5, 0.6, 0.02, 0.1, 0.5) : pair_virial(U, 0.5)
     end

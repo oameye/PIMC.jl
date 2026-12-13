@@ -90,7 +90,7 @@ function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64
         (MAX_IMAGES * s.L)^2 >= 4 * IMAGES_VANISH * s.λ * β ||
             throw(ArgumentError("the box side L = $(s.L) is too small for β = $β"))
         τ = β / s.M
-        prepare_interaction(s.interaction, s.dim, τ, s.λ)
+        prepare_interaction(s.interaction, s.dim, τ, s.λ, s.L)
         check_pair_box(s.interaction, s.dim, s.L, τ, s.λ)
     end
     return nothing
@@ -211,13 +211,19 @@ function config_log_weight(s::System, τ::Float64)
             p′, j′ = successor(s, p, j)
             for q in (p + 1):n
                 q′, _ = successor(s, q, j)
-                rr, rr′, dd = link_geometry(
-                    s.interaction,
-                    view(s.r, :, j, p), view(s.r, :, j′, p′),
-                    view(s.r, :, j, q), view(s.r, :, j′, q′),
-                    NoShift(), s.L,
-                )
-                u = pair_action(s.interaction, rr, rr′, dd, τ, s.λ)
+                u = if is_anisotropic(s.interaction)
+                    g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+                    g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
+                    bead_pair_action(s.interaction, g, g′, τ)
+                else
+                    rr, rr′, dd = link_geometry(
+                        s.interaction,
+                        view(s.r, :, j, p), view(s.r, :, j′, p′),
+                        view(s.r, :, j, q), view(s.r, :, j′, q′),
+                        NoShift(), s.L,
+                    )
+                    pair_action(s.interaction, rr, rr′, dd, τ, s.λ)
+                end
                 u == -Inf && return -Inf
                 lw += u
             end

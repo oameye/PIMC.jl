@@ -106,13 +106,19 @@ function cross_pair_action_sum(s_eval::System, s_cfg::System)
         for q in (p + 1):n
             link_present(s_cfg, q, j) || continue
             q′, _ = successor(s_cfg, q, j)
-            rr, rr′, dd = link_geometry(
-                s_eval.interaction,
-                view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′),
-                view(s_cfg.r, :, j, q), view(s_cfg.r, :, j′, q′),
-                NoShift(), s_eval.L,
-            )
-            u = pair_action(s_eval.interaction, rr, rr′, dd, s_eval.τ, s_eval.λ)
+            u = if is_anisotropic(s_eval.interaction)
+                g = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j, p), view(s_cfg.r, :, j, q), s_eval.L)
+                g′ = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j′, p′), view(s_cfg.r, :, j′, q′), s_eval.L)
+                bead_pair_action(s_eval.interaction, g, g′, s_eval.τ)
+            else
+                rr, rr′, dd = link_geometry(
+                    s_eval.interaction,
+                    view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′),
+                    view(s_cfg.r, :, j, q), view(s_cfg.r, :, j′, q′),
+                    NoShift(), s_eval.L,
+                )
+                pair_action(s_eval.interaction, rr, rr′, dd, s_eval.τ, s_eval.λ)
+            end
             u == -Inf && return -Inf
             total += u
         end

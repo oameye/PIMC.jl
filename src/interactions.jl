@@ -94,6 +94,52 @@ V(r) and V(r′) of the two ends, as [`PrimitivePairInteraction`](@ref) does. Th
 has_bead_terms(::AbstractInteraction) = false
 
 """
+    is_anisotropic(U::AbstractInteraction) -> Bool
+
+Whether `U` depends on the 3D minimum-image displacement vector `(dx, dy, dz)` rather than
+the squared distance `rr` alone (such as periodic Ewald interactions [`EwaldCoulomb`](@ref
+PIMC.EwaldCoulomb) and [`EwaldDipolar`](@ref PIMC.EwaldDipolar)). An interaction declaring
+`is_anisotropic(U) = true` also declares `has_bead_terms(U) = true` and implements
+[`bead_term_vec`](@ref PIMC.bead_term_vec)`(U, dx, dy, dz)`. Default `false`.
+"""
+is_anisotropic(::AbstractInteraction) = false
+
+"""
+    bead_term_vec(U::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) -> Float64
+
+The bead-pair potential at 3D minimum-image separation `(dx, dy, dz)` for an anisotropic
+interaction (`is_anisotropic(U) = true`).
+"""
+function bead_term_vec end
+
+"""
+    has_vector_gradient(U::AbstractInteraction) -> Bool
+
+Whether an anisotropic interaction implements
+[`pair_value_and_gradient_vec`](@ref PIMC.pair_value_and_gradient_vec)`(U, dx, dy, dz)`,
+enabling [`CentroidVirialEnergy`](@ref). Default `false`.
+"""
+has_vector_gradient(::AbstractInteraction) = false
+
+"""
+    pair_value_and_gradient_vec(U::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) -> NTuple{4, Float64}
+
+Fused pair potential and 3D spatial gradient `(V, ∂V/∂x, ∂V/∂y, ∂V/∂z)` at minimum-image
+separation `(dx, dy, dz)` for an anisotropic interaction with `has_vector_gradient(U) = true`.
+"""
+function pair_value_and_gradient_vec end
+
+"""
+    interaction_self_energy(U::AbstractInteraction) -> Float64
+
+Constant per-particle self-energy of `U` (such as the periodic-image Madelung self-energy
+`(g/2) ξ_SC / L` of [`EwaldCoulomb`](@ref PIMC.EwaldCoulomb)). Enters every bead potential so
+that total energy and grand-canonical insertion/removal weights include `N * interaction_self_energy(U)`.
+Default `0.0`.
+"""
+interaction_self_energy(::AbstractInteraction) = 0.0
+
+"""
     bead_term(U::AbstractInteraction, rr) -> Float64
 
 The term of one bead pair at squared minimum-image separation `rr`, for an interaction with
@@ -283,16 +329,20 @@ has_hessian(::AbstractInteraction) = false
 
 """
     prepare_interaction(U::AbstractInteraction, dim, τ, λ) -> AbstractInteraction
+    prepare_interaction(U::AbstractInteraction, dim, τ, λ, L) -> AbstractInteraction
 
-The prepared interaction a [`System`](@ref) of dimension `dim`, time step `τ` and kinetic
-scale `λ` evaluates for `U`, or an `ArgumentError` if `U` cannot describe that system. Called
-once by the `System` constructor, which stores the result and reads every other method of
-the interaction interface on it. The default returns `U`. A specification returns a value of
-another type, which implements the interface; a prepared value returns itself for the system
-it was prepared for, so preparing is idempotent. Preparing once and passing the
-result to several systems shares one immutable setup product between chains.
+The prepared interaction a [`System`](@ref) of dimension `dim`, time step `τ`, kinetic scale
+`λ` and box side `L` evaluates for `U`, or an `ArgumentError` if `U` cannot describe that
+system. Called once by the `System` constructor, which stores the result and reads every
+other method of the interaction interface on it. The default returns `U`, and the five-argument
+form falls back to the four-argument one for box-independent interactions. A specification
+returns a value of another type, which implements the interface; a prepared value returns
+itself for the system it was prepared for, so preparing is idempotent. Preparing once and
+passing the result to several systems shares one immutable setup product between chains.
 """
 prepare_interaction(U::AbstractInteraction, ::Int, ::Float64, ::Float64) = U
+prepare_interaction(U::AbstractInteraction, dim::Int, τ::Float64, λ::Float64, ::Float64) =
+    prepare_interaction(U, dim, τ, λ)
 
 # The closest approach of the relative coordinate of a pair, inside which every link has zero
 # weight: the radius of a hard core, as for a pair potential (`core_radius`), and 0 for point
@@ -1110,6 +1160,10 @@ end
 
 Base.:(==)(a::ScaledInteraction, b::ScaledInteraction) = a.scale == b.scale && a.interaction == b.interaction
 interacting(S::ScaledInteraction) = interacting(S.interaction)
+has_bead_terms(S::ScaledInteraction) = has_bead_terms(S.interaction)
+is_anisotropic(S::ScaledInteraction) = is_anisotropic(S.interaction)
+has_vector_gradient(S::ScaledInteraction) = has_vector_gradient(S.interaction)
+interaction_self_energy(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : S.scale * interaction_self_energy(S.interaction)
 is_exact_propagator(S::ScaledInteraction) = is_exact_propagator(S.interaction)
 has_virial(S::ScaledInteraction) = has_virial(S.interaction)
 has_pair_action_virial(S::ScaledInteraction) = has_pair_action_virial(S.interaction)
@@ -1124,6 +1178,30 @@ core_radius(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : core_radius(S.interac
 function prepare_interaction(S::ScaledInteraction, dim::Int, τ::Float64, λ::Float64)
     Up = prepare_interaction(S.interaction, dim, τ, λ)
     return Up === S.interaction ? S : ScaledInteraction(Up, S.scale)
+end
+
+function prepare_interaction(S::ScaledInteraction, dim::Int, τ::Float64, λ::Float64, L::Float64)
+    Up = prepare_interaction(S.interaction, dim, τ, λ, L)
+    return Up === S.interaction ? S : ScaledInteraction(Up, S.scale)
+end
+
+@inline function bead_term(S::ScaledInteraction, rr)
+    S.scale == 0.0 && return 0.0
+    return S.scale * bead_term(S.interaction, rr)
+end
+
+@inline function bead_term_vec(S::ScaledInteraction, dx::Float64, dy::Float64, dz::Float64)
+    S.scale == 0.0 && return 0.0
+    return S.scale * bead_term_vec(S.interaction, dx, dy, dz)
+end
+
+@inline bead_pair_action(S::ScaledInteraction, g, g′, τ) = bead_pair_action(S.interaction, g, g′, τ)
+@inline bead_pair_action_derivative(S::ScaledInteraction, g, g′, τ) = bead_pair_action_derivative(S.interaction, g, g′, τ)
+
+@inline function pair_value_and_gradient_vec(S::ScaledInteraction, dx::Float64, dy::Float64, dz::Float64)
+    S.scale == 0.0 && return (0.0, 0.0, 0.0, 0.0)
+    v, gx, gy, gz = pair_value_and_gradient_vec(S.interaction, dx, dy, dz)
+    return (S.scale * v, S.scale * gx, S.scale * gy, S.scale * gz)
 end
 
 @inline function pair_action(S::ScaledInteraction, rr, rr′, dd, τ, λ)

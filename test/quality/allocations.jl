@@ -24,9 +24,13 @@ end
         @test (@test_noalloc hessian!(H, V, x); true)
     end
     for (specified, dim) in INTERACTIONS
-        U = prepare_interaction(specified, dim, 0.1, 0.5)
+        U = prepare_interaction(specified, dim, 0.1, 0.5, 8.0)
         @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
         @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
+        if PIMC.is_anisotropic(U)
+            @test (@test_noalloc PIMC.bead_term_vec(U, 0.5, -0.4, 0.6); true)
+            PIMC.has_vector_gradient(U) && @test (@test_noalloc PIMC.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6); true)
+        end
     end
     # the four regions of the Bessel function of the inverse-square and squared pair actions
     for (ν, z) in ((1.3, 2.0), (1.3, 80.0), (20.0, 5.0), (1.3, 1.0e-6))

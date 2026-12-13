@@ -289,6 +289,22 @@ function event_chain_N3_M8(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
+# Three-dimensional Coulomb bosons with Ewald summation in a cubic periodic box.
+function ewald_coulomb_N4_M8(; seed::Integer = 1234)
+    U = EwaldCoulombInteraction(1.0; tol = 1.0e-8)
+    s = System(NoPotential(), U; N = 4, M = 8, β = 1.0, L = 6.0, dim = 3, seed)
+    moves = (Displace(0.8), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), CentroidVirialEnergy(s), PermutationCycles(s))
+end
+
+# Three-dimensional aligned dipolar bosons with Ewald summation and a repulsive core.
+function ewald_dipolar_N4_M8(; seed::Integer = 1234)
+    U = EwaldDipolarInteraction(0.5; rcore = 0.4, tol = 1.0e-8)
+    s = System(NoPotential(), U; N = 4, M = 8, β = 1.0, L = 6.0, dim = 3, seed)
+    moves = (Displace(0.8), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), PermutationCycles(s))
+end
+
 # Every interaction the package exports, in each dimension where its pair action takes its own
 # branch: the trim trace prepares one per prepared type and covers it pairwise with the other
 # factors of a system (test/trim/public_calls.jl),
@@ -310,6 +326,9 @@ const INTERACTIONS = let
         (InverseSquareInteraction(1.0), 1), (InverseSquareInteraction(1.0), 2), (InverseSquareInteraction(1.0), 3),
         (helium, 2), (helium, 3), (helium_sf, 3), (core, 1), (core, 2), (core, 3),
         (primitive, 2), (primitive, 3), (primitive_sf, 3), (tab_prim_sf, 3),
+        (EwaldCoulombInteraction(1.0; tol = 1.0e-8), 3),
+        (EwaldDipolarInteraction(0.5; rcore = 0.3, tol = 1.0e-8), 3),
+        (EwaldDipolarInteraction(0.5; tol = 1.0e-8), 3),
         (ScaledInteraction(HarmonicInteraction(0.5), 0.5), 2), (ScaledInteraction(LiebLinigerInteraction(2.0), 0.5), 1),
     )
 end
@@ -319,7 +338,8 @@ const WORKLOADS = (;
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
     helium_N4_M20, helium_primitive_N64_M50, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
-    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8, scaled_pair_N2_M10, event_chain_N3_M8,
+    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8,
+    scaled_pair_N2_M10, event_chain_N3_M8, ewald_coulomb_N4_M8, ewald_dipolar_N4_M8,
 )
 
 """A workload after `steps` thermalisation steps."""

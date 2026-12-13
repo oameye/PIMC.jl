@@ -14,7 +14,7 @@ potentials = [
 # Interactions as specified (`INTERACTIONS` of the shared workloads), and as a system with
 # τ = 0.1, λ = 0.5 evaluates them in each of their dimensions.
 specified = first.(INTERACTIONS)
-interactions = [(prepare_interaction(U, dim, 0.1, 0.5), dim) for (U, dim) in INTERACTIONS]
+interactions = [(prepare_interaction(U, dim, 0.1, 0.5, 8.0), dim) for (U, dim) in INTERACTIONS]
 
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
@@ -168,6 +168,16 @@ end
         h = 1.0e-4
         for r in (0.3, 0.8, 1.4)
             @test PIMC.pair_hessian(U, r^2) ≈ (Upot((r + h)^2) - 2Upot(r^2) + Upot((r - h)^2)) / h^2 atol = 1.0e-5 rtol = 1.0e-5
+        end
+    end
+    if PIMC.is_anisotropic(U) && PIMC.has_vector_gradient(U)
+        h = 1.0e-6
+        for (dx, dy, dz) in ((0.7, -0.5, 0.9), (1.3, 0.4, -0.8))
+            v, gx, gy, gz = PIMC.pair_value_and_gradient_vec(U, dx, dy, dz)
+            @test v ≈ PIMC.bead_term_vec(U, dx, dy, dz) atol = 1.0e-12 rtol = 1.0e-12
+            @test gx ≈ (PIMC.bead_term_vec(U, dx + h, dy, dz) - PIMC.bead_term_vec(U, dx - h, dy, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
+            @test gy ≈ (PIMC.bead_term_vec(U, dx, dy + h, dz) - PIMC.bead_term_vec(U, dx, dy - h, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
+            @test gz ≈ (PIMC.bead_term_vec(U, dx, dy, dz + h) - PIMC.bead_term_vec(U, dx, dy, dz - h)) / 2h atol = 1.0e-6 rtol = 1.0e-6
         end
     end
 end
