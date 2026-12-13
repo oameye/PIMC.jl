@@ -11,7 +11,7 @@ using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chain
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
     PrimitivePairInteraction, RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction,
-    ScaledInteraction, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
+    ScaledInteraction, StructureFactor, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
     WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
@@ -74,6 +74,14 @@ function Adapt.adapt_structure(to, o::DensityITCF{S}) where {S}
         adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
         adapt(to, o.waves), adapt(to, o.rho), adapt(to, o.terms),
         adapt(to, o.profile),
+    )
+end
+
+function Adapt.adapt_structure(to, o::StructureFactor{S}) where {S}
+    return StructureFactor{S}(
+        o.L, o.M,
+        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
+        adapt(to, o.partner), adapt(to, o.modes), adapt(to, o.waves), adapt(to, o.profile),
     )
 end
 

@@ -43,7 +43,7 @@ function free_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(); N = 4, M = 16, β = 1.0, L = 4.0, seed)
     return s, (Displace(0.5), Reshape(5), Permute(5)), (
             ThermodynamicEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 16), PermutationCycles(s), WindingNumber(s), WindingSuperfluidFraction(s),
-            DensityITCF(s; nmax = 2), DensityITCF(s, MomentumGrid(); nmax = 2),
+            DensityITCF(s; nmax = 2), DensityITCF(s, MomentumGrid(); nmax = 2), StructureFactor(s),
         )
 end
 
@@ -74,6 +74,7 @@ function worm_free_N4_M8(; seed::Integer = 1234)
     return s, moves, (
             ThermodynamicEnergy(s), PermutationCycles(s), GreensFunction(s, moves; nmax = 2), GreensFunction(s, moves, MomentumGrid(); nmax = 2),
             OneBodyDensityMatrix(s, moves; nbins = 16), CondensateFraction(s, moves), RegionDensityMatrix(s, moves, Cells(6)),
+            StructureFactor(s, MomentumGrid(); nmax = 2),
         )
 end
 
@@ -161,7 +162,7 @@ function takahashi_grand_canonical_pair_N2_M8(; seed::Integer = 1234)
     moves = (Displace(1.0), Reshape(4), OpenClose(5; sector_weight = 0.3), AdvanceRecede(3), Swap(4))
     return s, moves, (
             ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), PairDistance(s; rmax = 4.0), PermutationCycles(s),
-            GreensFunction(s, moves), DensityITCF(s; nmax = 1), OneBodyDensityMatrix(s, moves; nbins = 16),
+            GreensFunction(s, moves), DensityITCF(s; nmax = 1), OneBodyDensityMatrix(s, moves; nbins = 16), StructureFactor(s),
         )
 end
 
