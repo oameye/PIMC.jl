@@ -1,6 +1,44 @@
 """The concrete type of `Ref(0)`, a mutable cell of one `Int`."""
 const IntRef = typeof(Ref(0))
 
+"""The concrete type of `Ref(0.0)`, a mutable cell of one `Float64`."""
+const FloatRef = typeof(Ref(0.0))
+
+# Default memory budget (bytes) for the dense N x N x M pair-action cache `System.pairs`.
+# Above this threshold `System` defaults to `cache_pairs = false` so memory stays O(N M).
+const PAIR_CACHE_MAX_BYTES = 2_097_152
+
+# Upper bound on the number of cells in `CellList.head` (512 KiB of Ints).
+const MAX_CELLS = 65_536
+
+"""
+Periodic linked cell list over worldline centre beads for short-range interactions
+(`pruned(s)` in 1 to 3 dimensions), owned by one [`System`](@ref). Empty (`ncells == 0`)
+when pruning is inactive, `dim > 3`, or fewer than four cells fit per axis.
+"""
+struct CellList
+    ncells::Int            # cells per axis (0 when inactive)
+    inv_cell::Float64      # ncells / L (0.0 when inactive)
+    head::Vector{Int}      # ncells^dim: first particle in each cell, 0 if empty
+    prev::Vector{Int}      # capacity: previous particle in its cell's list, 0 if head
+    next::Vector{Int}      # capacity: next particle in its cell's list, 0 if tail
+    cell::Vector{Int}      # capacity: 1-based linear cell index of particle p, 0 if absent
+    max_radius::FloatRef   # exact maximum of s.radius[1:N]
+end
+
+function CellList(dim::Int, L::Float64, n::Int, is_pruned::Bool, rcut::Float64, λ::Float64, β::Float64)
+    if !is_pruned || !(1 <= dim <= 3) || n < 1
+        return CellList(0, 0.0, Int[], Int[], Int[], Int[], Ref(0.0))
+    end
+    cell_width = max(rcut, sqrt(2 * λ * β))
+    max_by_count = floor(Int, min(MAX_CELLS, 4 * n)^(1 / dim))
+    ncells = min(floor(Int, L / cell_width), max_by_count)
+    if ncells < 4
+        return CellList(0, 0.0, Int[], Int[], Int[], Int[], Ref(0.0))
+    end
+    return CellList(ncells, ncells / L, zeros(Int, ncells^dim), zeros(Int, n), zeros(Int, n), zeros(Int, n), Ref(0.0))
+end
+
 """
 Scratch buffers owned by one [`System`](@ref); never shared between systems or tasks. N in
 the sizes below is the number of stored worldlines, the capacity of a grand-canonical system.
@@ -162,7 +200,7 @@ end
 
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
-           action = Primitive(), ensemble = Canonical(), seed, initial_extent)
+           action = Primitive(), ensemble = Canonical(), seed, initial_extent, cache_pairs)
 
 `N` bosons, each a closed imaginary-time worldline of `M` beads at inverse temperature `β`,
 in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic scale, and
@@ -202,7 +240,10 @@ spans through the boundary. Started from `initial_extent = L/2` (two bosons, k =
 L = 50 were still in such a state after 250 000 steps, one at L = 32 spent part of its run
 in it, and none at L = 16 did; at κ = k/2 and L = 200 none did. All random numbers come from the system's own `Xoshiro` seeded with
 `seed`, any integer representable as an `Int128` (a fresh random seed by default,
-returned by [`rng_seed`](@ref)), so every run can be reproduced. A new system is in
+returned by [`rng_seed`](@ref)), so every run can be reproduced. `cache_pairs` controls whether
+the dense N x N x M pair-action table is allocated (by default `true` for interacting systems
+whose table fits within 2 MiB, and `false` otherwise, evaluating pair links on the fly in
+O(N M) memory). A new system is in
 [`Sector.Z`](@ref Sector); the worm moves ([`OpenClose`](@ref)) take it into the G sector.
 """
 struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble}
@@ -233,6 +274,7 @@ struct System{P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAct
     rng::Xoshiro
     work::Workspace
     force_cache::ForceCache
+    cells::CellList
 end
 
 # The bead count from exactly one of M and τ; 0 stands for "not given". The inputs are any
@@ -293,12 +335,21 @@ function check_bead_terms(U::AbstractInteraction)
     return nothing
 end
 
+function default_cache_pairs(interaction::AbstractInteraction, ensemble::AbstractEnsemble, N::Integer, β::Real, M::Integer, τ::Real)
+    interacting(interaction) || return false
+    n = stored_particles(ensemble, Int(N))
+    beads = M != 0 ? Int(M) : (0 < τ < Inf && 0 < β < Inf ? round(Int, Float64(β) / Float64(τ)) : 0)
+    n > 0 && beads > 0 || return false
+    return Int64(n) * Int64(n) <= PAIR_CACHE_MAX_BYTES ÷ (8 * Int64(beads))
+end
+
 function System(
         potential::AbstractPotential, interaction::AbstractInteraction = NoInteraction();
         N::Integer, β::Real, L::Real, M::Integer = 0, τ::Real = 0.0, dim::Integer = 2, λ::Real = 0.5,
         action::AbstractAction = Primitive(), ensemble::AbstractEnsemble = Canonical(),
         seed::Integer = rand(RandomDevice(), UInt64),
         initial_extent::Real = min(L / 2, 3 * cloud_size(potential, Float64(λ), Float64(β))),
+        cache_pairs::Bool = default_cache_pairs(interaction, ensemble, N, β, M, τ),
     )
     check_particle_number(ensemble, N)
     0 < β < Inf && 0 < L < Inf && 0 < λ < Inf || throw(ArgumentError("β, L and λ must be positive and finite"))
@@ -325,11 +376,14 @@ function System(
     check_action(action, potential, U)
     check_bead_terms(U)
     n = stored_particles(ensemble, Int(N))
+    cached = interacting(U) && cache_pairs
+    is_pruned = interacting(U) && isfinite(interaction_range(U))
     s = System(
         Int(dim), Ref(Int(N)), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
-        zeros(dim, beads, n), zeros(beads, n), zeros(n), interacting(U) ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
-        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, interacting(U), has_bead_terms(U), coupled_forces(action, U)),
+        zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), Worm(0, 0, 0, 0),
+        Int128(seed), Xoshiro(Int128(seed)), Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
+        CellList(Int(dim), Float64(L), n, is_pruned, interaction_range(U), Float64(λ), Float64(β)),
     )
     initialise_paths!(s, Float64(initial_extent))
     return s
@@ -805,7 +859,7 @@ function initialise_paths!(s::System, extent::Float64)
         end
         refresh_bounds!(s, p)
     end
-    if interacting(s.interaction)
+    if pair_cached(s)
         for j in 1:s.M, p in 1:nparticles(s), q in 1:nparticles(s)
             p == q || (s.pairs[q, p, j] = link_action(s, p, q, j))
         end
@@ -910,6 +964,12 @@ end
 # Writes to the configuration. Moves change r, pot, radius and next only through these
 # functions, each of which leaves the caches consistent with the positions.
 
+"""Whether the dense N x N x M pair-action cache is allocated."""
+pair_cached(s::System) = !isempty(s.pairs)
+
+"""Whether the linked cell list over worldline centre beads is active."""
+cells_active(s::System) = s.cells.ncells > 0
+
 """
 Whether pair pruning is active: the interaction has a finite range, so worldline bounds are
 maintained and out-of-range particle pairs are skipped (see `pruning.jl`).
@@ -922,10 +982,20 @@ centre_slice(s::System) = (s.M + 1) ÷ 2
 """Largest torus distance from a bead of worldline p to its centre bead."""
 worldline_bound(s::System, p::Int) = max_distance(view(s.r, :, :, p), view(s.r, :, centre_slice(s), p), s.L)
 
-"""Recompute radius[p] when pruning is active."""
+"""Recompute radius[p] and update the cell list when pruning is active."""
 function refresh_bounds!(s::System, p::Int)
     pruned(s) || return nothing
-    s.radius[p] = worldline_bound(s, p)
+    old_r = s.radius[p]
+    r = worldline_bound(s, p)
+    s.radius[p] = r
+    if cells_active(s)
+        if r > s.cells.max_radius[]
+            s.cells.max_radius[] = r
+        elseif old_r == s.cells.max_radius[] && r < old_r
+            recompute_max_radius!(s)
+        end
+        cell_update!(s, p)
+    end
     return nothing
 end
 
@@ -999,7 +1069,7 @@ of range or absent, is not written again; the cache is symmetric, so reading the
 one of its two entries decides for both.
 """
 function clear_links!(s::System, p0::Int, j0::Int, k::Int)
-    interacting(s.interaction) || return nothing
+    pair_cached(s) || return nothing
     checkbounds(s.pairs, :, p0, j0)
     1 <= k < s.M || throw(ArgumentError("a cleared window needs 1 ≤ k < M links"))
     # bounds: the checks above; chain_bead stays in 1:N × 1:M and q ∈ 1:N
@@ -1058,7 +1128,7 @@ the proposal was evaluated: on those rows their roles as partner q are swapped. 
 `a = b = 0` when no tails were exchanged.
 """
 function commit_pairs!(s::System, p0::Int, j0::Int, m::Int, slot::Int, a::Int, b::Int, from::Int)
-    interacting(s.interaction) || return nothing
+    pair_cached(s) || return nothing
     checkbounds(s.pairs, :, p0, j0)
     1 <= m <= s.M || throw(ArgumentError("a chain of new links needs 1 ≤ m ≤ M of them"))
     checkbounds(s.work.pair_trial, :, m, slot)
@@ -1086,7 +1156,7 @@ end
 
 """Store the pair action `pair_mutual[i]` between two windows written from the same slice."""
 function commit_mutual_pairs!(s::System, n1::Int, n2::Int, j0::Int, m::Int)
-    interacting(s.interaction) || return nothing
+    pair_cached(s) || return nothing
     checkbounds(s.pairs, n2, n1, j0)
     1 <= m < s.M || throw(ArgumentError("a window needs 1 ≤ m < M links"))
     @inbounds for i in 1:m # bounds: see commit_pairs!
@@ -1105,7 +1175,7 @@ its cycle and the particles near it) from layer `slot`. Every other particle is 
 before and after the move, and the cache holds its exact zero already.
 """
 function commit_worldline_pairs!(s::System, p::Int, slot::Int)
-    interacting(s.interaction) || return nothing
+    pair_cached(s) || return nothing
     checkbounds(s.pairs, :, p, :)
     checkbounds(s.work.pair_trial, :, :, slot)
     checkbounds(s.work.partners, 1:s.work.npartners[slot], slot)
@@ -1129,7 +1199,7 @@ relabelled beads.
 function exchange_tails!(s::System, n1::Int, n2::Int, from::Int)
     checkbounds(s.r, :, from:s.M, n1)
     checkbounds(s.r, :, from:s.M, n2)
-    if interacting(s.interaction) && from <= s.M
+    if pair_cached(s) && from <= s.M
         # The links from slice `from` on change their particle label with their beads. A
         # particle apart from both worldlines holds an exact zero against each, so the swap
         # leaves it as it is. The test reads the bounds of the beads before the exchange.
@@ -1181,7 +1251,7 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
         end
         s.pot[j, p] = pot[i]
     end
-    if interacting(s.interaction)
+    if pair_cached(s)
         @inbounds for j in 1:s.M, q in 1:p # bounds: p ∈ 1:capacity (checked above), q ≤ p, j ∈ 1:M
             s.pairs[q, p, j] = 0.0
             s.pairs[p, q, j] = 0.0
@@ -1189,6 +1259,7 @@ function insert_worldline!(s::System, walk::Matrix{Float64}, pot::Vector{Float64
     end
     s.next[p] = p
     s.count[] = p
+    s.radius[p] = 0.0
     refresh_bounds!(s, p)
     return nothing
 end
@@ -1225,7 +1296,7 @@ function relabel_last!(s::System, p::Int)
             end
             s.pot[j, p] = s.pot[j, last]
         end
-        if interacting(s.interaction)
+        if pair_cached(s)
             @inbounds for j in 1:s.M, q in 1:(last - 1) # bounds: see above
                 q == p && continue
                 s.pairs[q, p, j] = s.pairs[q, last, j]
@@ -1236,11 +1307,19 @@ function relabel_last!(s::System, p::Int)
             s.next[predecessor(s, last)] = p
             s.next[p] = s.next[last]
         end
-        pruned(s) && (s.radius[p] = s.radius[last])
         s.worm.head == last && (s.worm.head = p)
     end
     s.next[last] = last
     s.count[] = last - 1
+    if pruned(s)
+        old_p = s.radius[p]
+        p != last && (s.radius[p] = s.radius[last])
+        s.radius[last] = 0.0
+        if cells_active(s)
+            cell_relabel_last!(s, p, last)
+            old_p == s.cells.max_radius[] && recompute_max_radius!(s)
+        end
+    end
     c = s.force_cache
     if coupled_forces(s)
         for j in 1:s.M
@@ -1292,7 +1371,7 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
             s.pot[j, q] = pot[i]
         end
     end
-    if interacting(s.interaction)
+    if pair_cached(s)
         # the links of `a` from slice σ on change their label to q with their beads, and the new
         # links of `a` there start at zero; every other link of q is new and starts at zero
         @inbounds for j in 1:s.M, x in 1:(q - 1) # bounds: see above
@@ -1308,6 +1387,7 @@ function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Flo
     s.next[q] = s.next[a]
     s.next[a] = q
     s.count[] = q
+    s.radius[q] = 0.0
     for j in σ:s.M
         exchange_force_columns!(s, j, a, q)
     end
@@ -1337,7 +1417,7 @@ function excise_worldline!(s::System, a::Int, σ::Int)
         end
         s.pot[j, a] = s.pot[j, b]
     end
-    if interacting(s.interaction)
+    if pair_cached(s)
         @inbounds for j in σ:s.M, x in 1:nparticles(s) # bounds: see above
             (x == a || x == b) && continue
             s.pairs[x, a, j] = s.pairs[x, b, j]
@@ -1428,7 +1508,7 @@ function check_invariants(s::System)
             end
         end
     end
-    if interacting(s.interaction)
+    if pair_cached(s)
         for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
             expected = link_present(s, p, j) && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
             s.pairs[q, p, j] === s.pairs[p, q, j] === expected ||
@@ -1438,6 +1518,9 @@ function check_invariants(s::System)
     if pruned(s)
         for p in 1:nparticles(s)
             s.radius[p] === worldline_bound(s, p) || error("worldline bound of particle $p is stale")
+        end
+        if cells_active(s)
+            check_cells_invariants(s)
         end
     end
     return true
