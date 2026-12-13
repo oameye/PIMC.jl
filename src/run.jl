@@ -86,9 +86,18 @@ function sweep!(s::System, moves::Tuple, cumulative::Tuple, steps::Int, observab
     return nothing
 end
 
+check_move(::AbstractMove, ::System) = nothing
+
+check_moves_all(::Tuple{}, ::System) = nothing
+function check_moves_all(moves::Tuple, s::System)
+    check_move(first(moves), s)
+    return check_moves_all(Base.tail(moves), s)
+end
+
 # The cumulative weights of `moves`, after the checks that `thermalise!` makes before it runs.
 function check_thermalise(s::System, moves::Tuple)
     cumulative = cumulative_weights(moves)
+    check_moves_all(moves, s)
     check_sector(s, moves)
     check_ensemble(s, moves)
     return cumulative
@@ -97,6 +106,7 @@ end
 # The cumulative weights of `moves`, after the checks that `measure!` makes before it runs.
 function check_measure(s::System, moves::Tuple, observables::Tuple)
     cumulative = cumulative_weights(moves)
+    check_moves_all(moves, s)
     check_all(observables, s, moves)
     check_sector(s, moves)
     check_tuned_all(moves)
