@@ -386,7 +386,11 @@ end
 
 # The bead terms of a window are tabulated against every particle, so an interaction that
 # declares them is a primitive pair potential of infinite range (see `has_bead_terms`).
-function check_bead_terms(U::AbstractInteraction)
+function check_bead_terms(U::AbstractInteraction, dim::Int)
+    if is_anisotropic(U)
+        has_bead_terms(U) || throw(ArgumentError("an anisotropic interaction must declare has_bead_terms(U) = true"))
+        dim == 3 || throw(ArgumentError("an anisotropic interaction needs dim = 3, got $dim"))
+    end
     has_bead_terms(U) || return nothing
     is_exact_propagator(U) && throw(ArgumentError("an exact pair propagator has no bead terms: its link action does not separate"))
     isfinite(interaction_range(U)) && throw(ArgumentError("an interaction with bead terms must have an infinite interaction_range"))
@@ -424,14 +428,14 @@ function System(
         throw(ArgumentError("the box side L = $L is too small for β = $β: L must be at least $(sqrt(4 * IMAGES_VANISH * λ * β) / MAX_IMAGES), so that a free path over β reaches no further than $MAX_IMAGES box lengths"))
     check_dimension(potential, Int(dim))
     check_box(potential, Float64(L), Int(dim))
-    U = prepare_interaction(interaction, Int(dim), step, Float64(λ))
+    U = prepare_interaction(interaction, Int(dim), step, Float64(λ), Float64(L))
     check_pair_box(U, Int(dim), Float64(L), step, Float64(λ))
     # A finite range describes a pair through its minimum image, which is unique only below L/2.
     reach = potential_range(U)
     isfinite(reach) && 2reach >= L &&
         throw(ArgumentError("the interaction range $reach must be below half the box side, L/2 = $(L / 2)"))
     check_action(action, potential, U)
-    check_bead_terms(U)
+    check_bead_terms(U, Int(dim))
     n = stored_particles(ensemble, Int(N))
     cached = interacting(U) && cache_pairs
     is_pruned = interacting(U) && isfinite(interaction_range(U))
@@ -536,11 +540,13 @@ Where the forces are coupled (`coupled_forces`) the squared gradient is not a te
 this is V(x), and the slices carry the rest (`force_sum`).
 """
 Base.@propagate_inbounds bead_potential(s::System, x::AbstractVector{Float64}) = bead_potential(s.action, s, x)
-Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}) = potential(s.potential, x)
+Base.@propagate_inbounds bead_potential(::Primitive, s::System, x::AbstractVector{Float64}) =
+    potential(s.potential, x) + interaction_self_energy(s.interaction)
 function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64})
-    coupled_forces(s) && return potential(s.potential, x)
+    v_self = interaction_self_energy(s.interaction)
+    coupled_forces(s) && return potential(s.potential, x) + v_self
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
-    return v + s.τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
+    return v + v_self + s.τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
 end
 
 """
@@ -1173,6 +1179,14 @@ function move_worldline!(s::System, p::Int, beads::AbstractMatrix{Float64}, pot:
     return nothing
 end
 
+@inline function bead_term_at(U::AbstractInteraction, a::AbstractVector{Float64}, b::AbstractVector{Float64}, L::Float64)
+    if is_anisotropic(U)
+        # bounds: anisotropic interactions require dim == 3 (checked by check_bead_terms)
+        @inbounds return bead_term_vec(U, min_image(a[1] - b[1], L), min_image(a[2] - b[2], L), min_image(a[3] - b[3], L))
+    end
+    return bead_term(U, squared_distance(a, b, L))
+end
+
 """
 Pair action of the link leaving bead j of particle p against the link leaving bead j of
 particle q, from the stored positions: the value the pair cache holds for two present links.
@@ -1180,11 +1194,31 @@ particle q, from the stored positions: the value the pair cache holds for two pr
 function link_action(s::System, p::Int, q::Int, j::Int)
     p′, j′ = successor(s, p, j)
     q′, _ = successor(s, q, j)
+    if is_anisotropic(s.interaction)
+        g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+        g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
+        return bead_pair_action(s.interaction, g, g′, s.τ)
+    end
     rr, rr′, dd = link_geometry(
         s.interaction,
         view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
     )
     return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+end
+
+@inline function link_action_derivative(s::System, p::Int, q::Int, j::Int)
+    p′, j′ = successor(s, p, j)
+    q′, _ = successor(s, q, j)
+    if is_anisotropic(s.interaction)
+        g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+        g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
+        return bead_pair_action_derivative(s.interaction, g, g′, s.τ)
+    end
+    rr, rr′, dd = link_geometry(
+        s.interaction,
+        view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
+    )
+    return pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
 end
 
 """

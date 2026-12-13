@@ -86,7 +86,7 @@ end
     # parametric type (or a method signature that fixes some of its parameters) an instance.
     covered(T) = any(U -> U <: T, used)
     @test all(covered, exported(PIMC.AbstractPotential))
-    prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64)))
+    prepared(T) = only(Base.return_types(PIMC.prepare_interaction, (T, Int, Float64, Float64, Float64)))
     @test all(T -> covered(T) || covered(prepared(T)), exported(PIMC.AbstractInteraction))
     @test exported(PIMC.AbstractAction) == Set((Primitive, TakahashiImada))
     @test all(covered, exported(PIMC.AbstractAction))

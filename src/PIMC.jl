@@ -23,6 +23,7 @@ export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, ScaledInteraction
 export AzizPotential, HardCorePotential, TabulatedPairPotential, read_lammps_table, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
+export EwaldCoulombInteraction, EwaldDipolarInteraction
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, MultiTryDisplace, EventChainDisplace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
@@ -43,7 +44,7 @@ public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble,
 public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public AbstractExecutor, replica_seed, pool!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size, check_dimension, periods, is_inversion_symmetric
-public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
+public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, is_anisotropic, bead_term_vec, has_vector_gradient, pair_value_and_gradient_vec, interaction_self_energy, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, EwaldCoulomb, EwaldDipolar, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 public uniform, normal, PhiloxStream, philox4x32
@@ -56,6 +57,7 @@ include("potentials.jl")
 include("interactions.jl")
 include("inverse_square.jl")
 include("pair_potentials.jl")
+include("ewald.jl")
 include("actions.jl")
 include("system.jl")
 include("pruning.jl")

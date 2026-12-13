@@ -3782,3 +3782,80 @@ finite-$M$ bosonic superfluidity (`WindingSuperfluidFraction`, `WindingNumber`,
 `PermutationCycles`, `ThermodynamicEnergy`, `CentroidVirialEnergy`, `PairCorrelation`) against
 analytic `free_boson_winding` (2D ideal bosons) and `ThreadedEx` with `Permute` (2D interacting
 `ContactInteraction` bosons and 3D bosonic $^4\text{He}$ `AzizPotential`).
+
+---
+
+## 30. Long-range 3D Ewald interactions (Coulomb and aligned dipoles)
+
+In a three-dimensional cubic periodic box of side $L$, bare $1/r$ (Coulomb) and $1/r^3$ (dipolar)
+interactions are conditionally convergent and cannot be truncated at $L/2$. Both are evaluated as
+exact periodic pair potentials plus a constant per-particle self-energy (ADR 0115; implemented in
+`src/ewald.jl`).
+
+### 30.1 Three-dimensional Coulomb Ewald sum
+
+For $N$ unit charges with coupling $g > 0$ in a uniform neutralizing background of density $-N/L^3$,
+the total electrostatic energy on a time slice is
+
+$$U_{\mathrm{Coulomb}} = \frac{g}{2}\sum_{\mathbf{n}\in\mathbb{Z}^3}' \sum_{p,q=1}^N \frac{\operatorname{erfc}(\alpha|\mathbf{r}_{pq}+\mathbf{n}L|)}{|\mathbf{r}_{pq}+\mathbf{n}L|} + \frac{g}{2}\frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}} \frac{e^{-k^2/(4\alpha^2)}}{k^2}\left|\sum_{p=1}^N e^{i\mathbf{k}\cdot\mathbf{r}_p}\right|^2 - g\frac{\alpha}{\sqrt{\pi}}N - \frac{g}{2}\frac{\pi}{\alpha^2 L^3}N^2,$$
+
+where $\mathbf{k} = (2\pi/L)\mathbf{m}$ ($\mathbf{m}\in\mathbb{Z}^3\setminus\{\mathbf{0}\}$).
+Expanding $\left|\sum_p e^{i\mathbf{k}\cdot\mathbf{r}_p}\right|^2 = N + 2\sum_{p<q}\cos(\mathbf{k}\cdot\mathbf{r}_{pq})$
+and $N^2 = N + 2\sum_{p<q} 1$ separates the total energy identically into a periodic pair sum plus
+a single-particle self-energy:
+
+$$U_{\mathrm{Coulomb}} = \sum_{1 \le p < q \le N} V_{\mathrm{Ewald}}^{\mathrm{Coulomb}}(\mathbf{r}_p - \mathbf{r}_q) + N v_{\mathrm{self}}^{\mathrm{Coulomb}},$$
+
+with
+
+$$V_{\mathrm{Ewald}}^{\mathrm{Coulomb}}(\mathbf{r}) = g\left[\sum_{\mathbf{n}\in\mathbb{Z}^3}\frac{\operatorname{erfc}(\alpha|\mathbf{r}+\mathbf{n}L|)}{|\mathbf{r}+\mathbf{n}L|} + \frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}}\frac{e^{-k^2/(4\alpha^2)}}{k^2}\cos(\mathbf{k}\cdot\mathbf{r}) - \frac{\pi}{\alpha^2 L^3}\right],$$
+
+$$v_{\mathrm{self}}^{\mathrm{Coulomb}} = \frac{g}{2}\left[\sum_{\mathbf{n}\neq\mathbf{0}}\frac{\operatorname{erfc}(\alpha|\mathbf{n}|L)}{|\mathbf{n}|L} + \frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}}\frac{e^{-k^2/(4\alpha^2)}}{k^2} - \frac{2\alpha}{\sqrt{\pi}} - \frac{\pi}{\alpha^2 L^3}\right] = \frac{g}{2}\frac{\xi_{\mathrm{SC}}}{L},$$
+
+where $\xi_{\mathrm{SC}} \approx -2.83729747948062$ is the simple-cubic Wigner lattice Madelung
+constant. By 3D Poisson summation, both $V_{\mathrm{Ewald}}^{\mathrm{Coulomb}}(\mathbf{r})$ and
+$v_{\mathrm{self}}^{\mathrm{Coulomb}}$ are identically independent of the splitting parameter $\alpha$.
+The gradient entering `CentroidVirialEnergy` is
+
+$$\nabla V_{\mathrm{Ewald}}^{\mathrm{Coulomb}}(\mathbf{r}) = -g\sum_{\mathbf{n}\in\mathbb{Z}^3} B(\alpha, R_{\mathbf{n}})\,\mathbf{R}_{\mathbf{n}} - g\frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}}\frac{e^{-k^2/(4\alpha^2)}}{k^2}\sin(\mathbf{k}\cdot\mathbf{r})\,\mathbf{k},$$
+
+where $\mathbf{R}_{\mathbf{n}} = \mathbf{r} + \mathbf{n}L$, $R_{\mathbf{n}} = |\mathbf{R}_{\mathbf{n}}|$,
+and $B(\alpha, R) = \operatorname{erfc}(\alpha R)/R^3 + (2\alpha/\sqrt{\pi})e^{-\alpha^2 R^2}/R^2$.
+
+### 30.2 Three-dimensional aligned dipolar Ewald sum
+
+For aligned dipoles $\mathbf{d}_p = d\hat{\mathbf{n}}$ ($D = d^2 > 0$), the bare interaction is
+$v_{\mathrm{dd}}(\mathbf{r}) = D[1 - 3(\hat{\mathbf{r}}\cdot\hat{\mathbf{n}})^2]/r^3 = -D(\hat{\mathbf{n}}\cdot\nabla)^2(1/r)$
+for $r > 0$. Applying $-D(\hat{\mathbf{n}}\cdot\nabla)^2$ to the Coulomb Ewald decomposition and
+including the spherical-shell (vacuum) boundary term $+4\pi D/(3L^3)$ yields
+
+$$V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r}) = D\left[\sum_{\mathbf{n}\in\mathbb{Z}^3}\bigl(B(\alpha, R_{\mathbf{n}}) - (\hat{\mathbf{n}}\cdot\mathbf{R}_{\mathbf{n}})^2 C(\alpha, R_{\mathbf{n}})\bigr) + \frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}}\frac{(\mathbf{k}\cdot\hat{\mathbf{n}})^2}{k^2}e^{-k^2/(4\alpha^2)}\cos(\mathbf{k}\cdot\mathbf{r}) + \frac{4\pi}{3L^3}\right],$$
+
+where $C(\alpha, R) = -B'(\alpha, R)/R = 3\operatorname{erfc}(\alpha R)/R^5 + (2\alpha/\sqrt{\pi})(2\alpha^2 + 3/R^2)e^{-\alpha^2 R^2}/R^2$.
+With spherical-shell boundary conditions:
+1. $V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r}; \hat{x}) + V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r}; \hat{y}) + V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r}; \hat{z}) = 0$ identically for all $\mathbf{r}$ (traceless dipole tensor);
+2. $\int_{[-L/2,L/2]^3} V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r})\,d^3r = 0$;
+3. the per-particle self-energy $v_{\mathrm{self}}^{\mathrm{Dipole}} = \frac{D}{2}\lim_{\mathbf{r}\to\mathbf{0}}[V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r})/D - v_{\mathrm{dd}}(\mathbf{r})/D] = 0$ identically in a cubic box (cancelling the $-\frac{2\alpha^3}{3\sqrt{\pi}}D$ Gaussian self-term against the lattice and spherical surface sums).
+
+The spatial gradient is
+
+$$\nabla V_{\mathrm{Ewald}}^{\mathrm{Dipole}}(\mathbf{r}) = D\sum_{\mathbf{n}\in\mathbb{Z}^3}\Bigl[\bigl((\hat{\mathbf{n}}\cdot\mathbf{R}_{\mathbf{n}})^2 D_{\mathrm{ew}}(\alpha, R_{\mathbf{n}}) - C(\alpha, R_{\mathbf{n}})\bigr)\mathbf{R}_{\mathbf{n}} - 2(\hat{\mathbf{n}}\cdot\mathbf{R}_{\mathbf{n}})C(\alpha, R_{\mathbf{n}})\hat{\mathbf{n}}\Bigr] - D\frac{4\pi}{L^3}\sum_{\mathbf{k}\neq\mathbf{0}}\frac{(\mathbf{k}\cdot\hat{\mathbf{n}})^2}{k^2}e^{-k^2/(4\alpha^2)}\sin(\mathbf{k}\cdot\mathbf{r})\,\mathbf{k},$$
+
+with $D_{\mathrm{ew}}(\alpha, R) = -C'(\alpha, R)/R = 15\operatorname{erfc}(\alpha R)/R^7 + (2\alpha/\sqrt{\pi})(15/R^6 + 10\alpha^2/R^4 + 4\alpha^4/R^2)e^{-\alpha^2 R^2}$.
+
+### 30.3 Self-energy in `GrandCanonical` and `CentroidVirialEnergy`
+
+Adding `interaction_self_energy(U)` to `bead_potential(s, x)` assigns $v_{\mathrm{self}}$ to every
+present bead on every slice. In `Canonical` runs, $v_{\mathrm{self}}$ cancels in fixed-$N$ move
+acceptance ratios and adds $N v_{\mathrm{self}}$ to `ThermodynamicEnergy` and `CentroidVirialEnergy`.
+In `GrandCanonical` runs, inserting or removing a worldline of $M$ beads shifts the log-weight by
+$\mp\beta v_{\mathrm{self}}$, reproducing the exact grand-canonical weight $e^{\beta(\mu - v_{\mathrm{self}})N}$
+for $N \in \{0, 1\}$.
+
+**Validated by** `test/system/ewald.jl`: simple-cubic Wigner Madelung constant $\xi_{\mathrm{SC}}$
+and NaCl Madelung constant $\alpha_{\mathrm{NaCl}}$ to $< 10^{-11}$; $\alpha$-invariance across
+$\alpha L \in [1.5, 4.5]$ to $< 10^{-11}$; exact dipolar traceless tensor identity
+$E(\hat{x}) + E(\hat{y}) + E(\hat{z}) = 0$ to $< 10^{-12}$ and direct spherical-shell lattice sum;
+finite-$M$ PIMC agreement between `ThermodynamicEnergy` and `CentroidVirialEnergy` (Coulomb) and
+between `canonical_moves` and `worm_moves` (hard-core dipolar); and exact analytic `GrandCanonical`
+occupancy $\langle N \rangle$ and energy $\langle E \rangle$ for $N \in \{0, 1\}$.

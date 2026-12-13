@@ -270,7 +270,7 @@ function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int,
         τ = β / s.M
         (MAX_IMAGES * s.L)^2 >= 4 * IMAGES_VANISH * s.λ * β ||
             throw(ArgumentError("the box side L = $(s.L) is too small for β = $β in schedule: L must be at least $(sqrt(4 * IMAGES_VANISH * s.λ * β) / MAX_IMAGES)"))
-        U = prepare_interaction(s.interaction, s.dim, τ, s.λ)
+        U = prepare_interaction(s.interaction, s.dim, τ, s.λ, s.L)
         check_pair_box(U, s.dim, s.L, τ, s.λ)
     end
     check_thermalise(s, first(r.moves))

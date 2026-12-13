@@ -179,8 +179,8 @@ function check_observable(e::CentroidVirialEnergy, s::System)
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2 * s.λ * s.τ)
     s.L >= Lmin || throw(ArgumentError("the box side L = $(s.L) is too small for the centroid virial estimator at τ = $(s.τ): L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin"))
     has_gradient(s.potential) || throw(ArgumentError("the centroid virial estimator needs the gradient of the potential (has_gradient is false)"))
-    !interacting(s.interaction) || has_gradient(s.interaction) || has_pair_action_gradients(s.interaction) ||
-        throw(ArgumentError("the centroid virial estimator needs a smooth primitive pair potential with pair_gradient (has_gradient is false) or an exact pair propagator with pair_action_gradients (has_pair_action_gradients is false)"))
+    !interacting(s.interaction) || has_gradient(s.interaction) || has_vector_gradient(s.interaction) || has_pair_action_gradients(s.interaction) ||
+        throw(ArgumentError("the centroid virial estimator needs a smooth primitive pair potential with pair_gradient (has_gradient is false), an anisotropic interaction with pair_value_and_gradient_vec (has_vector_gradient is false), or an exact pair propagator with pair_action_gradients (has_pair_action_gradients is false)"))
     check_virial_boundary(s.interaction)
     check_virial(s.action, s.potential, s.interaction)
     return nothing
@@ -196,7 +196,7 @@ Base.@propagate_inbounds energy_potential(::Primitive, s::System, j::Int, p::Int
 function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
     coupled_forces(s) && return s.pot[j, p]
     v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-    return v + s.τ^2 * s.λ / 4 * sum_abs2(s.work.gradient)
+    return v + interaction_self_energy(s.interaction) + s.τ^2 * s.λ / 4 * sum_abs2(s.work.gradient)
 end
 
 # The bead term of the virial estimator (docs/derivations.md §9 and §17): V + x·∇V/2 for the
@@ -218,7 +218,7 @@ function virial_potential(::TakahashiImada, s::System, j::Int, p::Int)
             xHg += x[a] * H[a, b] * g[b]
         end
     end
-    return v + 3c * G + xg / 2 + c * xHg
+    return v + interaction_self_energy(s.interaction) + 3c * G + xg / 2 + c * xHg
 end
 
 # Σ_j ∂(τ · (τ²λ/12) Σ_p |F_p|²)/∂τ = (τ²λ/4) Σ_j Σ_p |F_p|², the force term of the
@@ -359,6 +359,17 @@ function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
     rr_buf = s.work.pair_rr
     # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     if has_bead_terms(U)
+        if is_anisotropic(U)
+            g = @inbounds bead_term_at(U, view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)
+            @inbounds for j in 1:(M - 1)
+                g′ = bead_term_at(U, view(s.r, :, j + 1, p), view(s.r, :, j + 1, q), s.L)
+                total += bead_pair_action_derivative(U, g, g′, s.τ)
+                g = g′
+            end
+            p′, q′ = @inbounds s.next[p], s.next[q]
+            g′ = @inbounds bead_term_at(U, view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L)
+            return total + bead_pair_action_derivative(U, g, g′, s.τ)
+        end
         worldline_squared_distances!(rr_buf, s.r, p, s.r, q, s.L, M, dim)
         g = @inbounds bead_term(U, rr_buf[1])
         @inbounds for j in 1:(M - 1)
@@ -621,6 +632,20 @@ end
         U::AbstractInteraction, r::AbstractArray{Float64, 3}, delta::AbstractArray{Float64, 3},
         p::Int, q::Int, j::Int, dim::Int, L::Float64, invL::Float64, τ::Float64, λ::Float64,
     )
+    if is_anisotropic(U)
+        # bounds: anisotropic interactions require dim == 3 (checked by check_bead_terms)
+        @inbounds begin
+            rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+            ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+            rz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
+            u, gx, gy, gz = pair_value_and_gradient_vec(U, rx, ry, rz)
+            return u + 0.5 * (
+                gx * (delta[1, j, p] - delta[1, j, q]) +
+                    gy * (delta[2, j, p] - delta[2, j, q]) +
+                    gz * (delta[3, j, p] - delta[3, j, q])
+            )
+        end
+    end
     # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; callers check delta and System shape invariants
     @inbounds if dim == 3
         rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
@@ -841,7 +866,7 @@ function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
     M = s.M
     delta = e.delta
     kinetic = centroid_cycle_kinetic!(e, s)
-    pot = 0.0
+    pot = n * M * interaction_self_energy(s.interaction)
     if !(s.potential isa NoPotential)
         @inbounds for p in 1:n, j in 1:M
             pot += centroid_virial_potential(s.action, s, delta, j, p)

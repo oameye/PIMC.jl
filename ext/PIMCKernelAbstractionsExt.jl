@@ -24,6 +24,8 @@ Adapt.@adapt_structure PairPotentialPropagator
 Adapt.@adapt_structure ScaledInteraction
 Adapt.@adapt_structure TabulatedPairPotential
 Adapt.@adapt_structure PrimitivePairInteraction
+Adapt.@adapt_structure PIMC.EwaldCoulomb
+Adapt.@adapt_structure PIMC.EwaldDipolar
 Adapt.@adapt_structure PIMC.MoveStats
 Adapt.@adapt_structure PIMC.SectorLedger
 Adapt.@adapt_structure Displace
@@ -1940,13 +1942,7 @@ end
             for q in (p1 + 1):N
                 PIMC.apart(s, p1, q, 0.0) && continue
                 for j in 1:M
-                    p′, j′ = PIMC.successor(s, p1, j)
-                    q′, _ = PIMC.successor(s, q, j)
-                    rr, rr′, dd = PIMC.link_geometry(
-                        s.interaction,
-                        view(s.r, :, j, p1), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), PIMC.NoShift(), s.L,
-                    )
-                    local_pair += PIMC.pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
+                    local_pair += PIMC.link_action_derivative(s, p1, q, j)
                 end
             end
             p2 = N - idx
@@ -1954,13 +1950,7 @@ end
                 for q in (p2 + 1):N
                     PIMC.apart(s, p2, q, 0.0) && continue
                     for j in 1:M
-                        p′, j′ = PIMC.successor(s, p2, j)
-                        q′, _ = PIMC.successor(s, q, j)
-                        rr, rr′, dd = PIMC.link_geometry(
-                            s.interaction,
-                            view(s.r, :, j, p2), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), PIMC.NoShift(), s.L,
-                        )
-                        local_pair += PIMC.pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
+                        local_pair += PIMC.link_action_derivative(s, p2, q, j)
                     end
                 end
             end
@@ -2107,7 +2097,7 @@ end
         if N == 0
             push!(o.acc, 0.0)
         else
-            pot = ext_pot + pair_pot + PIMC.centroid_force_virial(s, delta)
+            pot = N * M * PIMC.interaction_self_energy(s.interaction) + ext_pot + pair_pot + PIMC.centroid_force_virial(s, delta)
             push!(o.acc, kinetic + pot / M)
         end
     end
