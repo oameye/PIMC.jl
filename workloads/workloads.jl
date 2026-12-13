@@ -293,12 +293,13 @@ const INTERACTIONS = let
     helium = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4)
     core = PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 12, nangle = 8, nsquare = 4)
     primitive = PrimitivePairInteraction(AzizPotential(); rmax = 3.5)
+    primitive_sf = PrimitivePairInteraction(AzizPotential(); rmax = 3.5, cutoff = CutoffMode.ShiftedForce)
     (
         (NoInteraction(), 2), (HarmonicInteraction(0.5), 2), (ContactInteraction(1.0; rmax = 1.5, ngrid = 16), 2),
         (LiebLinigerInteraction(2.0), 1), (HardRodInteraction(0), 1), (HardRodInteraction(0.3), 1),
         (InverseSquareInteraction(1.0), 1), (InverseSquareInteraction(1.0), 2), (InverseSquareInteraction(1.0), 3),
         (helium, 2), (helium, 3), (core, 1), (core, 2), (core, 3),
-        (primitive, 2), (primitive, 3),
+        (primitive, 2), (primitive, 3), (primitive_sf, 3),
         (ScaledInteraction(HarmonicInteraction(0.5), 0.5), 2), (ScaledInteraction(LiebLinigerInteraction(2.0), 0.5), 1),
     )
 end
