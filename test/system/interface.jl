@@ -72,39 +72,45 @@ end
     @test prepare_interaction(U, dim, τ, λ) === U
     R = interaction_range(U)
     @test R > 0
-    # a link that starts at contact has zero weight for a hard core; then a link that ends
-    # there has zero weight too, even with its other end beyond the range
-    core = pair_action(U, 1.0e-12, 0.25, 0.25, τ, λ) == -Inf
-    core && @test pair_action(U, 0.25, 1.0e-12, 0.25, τ, λ) == -Inf
-    core && isfinite(R) && @test pair_action(U, (1.01R)^2, 1.0e-12, (1.01R)^2, τ, λ) == -Inf
-    # a link with either end beyond the range has exactly zero action and derivative
-    if isfinite(R)
-        for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))
-            @test pair_action(U, rr, rr′, 0.3, τ, λ) === 0.0
-            @test pair_action_derivative(U, rr, rr′, 0.3, τ, λ) === 0.0
+    if PIMC.is_anisotropic(U)
+        @test_throws ArgumentError PIMC.bead_term(U, 0.25)
+        @test_throws ArgumentError pair_action(U, 0.25, 0.36, 0.01, τ, λ)
+        @test_throws ArgumentError pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ)
+    else
+        # a link that starts at contact has zero weight for a hard core; then a link that ends
+        # there has zero weight too, even with its other end beyond the range
+        core = pair_action(U, 1.0e-12, 0.25, 0.25, τ, λ) == -Inf
+        core && @test pair_action(U, 0.25, 1.0e-12, 0.25, τ, λ) == -Inf
+        core && isfinite(R) && @test pair_action(U, (1.01R)^2, 1.0e-12, (1.01R)^2, τ, λ) == -Inf
+        # a link with either end beyond the range has exactly zero action and derivative
+        if isfinite(R)
+            for (rr, rr′) in (((1.01R)^2, (1.2R)^2), ((1.001R)^2, (0.5R)^2), ((0.5R)^2, (1.001R)^2))
+                @test pair_action(U, rr, rr′, 0.3, τ, λ) === 0.0
+                @test pair_action_derivative(U, rr, rr′, 0.3, τ, λ) === 0.0
+            end
         end
-    end
-    @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
-    @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
-    # an exact propagator is a function of one relative path, read as one by link_geometry,
-    # and such a pair action is symmetric under reversing the path
-    if is_exact_propagator(U)
-        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.04, 0.9, 1.2), (0.01, 0.02, 0.05))
-            @test pair_action(U, rr, rr′, dd, τ, λ) ≈ pair_action(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
-            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ pair_action_derivative(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+        @test pair_action(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+        @test pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ) isa Float64
+        # an exact propagator is a function of one relative path, read as one by link_geometry,
+        # and such a pair action is symmetric under reversing the path
+        if is_exact_propagator(U)
+            for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.04, 0.9, 1.2), (0.01, 0.02, 0.05))
+                @test pair_action(U, rr, rr′, dd, τ, λ) ≈ pair_action(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+                @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ pair_action_derivative(U, rr′, rr, dd, τ, λ) rtol = 1.0e-13
+            end
         end
-    end
-    # the derivative matches a finite difference in τ, for interactions not fixed to one τ
-    h = 1.0e-6
-    τ_free = try
-        prepare_interaction(U, dim, τ - h, λ) === U && prepare_interaction(U, dim, τ + h, λ) === U
-    catch
-        false
-    end
-    if τ_free
-        for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.9, 0.4, 0.2))
-            fd = (pair_action(U, rr, rr′, dd, τ + h, λ) - pair_action(U, rr, rr′, dd, τ - h, λ)) / 2h
-            @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ fd atol = 1.0e-7 rtol = 1.0e-6
+        # the derivative matches a finite difference in τ, for interactions not fixed to one τ
+        h = 1.0e-6
+        τ_free = try
+            prepare_interaction(U, dim, τ - h, λ) === U && prepare_interaction(U, dim, τ + h, λ) === U
+        catch
+            false
+        end
+        if τ_free
+            for (rr, rr′, dd) in ((0.25, 0.36, 0.01), (0.9, 0.4, 0.2))
+                fd = (pair_action(U, rr, rr′, dd, τ + h, λ) - pair_action(U, rr, rr′, dd, τ - h, λ)) / 2h
+                @test pair_action_derivative(U, rr, rr′, dd, τ, λ) ≈ fd atol = 1.0e-7 rtol = 1.0e-6
+            end
         end
     end
     # a primitive pair potential: the link action is -τ U(r) when r = r′

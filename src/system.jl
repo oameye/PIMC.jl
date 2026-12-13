@@ -583,9 +583,10 @@ function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64},
 end
 function bead_potential(a::Chin, s::System, x::AbstractVector{Float64}, j::Int)
     c, d = slice_weights(a, j)
-    coupled_forces(s) && return c * potential(s.potential, x)
+    v_self = interaction_self_energy(s.interaction)
+    coupled_forces(s) && return c * (potential(s.potential, x) + v_self)
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
-    return c * (v + interaction_self_energy(s.interaction)) + d * s.τ^2 * s.λ * sum_abs2(s.work.gradient)
+    return c * (v + v_self) + d * s.τ^2 * s.λ * sum_abs2(s.work.gradient)
 end
 
 """
@@ -719,6 +720,7 @@ function slice_forces!(s::System)
             F[d, p] = g[d]
         end
     end
+    # bounds: p, q ∈ 1:n ≤ capacity, d ∈ 1:s.dim on x, present, F, g by the System shape invariant
     @inbounds for p in 1:(n - 1)
         present[p] || continue
         for q in (p + 1):n
@@ -1080,9 +1082,18 @@ function place_paths!(s::System, extent::Float64)
     return nothing
 end
 
+function contact_pair_action(s::System)
+    U = s.interaction
+    if is_anisotropic(U)
+        g = bead_term_vec(U, 0.0, 0.0, 0.0)
+        return bead_pair_action(U, g, g, s.τ)
+    end
+    return pair_action(U, 0.0, 0.0, 0.0, s.τ, s.λ)
+end
+
 # Whether some pair link has zero weight: a pair action that vanishes anywhere vanishes on the
 # link resting at contact (`AbstractInteraction`), so without a core no link is checked.
-has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ) == -Inf
+has_core(s::System) = interacting(s.interaction) && contact_pair_action(s) == -Inf
 
 # Whether the contact pair link underflows Float64 to zero weight without being a hard core
 # (for instance a primitive Aziz potential, where V(0) = 5.9e6 K gives u(0) ~ -6e4). Placing
@@ -1092,16 +1103,18 @@ has_core(s::System) = interacting(s.interaction) && pair_action(s.interaction, 0
 # hard core, exhausting PLACEMENT_ATTEMPTS accepts the last draw because a finite potential
 # always has positive weight.
 const SOFT_CORE_ACTION = -25.0
-has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(pair_action(s.interaction, 0.0, 0.0, 0.0, s.τ, s.λ)) == 0.0
+has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(contact_pair_action(s)) == 0.0
 
 function has_soft_overlap(s::System, loop::Matrix{Float64}, p::Int)
     threshold = SOFT_CORE_ACTION / s.M
     R = checkerboard_cutoff(s.interaction)
     R2 = isfinite(R) ? R * R : Inf
+    a = view(loop, :, 1)
     for q in 1:(p - 1)
-        rr = squared_distance(view(loop, :, 1), view(s.r, :, 1, q), s.L)
+        b = view(s.r, :, 1, q)
+        rr = squared_distance(a, b, s.L)
         rr > R2 && continue
-        pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ) < threshold && return true
+        pair_link(s, a, a, b, b, 1) < threshold && return true
     end
     return false
 end
@@ -1120,10 +1133,12 @@ end
 function has_forbidden_link(s::System, loop::Matrix{Float64}, p::Int)
     R = interaction_range(s.interaction)
     R2 = isfinite(R) ? R * R : Inf
+    a = view(loop, :, 1)
     for q in 1:(p - 1)
-        rr = squared_distance(view(loop, :, 1), view(s.r, :, 1, q), s.L)
+        b = view(s.r, :, 1, q)
+        rr = squared_distance(a, b, s.L)
         rr > R2 && continue
-        pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ) == -Inf && return true
+        pair_link(s, a, a, b, b, 1) == -Inf && return true
     end
     return false
 end

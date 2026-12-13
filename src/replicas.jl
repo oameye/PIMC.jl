@@ -44,9 +44,13 @@ end
 # Copies
 
 # A copy of `x` that shares no mutable state with it. The immutable setup products, the
-# potential, the interaction, the action and the ensemble, are shared; arrays, cells and
-# mutable structs are copied field by field through their default constructors.
-duplicate(x::Union{AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble}) = x
+# potential, the interaction and the action, are shared; ensembles copy any mutable state
+# through `own`; arrays, cells and mutable structs are copied field by field through their
+# default constructors.
+duplicate(x::AbstractPotential) = x
+duplicate(x::AbstractInteraction) = x
+duplicate(x::AbstractAction) = x
+duplicate(x::AbstractEnsemble) = own(x)
 duplicate(x::Xoshiro) = copy(x)
 duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
 duplicate(x::Tuple) = map(duplicate, x)
@@ -72,9 +76,11 @@ fresh(::BinningAccumulator, ::Tuple) = BinningAccumulator()
 fresh(::RatioAccumulator, ::Tuple) = RatioAccumulator()
 fresh(h::HistogramAccumulator, ::Tuple) = HistogramAccumulator(npoints(h); denominators = size(h.denominators, 1))
 fresh(::OpenClose, moves::Tuple) = worm_move(moves)
-fresh(x::Union{OscillatorBasis, Shell}, ::Tuple) = x
+fresh(x::OscillatorBasis, ::Tuple) = x
+fresh(x::Shell, ::Tuple) = x
 fresh(x::AbstractArray, moves::Tuple) = isbitstype(eltype(x)) ? copy(x) : map(e -> fresh(e, moves), x)
-fresh(x::Union{Tuple, NamedTuple}, moves::Tuple) = map(e -> fresh(e, moves), x)
+fresh(x::Tuple, moves::Tuple) = map(e -> fresh(e, moves), x)
+fresh(x::NamedTuple, moves::Tuple) = map(e -> fresh(e, moves), x)
 @generated function fresh(x::T, moves::Tuple) where {T}
     isbitstype(T) && return :x
     return :($T($((:(fresh(getfield(x, $i), moves)) for i in 1:fieldcount(T))...)))
@@ -339,7 +345,15 @@ the blocked error of the pooled blocks, [`replica_error`](@ref) gives the error 
 the replica means. Throws an `ArgumentError` for the conditions that the method for a system
 throws on. Returns `nothing`.
 """
-function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
+function measure!(r::Replicas, observables::Tuple; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
+    return measure_replicas_entry!(r, observables, steps, every, executor)
+end
+
+function measure!(r::Replicas, observables::NamedTuple; steps::Integer, every::Integer = 10, executor::AbstractExecutor = ThreadedEx())
+    return measure_replicas_entry!(r, observables, steps, every, executor)
+end
+
+function measure_replicas_entry!(r::Replicas, observables, steps::Integer, every::Integer, executor::AbstractExecutor)
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     check_measure(first(r.systems), first(r.moves), values(fresh(observables, first(r.moves))))

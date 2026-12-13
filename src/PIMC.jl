@@ -1,13 +1,17 @@
 """
 Continuous-space path integral Monte Carlo for bosons at finite temperature.
 
-A [`System`](@ref) holds `N` closed imaginary-time worldlines of `M` beads in a periodic
-box, an external [`AbstractPotential`](@ref), a pair [`AbstractInteraction`](@ref) and an
-action ([`Primitive`](@ref), [`TakahashiImada`](@ref) or [`Chin`](@ref)).
-Moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), and the worm moves
-[`OpenClose`](@ref), [`AdvanceRecede`](@ref), [`Swap`](@ref)) are applied by
-[`thermalise!`](@ref) and [`measure!`](@ref), for a number of steps or until a stopping
-rule [`Until`](@ref) holds; observables accumulate samples, and [`estimate`](@ref) and
+A [`System`](@ref) holds `N` imaginary-time worldlines of `M` beads in a periodic box in
+either the [`Canonical`](@ref) or [`GrandCanonical`](@ref) ensemble, with an external
+[`AbstractPotential`](@ref), a pair [`AbstractInteraction`](@ref) and an action
+([`Primitive`](@ref), [`TakahashiImada`](@ref) or [`Chin`](@ref)). Moves ([`Displace`](@ref),
+[`MultiTryDisplace`](@ref), [`EventChainDisplace`](@ref), [`Reshape`](@ref), [`Permute`](@ref),
+and the worm moves [`OpenClose`](@ref), [`AdvanceRecede`](@ref), [`Swap`](@ref)) are applied
+by [`thermalise!`](@ref) and [`measure!`](@ref), for a number of steps or until a stopping
+rule [`Until`](@ref) holds. Independent [`Replicas`](@ref) run on [`SerialEx`](@ref),
+[`ThreadedEx`](@ref), [`KernelEx`](@ref) or [`CheckerboardEx`](@ref); replica-exchange and
+annealing workflows are provided by [`Tempering`](@ref), [`TemperingBatch`](@ref) and
+[`anneal!`](@ref). Observables accumulate samples, and [`estimate`](@ref) and
 [`distribution`](@ref) read them with autocorrelation-corrected errors.
 """
 module PIMC

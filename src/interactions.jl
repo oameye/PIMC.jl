@@ -411,16 +411,15 @@ end
 # Link geometry for link j (1 ≤ j < M) of two worldlines whose per-slice minimum-image
 # separations `(sx, sy, sz)` and squared norms `rr_buf` were computed by
 # `worldline_separations!`. Matches `link_geometry` bit for bit.
-@inline function worldline_link_geometry(
+Base.@propagate_inbounds @inline function worldline_link_geometry(
         U::AbstractInteraction, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
         rr_buf::AbstractVector{Float64}, a::AbstractArray{Float64, 3}, ca::Int, b::AbstractArray{Float64, 3}, cb::Int,
         j::Int, L::Float64, ::Val{D},
     ) where {D}
     path = is_exact_propagator(U)
     j′ = j + 1
-    # bounds: callers fill buffers over 1:M with 1 ≤ j < M and D ∈ 1:3
-    rr = @inbounds rr_buf[j]
-    rr′ = @inbounds rr_buf[j′]
+    rr = rr_buf[j]
+    rr′ = rr_buf[j′]
     if path
         R = interaction_range(U)
         # Beyond a finite range, pair_action and pair_action_derivative depend only on rr and rr′
@@ -428,9 +427,9 @@ end
         (rr > R^2 || rr′ > R^2) && return rr, rr′, 0.0
     end
     if D == 3
-        Δx = @inbounds sx[j′] - sx[j]
-        Δy = @inbounds sy[j′] - sy[j]
-        Δz = @inbounds sz[j′] - sz[j]
+        Δx = sx[j′] - sx[j]
+        Δy = sy[j′] - sy[j]
+        Δz = sz[j′] - sz[j]
         if !path
             halfL = L / 2
             abs(Δx) > halfL && (Δx -= copysign(L, Δx))
@@ -439,8 +438,8 @@ end
         end
         dd = (Δx * Δx + Δy * Δy) + Δz * Δz
     elseif D == 2
-        Δx = @inbounds sx[j′] - sx[j]
-        Δy = @inbounds sy[j′] - sy[j]
+        Δx = sx[j′] - sx[j]
+        Δy = sy[j′] - sy[j]
         if !path
             halfL = L / 2
             abs(Δx) > halfL && (Δx -= copysign(L, Δx))
@@ -448,7 +447,7 @@ end
         end
         dd = Δx * Δx + Δy * Δy
     else
-        Δx = @inbounds sx[j′] - sx[j]
+        Δx = sx[j′] - sx[j]
         if !path
             halfL = L / 2
             abs(Δx) > halfL && (Δx -= copysign(L, Δx))
@@ -912,7 +911,8 @@ fast: the energy of two hard-core bosons on a ring at four beads is low by 1.1·
 itself at L = 8√σ and by 20 % at L = 4√σ. At L ≥ 12√σ the terms are below 2·10⁻⁸.
 
 The interaction has no finite range (a crossing link carries a correction at any length),
-so pairs are not pruned, and no pair virial, so [`VirialEnergy`](@ref) is not available.
+so pairs are not pruned. Both [`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref) are
+supported (via [`pair_action_virial`](@ref PIMC.pair_action_virial)).
 """
 struct LiebLinigerInteraction <: AbstractInteraction
     g::Float64
@@ -1061,8 +1061,9 @@ ring of length L - 2a between the two faces of the core, and the image of the fa
 left out, weighs exp(-(L - 2a)²/(4σ)) per link at the antipode, so [`System`](@ref) requires
 L - 2a ≥ 8√σ, the bound of every pair propagator on the free length. The rods must fit:
 the worldlines start straight and ordered at spacing 2 `initial_extent`/N, and N a at least
-the box side (or that spacing at most `a`) throws an `ArgumentError`. The interaction has no
-finite range and no pair virial.
+the box side (or that spacing at most `a`) throws an `ArgumentError`. The interaction has no finite range, so pairs are not pruned. Both
+[`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref) are supported (via
+[`pair_action_virial`](@ref PIMC.pair_action_virial)).
 """
 struct HardRodInteraction <: AbstractInteraction
     a::Float64

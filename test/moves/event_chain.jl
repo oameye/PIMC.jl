@@ -201,3 +201,17 @@ end
         @test abs(er.mean - ee.mean) / hypot(er.error, ee.error) < 3.5
     end
 end
+
+@testset "EventChainDisplace: ScaledInteraction with scale = 0.0" begin
+    for (U, dim, L) in (
+            (ScaledInteraction(HarmonicInteraction(1.0), 0.0), 2, 6.0),
+            (ScaledInteraction(PrimitivePairInteraction(AzizPotential(); rmax = 3.0), 0.0), 3, 9.0),
+        )
+        s = System(NoPotential(), U; dim, N = 3, M = 4, β = 1.0, L, seed = 77)
+        m = EventChainDisplace(2.0)
+        thermalise!(s, (m,); steps = 50)
+        @test PIMC.check_invariants(s)
+        @test attempts(m) == 50
+        @test acceptance_rate(m) == 1.0
+    end
+end

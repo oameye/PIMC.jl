@@ -162,6 +162,7 @@ function bead_terms!(s::System, window::AbstractMatrix{Float64}, j0::Int, m::Int
     # mark_near! lists every particle 1:n in order
     if is_anisotropic(s.interaction)
         L = s.L
+        # bounds: checkbounds above on terms and window; s.r has shape (3, M, capacity) with n ≤ capacity
         @inbounds for i in 1:(m + 1)
             j = mod1(j0 + i - 1, s.M)
             ax, ay, az = window[1, i], window[2, i], window[3, i]
@@ -173,6 +174,7 @@ function bead_terms!(s::System, window::AbstractMatrix{Float64}, j0::Int, m::Int
             end
         end
     else
+        # bounds: checkbounds above on terms and window; rr_buf has length ≥ capacity ≥ n
         @inbounds for i in 1:(m + 1)
             j = mod1(j0 + i - 1, s.M)
             a = view(window, :, i)
@@ -1151,11 +1153,13 @@ is_applicable(::MultiTryDisplace, ::Sector.T) = true
 # Leaves `s` and `s.forces` unmodified; returns -Inf on any hard-core overlap.
 function eval_multitry_displace_trial(
         s::System, ncycle::Int, shift::AbstractVector{Float64},
-        from_chosen::Bool, chosen::AbstractVector{Float64}, δ_chosen::Float64,
+        from_chosen::Bool, chosen::AbstractVector{Float64}, δ_chosen::Float64, step::Float64,
     )
     w = s.work
     M, L, τ, dim = s.M, s.L, s.τ, s.dim
     coupled = coupled_forces(s)
+    has_int = interacting(s.interaction)
+    store_moved = coupled || has_int
     logratio = 0.0
     # bounds: ncycle ≤ N, j ∈ 1:M, d ∈ 1:dim on System arrays
     @inbounds for c in 1:ncycle, j in 1:M
@@ -1164,7 +1168,7 @@ function eval_multitry_displace_trial(
             base = from_chosen ? wrap(s.r[d, j, p] + chosen[d], L) : s.r[d, j, p]
             x = wrap(base + shift[d], L)
             w.point[d] = x
-            coupled && (w.moved_cycle[d, j, c] = x)
+            store_moved && (w.moved_cycle[d, j, c] = x)
         end
         v = bead_potential(s, w.point, j)
         bead_present(s, p, j) && (logratio -= τ * (v - s.pot[j, p]))
@@ -1173,23 +1177,17 @@ function eval_multitry_displace_trial(
         logratio += force_change_shifted(s, ncycle)
         finish_force_proposal!(s, false)
     end
-    if interacting(s.interaction)
+    if has_int
         cached = pair_cached(s)
         use_cells = cells_active(s)
         jc = centre_slice(s)
         open = worm_open(s)
         δ_shift = sqrt(sum_abs2(shift))
         δ_bound = from_chosen ? δ_chosen + δ_shift : δ_shift
-        total_shift = view(w.old_a, :, 2)
-        if from_chosen
-            @inbounds for d in 1:dim # bounds: d ∈ 1:dim on w.old_a
-                total_shift[d] = chosen[d] + shift[d]
-            end
-        end
-        eff_shift = from_chosen ? total_shift : shift
         # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, q ∈ 1:N on System arrays
         @inbounds for c in 1:ncycle
             p = w.cycle[c]
+            c′ = c == ncycle ? 1 : c + 1
             if use_cells
                 mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ_bound))
                 n_cand = w.nnear[]
@@ -1202,13 +1200,40 @@ function eval_multitry_displace_trial(
                 for j in 1:M
                     present = !open || (link_present(s, p, j) && link_present(s, q, j))
                     present || continue
-                    p′, j′ = successor(s, p, j)
+                    j′, cj′ = j < M ? (j + 1, c) : (1, c′)
+                    p′, _ = successor(s, p, j)
                     q′, _ = successor(s, q, j)
-                    a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+                    a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                     b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                    u = pair_link(s, a, a′, b, b′, j, eff_shift)
+                    u = pair_link(s, a, a′, b, b′, j)
                     u == -Inf && return -Inf
-                    u_old = cached ? s.pairs[q, p, j] : pair_link(s, a, a′, b, b′, j)
+                    u_old = cached ? s.pairs[q, p, j] : pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
+                    logratio += u - u_old
+                end
+            end
+        end
+        if ncycle > 1
+            ε = shift_rounding(s, from_chosen ? 2 * step : step)
+            # bounds: c, e ∈ 1:ncycle ≤ N, j ∈ 1:M on System arrays
+            @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
+                p, q = w.cycle[c], w.cycle[e]
+                apart(s, p, q, ε) && continue
+                c′, e′ = c + 1, e == ncycle ? 1 : e + 1
+                for j in 1:M
+                    present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                    present || continue
+                    j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
+                    p′, _ = successor(s, p, j)
+                    q′, _ = successor(s, q, j)
+                    u = pair_link(
+                        s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                        view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
+                    )
+                    u == -Inf && return -Inf
+                    u_old = cached ? s.pairs[q, p, j] : pair_link(
+                            s, view(s.r, :, j, p), view(s.r, :, j′, p′),
+                            view(s.r, :, j, q), view(s.r, :, j′, q′), j,
+                        )
                     logratio += u - u_old
                 end
             end
@@ -1327,7 +1352,7 @@ function attempt!(move::MultiTryDisplace, s::System)
             w.shift[d] = step * (2 * uniform(rng) - 1)
         end
         u_sel = uniform(rng)
-        lw = eval_multitry_displace_trial(s, ncycle, w.shift, false, chosen, 0.0)
+        lw = eval_multitry_displace_trial(s, ncycle, w.shift, false, chosen, 0.0, step)
         if lw != -Inf
             first_finite = log_sum_y == -Inf
             log_sum_y = logaddexp_exact(log_sum_y, lw)
@@ -1352,7 +1377,7 @@ function attempt!(move::MultiTryDisplace, s::System)
         @inbounds for d in 1:s.dim # bounds: d ∈ 1:s.dim on w.shift
             w.shift[d] = step * (2 * uniform(rng) - 1)
         end
-        lw_ref = eval_multitry_displace_trial(s, ncycle, w.shift, true, chosen, δ_chosen)
+        lw_ref = eval_multitry_displace_trial(s, ncycle, w.shift, true, chosen, δ_chosen, step)
         log_sum_x = logaddexp_exact(log_sum_x, lw_ref)
     end
 

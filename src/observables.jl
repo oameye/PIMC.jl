@@ -173,6 +173,7 @@ function check_observable(::VirialEnergy, s::System)
 end
 
 function check_observable(e::CentroidVirialEnergy, s::System)
+    s.action isa Chin && throw(ArgumentError("the centroid virial estimator is not supported for the Chin action; use ThermodynamicEnergy or VirialEnergy"))
     size(e.delta, 1) == s.dim && size(e.delta, 2) == s.M && size(e.delta, 3) >= capacity(s) &&
         length(e.visited) >= capacity(s) && length(e.pos) == s.dim && length(e.mean_u) == s.dim ||
         throw(ArgumentError("CentroidVirialEnergy was built for a different dimension, bead count or capacity"))
@@ -205,7 +206,7 @@ function energy_potential(a::Chin, s::System, j::Int, p::Int)
     coupled_forces(s) && return s.pot[j, p]
     c, d = slice_weights(a, j)
     v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-    return c * v + 3d * s.τ^2 * s.λ * sum(abs2, s.work.gradient)
+    return c * (v + interaction_self_energy(s.interaction)) + 3d * s.τ^2 * s.λ * sum_abs2(s.work.gradient)
 end
 
 # The bead term of the virial estimator (docs/derivations.md §9 and §17): V + x·∇V/2 for the
@@ -246,7 +247,7 @@ function virial_potential(a::Chin, s::System, j::Int, p::Int)
             xHg += x[i] * H[i, k] * g[k]
         end
     end
-    return c * v + 3d * s.τ^2 * s.λ * G + c * xg / 2 + d * s.τ^2 * s.λ * xHg
+    return c * (v + interaction_self_energy(s.interaction)) + 3d * s.τ^2 * s.λ * G + c * xg / 2 + d * s.τ^2 * s.λ * xHg
 end
 
 # Σ_j ∂(τ · d_j τ²λ Σ_p |F_p|²)/∂τ = Σ_j 3 d_j τ²λ Σ_p |F_p|², the force term of the
@@ -378,6 +379,7 @@ function slice_force_scaling(s::System)
             end
         end
     else
+        # bounds: p, q ∈ 1:n ≤ capacity, d ∈ 1:dim on x, present, F by the System shape invariant
         @inbounds for p in 1:(n - 1)
             present[p] || continue
             for q in (p + 1):n
@@ -406,7 +408,14 @@ next particles of the permutation and is evaluated with it.
         rr_buf::AbstractVector{Float64}, p::Int, q::Int, total::Float64, ::Val{D},
     ) where {D}
     U, r, L, M = s.interaction, s.r, s.L, s.M
-    @inbounds for j in 1:(M - 1) # bounds: callers fill buffers over 1:M and p, q ∈ 1:N
+    checkbounds(rr_buf, 1:M)
+    checkbounds(sx, 1:M)
+    D >= 2 && checkbounds(sy, 1:M)
+    D >= 3 && checkbounds(sz, 1:M)
+    checkbounds(r, 1:D, 1:M, p)
+    checkbounds(r, 1:D, 1:M, q)
+    # bounds: buffers and r indices checked above for j, j + 1 ∈ 1:M and p, q
+    @inbounds for j in 1:(M - 1)
         rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, r, p, r, q, j, L, Val(D))
         total += slice_pair_action_derivative(s, rr, rr′, dd, j)
     end
@@ -535,6 +544,7 @@ function add_pair_virials(s::System, p::Int, q::Int, total::Float64)
             total += pair_action_virial(U, rr, rr′, dd, s.τ, s.λ)
         end
     else
+        # bounds: p, q ∈ 1:N and j ∈ 1:s.M under the System shape invariant
         @inbounds for j in 1:s.M
             total += slice_position_weight(s, j) * pair_virial(U, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
@@ -630,8 +640,9 @@ end
 function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3}, j::Int)
     x, F, present, H = s.work.trial, s.work.forces, s.work.present, s.work.hessian
     n, L, dim = nparticles(s), s.L, s.dim
+    checkbounds(delta, 1:dim, j, 1:n)
     Q = 0.0
-    # bounds: p, q ∈ 1:n ⊆ 1:capacity, j ∈ 1:M, a, b, d ∈ 1:dim; buffers follow the System shape invariant
+    # bounds: delta checked above; s buffers follow the System shape invariant with p, q ∈ 1:n ≤ capacity, a, b, d ∈ 1:dim
     @inbounds for p in 1:n
         present[p] || continue
         hessian!(H, s.potential, view(x, :, p))
@@ -669,6 +680,7 @@ function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3
             end
         end
     else
+        # bounds: delta checked above; s buffers follow the System shape invariant with p, q ∈ 1:n ≤ capacity, d ∈ 1:dim
         @inbounds for p in 1:(n - 1)
             present[p] || continue
             for q in (p + 1):n
@@ -696,26 +708,22 @@ function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3
     return Q
 end
 
-@inline function centroid_pair_virial_bead(
+Base.@propagate_inbounds @inline function centroid_pair_virial_bead(
         U::AbstractInteraction, r::AbstractArray{Float64, 3}, delta::AbstractArray{Float64, 3},
         p::Int, q::Int, j::Int, dim::Int, L::Float64, invL::Float64, τ::Float64, λ::Float64,
     )
     if is_anisotropic(U)
-        # bounds: anisotropic interactions require dim == 3 (checked by check_bead_terms)
-        @inbounds begin
-            rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
-            ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
-            rz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
-            u, gx, gy, gz = pair_value_and_gradient_vec(U, rx, ry, rz)
-            return u + 0.5 * (
-                gx * (delta[1, j, p] - delta[1, j, q]) +
-                    gy * (delta[2, j, p] - delta[2, j, q]) +
-                    gz * (delta[3, j, p] - delta[3, j, q])
-            )
-        end
+        rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
+        ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
+        rz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
+        u, gx, gy, gz = pair_value_and_gradient_vec(U, rx, ry, rz)
+        return u + 0.5 * (
+            gx * (delta[1, j, p] - delta[1, j, q]) +
+                gy * (delta[2, j, p] - delta[2, j, q]) +
+                gz * (delta[3, j, p] - delta[3, j, q])
+        )
     end
-    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; callers check delta and System shape invariants
-    @inbounds if dim == 3
+    if dim == 3
         rx = min_image_inv(r[1, j, p] - r[1, j, q], L, invL)
         ry = min_image_inv(r[2, j, p] - r[2, j, q], L, invL)
         rz = min_image_inv(r[3, j, p] - r[3, j, q], L, invL)
@@ -745,83 +753,80 @@ end
     return u + 0.5 * g * dRr
 end
 
-@inline function centroid_pair_virial_link(
+Base.@propagate_inbounds @inline function centroid_pair_virial_link(
         U::AbstractInteraction, r::AbstractArray{Float64, 3}, next::AbstractVector{Int},
         delta::AbstractArray{Float64, 3}, p::Int, q::Int, j::Int, M::Int, dim::Int,
         L::Float64, invL::Float64, τ::Float64, λ::Float64,
     )
-    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; callers check delta and System shape invariants
-    @inbounds begin
-        if j < M
-            j′, p′, q′ = j + 1, p, q
-        else
-            j′, p′, q′ = 1, next[p], next[q]
+    if j < M
+        j′, p′, q′ = j + 1, p, q
+    else
+        j′, p′, q′ = 1, next[p], next[q]
+    end
+    rr, rr′, dd = 0.0, 0.0, 0.0
+    for d in 1:dim
+        r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+        rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+        Δ = rp_d - r_d
+        rr += r_d * r_d
+        rr′ += rp_d * rp_d
+        dd += Δ * Δ
+    end
+    R = interaction_range(U)
+    isfinite(R) && (rr > R * R || rr′ > R * R) && return 0.0
+    # Check if the relative link crosses the antipode (matching `joint_link` in `link_geometry`).
+    possible = !isfinite(R)
+    if !possible
+        thresh = L - 2 * R
+        for d in 1:dim
+            possible |= abs(r[d, j′, p′] - r[d, j, p]) + abs(r[d, j′, q′] - r[d, j, q]) >= thresh
         end
-        rr, rr′, dd = 0.0, 0.0, 0.0
+    end
+    joint = false
+    far′, far, DD = 0.0, 0.0, 0.0
+    if possible
+        halfL = 0.5 * L
         for d in 1:dim
             r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
             rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
-            Δ = rp_d - r_d
-            rr += r_d * r_d
-            rr′ += rp_d * rp_d
-            dd += Δ * Δ
+            D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
+            joint |= abs(D - (rp_d - r_d)) > halfL
+            far′ += (r_d + D)^2
+            far += (rp_d - D)^2
+            DD += D * D
         end
-        R = interaction_range(U)
-        isfinite(R) && (rr > R * R || rr′ > R * R) && return 0.0
-        # Check if the relative link crosses the antipode (matching `joint_link` in `link_geometry`).
-        possible = !isfinite(R)
-        if !possible
-            thresh = L - 2 * R
-            for d in 1:dim
-                possible |= abs(r[d, j′, p′] - r[d, j, p]) + abs(r[d, j′, q′] - r[d, j, q]) >= thresh
+    end
+    r_dot_dr, rp_dot_drp, rp_dot_dr, r_dot_drp = 0.0, 0.0, 0.0, 0.0
+    if joint
+        use_r = rr <= rr′
+        rr_eff, rrp_eff, dd_eff = use_r ? (rr, far′, DD) : (far, rr′, DD)
+        for d in 1:dim
+            r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+            rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+            D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
+            if use_r
+                rp_d = r_d + D
+            else
+                r_d = rp_d - D
             end
+            dr_d = delta[d, j, p] - delta[d, j, q]
+            drp_d = delta[d, j′, p′] - delta[d, j′, q′]
+            r_dot_dr += r_d * dr_d
+            rp_dot_drp += rp_d * drp_d
+            rp_dot_dr += rp_d * dr_d
+            r_dot_drp += r_d * drp_d
         end
-        joint = false
-        far′, far, DD = 0.0, 0.0, 0.0
-        if possible
-            halfL = 0.5 * L
-            for d in 1:dim
-                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
-                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
-                D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
-                joint |= abs(D - (rp_d - r_d)) > halfL
-                far′ += (r_d + D)^2
-                far += (rp_d - D)^2
-                DD += D * D
-            end
-        end
-        r_dot_dr, rp_dot_drp, rp_dot_dr, r_dot_drp = 0.0, 0.0, 0.0, 0.0
-        if joint
-            use_r = rr <= rr′
-            rr_eff, rrp_eff, dd_eff = use_r ? (rr, far′, DD) : (far, rr′, DD)
-            for d in 1:dim
-                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
-                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
-                D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
-                if use_r
-                    rp_d = r_d + D
-                else
-                    r_d = rp_d - D
-                end
-                dr_d = delta[d, j, p] - delta[d, j, q]
-                drp_d = delta[d, j′, p′] - delta[d, j′, q′]
-                r_dot_dr += r_d * dr_d
-                rp_dot_drp += rp_d * drp_d
-                rp_dot_dr += rp_d * dr_d
-                r_dot_drp += r_d * drp_d
-            end
-        else
-            rr_eff, rrp_eff, dd_eff = rr, rr′, dd
-            for d in 1:dim
-                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
-                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
-                dr_d = delta[d, j, p] - delta[d, j, q]
-                drp_d = delta[d, j′, p′] - delta[d, j′, q′]
-                r_dot_dr += r_d * dr_d
-                rp_dot_drp += rp_d * drp_d
-                rp_dot_dr += rp_d * dr_d
-                r_dot_drp += r_d * drp_d
-            end
+    else
+        rr_eff, rrp_eff, dd_eff = rr, rr′, dd
+        for d in 1:dim
+            r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+            rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+            dr_d = delta[d, j, p] - delta[d, j, q]
+            drp_d = delta[d, j′, p′] - delta[d, j′, q′]
+            r_dot_dr += r_d * dr_d
+            rp_dot_drp += rp_d * drp_d
+            rp_dot_dr += rp_d * dr_d
+            r_dot_drp += r_d * drp_d
         end
     end
     du_dτ, A, B, C = pair_action_derivative_and_gradients(U, rr_eff, rrp_eff, dd_eff, τ, λ)
@@ -832,12 +837,14 @@ end
 function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
     U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
     invL = inv(L)
-    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; delta is checked by centroid_virial_energy
+    checkbounds(delta, 1:dim, 1:M, 1:nparticles(s))
     if has_pair_action_gradients(U)
+        # bounds: delta checked above; s.r and s.next follow the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
         @inbounds for j in 1:M
             total += centroid_pair_virial_link(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
         end
     else
+        # bounds: delta checked above; s.r follows the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
         @inbounds for j in 1:M
             total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
         end
@@ -936,6 +943,7 @@ function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
     kinetic = centroid_cycle_kinetic!(e, s)
     pot = n * M * interaction_self_energy(s.interaction)
     if !(s.potential isa NoPotential)
+        # bounds: p ∈ 1:n, j ∈ 1:M; delta checked in centroid_cycle_kinetic! and s arrays by System shape invariant
         @inbounds for p in 1:n, j in 1:M
             pot += centroid_virial_potential(s.action, s, delta, j, p)
         end
@@ -1069,20 +1077,21 @@ orbitals are restricted to the finite simulation box; their overlap matrix is co
 the basis is passed to [`RegionDensityMatrix`](@ref), which uses a generalized eigenproblem.
 Throws an `ArgumentError` unless `length` is positive and finite and `nmax` is non-negative.
 """
-struct OscillatorBasis
+struct OscillatorBasis{Q <: AbstractVector{NTuple{3, Int}}, V <: AbstractVector{Float64}}
     oscillator_length::Float64
     nmax::Int
-    quantum_numbers::Vector{NTuple{3, Int}}
-    normalization::Vector{Float64}
-    function OscillatorBasis(; length::Real, nmax::Integer)
-        a = Float64(length)
-        isfinite(a) && a > 0 || throw(ArgumentError("oscillator length must be positive and finite, got $length"))
-        0 <= nmax <= 10 || throw(ArgumentError("nmax must be between 0 and 10, got $nmax"))
-        n = Int(nmax)
-        quantum_numbers = [(nx, ny, nz) for nz in 0:n for ny in 0:n for nx in 0:n]
-        normalization = [1 / sqrt(2.0^j * factorial(j) * sqrt(π) * a) for j in 0:n]
-        return new(a, n, quantum_numbers, normalization)
-    end
+    quantum_numbers::Q
+    normalization::V
+end
+
+function OscillatorBasis(; length::Real, nmax::Integer)
+    a = Float64(length)
+    isfinite(a) && a > 0 || throw(ArgumentError("oscillator length must be positive and finite, got $length"))
+    0 <= nmax <= 10 || throw(ArgumentError("nmax must be between 0 and 10, got $nmax"))
+    n = Int(nmax)
+    quantum_numbers = [(nx, ny, nz) for nz in 0:n for ny in 0:n for nx in 0:n]
+    normalization = [1 / sqrt(2.0^j * factorial(j) * sqrt(π) * a) for j in 0:n]
+    return OscillatorBasis(a, n, quantum_numbers, normalization)
 end
 
 """Centres of the `nbins` bins of a distance from 0 to `rmax`."""
@@ -1345,6 +1354,7 @@ function observe!(g::PairCorrelation, s::System)
     else
         # bounds: p, q ∈ 1:n and j ∈ 1:M under the System shape invariant; i ≤ nbins is checked
         @inbounds for j in 1:s.M
+            wj = slice_position_weight(s, j)
             x = observed_slice(s, j)
             for p in 1:(n - 1)
                 matrix_squared_distances!(rr_buf, x, p, s.L, n, dim)
@@ -1353,7 +1363,7 @@ function observe!(g::PairCorrelation, s::System)
                     rr <= rmax2 || continue
                     i = floor(Int, sqrt(rr) / Δ) + 1
                     if i <= nbins
-                        add_numerator!(g.profile, i, twoV / radial_shell_volume(dim, Δ, i))
+                        add_numerator!(g.profile, i, wj * twoV / radial_shell_volume(dim, Δ, i))
                     end
                 end
             end
@@ -2643,6 +2653,7 @@ function DensityITCF(s::System, momenta::AbstractMomenta = MomentumShells(); nma
 end
 
 function check_observable(o::DensityITCF, s::System)
+    s.action isa Chin && throw(ArgumentError("DensityITCF is not supported for the Chin action because alternating slice weights break uniform time-translation invariance across lags"))
     o.M == s.M && o.τ == s.τ && o.L == s.L && size(o.vectors, 1) == s.dim &&
         npoints(o.profile) == length(o.multiplicity) * (s.M ÷ 2 + 1) ||
         throw(ArgumentError("DensityITCF was built for a different bead count, time step, box or dimension"))
@@ -2652,7 +2663,9 @@ end
 # Fill `waves[m + nmax + 1, a]` with e^{-2πi m x_a / L} for m = -nmax..nmax and a = 1..d.
 @inline function bead_plane_waves!(waves::AbstractMatrix{ComplexF64}, x::AbstractMatrix{Float64}, p::Int, L::Float64, d::Int, nmax::Int)
     invL = 1.0 / L
-    # bounds: caller checked size(waves) == (2nmax + 1, d) and p ∈ 1:size(x, 2), d == size(x, 1)
+    checkbounds(waves, 1:(2 * nmax + 1), 1:d)
+    checkbounds(x, 1:d, p)
+    # bounds: waves and x indices checked at function entry above
     @inbounds for a in 1:d
         z = cispi(-2.0 * x[a, p] * invL)
         w = one(ComplexF64)
@@ -2701,6 +2714,7 @@ function observe!(o::DensityITCF, s::System)
                 end
             end
         end
+        # bounds: k ∈ 0:(lags - 1), j, j2 ∈ 1:M, v ∈ 1:V, row[v] ∈ 1:rows, i ∈ 1:rows by construction
         @inbounds for k in 0:(lags - 1)
             for i in 1:rows
                 terms[i] = 0.0
@@ -2961,16 +2975,17 @@ Throws an `ArgumentError` unless 0 ≤ `rmin` < `rmax` and `centre` is not empty
 the `RegionDensityMatrix` checks that the shell fits the box. Two shells are equal when their
 centres and radii are.
 """
-struct Shell
-    centre::Vector{Float64}
+struct Shell{V <: AbstractVector{Float64}}
+    centre::V
     rmin::Float64
     rmax::Float64
-    function Shell(centre::AbstractVector{<:Real}; rmax::Real, rmin::Real = 0.0)
-        isempty(centre) && throw(ArgumentError("the centre of a shell needs at least one coordinate"))
-        all(isfinite, centre) || throw(ArgumentError("every coordinate of the centre of a shell must be finite"))
-        0 <= rmin < rmax || throw(ArgumentError("a shell needs 0 ≤ rmin < rmax, got rmin = $rmin, rmax = $rmax"))
-        return new(collect(Float64, centre), Float64(rmin), Float64(rmax))
-    end
+end
+
+function Shell(centre::AbstractVector{<:Real}; rmax::Real, rmin::Real = 0.0)
+    isempty(centre) && throw(ArgumentError("the centre of a shell needs at least one coordinate"))
+    all(isfinite, centre) || throw(ArgumentError("every coordinate of the centre of a shell must be finite"))
+    0 <= rmin < rmax || throw(ArgumentError("a shell needs 0 ≤ rmin < rmax, got rmin = $rmin, rmax = $rmax"))
+    return Shell(collect(Float64, centre), Float64(rmin), Float64(rmax))
 end
 
 # Shells are values: two with the same centre and radii are the same region.
@@ -3048,7 +3063,8 @@ end
 RegionDensityMatrix(s::System, moves::Tuple; regrowths::Integer = 4) =
     RegionDensityMatrix(s, moves, Cells(default_cell_count(s.dim)); regrowths)
 RegionDensityMatrix(s::System, moves::Tuple, regions::Cells; regrowths::Integer = 4) = region_density_matrix(s, moves, regions, regrowths)
-RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{Shell}; regrowths::Integer = 4) = region_density_matrix(s, moves, collect(Shell, regions), regrowths)
+RegionDensityMatrix(s::System, moves::Tuple, regions::AbstractVector{<:Shell}; regrowths::Integer = 4) =
+    region_density_matrix(s, moves, Shell{Vector{Float64}}[Shell(a.centre; a.rmin, a.rmax) for a in regions], regrowths)
 RegionDensityMatrix(s::System, moves::Tuple, basis::OscillatorBasis; regrowths::Integer = 4) = region_density_matrix(s, moves, PreparedOscillator(basis, s), regrowths)
 
 function region_density_matrix(s::System, moves::Tuple, regions, regrowths::Integer)
@@ -3063,8 +3079,8 @@ end
 
 # The oscillator basis prepared for one RegionDensityMatrix: the Gram matrix of its functions
 # restricted to the box, and the buffers of their values at the ends.
-struct PreparedOscillator{O <: AbstractArray{Float64}, A <: AbstractArray{Float64}, V <: AbstractArray{Float64}}
-    basis::OscillatorBasis
+struct PreparedOscillator{B <: OscillatorBasis, O <: AbstractArray{Float64}, A <: AbstractArray{Float64}, V <: AbstractArray{Float64}}
+    basis::B
     overlap::O                    # K × K: ∫ φ_k φ_l over the box
     axis::A                       # (nmax + 1) × 3: the one-dimensional functions at one end
     values::V                     # K: the basis functions at one end
@@ -3114,11 +3130,11 @@ region_scale(regions, K::Int, s::System) = [1 / sqrt(region_volume(regions, k, s
 region_scale(::PreparedOscillator, K::Int, ::System) = ones(K)
 
 region_count(c::Cells, dim::Int) = grid_points(c.nbins, dim)
-region_count(shells::Vector{Shell}, ::Int) = length(shells)
+region_count(shells::AbstractVector{<:Shell}, ::Int) = length(shells)
 region_count(p::PreparedOscillator, ::Int) = length(p.basis.quantum_numbers)
 
 region_volume(c::Cells, ::Int, dim::Int, L::Float64) = (L / c.nbins)^dim
-region_volume(shells::Vector{Shell}, k::Int, dim::Int, ::Float64) = unit_ball_volume(dim) * (shells[k].rmax^dim - shells[k].rmin^dim)
+region_volume(shells::AbstractVector{<:Shell}, k::Int, dim::Int, ::Float64) = unit_ball_volume(dim) * (shells[k].rmax^dim - shells[k].rmin^dim)
 
 check_regions(::Cells, ::System) = nothing
 check_regions(::PreparedOscillator, ::System) = nothing
@@ -3129,7 +3145,7 @@ of `s`: of its dimension, each within the minimum-image cell of its centre (rmax
 each pair either apart (centres at least the sum of their outer radii apart) or one inside
 the hole of the other.
 """
-function check_regions(shells::Vector{Shell}, s::System)
+function check_regions(shells::AbstractVector{<:Shell}, s::System)
     isempty(shells) && throw(ArgumentError("a RegionDensityMatrix needs at least one region"))
     for (k, a) in enumerate(shells)
         length(a.centre) == s.dim || throw(ArgumentError("shell $k has $(length(a.centre)) coordinates, the system $(s.dim)"))
@@ -3149,7 +3165,7 @@ Region of the bead in column `p` of the positions `x` of one slice: its cell, or
 that holds it, and 0 when no shell does.
 """
 region_of(c::Cells, x::AbstractMatrix{Float64}, p::Int, L::Float64) = box_bin(x, p, L, c.nbins)
-function region_of(shells::Vector{Shell}, x::AbstractMatrix{Float64}, p::Int, L::Float64)
+function region_of(shells::AbstractVector{<:Shell}, x::AbstractMatrix{Float64}, p::Int, L::Float64)
     bead = view(x, :, p)
     for k in eachindex(shells)
         r² = squared_distance(bead, shells[k].centre, L)
@@ -3230,7 +3246,7 @@ function unpacked(v::AbstractVector{Float64}, K::Int)
 end
 
 region_axis(c::Cells, L::Float64) = box_bin_centres(L, c.nbins)
-region_axis(shells::Vector{Shell}, ::Float64) = [Shell(a.centre; a.rmin, a.rmax) for a in shells]
+region_axis(shells::AbstractVector{<:Shell}, ::Float64) = [Shell(a.centre; a.rmin, a.rmax) for a in shells]
 region_axis(p::PreparedOscillator, ::Float64) = copy(p.basis.quantum_numbers)
 
 """

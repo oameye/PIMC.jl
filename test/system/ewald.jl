@@ -224,6 +224,14 @@ end
     @test_throws ArgumentError prepare_interaction(EwaldDipolarInteraction(1.0), 2, 0.1, 0.5, 4.0)
     @test_throws ArgumentError prepare_interaction(EwaldDipolarInteraction(1.0; rcore = 2.0), 3, 0.1, 0.5, 4.0)
 
+    # Scalar radial fallbacks are rejected on anisotropic Ewald interactions.
+    Ud = prepare_interaction(EwaldDipolarInteraction(0.5; rcore = 0.3, tol = 1.0e-8), 3, 0.1, 0.5, 4.0)
+    for Ua in (Uc, Ud)
+        @test_throws ArgumentError PIMC.bead_term(Ua, 0.25)
+        @test_throws ArgumentError PIMC.pair_action(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
+        @test_throws ArgumentError PIMC.pair_action_derivative(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
+    end
+
     # CentroidVirialEnergy rejects dipolar Ewald with hard core; TakahashiImada rejects anisotropic Ewald.
     s_dip = System(NoPotential(), EwaldDipolarInteraction(0.5; rcore = 0.3, tol = 1.0e-8); N = 2, M = 6, β = 0.6, L = 5.0, dim = 3, seed = 1)
     @test_throws ArgumentError CentroidVirialEnergy(s_dip)

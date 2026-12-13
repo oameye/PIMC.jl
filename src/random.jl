@@ -74,12 +74,14 @@ from its counter. Every draw takes one block:
 - `rand(r, UInt64)` the first two words;
 - `rand(r)` a uniform Float64 in [0, 1), the top 52 bits of those words placed in the
   mantissa of a number in [1, 2), minus one, which is exact;
-- `randn(r)` a standard normal deviate by the Box-Muller transform of the uniforms in
-  (0, 1] and [0, 1) that the two halves of the block give.
+- `randn(r)` a standard normal deviate by the 256-layer Marsaglia-Tsang ziggurat: the fast
+  path (~98.9 % of draws) takes one block, one table lookup and one multiply with no
+  transcendental function; the wedge and tail fallbacks evaluate `exp` or `log` and draw
+  additional blocks on rejection.
 
-The integers and the uniforms are bit-identical on every device. A normal deviate passes
-through `log`, `sqrt` and `cospi`, which a GPU evaluates with its own library: deviates
-of two devices can differ in the last bits.
+The integers, uniforms and fast-path normal deviates are bit-identical on every device. A
+wedge or tail normal deviate passes through `exp` or `log`, which a GPU evaluates with its
+own library: those rare deviates can differ in the last bits across devices.
 """
 struct PhiloxStream{C} <: AbstractRNG
     key::UInt64
