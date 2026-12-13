@@ -32,7 +32,7 @@ export ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, Density, PairDis
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
-export Replicas, SerialEx, ThreadedEx, MPIEx, KernelEx, replica_error
+export Replicas, SerialEx, ThreadedEx, MPIEx, KernelEx, CheckerboardEx, replica_error
 export Tempering, TemperingBatch, swap_rates, round_trips
 export write_state, read_state!, save_state, load_state!, read_observables!, pool_state!, run_checkpointed!
 export next_allocation
@@ -68,6 +68,7 @@ include("tempering.jl")
 include("state_io.jl")
 include("adaptive.jl")
 include("chains.jl")
+include("checkerboard.jl")
 include("population_annealing.jl")
 include("gpu_tempering.jl")
 

@@ -995,8 +995,11 @@ has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(pai
 
 function has_soft_overlap(s::System, loop::Matrix{Float64}, p::Int)
     threshold = SOFT_CORE_ACTION / s.M
+    R = checkerboard_cutoff(s.interaction)
+    R2 = isfinite(R) ? R * R : Inf
     for q in 1:(p - 1)
         rr = squared_distance(view(loop, :, 1), view(s.r, :, 1, q), s.L)
+        rr > R2 && continue
         pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ) < threshold && return true
     end
     return false
@@ -1010,17 +1013,16 @@ function forbids_crossing(s::System)
     return pair_action(s.interaction, σ, σ, 4σ, s.τ, s.λ) == -Inf
 end
 
-# Whether a link of the closed worldline `loop` (column M + 1 repeats column 1) has zero weight
-# against a worldline placed before it, such as a bead inside a hard core. The worldlines
-# placed so far close onto themselves.
+# Whether a link of the closed straight worldline `loop` has zero weight against a straight
+# worldline placed before it, such as a bead inside a hard core. Because every placed worldline
+# is straight when `has_core(s)` holds, all M links of a pair are identical (rr′ = rr, dd = 0).
 function has_forbidden_link(s::System, loop::Matrix{Float64}, p::Int)
-    for q in 1:(p - 1), j in 1:s.M
-        j′ = j == s.M ? 1 : j + 1
-        rr, rr′, dd = link_geometry(
-            s.interaction,
-            view(loop, :, j), view(loop, :, j + 1), view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L,
-        )
-        pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ) == -Inf && return true
+    R = interaction_range(s.interaction)
+    R2 = isfinite(R) ? R * R : Inf
+    for q in 1:(p - 1)
+        rr = squared_distance(view(loop, :, 1), view(s.r, :, 1, q), s.L)
+        rr > R2 && continue
+        pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ) == -Inf && return true
     end
     return false
 end
