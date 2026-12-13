@@ -969,3 +969,77 @@ function pair_action_virial(U::HardRodInteraction, rr, rr′, dd, τ, λ)
     b = gap * gap′ / σ
     return -U.a * (gap + gap′) / (2τ * σ * expm1(b))
 end
+
+"""
+    ScaledInteraction(interaction, scale)
+
+Pair interaction whose pair action (along with its τ-derivative, gradient, Hessian and
+virial) is multiplied by a non-negative finite `scale`, bridging the non-interacting ideal
+Bose gas (`scale = 0`) to the full `interaction` (`scale = 1`) within one concrete
+[`System`](@ref) type for interaction-strength replica exchange ([`Tempering`](@ref); Zhao &
+Todo, Phys. Rev. E 113, 065304 (2026), arXiv:2602.05500).
+
+Preparing `ScaledInteraction(U, scale)` prepares `U`; passing an already-prepared interaction
+(such as a [`ContactPropagator`](@ref PIMC.ContactPropagator) or
+[`PairPotentialPropagator`](@ref PIMC.PairPotentialPropagator)) shares its immutable table
+across every rung of the ladder without rebuilding it. At `scale = 0` every pair link has
+zero action (including inside any hard core of `U`), so that rung samples the exact ideal
+Bose gas. For primitive pair potentials such as [`HarmonicInteraction`](@ref), every
+`scale >= 0` is exact under both [`Primitive`](@ref) and [`TakahashiImada`](@ref); for exact
+pair propagators, intermediate rungs `0 < scale < 1` sample the power-tempered pair weight
+ρ₀ (ρ/ρ₀)^scale while `scale = 1` reproduces `U` exactly.
+"""
+struct ScaledInteraction{U <: AbstractInteraction} <: AbstractInteraction
+    interaction::U
+    scale::Float64
+    function ScaledInteraction(interaction::U, scale::Real) where {U <: AbstractInteraction}
+        0 <= scale < Inf || throw(ArgumentError("scale must be non-negative and finite, got $scale"))
+        return new{U}(interaction, Float64(scale))
+    end
+end
+
+Base.:(==)(a::ScaledInteraction, b::ScaledInteraction) = a.scale == b.scale && a.interaction == b.interaction
+interacting(S::ScaledInteraction) = interacting(S.interaction)
+is_exact_propagator(S::ScaledInteraction) = is_exact_propagator(S.interaction)
+has_virial(S::ScaledInteraction) = has_virial(S.interaction)
+has_pair_action_virial(S::ScaledInteraction) = has_pair_action_virial(S.interaction)
+has_gradient(S::ScaledInteraction) = has_gradient(S.interaction)
+has_hessian(S::ScaledInteraction) = has_hessian(S.interaction)
+interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
+potential_range(S::ScaledInteraction) = potential_range(S.interaction)
+core_radius(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : core_radius(S.interaction)
+
+function prepare_interaction(S::ScaledInteraction, dim::Int, τ::Float64, λ::Float64)
+    Up = prepare_interaction(S.interaction, dim, τ, λ)
+    return Up === S.interaction ? S : ScaledInteraction(Up, S.scale)
+end
+
+@inline function pair_action(S::ScaledInteraction, rr, rr′, dd, τ, λ)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_action(S.interaction, rr, rr′, dd, τ, λ)
+end
+
+@inline function pair_action_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_action_derivative(S.interaction, rr, rr′, dd, τ, λ)
+end
+
+@inline function pair_virial(S::ScaledInteraction, rr)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_virial(S.interaction, rr)
+end
+
+@inline function pair_action_virial(S::ScaledInteraction, rr, rr′, dd, τ, λ)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_action_virial(S.interaction, rr, rr′, dd, τ, λ)
+end
+
+@inline function pair_gradient(S::ScaledInteraction, rr)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_gradient(S.interaction, rr)
+end
+
+@inline function pair_hessian(S::ScaledInteraction, rr)
+    S.scale == 0.0 && return 0.0
+    return S.scale * pair_hessian(S.interaction, rr)
+end

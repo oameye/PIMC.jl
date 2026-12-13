@@ -59,3 +59,24 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
         end
     end
 end
+
+@testset "inference: ScaledInteraction tempering" begin
+    base = HarmonicInteraction(1.5)
+    for action in (Primitive(), TakahashiImada())
+        systems = [
+            System(HarmonicTrap(1.0), ScaledInteraction(base, α); N = 2, M = 6, β = 1.0, L = 16.0, action, seed = i, initial_extent = 2.0)
+                for (i, α) in enumerate((0.0, 0.5, 1.0))
+        ]
+        moves = [canonical_moves(s) for s in systems]
+        obs = [(ThermodynamicEnergy(s),) for s in systems]
+        t = Tempering(systems, moves)
+        @test_opt target_modules = (PIMC,) Tempering(systems, moves)
+        @test_call target_modules = (PIMC,) Tempering(systems, moves)
+        for executor in (SerialEx(), ThreadedEx())
+            @test_opt target_modules = (PIMC,) thermalise!(t; steps = 10, swap_every = 5, executor)
+            @test_call target_modules = (PIMC,) thermalise!(t; steps = 10, swap_every = 5, executor)
+            @test_opt target_modules = (PIMC,) measure!(t, obs; steps = 10, swap_every = 5, executor)
+            @test_call target_modules = (PIMC,) measure!(t, obs; steps = 10, swap_every = 5, executor)
+        end
+    end
+end
