@@ -7,7 +7,7 @@ module PIMCKernelAbstractionsExt
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
 using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
-    Compressibility, CondensateFraction, ContactPropagator, Density, Displace, GreensFunction,
+    Compressibility, CondensateFraction, ContactPropagator, Density, Displace, EventChainDisplace, GreensFunction,
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
     RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction, ScaledInteraction, Swap,
@@ -25,6 +25,7 @@ Adapt.@adapt_structure PIMC.MoveStats
 Adapt.@adapt_structure PIMC.SectorLedger
 Adapt.@adapt_structure Displace
 Adapt.@adapt_structure MultiTryDisplace
+Adapt.@adapt_structure EventChainDisplace
 Adapt.@adapt_structure Reshape
 Adapt.@adapt_structure Permute
 Adapt.@adapt_structure OpenClose
@@ -110,6 +111,36 @@ end
     @inbounds res = smem[1]
     @synchronize()
     return res
+end
+
+@inline function wg_argmin(smem, imem, val::Float64, idx::Int, lane::Int, ::Val{W}) where {W}
+    # bounds: smem and imem have W entries and lane ∈ 1:W from workgroupsize = W
+    @inbounds begin
+        smem[lane] = val
+        imem[lane] = idx
+    end
+    @synchronize()
+    stride = W >> 1
+    while stride >= 1
+        if lane <= stride
+            @inbounds begin
+                a = smem[lane]
+                b = smem[lane + stride]
+                ia = imem[lane]
+                ib = imem[lane + stride]
+                if (b < a) || (b == a && ib != 0 && (ia == 0 || ib < ia))
+                    smem[lane] = b
+                    imem[lane] = ib
+                end
+            end
+        end
+        @synchronize()
+        stride >>= 1
+    end
+    @inbounds res_val = smem[1]
+    @inbounds res_idx = imem[1]
+    @synchronize()
+    return res_val, res_idx
 end
 
 function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
@@ -1602,12 +1633,181 @@ function attempt_wg!(
     return nothing
 end
 
+# Workgroup-per-chain rejection-free EventChainDisplace: all `W` lanes evaluate candidate
+# inter-cycle partner collision distances in parallel using independent per-lane Philox4x32
+# streams seeded from one block of `s.rng` per event segment, then reduce via `wg_argmin`.
+function attempt_wg!(
+        move::EventChainDisplace, s, ::Bool, lane::Int, smem, imem, iscratch, lane_ctr, u64scratch, ::Val{W},
+    ) where {W}
+    N = PIMC.nparticles(s)
+    if PIMC.sector(s) != PIMC.Sector.Z || N < 1
+        if lane == 1
+            PIMC.record!(move.stats, false)
+        end
+        return nothing
+    end
+    w = s.work
+    if lane == 1
+        α = PIMC.ec_rand_int(s.rng, s.dim)
+        dir_sign = PIMC.uniform(s.rng) < 0.5 ? 1 : -1
+        ncycles = 0
+        # bounds: p ∈ 1:N ⊆ 1:capacity
+        @inbounds for p in 1:N
+            w.incycle[p] && continue
+            ncycles += 1
+            w.cycle[ncycles] = p
+            q = p
+            while !w.incycle[q]
+                w.incycle[q] = true
+                q = s.next[q]
+            end
+        end
+        @inbounds for p in 1:N # bounds: p ∈ 1:N ⊆ 1:capacity
+            w.incycle[p] = false
+        end
+        active_rep = @inbounds w.cycle[PIMC.ec_rand_int(s.rng, ncycles)] # bounds: 1 ≤ idx ≤ ncycles ≤ N
+        # bounds: iscratch has 8 entries
+        @inbounds begin
+            iscratch[1] = α
+            iscratch[2] = dir_sign
+            iscratch[3] = ncycles
+            iscratch[4] = active_rep
+        end
+    end
+    @synchronize()
+    # bounds: iscratch has 8 entries
+    @inbounds begin
+        α = iscratch[1]
+        dir_sign = iscratch[2]
+        ncycles = iscratch[3]
+        active_rep = iscratch[4]
+    end
+    dir = Float64(dir_sign)
+
+    if ncycles == 1 || !PIMC.interacting(s.interaction)
+        if lane == 1
+            ncycle = 0
+            q = active_rep
+            @inbounds while true # bounds: permutation is a bijection on 1:N
+                ncycle += 1
+                w.cycle[ncycle] = q
+                q = s.next[q]
+                q == active_rep && break
+            end
+            PIMC.ec_advance_cycle!(s, ncycle, α, dir * move.chain_length)
+            PIMC.record!(move.stats, true)
+        end
+        return nothing
+    end
+
+    U = s.interaction
+    ctx = PIMC.ec_context(U)
+    is_pruned = PIMC.pruned(s)
+    cached = PIMC.pair_cached(s)
+    jc = PIMC.centre_slice(s)
+    L = s.L
+    halfL = 0.5 * L
+    invL = inv(L)
+    M = s.M
+    ℓ_rem = move.chain_length
+    ℓ_tol = 1.0e-14 * move.chain_length
+
+    while ℓ_rem > ℓ_tol
+        if lane == 1
+            ncycle = 0
+            q = active_rep
+            @inbounds while true # bounds: permutation is a bijection on 1:N
+                ncycle += 1
+                w.cycle[ncycle] = q
+                w.incycle[q] = true
+                q = s.next[q]
+                q == active_rep && break
+            end
+            blk = PIMC.next_block!(s.rng)
+            # bounds: iscratch has 8 entries, u64scratch has 2 entries
+            @inbounds begin
+                iscratch[5] = ncycle
+                u64scratch[1] = PIMC.join64(blk[1], blk[2])
+                u64scratch[2] = PIMC.join64(blk[3], blk[4])
+            end
+        end
+        @synchronize()
+        # bounds: iscratch has 8 entries, u64scratch has 2 entries, lane_ctr has W entries
+        @inbounds begin
+            ncycle = iscratch[5]
+            sub_key = u64scratch[1]
+            sub_stream = u64scratch[2] ⊻ UInt64(lane)
+            lane_ctr[lane] = UInt64(0)
+        end
+        lane_rng = PIMC.PhiloxStream(sub_key, sub_stream, view(lane_ctr, lane))
+
+        local_s_best = min(ℓ_rem, halfL)
+        local_winner = 0
+        # bounds: c ∈ 1:ncycle ≤ N, q ∈ 1:N ⊆ 1:capacity
+        @inbounds for c in 1:ncycle
+            p = w.cycle[c]
+            for q in lane:W:N
+                w.incycle[q] && continue
+                is_pruned && PIMC.transverse_apart(s, p, q, α, jc, invL) && continue
+                s_ev = PIMC.pair_event_distance(U, s, p, q, α, dir, local_s_best, lane_rng, 1.0, ctx)
+                if s_ev < local_s_best
+                    local_s_best = s_ev
+                    local_winner = q
+                end
+            end
+        end
+
+        s_best, winner = wg_argmin(smem, imem, local_s_best, local_winner, lane, Val(W))
+        delta = dir * s_best
+        if delta != 0.0
+            if cached
+                if lane == 1
+                    PIMC.ec_advance_cycle!(s, ncycle, α, delta)
+                end
+            else
+                # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, α ∈ 1:dim
+                @inbounds for c in 1:ncycle
+                    p = w.cycle[c]
+                    for j in lane:W:M
+                        s.r[α, j, p] = PIMC.wrap(s.r[α, j, p] + delta, L)
+                    end
+                end
+                @synchronize()
+                if lane == 1
+                    @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+                        PIMC.refresh_bounds!(s, w.cycle[c])
+                    end
+                end
+            end
+        end
+        if lane == 1
+            @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+                w.incycle[w.cycle[c]] = false
+            end
+        end
+        @synchronize()
+
+        ℓ_rem -= s_best
+        if winner != 0
+            active_rep = winner
+        end
+    end
+
+    if lane == 1
+        PIMC.record!(move.stats, true)
+    end
+    return nothing
+end
+
 @inline function step_wg!(
-        move, s, tune::Bool, lane::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W},
+        move, s, tune::Bool, lane::Int, smem, imem, iscratch, fscratch,
+        trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W},
     ) where {W}
     if PIMC.is_applicable(move, PIMC.sector(s))
         if move isa MultiTryDisplace
             attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
+        elseif move isa EventChainDisplace
+            attempt_wg!(move, s, tune, lane, smem, imem, iscratch, lane_ctr, u64scratch, Val(W))
         else
             attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, Val(W))
         end
@@ -1616,12 +1816,12 @@ end
     return nothing
 end
 
-@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W}) where {W} = nothing
-@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, lane::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W}) where {W}
+@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::Int, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W}) where {W} = nothing
+@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, lane::Int, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W}) where {W}
     if u <= first(cumulative) || length(moves) == 1
-        step_wg!(first(moves), s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
+        step_wg!(first(moves), s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
     else
-        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
+        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
     end
     return nothing
 end
@@ -1630,11 +1830,14 @@ end
     c = @index(Group, Linear)
     lane = @index(Local, Linear)
     smem = @localmem Float64 (W,)
+    imem = @localmem Int (W,)
     iscratch = @localmem Int (8,)
     fscratch = @localmem Float64 (4,)
     trial_shifts = @localmem Float64 (3, W)
     trial_u = @localmem Float64 (W,)
     trial_lw = @localmem Float64 (W,)
+    lane_ctr = @localmem UInt64 (W,)
+    u64scratch = @localmem UInt64 (2,)
     s = PIMC.chain(b, c)
     moves = PIMC.chain_moves(b, c)
     for _ in 1:steps
@@ -1643,7 +1846,7 @@ end
         end
         @synchronize()
         @inbounds u = fscratch[1] # bounds: fscratch has 4 entries
-        select_and_step_wg!(moves, cumulative, u, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
+        select_and_step_wg!(moves, cumulative, u, s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
     end
 end
 
