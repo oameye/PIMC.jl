@@ -5,10 +5,16 @@ acceptance probability of each move, the energy estimators and the contact propa
 table, τ derivative and validity range, §10), the canonical worm algorithm and its G-sector
 estimators (§12), the grand-canonical worm and the compressibility (§12.8), the estimators
 per particle in the grand-canonical ensemble (§12.9), the whole worldlines that the worm gains
-and loses inside exchange cycles (§12.10), the
-winding number and the superfluid fractions (§13 to §15), the error estimate (§16) and the
-fourth-order action (§17), the chains that run side by side (§24) and the static structure factor (§32). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states
-where the code departs from it. Every result names the test that validates it numerically.
+and loses inside exchange cycles (§12.10), the winding number and the superfluid fractions
+(§13 to §15), the error estimate (§16), the fourth-order actions (`TakahashiImada` §17 and
+`Chin` §23), the pair propagators for 1D contact, hard rods, inverse-square and general
+isotropic potentials (§18 to §20), non-reversible parallel tempering (§21), the Luttinger
+parameter from zero modes (§22), side-by-side chains (§24), population annealing (§25),
+multi-try and event-chain worldline moves (§26 and §27), checkerboard domain decomposition
+and parallel permutations (§28 and §29), 3D Ewald sums for Coulomb and dipolar interactions
+(§30), the density imaginary-time correlation function (§31), and the static structure factor
+(§32). It starts from the thesis (arXiv:2406.03959, Ch. 4) and states where the code departs
+from it. Every result names the test that validates it numerically.
 
 ## 1. Target distribution
 
@@ -3323,6 +3329,186 @@ uncoupled forces, and canonical and grand-canonical ensembles, and exact finite-
 on grand-canonical μ, canonical β, 1D and 2D harmonic interaction coupling, `ScaledInteraction`
 ideal-gas-to-interacting ladders, and external potential depth ladders).
 
+## 22. Luttinger parameter from the zero modes (`luttinger_parameter`)
+
+**Zero-mode form.** At energies far below the Fermi energy a one-dimensional gas on a ring of
+length L is a Luttinger liquid with sound velocity v and Luttinger parameter K. Its spectrum
+separates into phonons, which do not depend on the particle number N or the winding, and the
+zero modes (ħ = 1)
+
+    E(N, m) = (πv/2KL) (N - N₀)² + (2πvK/L) m²,    m ∈ ℤ,
+
+with N₀ fixed by the density of the background and m the quantum number of the current of the
+bosons. A boundary twist e^{iθ} shifts m → m + θ/2π, and the grand-canonical weight of N
+shifts N₀ to a centre ν that absorbs μ. Summed over the phonons the partition function
+factorises into a sum over N and a sum over m. The first is
+
+    P(N) ∝ e^{-a(N - ν)²},    a = πβv/(2KL).
+
+The second is Ξ(θ) ∝ Σ_m e^{-A(m + θ/2π)²} with A = 2πβvK/L, and the Poisson summation
+Σ_m e^{-A(m + x)²} = √(π/A) Σ_W e^{-π²W²/A} e^{2πiWx} gives the Fourier series in θ whose
+coefficients are the probabilities of the winding number W (the number of times the
+worldlines go round the ring):
+
+    P(W) ∝ e^{-bW²},    b = πL/(2Kβv),    A b = π².
+
+N and W are independent in this form, and v cancels in the product:
+
+    K = π/(2√(ab)).
+
+**Validity.** The form needs T ≪ E_F, so that the dispersion is linear, and the cross term between N - ν and m that a curved dispersion adds is dropped. It needs no
+condition on the widths of the distributions: a and b of order one or larger are the regime in
+which the discreteness matters. When both are small, ⟨δN²⟩ → 1/2a and ⟨W²⟩ → 1/2b, and
+π√(⟨W²⟩⟨δN²⟩) → K, the moment form; when either is large it fails, since ⟨δN²⟩ ≈ 2e^{-a} for
+integer ν and a ≫ 1. For hard points (the Tonks gas), K = 1 and v = 2πλρ.
+The exact distributions of free fermions with the twist θ + π(N - 1) (the boson twist plus the
+sign of a cyclic permutation of N fermions), computed in `test/helpers/luttinger.jl`, give for
+β = 1.7, L = 3, ⟨N⟩ = 2.9 the fit K = 0.987, 1.3 % below one, and the moment form 0.84. This is
+the systematic error of the zero-mode form at that size, not of the estimator.
+
+**Estimator.** Each histogram is conditioned on its range (0..capacity for N, -wmax..wmax for
+W), so the likelihood of the probabilities pₙ of the histogram is Σₙ pₙ ln[e^{-a(n-ν)²}/Zₐ,ν] with
+Zₐ,ν the sum over that range alone. P(N) is an exponential family with the statistics
+(-n², n) and natural parameters (a, 2aν), P(W) with the statistic -W² and the parameter b, so
+the log-likelihood is concave and its maximum is where the model's moments equal those of the
+histogram. It is found by Newton's method with backtracking on the log-likelihood. The maximum
+lies at a = ∞ when N takes at most two values (one for W), and the function
+refuses; the canonical ensemble is the case of one value. K is formed from the two fits, and the error
+is the delete-one-block jackknife of §16 with block l deleted from both histograms, whose samples are the same and whose blocks therefore
+cover the same steps: the error holds the autocorrelation of both and their correlation. As
+N and W are independent in the model, its large-sample form is
+δK/K = ½ √((δa/a)² + (δb/b)²). The mean is bias-corrected by the jackknife as in §16.
+
+**Validated by** `test/scenarios/luttinger_tonks.jl`: hard points on a ring against the exact
+distributions at finite τ, and the moment form that is wrong at the same run.
+
+## 23. Fourth-order action of Chin (`Chin`)
+
+The Takahashi-Imada action of §17 is fourth order for the trace only, because it leaves the
+commutator [T, [T, V]] in the effective Hamiltonian and removes it by the cyclic property of the
+trace. The factorisation of Chin removes it as an operator, so that one step approximates
+exp(-εH) to order ε⁵ as a kernel and not only under the trace. Write C₁ = [T, [T, V]] and
+C₂ = [V, [T, V]] = 2λ|∇V|² (§17).
+
+**One step.** With ε = 2τ, the step is
+
+    G = exp(-εP) exp(-εT/2) exp(-εR) exp(-εT/2) exp(-εP),    P = V/6 + ε² g₁ C₂,    R = 2V/3 + ε² g₂ C₂.
+
+*Symmetric composition.* For e^{X/2} e^{Y} e^{X/2} = exp(X + Y + [Y,[Y,X]]/12 - [X,[X,Y]]/24 + O(5)).
+The inner factor exp(-εT/2) exp(-εR) exp(-εT/2) has X = -εT, Y = -εR. With the outer step
+X = -2εP, Y the logarithm of the inner factor, and a = 1/6, b = 2/3 for the weights of V in P
+and R, the terms of third order in ε are
+
+    ε³ [ (b/24 - a/6) C₁ + (b²/12 - ab/6 - a²/6) C₂ ] = ε³ (0 · C₁ + C₂/72)
+
+for a = 1/6, b = 2/3, and the term of first order is -ε(T + V). The weight a = 1/6 is the one
+that makes the coefficient of C₁ vanish: the C₁ coefficient is b/24 - a/6 with 2a + b = 1, which
+is zero at a = 1/6. Hence
+
+    ln G = -ε (T + V) + (ε³/72) C₂ + O(ε⁵)
+
+(checked numerically against random matrices T and V: the fitted coefficients of ε³ C₁ and
+ε³ C₂ are 0 and 1/72 to 10⁻⁵ at ε = 0.01). The gradient terms of P and R add -ε³ (2g₁ + g₂) C₂ to the
+exponent, so that
+
+    2 g₁ + g₂ = 1/72    gives    G = exp(-εH) + O(ε⁵).
+
+Only the sum is fixed. The parameter α ∈ [0, 1] splits it as g₁ = α/144 and g₂ = (1 - α)/72,
+which keeps both terms non-negative, so that the weight exp(-τ ε² g C₂) of a bead stays bounded.
+
+**Slices.** Consecutive steps share the factor exp(-εP) at their boundary, which merges into
+exp(-2εP). With the kinetic links exp(-τT) of size τ = ε/2 the chain has two kinds of slice,
+alternating, each carrying exp(-τ U_j) with U_j = c V + d τ²λ|∇V|², the odd slices the merged P and the even slices R:
+
+    odd j:   c = 2/3,  d = 2α/9
+    even j:  c = 4/3,  d = 2(1 - α)/9
+
+Explicitly, ε³ C₂ = 16 τ³ λ|∇V|², so that 2ε(V/6 + ε² g₁ C₂)/τ = (2/3) V + 32 g₁ τ²λ|∇V|² and
+ε(2V/3 + ε² g₂ C₂)/τ = (4/3) V + 16 g₂ τ²λ|∇V|². With g₁ and g₂ above the gradient weights are
+2α/9 and 2(1 - α)/9. The weights of V average to one over a pair of slices, and M must be even
+so that the pattern closes on the ring; slice j is odd or even by its bead index, which is also
+the parity of every chain position j + i - 1 of a window. The bead count M enters through
+the parity and nothing else.
+
+**Weight.** The target distribution of §1 changes in its potential term only: τ Σ V becomes
+τ Σ_{j,p} U_j(x_{j,p}). With exact pair propagators (§10, §18) the pair term is part of the
+kinetic factor, K = T + U with U commuting with V, so that [V, [K, V]] = [V, [T, V]] and only the
+external potential is corrected. With a pair potential U in the primitive approximation
+(`HarmonicInteraction`), slice j carries τ [c_j (Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q)) + d_j τ²λ Σ_p |F_p|²]
+with the total force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) (§17). The pair potential enters each
+link j → j + 1 with the alternating end weights -τ/2 (c_j U(r) + c_{j+1} U(r′)), which sums to
+-τ Σ_j c_j Σ_{p<q} U(r_{pq,j}) on closed rings, and the squared total force enters each slice
+through the force cache (`ForceCache`, ADR 0068) with the slice weight d_j τ³λ.
+
+**Moves.** The acceptance of every canonical move (§4 to §6) and every worm and grand-canonical
+move (§12) is that of §1 with ΔV replaced by the change of Σ U_j over the beads that change,
+each bead at its own slice, plus the change of -Σ_j d_j τ³λ Σ_p |F_p|² when forces are coupled:
+the proposals do not depend on the potential term, and M is even so the parity of any chain
+position j + i - 1 equals that of mod1(j + i - 1, M). The potential cache holds U_j at each bead
+(or c_j V when forces are coupled).
+
+**Open sector and G-sector estimators.** In the G sector (§12.5, §12.7) a worm with head on slice
+j_h and gap g has tail on slice j_t = mod1(j_h + g, M), so its head and tail have the same parity
+when g is even and opposite parity when g is odd. Every present bead carries its slice weight
+exp(-τ U_j), and with coupled forces every slice j carries exp(-d_j τ³λ Σ_{p present} |F_p|²).
+Because M is even, half of the M head slices are odd and half are even, so the open-chain weight
+of ℓ = kM - g links averaged over head slice is W_k(g) = ½ (W_k^{odd}(g) + W_k^{even}(g)), and
+G_M(x, y; gτ) = ½ (G_M^{odd}(x, y; gτ) + G_M^{even}(x, y; gτ)) remains symmetric under x ↔ y
+for every g (time reversal maps odd-to-even chains onto even-to-odd chains). End regrowth (§12.7)
+weighs each candidate end by `bead_potential(s, x, k)` on its slice k, the pair action of its
+present link, and `-d_k τ³λ Σ_p |F_p|²` when forces are coupled.
+
+**Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c_j V + 3 d_j τ²λ|∇V|²:
+
+    E = ⟨ dN/(2τ) - Σ⟨|Δ + nL|²⟩/(4λτ²M) + (1/M) Σ_{j,p} [c_j V + 3 d_j τ²λ G] - (1/M) Σ ∂_τ u ⟩,    G = |∇V|².
+
+With coupled forces the bead term is c_j V, the slice force term is 3 d_j τ²λ Σ_p |F_p|², and
+∂_τ u carries the alternating link weights -½ (c_j U(r) + c_{j+1} U(r′)).
+
+**Virial energy.** As in §17 the bead part of r·∇S is τ r·∇U_j, and eliminating the kinetic term
+as in §9 gives the bead term c_j V + 3 d_j τ²λ G + (c_j/2) r·∇V + d_j τ²λ r·Hg, with g = ∇V and H
+the Hessian of V (∇G = 2Hg). With coupled forces the pair virial on slice j is weighted by c_j
+and the force virial adds (τ²λ/M) Σ_j d_j (3 Σ_p |F_p|² + Q_j) with Q_j of §17. Its expectation
+equals that of the thermodynamic estimator exactly.
+
+**Harmonic reference.** In the trap V = ω²x²/2 with λ = 1/2 the weight of bead j is harmonic,
+U_j = (c_j + d_j (τω)²) ω² x²/2, with a frequency of its own on the odd and the even slices. The ring is a Gaussian
+with a two-site cell. With u_j = τ²ω² (c_j + d_j τ²ω²) the modes of the cell angle φ have the
+determinant D(φ) = (2 + u₁)(2 + u₂) - 2 - 2 cos φ, where φ = 4πk/M for the closed ring and
+(2k + 1) 2π/M for the ring closed onto -x, with k < M/2. Then ln z = -½ Σ_φ ln D, and
+
+    E = (1/2M) Σ_φ [u₁′(2 + u₂) + u₂′(2 + u₁)] / D(φ),    u_j′ = ∂_τ u_j = 2τω² c_j + 4τ³ω⁴ d_j.
+
+The inverse of the 2 × 2 Bloch matrix gives the raw bead variances of the odd and even slices:
+
+    ⟨x_odd²⟩ = (2τ / (mM)) Σ_φ (2 + u₂) / D(φ),    ⟨x_even²⟩ = (2τ / (mM)) Σ_φ (2 + u₁) / D(φ).
+
+For N bosons with pair potential κ r²/2 the centre of mass is a Chin ring at ω = 1 and the N - 1
+relative modes are Chin rings at ω′ = √(1 + Nκ), as in §17. For rotation in the plane, the
+two-site cell has 2 cosh ψ = (2 + u₁)(2 + u₂) - 2, so the cycle determinant is
+2 cosh((kM/2) ψ) - 2 cosh(kβω), matching §15 with cell count kM/2 and effective angle ψ.
+
+**Positions.** Adding a source η A(x) to V enters U_j as η [c_j A + 2 d_j τ²λ F·∇A], where F = ∇V
+(or the total force with coupled forces). Thus slice j carries the weight c_j (averaging to 1
+over even M) and the shifted bead position
+
+    x̃_{j,p} = x_{j,p} + (2 d_j / c_j) τ²λ F_{j,p},
+
+wrapped into the box. `Density`, `PairDistance`, `StructureFactor` and the local profile of
+`WindingSuperfluidFraction` weight slice j by c_j and read `observed_slice(s, j)`. In
+`RotationalSuperfluidFraction`, the moment of inertia I of §15 is unchanged (since [L_z, V] = 0),
+while the classical moment of inertia I_cl = (1/(2λM)) ⟨Σ_j c_j Σ_p |r̃⊥|²⟩ uses the weighted
+shifted beads, so both I and I_cl are fourth order and 1 - I/I_cl is exact at finite M.
+
+**Validated by** `test/scenarios/chin.jl` and `test/scenarios/chin_complete.jl`: τ⁴ convergence of
+the exact finite-M energy, shifted variance ⟨x̃²⟩, rotational superfluid fraction and three-boson
+interacting energy; one-step operator accuracy against the Mehler kernel; canonical and worm
+stationarity (`Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`) each
+dominating the chain; `Density`, `PairDistance`, `RotationalSuperfluidFraction` and `StructureFactor`
+against exact finite-M references; 2- and 3-boson `HarmonicInteraction` (canonical, worm and
+`GrandCanonical`) against exact finite-M references; ring-trap P(G) and `GreensFunction` (with
+end regrowth), and free-torus `CondensateFraction`, `OneBodyDensityMatrix` and `RegionDensityMatrix`.
+
 ## 24. Chains side by side (`Chains`)
 
 A `Chains` batch runs R chains of one setup at once, on CPU threads or one GPU work-item per
@@ -4006,183 +4192,3 @@ no test uses it.
 **Validated by** `test/observables/structure_factor.jl`: one particle in a periodic well, ideal
 bosons canonical (N = 2, 3) and grand-canonical (μ = 0, -1, capacity 4), and two hard points,
 each against the references above.
-
-## 22. Luttinger parameter from the zero modes (`luttinger_parameter`)
-
-**Zero-mode form.** At energies far below the Fermi energy a one-dimensional gas on a ring of
-length L is a Luttinger liquid with sound velocity v and Luttinger parameter K. Its spectrum
-separates into phonons, which do not depend on the particle number N or the winding, and the
-zero modes (ħ = 1)
-
-    E(N, m) = (πv/2KL) (N - N₀)² + (2πvK/L) m²,    m ∈ ℤ,
-
-with N₀ fixed by the density of the background and m the quantum number of the current of the
-bosons. A boundary twist e^{iθ} shifts m → m + θ/2π, and the grand-canonical weight of N
-shifts N₀ to a centre ν that absorbs μ. Summed over the phonons the partition function
-factorises into a sum over N and a sum over m. The first is
-
-    P(N) ∝ e^{-a(N - ν)²},    a = πβv/(2KL).
-
-The second is Ξ(θ) ∝ Σ_m e^{-A(m + θ/2π)²} with A = 2πβvK/L, and the Poisson summation
-Σ_m e^{-A(m + x)²} = √(π/A) Σ_W e^{-π²W²/A} e^{2πiWx} gives the Fourier series in θ whose
-coefficients are the probabilities of the winding number W (the number of times the
-worldlines go round the ring):
-
-    P(W) ∝ e^{-bW²},    b = πL/(2Kβv),    A b = π².
-
-N and W are independent in this form, and v cancels in the product:
-
-    K = π/(2√(ab)).
-
-**Validity.** The form needs T ≪ E_F, so that the dispersion is linear, and the cross term between N - ν and m that a curved dispersion adds is dropped. It needs no
-condition on the widths of the distributions: a and b of order one or larger are the regime in
-which the discreteness matters. When both are small, ⟨δN²⟩ → 1/2a and ⟨W²⟩ → 1/2b, and
-π√(⟨W²⟩⟨δN²⟩) → K, the moment form; when either is large it fails, since ⟨δN²⟩ ≈ 2e^{-a} for
-integer ν and a ≫ 1. For hard points (the Tonks gas), K = 1 and v = 2πλρ.
-The exact distributions of free fermions with the twist θ + π(N - 1) (the boson twist plus the
-sign of a cyclic permutation of N fermions), computed in `test/helpers/luttinger.jl`, give for
-β = 1.7, L = 3, ⟨N⟩ = 2.9 the fit K = 0.987, 1.3 % below one, and the moment form 0.84. This is
-the systematic error of the zero-mode form at that size, not of the estimator.
-
-**Estimator.** Each histogram is conditioned on its range (0..capacity for N, -wmax..wmax for
-W), so the likelihood of the probabilities pₙ of the histogram is Σₙ pₙ ln[e^{-a(n-ν)²}/Zₐ,ν] with
-Zₐ,ν the sum over that range alone. P(N) is an exponential family with the statistics
-(-n², n) and natural parameters (a, 2aν), P(W) with the statistic -W² and the parameter b, so
-the log-likelihood is concave and its maximum is where the model's moments equal those of the
-histogram. It is found by Newton's method with backtracking on the log-likelihood. The maximum
-lies at a = ∞ when N takes at most two values (one for W), and the function
-refuses; the canonical ensemble is the case of one value. K is formed from the two fits, and the error
-is the delete-one-block jackknife of §16 with block l deleted from both histograms, whose samples are the same and whose blocks therefore
-cover the same steps: the error holds the autocorrelation of both and their correlation. As
-N and W are independent in the model, its large-sample form is
-δK/K = ½ √((δa/a)² + (δb/b)²). The mean is bias-corrected by the jackknife as in §16.
-
-**Validated by** `test/scenarios/luttinger_tonks.jl`: hard points on a ring against the exact
-distributions at finite τ, and the moment form that is wrong at the same run.
-
-## 23. Fourth-order action of Chin (`Chin`)
-
-The Takahashi-Imada action of §17 is fourth order for the trace only, because it leaves the
-commutator [T, [T, V]] in the effective Hamiltonian and removes it by the cyclic property of the
-trace. The factorisation of Chin removes it as an operator, so that one step approximates
-exp(-εH) to order ε⁵ as a kernel and not only under the trace. Write C₁ = [T, [T, V]] and
-C₂ = [V, [T, V]] = 2λ|∇V|² (§17).
-
-**One step.** With ε = 2τ, the step is
-
-    G = exp(-εP) exp(-εT/2) exp(-εR) exp(-εT/2) exp(-εP),    P = V/6 + ε² g₁ C₂,    R = 2V/3 + ε² g₂ C₂.
-
-*Symmetric composition.* For e^{X/2} e^{Y} e^{X/2} = exp(X + Y + [Y,[Y,X]]/12 - [X,[X,Y]]/24 + O(5)).
-The inner factor exp(-εT/2) exp(-εR) exp(-εT/2) has X = -εT, Y = -εR. With the outer step
-X = -2εP, Y the logarithm of the inner factor, and a = 1/6, b = 2/3 for the weights of V in P
-and R, the terms of third order in ε are
-
-    ε³ [ (b/24 - a/6) C₁ + (b²/12 - ab/6 - a²/6) C₂ ] = ε³ (0 · C₁ + C₂/72)
-
-for a = 1/6, b = 2/3, and the term of first order is -ε(T + V). The weight a = 1/6 is the one
-that makes the coefficient of C₁ vanish: the C₁ coefficient is b/24 - a/6 with 2a + b = 1, which
-is zero at a = 1/6. Hence
-
-    ln G = -ε (T + V) + (ε³/72) C₂ + O(ε⁵)
-
-(checked numerically against random matrices T and V: the fitted coefficients of ε³ C₁ and
-ε³ C₂ are 0 and 1/72 to 10⁻⁵ at ε = 0.01). The gradient terms of P and R add -ε³ (2g₁ + g₂) C₂ to the
-exponent, so that
-
-    2 g₁ + g₂ = 1/72    gives    G = exp(-εH) + O(ε⁵).
-
-Only the sum is fixed. The parameter α ∈ [0, 1] splits it as g₁ = α/144 and g₂ = (1 - α)/72,
-which keeps both terms non-negative, so that the weight exp(-τ ε² g C₂) of a bead stays bounded.
-
-**Slices.** Consecutive steps share the factor exp(-εP) at their boundary, which merges into
-exp(-2εP). With the kinetic links exp(-τT) of size τ = ε/2 the chain has two kinds of slice,
-alternating, each carrying exp(-τ U_j) with U_j = c V + d τ²λ|∇V|², the odd slices the merged P and the even slices R:
-
-    odd j:   c = 2/3,  d = 2α/9
-    even j:  c = 4/3,  d = 2(1 - α)/9
-
-Explicitly, ε³ C₂ = 16 τ³ λ|∇V|², so that 2ε(V/6 + ε² g₁ C₂)/τ = (2/3) V + 32 g₁ τ²λ|∇V|² and
-ε(2V/3 + ε² g₂ C₂)/τ = (4/3) V + 16 g₂ τ²λ|∇V|². With g₁ and g₂ above the gradient weights are
-2α/9 and 2(1 - α)/9. The weights of V average to one over a pair of slices, and M must be even
-so that the pattern closes on the ring; slice j is odd or even by its bead index, which is also
-the parity of every chain position j + i - 1 of a window. The bead count M enters through
-the parity and nothing else.
-
-**Weight.** The target distribution of §1 changes in its potential term only: τ Σ V becomes
-τ Σ_{j,p} U_j(x_{j,p}). With exact pair propagators (§10, §18) the pair term is part of the
-kinetic factor, K = T + U with U commuting with V, so that [V, [K, V]] = [V, [T, V]] and only the
-external potential is corrected. With a pair potential U in the primitive approximation
-(`HarmonicInteraction`), slice j carries τ [c_j (Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q)) + d_j τ²λ Σ_p |F_p|²]
-with the total force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) (§17). The pair potential enters each
-link j → j + 1 with the alternating end weights -τ/2 (c_j U(r) + c_{j+1} U(r′)), which sums to
--τ Σ_j c_j Σ_{p<q} U(r_{pq,j}) on closed rings, and the squared total force enters each slice
-through the force cache (`ForceCache`, ADR 0068) with the slice weight d_j τ³λ.
-
-**Moves.** The acceptance of every canonical move (§4 to §6) and every worm and grand-canonical
-move (§12) is that of §1 with ΔV replaced by the change of Σ U_j over the beads that change,
-each bead at its own slice, plus the change of -Σ_j d_j τ³λ Σ_p |F_p|² when forces are coupled:
-the proposals do not depend on the potential term, and M is even so the parity of any chain
-position j + i - 1 equals that of mod1(j + i - 1, M). The potential cache holds U_j at each bead
-(or c_j V when forces are coupled).
-
-**Open sector and G-sector estimators.** In the G sector (§12.5, §12.7) a worm with head on slice
-j_h and gap g has tail on slice j_t = mod1(j_h + g, M), so its head and tail have the same parity
-when g is even and opposite parity when g is odd. Every present bead carries its slice weight
-exp(-τ U_j), and with coupled forces every slice j carries exp(-d_j τ³λ Σ_{p present} |F_p|²).
-Because M is even, half of the M head slices are odd and half are even, so the open-chain weight
-of ℓ = kM - g links averaged over head slice is W_k(g) = ½ (W_k^{odd}(g) + W_k^{even}(g)), and
-G_M(x, y; gτ) = ½ (G_M^{odd}(x, y; gτ) + G_M^{even}(x, y; gτ)) remains symmetric under x ↔ y
-for every g (time reversal maps odd-to-even chains onto even-to-odd chains). End regrowth (§12.7)
-weighs each candidate end by `bead_potential(s, x, k)` on its slice k, the pair action of its
-present link, and `-d_k τ³λ Σ_p |F_p|²` when forces are coupled.
-
-**Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c_j V + 3 d_j τ²λ|∇V|²:
-
-    E = ⟨ dN/(2τ) - Σ⟨|Δ + nL|²⟩/(4λτ²M) + (1/M) Σ_{j,p} [c_j V + 3 d_j τ²λ G] - (1/M) Σ ∂_τ u ⟩,    G = |∇V|².
-
-With coupled forces the bead term is c_j V, the slice force term is 3 d_j τ²λ Σ_p |F_p|², and
-∂_τ u carries the alternating link weights -½ (c_j U(r) + c_{j+1} U(r′)).
-
-**Virial energy.** As in §17 the bead part of r·∇S is τ r·∇U_j, and eliminating the kinetic term
-as in §9 gives the bead term c_j V + 3 d_j τ²λ G + (c_j/2) r·∇V + d_j τ²λ r·Hg, with g = ∇V and H
-the Hessian of V (∇G = 2Hg). With coupled forces the pair virial on slice j is weighted by c_j
-and the force virial adds (τ²λ/M) Σ_j d_j (3 Σ_p |F_p|² + Q_j) with Q_j of §17. Its expectation
-equals that of the thermodynamic estimator exactly.
-
-**Harmonic reference.** In the trap V = ω²x²/2 with λ = 1/2 the weight of bead j is harmonic,
-U_j = (c_j + d_j (τω)²) ω² x²/2, with a frequency of its own on the odd and the even slices. The ring is a Gaussian
-with a two-site cell. With u_j = τ²ω² (c_j + d_j τ²ω²) the modes of the cell angle φ have the
-determinant D(φ) = (2 + u₁)(2 + u₂) - 2 - 2 cos φ, where φ = 4πk/M for the closed ring and
-(2k + 1) 2π/M for the ring closed onto -x, with k < M/2. Then ln z = -½ Σ_φ ln D, and
-
-    E = (1/2M) Σ_φ [u₁′(2 + u₂) + u₂′(2 + u₁)] / D(φ),    u_j′ = ∂_τ u_j = 2τω² c_j + 4τ³ω⁴ d_j.
-
-The inverse of the 2 × 2 Bloch matrix gives the raw bead variances of the odd and even slices:
-
-    ⟨x_odd²⟩ = (2τ / (mM)) Σ_φ (2 + u₂) / D(φ),    ⟨x_even²⟩ = (2τ / (mM)) Σ_φ (2 + u₁) / D(φ).
-
-For N bosons with pair potential κ r²/2 the centre of mass is a Chin ring at ω = 1 and the N - 1
-relative modes are Chin rings at ω′ = √(1 + Nκ), as in §17. For rotation in the plane, the
-two-site cell has 2 cosh ψ = (2 + u₁)(2 + u₂) - 2, so the cycle determinant is
-2 cosh((kM/2) ψ) - 2 cosh(kβω), matching §15 with cell count kM/2 and effective angle ψ.
-
-**Positions.** Adding a source η A(x) to V enters U_j as η [c_j A + 2 d_j τ²λ F·∇A], where F = ∇V
-(or the total force with coupled forces). Thus slice j carries the weight c_j (averaging to 1
-over even M) and the shifted bead position
-
-    x̃_{j,p} = x_{j,p} + (2 d_j / c_j) τ²λ F_{j,p},
-
-wrapped into the box. `Density`, `PairDistance`, `StructureFactor` and the local profile of
-`WindingSuperfluidFraction` weight slice j by c_j and read `observed_slice(s, j)`. In
-`RotationalSuperfluidFraction`, the moment of inertia I of §15 is unchanged (since [L_z, V] = 0),
-while the classical moment of inertia I_cl = (1/(2λM)) ⟨Σ_j c_j Σ_p |r̃⊥|²⟩ uses the weighted
-shifted beads, so both I and I_cl are fourth order and 1 - I/I_cl is exact at finite M.
-
-**Validated by** `test/scenarios/chin.jl` and `test/scenarios/chin_complete.jl`: τ⁴ convergence of
-the exact finite-M energy, shifted variance ⟨x̃²⟩, rotational superfluid fraction and three-boson
-interacting energy; one-step operator accuracy against the Mehler kernel; canonical and worm
-stationarity (`Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`) each
-dominating the chain; `Density`, `PairDistance`, `RotationalSuperfluidFraction` and `StructureFactor`
-against exact finite-M references; 2- and 3-boson `HarmonicInteraction` (canonical, worm and
-`GrandCanonical`) against exact finite-M references; ring-trap P(G) and `GreensFunction` (with
-end regrowth), and free-torus `CondensateFraction`, `OneBodyDensityMatrix` and `RegionDensityMatrix`.

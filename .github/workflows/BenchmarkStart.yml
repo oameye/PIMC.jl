@@ -11,6 +11,7 @@ on:
       - '.github/workflows/BenchmarkStart.yml'
       - '.github/workflows/BenchmarkTracking.yml'
       - 'src/**'
+      - 'ext/**'
       - 'benchmark/**'
       - 'workloads/**'
       - 'Project.toml'
