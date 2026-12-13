@@ -36,6 +36,242 @@ both images are a minimum image.
     return rr
 end
 
+@inline min_image_inv(dx::Float64, L::Float64, invL::Float64) = dx - L * round(dx * invL)
+
+"""
+Squared minimum-image distances `out[q] = |a - r[:, j, q]|²` for `q in 1:n`.
+Specialised on `dim ∈ 1:3` so the inner coordinate loop is unrolled and LLVM auto-vectorises
+across `q` without reassociating any sum.
+"""
+function slice_squared_distances!(
+        out::Vector{Float64}, a::AbstractVector{Float64}, r::Array{Float64, 3},
+        j::Int, L::Float64, n::Int, dim::Int,
+    )
+    checkbounds(out, 1:n)
+    checkbounds(a, 1:dim)
+    checkbounds(r, 1:dim, j, 1:n)
+    invL = inv(L)
+    if dim == 3
+        ax, ay, az = @inbounds a[1], a[2], a[3] # bounds: checked above
+        @inbounds for q in 1:n # bounds: checked above
+            dx = min_image_inv(ax - r[1, j, q], L, invL)
+            dy = min_image_inv(ay - r[2, j, q], L, invL)
+            dz = min_image_inv(az - r[3, j, q], L, invL)
+            out[q] = (dx * dx + dy * dy) + dz * dz
+        end
+    elseif dim == 2
+        ax, ay = @inbounds a[1], a[2] # bounds: checked above
+        @inbounds for q in 1:n # bounds: checked above
+            dx = min_image_inv(ax - r[1, j, q], L, invL)
+            dy = min_image_inv(ay - r[2, j, q], L, invL)
+            out[q] = dx * dx + dy * dy
+        end
+    elseif dim == 1
+        ax = @inbounds a[1] # bounds: checked above
+        @inbounds for q in 1:n # bounds: checked above
+            dx = min_image_inv(ax - r[1, j, q], L, invL)
+            out[q] = dx * dx
+        end
+    else
+        @inbounds for q in 1:n # bounds: checked above
+            out[q] = squared_distance(a, view(r, :, j, q), L)
+        end
+    end
+    return nothing
+end
+
+"""
+Squared minimum-image distances `out[q] = |x[:, p] - x[:, q]|²` for `q in (p + 1):n`.
+Specialised on `dim ∈ 1:3` for auto-vectorisation across `q`.
+"""
+function matrix_squared_distances!(
+        out::Vector{Float64}, x::AbstractMatrix{Float64}, p::Int, L::Float64, n::Int, dim::Int,
+    )
+    checkbounds(out, 1:n)
+    checkbounds(x, 1:dim, 1:n)
+    invL = inv(L)
+    if dim == 3
+        px, py, pz = @inbounds x[1, p], x[2, p], x[3, p] # bounds: checked above
+        @inbounds for q in (p + 1):n # bounds: checked above
+            dx = min_image_inv(px - x[1, q], L, invL)
+            dy = min_image_inv(py - x[2, q], L, invL)
+            dz = min_image_inv(pz - x[3, q], L, invL)
+            out[q] = (dx * dx + dy * dy) + dz * dz
+        end
+    elseif dim == 2
+        px, py = @inbounds x[1, p], x[2, p] # bounds: checked above
+        @inbounds for q in (p + 1):n # bounds: checked above
+            dx = min_image_inv(px - x[1, q], L, invL)
+            dy = min_image_inv(py - x[2, q], L, invL)
+            out[q] = dx * dx + dy * dy
+        end
+    elseif dim == 1
+        px = @inbounds x[1, p] # bounds: checked above
+        @inbounds for q in (p + 1):n # bounds: checked above
+            dx = min_image_inv(px - x[1, q], L, invL)
+            out[q] = dx * dx
+        end
+    else
+        @inbounds for q in (p + 1):n # bounds: checked above
+            out[q] = squared_distance(view(x, :, p), view(x, :, q), L)
+        end
+    end
+    return nothing
+end
+
+"""
+Squared minimum-image distances `out[j] = |a[:, j, ca] - b[:, j, cb]|²` for `j in 1:M`.
+Specialised on `dim ∈ 1:3` for auto-vectorisation across `j`.
+"""
+function worldline_squared_distances!(
+        out::Vector{Float64}, a::Array{Float64, 3}, ca::Int,
+        b::Array{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
+    )
+    checkbounds(out, 1:M)
+    checkbounds(a, 1:dim, 1:M, ca)
+    checkbounds(b, 1:dim, 1:M, cb)
+    invL = inv(L)
+    if dim == 3
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            dy = min_image_inv(a[2, j, ca] - b[2, j, cb], L, invL)
+            dz = min_image_inv(a[3, j, ca] - b[3, j, cb], L, invL)
+            out[j] = (dx * dx + dy * dy) + dz * dz
+        end
+    elseif dim == 2
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            dy = min_image_inv(a[2, j, ca] - b[2, j, cb], L, invL)
+            out[j] = dx * dx + dy * dy
+        end
+    elseif dim == 1
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            out[j] = dx * dx
+        end
+    else
+        @inbounds for j in 1:M # bounds: checked above
+            out[j] = squared_distance(view(a, :, j, ca), view(b, :, j, cb), L)
+        end
+    end
+    return nothing
+end
+
+"""
+Minimum-image separation components `(sx[j], sy[j], sz[j])` and squared norm `rr[j]` of
+`a[:, j, ca] - b[:, j, cb]` for `j in 1:M` and `dim ∈ 1:3`. Separate component vectors let
+LLVM prove no aliasing and auto-vectorise across `j`.
+"""
+function worldline_separations!(
+        sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64}, rr::Vector{Float64},
+        a::Array{Float64, 3}, ca::Int, b::Array{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
+    )
+    checkbounds(rr, 1:M)
+    checkbounds(sx, 1:M)
+    dim >= 2 && checkbounds(sy, 1:M)
+    dim >= 3 && checkbounds(sz, 1:M)
+    checkbounds(a, 1:dim, 1:M, ca)
+    checkbounds(b, 1:dim, 1:M, cb)
+    invL = inv(L)
+    if dim == 3
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            dy = min_image_inv(a[2, j, ca] - b[2, j, cb], L, invL)
+            dz = min_image_inv(a[3, j, ca] - b[3, j, cb], L, invL)
+            sx[j] = dx
+            sy[j] = dy
+            sz[j] = dz
+            rr[j] = (dx * dx + dy * dy) + dz * dz
+        end
+    elseif dim == 2
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            dy = min_image_inv(a[2, j, ca] - b[2, j, cb], L, invL)
+            sx[j] = dx
+            sy[j] = dy
+            rr[j] = dx * dx + dy * dy
+        end
+    else
+        @inbounds for j in 1:M # bounds: checked above
+            dx = min_image_inv(a[1, j, ca] - b[1, j, cb], L, invL)
+            sx[j] = dx
+            rr[j] = dx * dx
+        end
+    end
+    return nothing
+end
+
+"""
+Primitive-link geometry `(rr[q], rr′[q], dd[q])` for `a → a′` against `r[:, j, q] → r[:, j+1, q]`
+over `q in 1:n` (`dim ∈ 1:3`, non-exact propagator, `j < M`). Specialised on `dim` so LLVM
+auto-vectorises across `q`.
+"""
+function slice_pair_link_geometry!(
+        rr::Vector{Float64}, rr′::Vector{Float64}, dd::Vector{Float64},
+        a::AbstractVector{Float64}, a′::AbstractVector{Float64}, r::Array{Float64, 3},
+        j::Int, L::Float64, n::Int, dim::Int,
+    )
+    checkbounds(rr, 1:n)
+    checkbounds(rr′, 1:n)
+    checkbounds(dd, 1:n)
+    checkbounds(a, 1:dim)
+    checkbounds(a′, 1:dim)
+    checkbounds(r, 1:dim, j:(j + 1), 1:n)
+    invL = inv(L)
+    halfL = L / 2
+    j′ = j + 1
+    if dim == 3
+        ax, ay, az = @inbounds a[1], a[2], a[3] # bounds: checked above
+        a′x, a′y, a′z = @inbounds a′[1], a′[2], a′[3]
+        @inbounds for q in 1:n # bounds: checked above
+            rx = min_image_inv(ax - r[1, j, q], L, invL)
+            ry = min_image_inv(ay - r[2, j, q], L, invL)
+            rz = min_image_inv(az - r[3, j, q], L, invL)
+            r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+            r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+            r′z = min_image_inv(a′z - r[3, j′, q], L, invL)
+            Δx = r′x - rx
+            Δy = r′y - ry
+            Δz = r′z - rz
+            Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+            Δy = ifelse(abs(Δy) > halfL, Δy - copysign(L, Δy), Δy)
+            Δz = ifelse(abs(Δz) > halfL, Δz - copysign(L, Δz), Δz)
+            rr[q] = (rx * rx + ry * ry) + rz * rz
+            rr′[q] = (r′x * r′x + r′y * r′y) + r′z * r′z
+            dd[q] = (Δx * Δx + Δy * Δy) + Δz * Δz
+        end
+    elseif dim == 2
+        ax, ay = @inbounds a[1], a[2] # bounds: checked above
+        a′x, a′y = @inbounds a′[1], a′[2]
+        @inbounds for q in 1:n # bounds: checked above
+            rx = min_image_inv(ax - r[1, j, q], L, invL)
+            ry = min_image_inv(ay - r[2, j, q], L, invL)
+            r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+            r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+            Δx = r′x - rx
+            Δy = r′y - ry
+            Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+            Δy = ifelse(abs(Δy) > halfL, Δy - copysign(L, Δy), Δy)
+            rr[q] = rx * rx + ry * ry
+            rr′[q] = r′x * r′x + r′y * r′y
+            dd[q] = Δx * Δx + Δy * Δy
+        end
+    else
+        ax = @inbounds a[1] # bounds: checked above
+        a′x = @inbounds a′[1]
+        @inbounds for q in 1:n # bounds: checked above
+            rx = min_image_inv(ax - r[1, j, q], L, invL)
+            r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+            Δx = r′x - rx
+            Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+            rr[q] = rx * rx
+            rr′[q] = r′x * r′x
+            dd[q] = Δx * Δx
+        end
+    end
+    return nothing
+end
+
 # Images of a coordinate difference further than this many box lengths are not summed. `System`
 # requires (MAX_IMAGES L)² ≥ 4 IMAGES_VANISH λβ, so over every segment of at most β their
 # weight has vanished.

@@ -241,21 +241,55 @@ particle q on its slice. With bead terms the term of the bead pair that two cons
 share is evaluated once; the pair of beads that the link from slice M ends on belongs to the
 next particles of the permutation and is evaluated with it.
 """
+@inline function add_worldline_derivatives_dim(
+        U::AbstractInteraction, sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64},
+        rr_buf::Vector{Float64}, r::Array{Float64, 3}, p::Int, q::Int,
+        L::Float64, τ::Float64, λ::Float64, M::Int, total::Float64, ::Val{D},
+    ) where {D}
+    @inbounds for j in 1:(M - 1) # bounds: callers fill buffers over 1:M and p, q ∈ 1:N
+        rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, r, p, r, q, j, L, Val(D))
+        total += pair_action_derivative(U, rr, rr′, dd, τ, λ)
+    end
+    return total
+end
+
+function add_worldline_derivatives(
+        U::AbstractInteraction, sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64},
+        rr_buf::Vector{Float64}, r::Array{Float64, 3}, p::Int, q::Int,
+        L::Float64, τ::Float64, λ::Float64, M::Int, dim::Int, total::Float64,
+    )
+    dim == 3 && return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(3))
+    dim == 2 && return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(2))
+    return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(1))
+end
+
 function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
-    U = s.interaction
+    U, M, dim = s.interaction, s.M, s.dim
+    rr_buf = s.work.pair_rr
     # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant
     if has_bead_terms(U)
-        g = @inbounds bead_term(U, squared_distance(view(s.r, :, 1, p), view(s.r, :, 1, q), s.L))
-        @inbounds for j in 1:s.M
-            p′, j′ = successor(s, p, j)
-            q′, _ = successor(s, q, j)
-            g′ = bead_term(U, squared_distance(view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L))
+        worldline_squared_distances!(rr_buf, s.r, p, s.r, q, s.L, M, dim)
+        g = @inbounds bead_term(U, rr_buf[1])
+        @inbounds for j in 1:(M - 1)
+            g′ = bead_term(U, rr_buf[j + 1])
             total += bead_pair_action_derivative(U, g, g′, s.τ)
             g = g′
         end
-        return total
+        p′, q′ = @inbounds s.next[p], s.next[q]
+        g′ = @inbounds bead_term(U, squared_distance(view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L))
+        return total + bead_pair_action_derivative(U, g, g′, s.τ)
     end
-    @inbounds for j in 1:s.M
+    if dim <= 3
+        sx, sy, sz = s.work.pair_sep
+        worldline_separations!(sx, sy, sz, rr_buf, s.r, p, s.r, q, s.L, M, dim)
+        total = add_worldline_derivatives(U, sx, sy, sz, rr_buf, s.r, p, q, s.L, s.τ, s.λ, M, dim, total)
+        p′, q′ = @inbounds s.next[p], s.next[q]
+        rr, rr′, dd = @inbounds link_geometry(
+            U, view(s.r, :, M, p), view(s.r, :, 1, p′), view(s.r, :, M, q), view(s.r, :, 1, q′), NoShift(), s.L,
+        )
+        return total + pair_action_derivative(U, rr, rr′, dd, s.τ, s.λ)
+    end
+    @inbounds for j in 1:M
         p′, j′ = successor(s, p, j)
         q′, _ = successor(s, q, j)
         rr, rr′, dd = link_geometry(
@@ -533,23 +567,28 @@ function observe!(g::PairDistance, s::System)
     nbins = npoints(g.profile)
     Δ = g.rmax / nbins
     total, counted = 0.0, 0
-    # bounds: p, q ∈ 1:N and j ∈ 1:M under the System shape invariant; the bin i ≥ 1 as
+    n, dim = nparticles(s), s.dim
+    rr_buf = s.work.pair_rr
+    # bounds: p, q ∈ 1:n and j ∈ 1:M under the System shape invariant; the bin i ≥ 1 as
     # rr ≥ 0, and i ≤ nbins is checked before it is added
     @inbounds for j in 1:s.M
         x = observed_slice(s, j)
-        for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
-            rr = squared_distance(view(x, :, p), view(x, :, q), s.L)
-            total += rr
-            i = floor(Int, sqrt(rr) / Δ) + 1
-            if i <= nbins
-                add_numerator!(g.profile, i, 1 / Δ)
-                counted += 1
+        for p in 1:(n - 1)
+            matrix_squared_distances!(rr_buf, x, p, s.L, n, dim)
+            for q in (p + 1):n
+                rr = rr_buf[q]
+                total += rr
+                i = floor(Int, sqrt(rr) / Δ) + 1
+                if i <= nbins
+                    add_numerator!(g.profile, i, 1 / Δ)
+                    counted += 1
+                end
             end
         end
     end
     add_denominator!(g.profile, 1, Float64(counted))
     end_sample!(g.profile)
-    push_ratio!(g.acc, total, Float64(s.M * nparticles(s) * (nparticles(s) - 1) ÷ 2))
+    push_ratio!(g.acc, total, Float64(s.M * n * (n - 1) ÷ 2))
     return nothing
 end
 

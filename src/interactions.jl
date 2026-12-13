@@ -320,6 +320,61 @@ periodic potential is evaluated, and dd = |Δ|² with Δ the minimum image of r�
     return joint_link(a, a′, b, b′, δ, L, R, rr, rr′, dd)
 end
 
+# Link geometry for link j (1 ≤ j < M) of two worldlines whose per-slice minimum-image
+# separations `(sx, sy, sz)` and squared norms `rr_buf` were computed by
+# `worldline_separations!`. Matches `link_geometry` bit for bit.
+@inline function worldline_link_geometry(
+        U::AbstractInteraction, sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64},
+        rr_buf::Vector{Float64}, a::Array{Float64, 3}, ca::Int, b::Array{Float64, 3}, cb::Int,
+        j::Int, L::Float64, ::Val{D},
+    ) where {D}
+    path = is_exact_propagator(U)
+    j′ = j + 1
+    # bounds: callers fill buffers over 1:M with 1 ≤ j < M and D ∈ 1:3
+    rr = @inbounds rr_buf[j]
+    rr′ = @inbounds rr_buf[j′]
+    if path
+        R = interaction_range(U)
+        # Beyond a finite range, pair_action and pair_action_derivative depend only on rr and rr′
+        # (core check + beyond_table -> 0.0), so dd is unused and joint_link is skipped.
+        (rr > R^2 || rr′ > R^2) && return rr, rr′, 0.0
+    end
+    if D == 3
+        Δx = @inbounds sx[j′] - sx[j]
+        Δy = @inbounds sy[j′] - sy[j]
+        Δz = @inbounds sz[j′] - sz[j]
+        if !path
+            halfL = L / 2
+            abs(Δx) > halfL && (Δx -= copysign(L, Δx))
+            abs(Δy) > halfL && (Δy -= copysign(L, Δy))
+            abs(Δz) > halfL && (Δz -= copysign(L, Δz))
+        end
+        dd = (Δx * Δx + Δy * Δy) + Δz * Δz
+    elseif D == 2
+        Δx = @inbounds sx[j′] - sx[j]
+        Δy = @inbounds sy[j′] - sy[j]
+        if !path
+            halfL = L / 2
+            abs(Δx) > halfL && (Δx -= copysign(L, Δx))
+            abs(Δy) > halfL && (Δy -= copysign(L, Δy))
+        end
+        dd = Δx * Δx + Δy * Δy
+    else
+        Δx = @inbounds sx[j′] - sx[j]
+        if !path
+            halfL = L / 2
+            abs(Δx) > halfL && (Δx -= copysign(L, Δx))
+        end
+        dd = Δx * Δx
+    end
+    path || return rr, rr′, dd
+    return joint_link(
+        view(a, :, j, ca), view(a, :, j′, ca),
+        view(b, :, j, cb), view(b, :, j′, cb),
+        NoShift(), L, interaction_range(U), rr, rr′, dd,
+    )
+end
+
 # The relative link of displacement D = Δa - Δb, from the end nearer to contact at its
 # minimum image, given the reading (rr, rr′, dd) from the minimum images r, r′ of the
 # separation on the two slices, which it is wherever D = r′ - r. Inlined, so that the views
