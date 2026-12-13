@@ -101,7 +101,7 @@ end
 # Lane 1 draws from the chain's PhiloxStreams and writes state updates; all `W` lanes split the
 # O(N) / O(nnear * M) particle and pair-action loops and reduce via `@localmem` + `@synchronize()`.
 
-@inline function wg_sum(smem, val::Float64, lane::Int, ::Val{W}) where {W}
+@inline function wg_sum(smem, val::T, lane::Int, ::Val{W}) where {T <: Real, W}
     # bounds: smem has W entries and lane ∈ 1:W from workgroupsize = W
     @inbounds smem[lane] = val
     @synchronize()
@@ -2471,7 +2471,7 @@ end
 end
 
 @kernel function cb_bead_color_kernel!(
-        b, cb, g::Int, glen::Int, col::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, ::Val{D},
+        b, cb, g::Int, glen::Int, col::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, tune::Bool, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     ncells_color = cb.ncells_color
@@ -2488,10 +2488,17 @@ end
         ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
         st = cb.step[c]
     end
-    PIMC.cb_update_bead_cell!(
+    att, acc = PIMC.cb_update_bead_cell!(
         s, cb.head, cb.next, j, c, cx, cy, cz, cb.ncells, ξ1, ξ2, ξ3,
         cb.r_cut2, (k0, k1), sweep_idx, st, Val(D),
     )
+    if tune && s.M == 1
+        # bounds: cell_in_col ∈ 1:ncells_color, c ∈ 1:R; when M == 1, glen == 1 so (cell_in_col, c) is unique
+        @inbounds begin
+            cb.tune_att[cell_in_col, c] += Int32(att)
+            cb.tune_acc[cell_in_col, c] += Int32(acc)
+        end
+    end
 end
 
 @kernel function cb_refresh_radii_kernel!(b, N::Int)
@@ -2553,7 +2560,7 @@ end
 
 @kernel function cb_wl_color_kernel!(
         b, cb, nc_wl::Int, ncells_wl_col::Int, col::Int,
-        k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, ::Val{D},
+        k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, tune::Bool, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     tmp = idx - 1
@@ -2566,10 +2573,49 @@ end
         ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
         st = cb.step[c]
     end
-    PIMC.cb_update_wl_cell!(
+    att, acc = PIMC.cb_update_wl_cell!(
         s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
         cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
     )
+    if tune
+        # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
+        @inbounds begin
+            cb.tune_att[cell_in_col, c] += Int32(att)
+            cb.tune_acc[cell_in_col, c] += Int32(acc)
+        end
+    end
+end
+
+@kernel function cb_tune_step_kernel!(cb, ncells_active::Int, step_min::Float64, step_max::Float64, ::Val{W}) where {W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Int (W,)
+    local_att = 0
+    local_acc = 0
+    # bounds: i ∈ 1:ncells_active ≤ size(cb.tune_att, 1), c ∈ 1:R
+    @inbounds for i in lane:W:ncells_active
+        local_att += Int(cb.tune_att[i, c])
+        local_acc += Int(cb.tune_acc[i, c])
+        cb.tune_att[i, c] = Int32(0)
+        cb.tune_acc[i, c] = Int32(0)
+    end
+    att = wg_sum(smem, local_att, lane, Val(W))
+    acc = wg_sum(smem, local_acc, lane, Val(W))
+    if lane == 1
+        # bounds: c ∈ 1:R on cb.wl_attempted, cb.wl_accepted, cb.step
+        @inbounds begin
+            total_att = cb.wl_attempted[c] + att
+            total_acc = cb.wl_accepted[c] + acc
+            if total_att >= PIMC.CB_TUNE_WINDOW
+                cb.step[c] = PIMC.cb_tune_step(cb.step[c], total_att, total_acc, step_min, step_max)
+                cb.wl_attempted[c] = 0
+                cb.wl_accepted[c] = 0
+            else
+                cb.wl_attempted[c] = total_att
+                cb.wl_accepted[c] = total_acc
+            end
+        end
+    end
 end
 
 @kernel function cb_energy_cell_kernel!(b, cb, ntotal::Int, M::Int, ::Val{D}) where {D}
@@ -2845,6 +2891,81 @@ end
     end
 end
 
+@kernel function cb_itcf_rho_kernel!(
+        b, observable, N::Int, M::Int, V::Int, ::Val{D}, ::Val{W},
+    ) where {D, W}
+    gid = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    tmp = gid - 1
+    v = tmp % V + 1
+    tmp ÷= V
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    invL = 1.0 / o.L
+    # bounds: vectors is D × V, r is D × M × N, rho is V × M
+    @inbounds begin
+        n1 = o.vectors[1, v]
+        n2 = D >= 2 ? o.vectors[2, v] : 0
+        n3 = D == 3 ? o.vectors[3, v] : 0
+        re_acc = 0.0
+        im_acc = 0.0
+        for p in lane:W:N
+            z = cispi(-2.0 * PIMC.cb_itcf_phase(s.r, j, p, n1, n2, n3, Val(D)) * invL)
+            re_acc += real(z)
+            im_acc += imag(z)
+        end
+    end
+    re = wg_sum(smem, re_acc, lane, Val(W))
+    im = wg_sum(smem, im_acc, lane, Val(W))
+    if lane == 1
+        @inbounds o.rho[v, j] = ComplexF64(re, im) # bounds: v ∈ 1:V, j ∈ 1:M
+    end
+end
+
+@kernel function cb_itcf_corr_kernel!(
+        b, observable, M::Int, V::Int, rows::Int, lags::Int, ::Val{W},
+    ) where {W}
+    gid = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    tmp = gid - 1
+    k = tmp % lags
+    c = tmp ÷ lags + 1
+    o = PIMC.chain_observable(observable, b.layout, c)
+    rho = o.rho
+    row = o.row
+    mult = o.multiplicity
+    offset = k * rows
+    # bounds: v ∈ 1:V, j, j2 ∈ 1:M, row[v] ∈ 1:rows, offset + i ∈ 1:(rows * lags)
+    @inbounds for v in 1:V
+        local_acc = 0.0
+        for j in lane:W:M
+            j2 = j + k
+            j2 > M && (j2 -= M)
+            z1 = rho[v, j]
+            z2 = rho[v, j2]
+            local_acc += real(z1) * real(z2) + imag(z1) * imag(z2)
+        end
+        acc = wg_sum(smem, local_acc, lane, Val(W))
+        if lane == 1
+            i = row[v]
+            PIMC.add_numerator!(o.profile, offset + i, acc / mult[i])
+        end
+    end
+end
+
+@kernel function cb_itcf_finish_kernel!(b, observable, N::Int)
+    c = @index(Global, Linear)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    if N > 0
+        PIMC.add_denominator!(o.profile, 1, Float64(o.M * N))
+    end
+    PIMC.end_sample!(o.profile)
+end
+
 @kernel function cb_refresh_system_cells_kernel!(b)
     c = @index(Global, Linear)
     s = PIMC.chain(b, c)
@@ -2872,6 +2993,15 @@ function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int
             ndrange = R * M * gr_tiles * 64,
         )
         cb_gr_reduce_kernel!(backend, 64)(b_state, cb, obs, M * gr_tiles, Val(D), Val(64); ndrange = R * 64)
+    elseif obs isa DensityITCF
+        V = size(obs.vectors, 2)
+        rows = length(obs.multiplicity)
+        lags = M ÷ 2 + 1
+        if N > 0
+            cb_itcf_rho_kernel!(backend, 64)(b_state, obs, N, M, V, Val(D), Val(64); ndrange = R * M * V * 64)
+            cb_itcf_corr_kernel!(backend, 64)(b_state, obs, M, V, rows, lags, Val(64); ndrange = R * lags * 64)
+        end
+        cb_itcf_finish_kernel!(backend)(b_state, obs, N; ndrange = R)
     else
         observe_kernel!(backend)(b_state, obs; ndrange = R)
     end
@@ -2906,8 +3036,11 @@ function sweep_checkerboard_backend!(
     assign_wl! = cb_assign_wl_cells_kernel!(backend)
     link_wl! = cb_link_wl_cells_kernel!(backend)
     wl_color! = cb_wl_color_kernel!(backend)
+    tune_step! = cb_tune_step_kernel!(backend, 64)
     perm_color! = cb_permute_color_kernel!(backend)
     refresh_sys_cells! = cb_refresh_system_cells_kernel!(backend)
+    step_max = 0.5 * L / nc
+    step_min = 1.0e-3 * step_max
 
     for sw in 1:steps
         draw_shifts!(cb.shifts, k0, k1, sw, 0, L; ndrange = R)
@@ -2919,8 +3052,11 @@ function sweep_checkerboard_backend!(
             glen = PIMC.cb_slice_group_len(M, g)
             for ci in 0:(ncolors - 1)
                 col = rev ? (ncolors - 1 - ci) : ci
-                bead_color!(b_state, cb, g, glen, col, k0, k1, sw, Val(D); ndrange = R * glen * ncells_color)
+                bead_color!(b_state, cb, g, glen, col, k0, k1, sw, tune, Val(D); ndrange = R * glen * ncells_color)
             end
+        end
+        if tune && M == 1
+            tune_step!(cb, ncells_color, step_min, step_max, Val(64); ndrange = R * 64)
         end
         if executor.worldline_sweeps > 0 && M >= 2
             refresh_radii!(b_state, N; ndrange = R * N)
@@ -2938,10 +3074,13 @@ function sweep_checkerboard_backend!(
                     for ci in 0:(ncolors - 1)
                         col = rev ? (ncolors - 1 - ci) : ci
                         wl_color!(
-                            b_state, cb, nc_wl, ncells_wl_col, col, k0, k1, sw, wpass, Val(D);
+                            b_state, cb, nc_wl, ncells_wl_col, col, k0, k1, sw, wpass, tune, Val(D);
                             ndrange = R * ncells_wl_col,
                         )
                     end
+                end
+                if tune
+                    tune_step!(cb, ncells_wl_col, step_min, step_max, Val(64); ndrange = R * 64)
                 end
             end
         end

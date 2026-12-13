@@ -10,6 +10,17 @@
 # leaves its current cell is immediately rejected, preserving exact detailed balance.
 
 const CB_MAX_CELLS = 65_536
+const CB_TUNE_WINDOW = 64
+
+@inline function cb_tune_step(step::Float64, attempted::Int, accepted::Int, step_min::Float64, step_max::Float64)
+    rate = accepted / attempted
+    if rate < 0.35
+        step *= 0.9
+    elseif rate > 0.55
+        step *= 1.1
+    end
+    return clamp(step, step_min, step_max)
+end
 
 """
     CheckerboardEx(
@@ -195,7 +206,8 @@ is_cb_parallel_observable(o) =
     o isa WindingNumber ||
     o isa WindingSuperfluidFraction{GlobalWinding} ||
     o isa CentroidVirialEnergy ||
-    o isa PairCorrelation
+    o isa PairCorrelation ||
+    o isa DensityITCF
 
 has_cb_fallback_observable(::Tuple{}) = false
 has_cb_fallback_observable(obs::Tuple) =
@@ -239,6 +251,8 @@ struct CheckerboardState{
     step::F1
     wl_attempted::I1
     wl_accepted::I1
+    tune_att::I2
+    tune_acc::I2
 end
 
 function CheckerboardState(r::Replicas, observables::Tuple, executor::CheckerboardEx)
@@ -255,6 +269,7 @@ function CheckerboardState(r::Replicas, observables::Tuple, executor::Checkerboa
     ncells_color = ntotal ÷ ncolors
     permute_m = cb_resolve_permute_slices(s, nc, executor)
     need_wl = executor.worldline_sweeps > 0 && M >= 2
+    need_tune_buf = need_wl || M == 1
     need_perm_buf = executor.permute_sweeps > 0 && permute_m >= 2
     need_energy = has_thermodynamic_energy(observables)
     need_winding = has_cb_winding(observables)
@@ -285,6 +300,8 @@ function CheckerboardState(r::Replicas, observables::Tuple, executor::Checkerboa
         steps,
         zeros(Int, R),
         zeros(Int, R),
+        need_tune_buf ? zeros(Int32, ncells_color, R) : zeros(Int32, 0, 0),
+        need_tune_buf ? zeros(Int32, ncells_color, R) : zeros(Int32, 0, 0),
     )
 end
 
@@ -549,7 +566,7 @@ end
     cell_linear = cb_linear_cell(cx, cy, cz, nc, Val(D))
     # bounds: cell_linear ∈ 1:nc^D, j ∈ 1:M, c ∈ 1:R
     @inbounds p = Int(head[cell_linear, j, c])
-    p == 0 && return nothing
+    p == 0 && return (0, 0)
     L = s.L
     halfL = 0.5 * L
     inv_cell = nc / L
@@ -565,8 +582,11 @@ end
     c2 = UInt32(sweep_idx)
     c3 = UInt32(c)
     ctr = UInt32(0)
+    attempted = 0
+    accepted = 0
     # bounds: p ∈ 1:N, j/j_prev/j_next ∈ 1:M, next[p, j, c] ∈ 0:N
     @inbounds while p != 0
+        attempted += 1
         x_old = cb_load_vec(r, j, p, Val(D))
         p_prev = j == 1 ? s.prev[p] : p
         p_next = j == M ? s.next[p] : p
@@ -624,13 +644,14 @@ end
                 acc = u_acc < exp(logratio)
             end
             if acc
+                accepted += 1
                 cb_store_vec!(r, j, p, x_new, Val(D))
                 s.pot[j, p] = v_new
             end
         end
         p = Int(next[p, j, c])
     end
-    return nothing
+    return (attempted, accepted)
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -1358,6 +1379,98 @@ end
     return k_span, full_box
 end
 
+@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{1})
+    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
+    @inbounds return Float64(n1) * r[1, j, p]
+end
+@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{2})
+    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
+    @inbounds return Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]
+end
+@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{3})
+    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
+    @inbounds return (Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]) + Float64(n3) * r[3, j, p]
+end
+
+function cb_observe_itcf_host!(o::DensityITCF, s::System, ::Val{D}) where {D}
+    M = o.M
+    V = size(o.vectors, 2)
+    rows = length(o.multiplicity)
+    lags = M ÷ 2 + 1
+    N = nparticles(s)
+    if N > 0
+        rho = o.rho
+        vectors = o.vectors
+        row = o.row
+        mult = o.multiplicity
+        invL = 1.0 / o.L
+        r = s.r
+        # bounds: vectors is D × V, rho is V × M, r is D × M × N
+        @inbounds for j in 1:M
+            for v in 1:V
+                n1 = vectors[1, v]
+                n2 = D >= 2 ? vectors[2, v] : 0
+                n3 = D == 3 ? vectors[3, v] : 0
+                re = 0.0
+                im = 0.0
+                for p in 1:N
+                    z = cispi(-2.0 * cb_itcf_phase(r, j, p, n1, n2, n3, Val(D)) * invL)
+                    re += real(z)
+                    im += imag(z)
+                end
+                rho[v, j] = ComplexF64(re, im)
+            end
+        end
+        # bounds: k ∈ 0:(lags-1), j, j2 ∈ 1:M, v ∈ 1:V, row[v] ∈ 1:rows
+        @inbounds for k in 0:(lags - 1)
+            offset = k * rows
+            for v in 1:V
+                acc = 0.0
+                for j in 1:(M - k)
+                    z1 = rho[v, j]
+                    z2 = rho[v, j + k]
+                    acc += real(z1) * real(z2) + imag(z1) * imag(z2)
+                end
+                for j in (M - k + 1):M
+                    z1 = rho[v, j]
+                    z2 = rho[v, j + k - M]
+                    acc += real(z1) * real(z2) + imag(z1) * imag(z2)
+                end
+                i = row[v]
+                add_numerator!(o.profile, offset + i, acc / mult[i])
+            end
+        end
+        add_denominator!(o.profile, 1, Float64(M * N))
+    end
+    end_sample!(o.profile)
+    return nothing
+end
+
+function cb_tune_step_host!(cb::CheckerboardState, ncells_active::Int, step_min::Float64, step_max::Float64, R::Int)
+    # bounds: i ∈ 1:ncells_active ≤ size(cb.tune_att, 1), c ∈ 1:R
+    @inbounds for c in 1:R
+        att = 0
+        acc = 0
+        for i in 1:ncells_active
+            att += Int(cb.tune_att[i, c])
+            acc += Int(cb.tune_acc[i, c])
+            cb.tune_att[i, c] = Int32(0)
+            cb.tune_acc[i, c] = Int32(0)
+        end
+        total_att = cb.wl_attempted[c] + att
+        total_acc = cb.wl_accepted[c] + acc
+        if total_att >= CB_TUNE_WINDOW
+            cb.step[c] = cb_tune_step(cb.step[c], total_att, total_acc, step_min, step_max)
+            cb.wl_attempted[c] = 0
+            cb.wl_accepted[c] = 0
+        else
+            cb.wl_attempted[c] = total_att
+            cb.wl_accepted[c] = total_acc
+        end
+    end
+    return nothing
+end
+
 # ---------------------------------------------------------------------------------------------
 # Parallel O(N M) ThermodynamicEnergy accumulation using the per-slice checkerboard cell list.
 
@@ -1672,6 +1785,8 @@ function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
                 end
                 add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
                 end_sample!(o.profile)
+            elseif o isa DensityITCF
+                cb_observe_itcf_host!(o, s, Val(D))
             else
                 observe!(o, s)
             end
@@ -1692,6 +1807,8 @@ function sweep_checkerboard_host!(
     ncells_color = cb.ncells_color
     key = split64(b.key)
     ngroups = cb_slice_group_count(M)
+    step_max = 0.5 * L / nc
+    step_min = 1.0e-3 * step_max
     for sw in 1:steps
         cb_draw_shifts!(cb.shifts, key, sw, 0, L, R)
         cb_build_slice_cells_host!(b, cb, Val(D))
@@ -1713,9 +1830,19 @@ function sweep_checkerboard_host!(
                         ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
                         st = cb.step[c]
                     end
-                    cb_update_bead_cell!(chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, ξ1, ξ2, ξ3, cb.r_cut2, key, sw, st, Val(D))
+                    att, acc = cb_update_bead_cell!(chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, ξ1, ξ2, ξ3, cb.r_cut2, key, sw, st, Val(D))
+                    if tune && M == 1
+                        # bounds: cell_in_col ∈ 1:ncells_color, c ∈ 1:R; for M == 1, glen == 1 so (cell_in_col, c) is unique
+                        @inbounds begin
+                            cb.tune_att[cell_in_col, c] += Int32(att)
+                            cb.tune_acc[cell_in_col, c] += Int32(acc)
+                        end
+                    end
                 end
             end
+        end
+        if tune && M == 1
+            cb_tune_step_host!(cb, ncells_color, step_min, step_max, R)
         end
         if executor.worldline_sweeps > 0 && M >= 2
             max_rad = 0.0
@@ -1751,13 +1878,18 @@ function sweep_checkerboard_host!(
                                 chain(b, c), cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl,
                                 ξ1, ξ2, ξ3, cb.r_cut, cb.r_cut2, key, sw, wpass, st, Val(D),
                             )
-                            if tune && att > 0
-                                # Single-threaded per-chain tuning update after color loop is cleaner;
-                                # skip race here and tune deterministically on small R below.
-                                nothing
+                            if tune
+                                # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
+                                @inbounds begin
+                                    cb.tune_att[cell_in_col, c] += Int32(att)
+                                    cb.tune_acc[cell_in_col, c] += Int32(acc)
+                                end
                             end
                         end
                     end
+                end
+                if tune
+                    cb_tune_step_host!(cb, ncells_wl_col, step_min, step_max, R)
                 end
             end
         end
