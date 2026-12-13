@@ -263,7 +263,7 @@ function helium_primitive_N64_M50(; seed::Integer = 1234)
     L = (N / n)^(1 / 3)
     U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2)
     s = System(NoPotential(), U; N, M = 50, β = 0.5, L, dim = 3, λ = 6.0596, seed)
-    moves = (Displace(0.5), Reshape(5), Permute(5), OpenClose(6; sector_weight = 0.33), AdvanceRecede(3), Swap(4))
+    moves = (Displace(0.5), Reshape(5), Permute(5), OpenClose(6; sector_weight = 1.5), AdvanceRecede(3), Swap(4))
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s))
 end
 
