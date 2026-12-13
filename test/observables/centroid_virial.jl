@@ -25,9 +25,12 @@ PIMC.pair_potential(::NoGradPairPotential, r::Float64) = exp(-r^2)
     coarse = System(NoPotential(); N = 2, M = 4, β = 0.5, L = 2.0, dim = 2, seed = 1)
     @test_throws ArgumentError CentroidVirialEnergy(coarse)
 
-    # Interactions without pair_gradient throw.
-    contact = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 1.0, ngrid = 16); N = 2, M = 8, β = 1.0, L = 12.0, seed = 1, initial_extent = 2.0)
-    @test_throws ArgumentError CentroidVirialEnergy(contact)
+    # Interactions without pair_gradient/pair_action_gradients or with a boundary discontinuity at rmax throw.
+    contact_cut = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 1.0, ngrid = 16); N = 2, M = 8, β = 1.0, L = 12.0, seed = 1, initial_extent = 2.0)
+    @test_throws ArgumentError CentroidVirialEnergy(contact_cut)
+    contact_smooth = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 3.0, ngrid = 32); N = 2, M = 8, β = 1.0, L = 14.0, seed = 1, initial_extent = 2.0)
+    @test CentroidVirialEnergy(contact_smooth) isa CentroidVirialEnergy
+    @test VirialEnergy(contact_smooth) isa VirialEnergy
     aziz_hard = System(NoPotential(), PrimitivePairInteraction(AzizPotential(); rmax = 3.5); N = 2, M = 20, β = 0.5, L = 8.0, dim = 3, λ = 6.0596, seed = 1)
     @test_throws ArgumentError CentroidVirialEnergy(aziz_hard)
     @test_throws ArgumentError VirialEnergy(System(HarmonicTrap(1.0), PrimitivePairInteraction(AzizPotential(); rmax = 3.5); N = 2, M = 20, β = 0.5, L = 24.0, dim = 3, λ = 6.0596, seed = 1, initial_extent = 1.0))

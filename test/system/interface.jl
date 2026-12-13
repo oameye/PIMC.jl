@@ -3,7 +3,7 @@
 # gets an instance here.
 using PIMC, Test
 using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, pair_gradient,
-    pair_action_virial, interaction_range, has_virial, has_pair_action_virial, prepare_interaction, is_exact_propagator
+    pair_action_virial, pair_action_gradients, interaction_range, has_virial, has_pair_action_virial, has_pair_action_gradients, prepare_interaction, is_exact_propagator
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
 potentials = [
@@ -122,6 +122,39 @@ end
             reconstructed = -pair_action_derivative(U, rr, rr′, dd, τ, λ) - dscale / (2τ)
             @test pair_action_virial(U, rr, rr′, dd, τ, λ) ≈ reconstructed atol = 1.0e-7 rtol = 1.0e-6
         end
+    end
+    if has_pair_action_gradients(U)
+        h = 1.0e-6
+        r_base = isfinite(R) ? 0.55 * R : 0.7
+        r_vec = dim == 1 ? [r_base] : dim == 2 ? [0.8 * r_base, -0.5 * r_base] : [0.7 * r_base, -0.5 * r_base, 0.35 * r_base]
+        rp_vec = dim == 1 ? [1.1 * r_base] : dim == 2 ? [0.6 * r_base, 0.7 * r_base] : [0.55 * r_base, -0.3 * r_base, 0.75 * r_base]
+        rr_g = sum(abs2, r_vec)
+        rrp_g = sum(abs2, rp_vec)
+        dd_g = sum(abs2, r_vec .- rp_vec)
+        A, B, C = pair_action_gradients(U, rr_g, rrp_g, dd_g, τ, λ)
+        grad_r = A .* r_vec .+ C .* rp_vec
+        grad_rp = B .* rp_vec .+ C .* r_vec
+        fd_r = [
+            (
+                pair_action(U, sum(abs2, r_vec .+ h .* (1:dim .== k)), rrp_g, sum(abs2, r_vec .+ h .* (1:dim .== k) .- rp_vec), τ, λ) -
+                    pair_action(U, sum(abs2, r_vec .- h .* (1:dim .== k)), rrp_g, sum(abs2, r_vec .- h .* (1:dim .== k) .- rp_vec), τ, λ)
+            ) / 2h for k in 1:dim
+        ]
+        fd_rp = [
+            (
+                pair_action(U, rr_g, sum(abs2, rp_vec .+ h .* (1:dim .== k)), sum(abs2, r_vec .- (rp_vec .+ h .* (1:dim .== k))), τ, λ) -
+                    pair_action(U, rr_g, sum(abs2, rp_vec .- h .* (1:dim .== k)), sum(abs2, r_vec .- (rp_vec .- h .* (1:dim .== k))), τ, λ)
+            ) / 2h for k in 1:dim
+        ]
+        @test grad_r ≈ fd_r atol = 1.0e-6 rtol = 1.0e-6
+        @test grad_rp ≈ fd_rp atol = 1.0e-6 rtol = 1.0e-6
+        # Chain-rule check of ∂_α (-u(r + (α-1)δr, r′ + (α-1)δr′))|_{α=1}
+        dr_vec = [0.13 * (-1)^k for k in 1:dim]
+        drp_vec = [-0.09 * k for k in 1:dim]
+        u_alpha(α) = -pair_action(U, sum(abs2, r_vec .+ (α - 1) .* dr_vec), sum(abs2, rp_vec .+ (α - 1) .* drp_vec), sum(abs2, (r_vec .- rp_vec) .+ (α - 1) .* (dr_vec .- drp_vec)), τ, λ)
+        fd_alpha = (u_alpha(1.0 + h) - u_alpha(1.0 - h)) / (2h)
+        analytic_alpha = -(sum(grad_r .* dr_vec) + sum(grad_rp .* drp_vec))
+        @test analytic_alpha ≈ fd_alpha atol = 1.0e-6 rtol = 1.0e-6
     end
     if PIMC.has_gradient(U)
         # the gradient of the same pair potential is pair_gradient · r

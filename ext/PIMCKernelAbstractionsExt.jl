@@ -1861,9 +1861,15 @@ end
                     j = idx - (k - 1) * M
                     q = near[k]
                     q > p || continue
-                    local_pair += PIMC.centroid_pair_virial_bead(
-                        s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
-                    )
+                    if PIMC.has_pair_action_gradients(s.interaction)
+                        local_pair += PIMC.centroid_pair_virial_link(
+                            s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ,
+                        )
+                    else
+                        local_pair += PIMC.centroid_pair_virial_bead(
+                            s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
+                        )
+                    end
                 end
             end
         else
@@ -1876,9 +1882,15 @@ end
                     j = idx - k * M
                     q = p + 1 + k
                     PIMC.apart(s, p, q, 0.0) && continue
-                    local_pair += PIMC.centroid_pair_virial_bead(
-                        s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
-                    )
+                    if PIMC.has_pair_action_gradients(s.interaction)
+                        local_pair += PIMC.centroid_pair_virial_link(
+                            s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ,
+                        )
+                    else
+                        local_pair += PIMC.centroid_pair_virial_bead(
+                            s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
+                        )
+                    end
                 end
             end
         end

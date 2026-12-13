@@ -657,13 +657,73 @@ contribution in its scaling derivative. The pair virial is
 `pair_gradient(U, r^2) = V'_sf(r) / r`, and the Hessian factor is
 `pair_hessian(U, r^2) = V''_sf(r)`.
 
+**Exact pair-product propagators (`ContactPropagator` and `PairPotentialPropagator`).**
+For a general rotation-invariant pair-product action
+`S_pair = -sum_{p<q} sum_{j=1}^M u(r_{pq,j}, r_{pq,j+1}; tau)`,
+where `r = r_{pq,j}` and `r' = r_{pq,j+1}` are the endpoints of the relative link `(j -> j+1)`
+(with `(p', j') = successor(s, p, j)` and `(q', j') = successor(s, q, j)`), the centroid flow
+`R_{p,j} -> R_{p,j} + eps * deltaR_{p,j}` preserves the cycle winding vector `W_C L` and is
+periodic along each cycle (`deltaR_{L_C} = deltaR_0`), so the relative link endpoints shift by
+`delta r = deltaR_{p,j} - deltaR_{q,j}` and `delta r' = deltaR_{p',j'} - deltaR_{q',j'}`.
+The scaling derivative of `S_pair` is therefore
+
+    dS_pair/d(alpha)|_{alpha=1} = -sum_{p<q} sum_{j=1}^M [ grad_r u . delta r + grad_{r'} u . delta r' ],
+
+and substituting into `ThermodynamicEnergy` (whose pair term is `-(1/M) sum du/dtau`) gives
+the exact finite-M link contribution to `CentroidVirialEnergy`:
+
+    -du/dtau - (grad_r u . delta r + grad_{r'} u . delta r') / (2 tau).
+
+Because `u` depends only on the three rotation invariants `rr = |r|^2`, `rr' = |r'|^2`, and
+`s = r . r' = (rr + rr' - dd)/2`, its spatial gradients decompose into three scalar
+coefficients `(A, B, C)` returned by `pair_action_gradients(U, rr, rr', dd, tau, lambda)`:
+
+    grad_r u = A r + C r',    grad_{r'} u = B r' + C r,
+
+so that `grad_r u . delta r + grad_{r'} u . delta r' = A (r . delta r) + B (r' . delta r') + C (r' . delta r + r . delta r')`
+in any dimension without allocating vectors. Under uniform scaling (`delta r = r`, `delta r' = r'`),
+this reduces directly to the `VirialEnergy` link term
+`pair_action_virial = -du/dtau - (A rr + B rr' + C (rr + rr' - dd)) / (2 tau)`.
+
+- **`ContactPropagator` (2D):** `u = ln(1 + R(r, r') E)` with `E = exp(-((r + r')^2 - dd)/(4 sigma))`
+  and `R(r, r')` bilinearly interpolated on the uniform radial grid. Because bilinear
+  interpolation is `C^0` and piecewise smooth, differentiating the interpolant analytically
+  gives exact partial derivatives `dR/dr`, `dR/dr'` with zero cell-boundary impulses, and
+  `g_r = (dR/dr - (r + r') R / (2 sigma)) E / (r F)`, `g_{r'} = (dR/dr' - (r + r') R / (2 sigma)) E / (r' F)`,
+  `g_d = R E / (2 sigma F)` with `F = 1 + R E`, yielding `A = g_r + g_d`, `B = g_{r'} + g_d`,
+  `C = -g_d`.
+- **`PairPotentialPropagator` (1D, 2D, 3D):** `u = v(eta, r, r') + ln W((r - a)(r' - a)/sigma)`
+  with `v` interpolated by 4-point cubic Lagrange polynomials (`C^0`, piecewise `C^inf`) in
+  `r`, `r'`, and `eta = sin(theta/2) = sqrt((dd - (r - r')^2)/(4 r r'))`, and hard-core wall
+  factor `W(x) = 1 - exp(-x)` (when `a > 0`). Analytical differentiation of the cubic stencil
+  weights and of `ln W(x)` (using `d/dx ln W(x) = exp(-x)/(1 - exp(-x))`) yields exact
+  `du/dr`, `du/dr'`, and `du/d(eta)`. Since `cos(theta) = 1 - 2 eta^2`,
+  `C = -(du/d(eta)) / (4 r r' eta)`, `A = (du/dr + (du/d(eta)) cos(theta) / (4 r eta)) / r`,
+  and `B = (du/dr' + (du/d(eta)) cos(theta) / (4 r' eta)) / r'` (with `C = 0` in 1D or at
+  exact collinearity `eta = 0`). Because `eta` is scale-invariant, `VirialEnergy` simplifies
+  to `-du/dtau - (r du/dr + r' du/dr') / (2 tau)`.
+- **Outer cutoff boundary (`r = rmax`, `r' = rmax`):** `pair_action` vanishes identically
+  beyond `rmax`. Any nonzero step jump at `r = rmax` or `r' = rmax` carries a Dirac-delta
+  boundary impulse omitted by pointwise differentiation (for bulk 4He with hard-cut
+  `AzizPotential` at `rmax = 3.5 A`, this biases `CentroidVirialEnergy` by ~5 sigma).
+  Both `VirialEnergy` and `CentroidVirialEnergy` enforce at construction that the weighted
+  boundary discontinuity at `rmax` is below `1e-3`. For `PairPotentialInteraction`,
+  `cutoff = CutoffMode.ShiftedForce` applies the `C^1` shifted-force potential `V_sf` in the
+  squaring start factors and multiplies the resulting `action` and `derivative` tables by a
+  `tau`-independent symmetric `C^2` quintic window `w(r) w(r')` over the outer 15% of
+  `[a, rmax]` with `w(rmax) = 0`, guaranteeing `C^0` continuity across `rmax` and exact
+  `d/dtau [w(r) w(r') v] = w(r) w(r') dv/dtau`.
+
 **Validated by** `test/observables/centroid_virial.jl` (exact finite-M energies for periodic
 free bosons with winding and permutations, winding ring, trapped interacting bosons under
 `Primitive` and `TakahashiImada`, periodic `OpticalLattice` under `Primitive` and
 `TakahashiImada`, 3D bulk 4He with shifted-force `AzizPotential` at `M = 20, 40, 80` under
 `Primitive` and `TakahashiImada`, `cache_pairs = true` vs `false` equivalence, grand-canonical
-ensemble with `N = 0`, and replica pooling) and `test/system/interface.jl` (finite-difference
-checks of `pair_virial`, `pair_gradient`, and `pair_hessian`).
+ensemble with `N = 0`, and replica pooling), `test/observables/propagator_virial.jl` (finite-difference
+gradient checks, boundary discontinuity checks, and exact finite-M agreement for 2D
+`ContactPropagator`, 3D `HardCorePotential`, and 3D bulk 4He `AzizPotential` under
+`PairPotentialPropagator`), and `test/system/interface.jl` (finite-difference checks of
+`pair_virial`, `pair_action_virial`, `pair_action_gradients`, `pair_gradient`, and `pair_hessian`).
 
 ## 10. Contact propagator
 

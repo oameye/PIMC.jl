@@ -179,7 +179,28 @@ pair_potential(::HardCorePotential, ::Float64) = 0.0
 core_radius(V::HardCorePotential) = V.a
 
 """
-    PairPotentialInteraction(V; rmax, ngrid = 100, nangle = 32, nsquare = 10)
+    CutoffMode
+
+Truncation mode at `rmax` for [`PrimitivePairInteraction`](@ref) and
+[`PairPotentialInteraction`](@ref):
+
+- `CutoffMode.Hard`: hard truncation, V(r) for r ≤ rmax and 0 beyond. Because a nonzero step
+  at `rmax` carries a Dirac-delta force impulse, virial estimators and [`TakahashiImada`](@ref)
+  are not available for `PrimitivePairInteraction` in this mode, and for
+  `PairPotentialInteraction` virial estimators require the tabulated pair action to vanish
+  continuously at `rmax`.
+- `CutoffMode.ShiftedForce`: C¹ shifted-force cutoff,
+  V_sf(r) = V(r) - V(rmax) - (r - rmax) V′(rmax) for r < rmax and 0 beyond. Both V_sf and
+  its radial derivative V′_sf(r) = V′(r) - V′(rmax) vanish continuously at `rmax`, enabling
+  unbiased [`VirialEnergy`](@ref), [`CentroidVirialEnergy`](@ref) and
+  [`TakahashiImada`](@ref). For [`PairPotentialInteraction`](@ref), the tabulated pair action
+  and its τ-derivative are also smoothly tapered to zero at `rmax` so that the exact pair
+  propagator vanishes continuously across `rmax` with zero boundary impulse.
+"""
+@enumx CutoffMode Hard ShiftedForce
+
+"""
+    PairPotentialInteraction(V; rmax, ngrid = 100, nangle = 32, nsquare = 10, cutoff = CutoffMode.Hard)
 
 Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)), in
 the pair-product approximation with the pair propagator of V computed by matrix squaring
@@ -218,10 +239,14 @@ struct PairPotentialInteraction{P <: AbstractPairPotential} <: AbstractInteracti
     ngrid::Int
     nangle::Int
     nsquare::Int
+    cutoff::CutoffMode.T
+    v_rmax::Float64
+    dv_rmax::Float64
 end
 
 function PairPotentialInteraction(
         V::AbstractPairPotential; rmax::Real, ngrid::Integer = 100, nangle::Integer = 32, nsquare::Integer = 10,
+        cutoff::CutoffMode.T = CutoffMode.Hard,
     )
     a = core_radius(V)
     0 <= a < Inf || throw(ArgumentError("the core radius must be non-negative and finite, got $a"))
@@ -229,24 +254,20 @@ function PairPotentialInteraction(
     ngrid >= 6 || throw(ArgumentError("ngrid must be at least 6, got $ngrid"))
     nangle >= 4 || throw(ArgumentError("nangle must be at least 4, got $nangle"))
     0 <= nsquare <= MAX_NSQUARE || throw(ArgumentError("nsquare must lie in 0:$MAX_NSQUARE, got $nsquare"))
-    return PairPotentialInteraction(V, Float64(rmax), Int(ngrid), Int(nangle), Int(nsquare))
+    rmax_f = Float64(rmax)
+    v_rmax, dv_rmax = 0.0, 0.0
+    if cutoff == CutoffMode.ShiftedForce
+        has_gradient(V) || throw(
+            ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PIMC.pair_potential_derivative and declare PIMC.has_gradient(V) = true"),
+        )
+        v_rmax = pair_potential(V, rmax_f)
+        dv_rmax = pair_potential_derivative(V, rmax_f)
+        isfinite(v_rmax) && isfinite(dv_rmax) || throw(
+            ArgumentError("the pair potential and its derivative must be finite at rmax = $rmax_f, got V = $v_rmax, V′ = $dv_rmax"),
+        )
+    end
+    return PairPotentialInteraction(V, rmax_f, Int(ngrid), Int(nangle), Int(nsquare), cutoff, v_rmax, dv_rmax)
 end
-
-"""
-    CutoffMode
-
-Truncation mode at `rmax` for [`PrimitivePairInteraction`](@ref):
-
-- `CutoffMode.Hard`: hard truncation, V(r) for r ≤ rmax and 0 beyond. Because the step at
-  `rmax` carries a Dirac-delta force impulse, virial estimators and [`TakahashiImada`](@ref)
-  are not available for this mode.
-- `CutoffMode.ShiftedForce`: C¹ shifted-force cutoff,
-  V_sf(r) = V(r) - V(rmax) - (r - rmax) V′(rmax) for r < rmax and 0 beyond. Both V_sf and
-  its radial derivative V′_sf(r) = V′(r) - V′(rmax) vanish continuously at `rmax`, enabling
-  unbiased [`VirialEnergy`](@ref), [`CentroidVirialEnergy`](@ref) and
-  [`TakahashiImada`](@ref).
-"""
-@enumx CutoffMode Hard ShiftedForce
 
 """
     PrimitivePairInteraction(V; rmax, cutoff = CutoffMode.Hard)
@@ -382,6 +403,9 @@ struct PairPotentialPropagator{A <: AbstractArray{Float64, 3}} <: AbstractIntera
 end
 
 is_exact_propagator(::PairPotentialPropagator) = true
+has_virial(::PairPotentialPropagator) = true
+has_pair_action_virial(::PairPotentialPropagator) = true
+has_pair_action_gradients(::PairPotentialPropagator) = true
 # A one-dimensional hard core forbids crossing at any length, so pairs are not pruned there
 # (as for `HardRodInteraction`); the potential still ends at rmax, which `System` requires
 # below L/2.
@@ -389,10 +413,64 @@ interaction_range(U::PairPotentialPropagator) = U.dim == 1 && U.grid.a > 0 ? Inf
 potential_range(U::PairPotentialPropagator) = U.rmax
 core_radius(U::PairPotentialPropagator) = U.grid.a
 
+function check_virial_boundary(U::PairPotentialPropagator)
+    g = U.grid
+    n = size(U.action, 2)
+    max_jump = 0.0
+    for i in 1:n
+        ri = g.a + (i - 1) * g.Δr
+        u_edge = U.action[1, i, n]
+        if g.a > 0 && i > 1
+            u_edge += wall_log_weight((ri - g.a) * (U.rmax - g.a) / g.σ)
+        end
+        jump = abs(u_edge) * exp(-(U.rmax - ri)^2 / (4 * g.σ))
+        jump > max_jump && (max_jump = jump)
+    end
+    max_jump <= VIRIAL_BOUNDARY_TOL || throw(
+        ArgumentError(
+            "PairPotentialPropagator has a discontinuity of $max_jump at rmax = $(U.rmax) " *
+                "(limit $VIRIAL_BOUNDARY_TOL), which would bias virial estimators; " *
+                "use cutoff = CutoffMode.ShiftedForce or increase rmax so the pair action vanishes at the table boundary",
+        ),
+    )
+    return nothing
+end
+
 function prepare_interaction(U::PairPotentialPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == U.dim || throw(ArgumentError("PairPotentialPropagator was tabulated for dim = $(U.dim); the system has dim = $dim"))
     check_table_step("PairPotentialPropagator", U.grid, τ, λ)
     return U
+end
+
+# Smooth C² quintic taper over the outer 15% of [a, rmax] so that u and ∂u/∂τ vanish
+# continuously at r = rmax and r′ = rmax with zero boundary impulse for virial estimators.
+# Because the window w(r) w(r′) is independent of τ, ∂τ[w(r) w(r′) v] = w(r) w(r′) ∂τ v exactly.
+const PAIR_TAPER_FRAC = 0.85
+
+function taper_pair_action!(action::Array{Float64, 3}, derivative::Array{Float64, 3}, a::Float64, Δr::Float64, rmax::Float64)
+    n = size(action, 2)
+    nangle = size(action, 1)
+    r0 = a + PAIR_TAPER_FRAC * (rmax - a)
+    inv_span = inv(rmax - r0)
+    w = ones(n)
+    for i in 1:n
+        r = a + (i - 1) * Δr
+        if i == n || r >= rmax
+            w[i] = 0.0
+        elseif r > r0
+            t = (r - r0) * inv_span
+            w[i] = 1.0 - t^3 * (10.0 + t * (-15.0 + 6.0 * t))
+        end
+    end
+    for j in 1:n, i in 1:n
+        wij = w[i] * w[j]
+        wij == 1.0 && continue
+        for k in 1:nangle
+            action[k, i, j] *= wij
+            derivative[k, i, j] *= wij
+        end
+    end
+    return nothing
 end
 
 function prepare_interaction(U::PairPotentialInteraction, dim::Int, τ::Float64, λ::Float64)
@@ -401,6 +479,9 @@ function prepare_interaction(U::PairPotentialInteraction, dim::Int, τ::Float64,
     action, derivative = squared_pair_action(U, dim, 2λ * τ, λ)
     a = core_radius(U.potential)
     Δr = (U.rmax - a) / (U.ngrid - 1)
+    if U.cutoff == CutoffMode.ShiftedForce
+        taper_pair_action!(action, derivative, a, Δr, U.rmax)
+    end
     return PairPotentialPropagator(dim, τ, λ, a, Δr, U.rmax, action, derivative)
 end
 
@@ -497,13 +578,20 @@ function start_factors(U::PairPotentialInteraction, st::SquaringStage, line::Boo
             (isnan(V) || V == -Inf) && throw(
                 ArgumentError("in one dimension without a core the pair potential is read at contact, where it must be finite or Inf, got V(0) = $V; a hard core is declared by core_radius"),
             )
+            if U.cutoff == CutoffMode.ShiftedForce && isfinite(V)
+                V = V - U.v_rmax + U.rmax * U.dv_rmax
+            end
         else
             r = i == cut ? U.rmax : a + i * st.h
             V = pair_potential(U.potential, r)
             isfinite(V) || throw(
                 ArgumentError("the pair potential must be finite above its core radius, got V($r) = $V; a hard core is declared by core_radius"),
             )
-            i == cut && (V /= 2)
+            if U.cutoff == CutoffMode.ShiftedForce
+                V = i == cut ? 0.0 : V - U.v_rmax - (r - U.rmax) * U.dv_rmax
+            else
+                i == cut && (V /= 2)
+            end
         end
         B[p] = exp(-τ0 * V / 2)
         dB[p] = B[p] == 0 ? 0.0 : -τ0 * V / 2 * B[p]
@@ -876,6 +964,110 @@ function pair_action(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
     v = interpolate_link(U.action, U, r, r′, rr, rr′, dd)
     g.a > 0 || return v
     return v + wall_log_weight((r - g.a) * (r′ - g.a) / g.σ)
+end
+
+# The four-point stencil of cubic Lagrange interpolation and its derivative with respect to x.
+@inline function cubic_stencil_and_derivative(x::Float64, n::Int)
+    x = clamp(x, 0.0, Float64(n - 1))
+    s = clamp(floor(Int, x) - 1, 0, n - 4)
+    y = x - s
+    w = (-(y - 1) * (y - 2) * (y - 3) / 6, y * (y - 2) * (y - 3) / 2, -y * (y - 1) * (y - 3) / 2, y * (y - 1) * (y - 2) / 6)
+    dw = (-(3y^2 - 12y + 11) / 6, (3y^2 - 10y + 6) / 2, -(3y^2 - 8y + 3) / 2, (3y^2 - 6y + 2) / 6)
+    return s + 1, w, dw
+end
+
+# Fused evaluation of ∂u/∂τ, ∂u/∂r, ∂u/∂r′, ∂u/∂η (and r, r′, η) from the exact analytical
+# derivative of the cubic Lagrange interpolant and the hard-core wall factor.
+@inline function pair_action_radial_derivatives(U::PairPotentialPropagator, rr, rr′, dd)
+    g = U.grid
+    r, r′ = sqrt(rr), sqrt(rr′)
+    n = size(U.action, 2)
+    invΔr = inv(g.Δr)
+    i, wi, dwi = cubic_stencil_and_derivative((r - g.a) * invΔr, n)
+    j, wj, dwj = cubic_stencil_and_derivative((r′ - g.a) * invΔr, n)
+    if U.dim == 1
+        k = rr + rr′ >= dd ? 1 : 2
+        wk = (1.0, 0.0, 0.0, 0.0)
+        dwk = (0.0, 0.0, 0.0, 0.0)
+        nk = 1
+        η = 0.0
+        nη = 1
+    else
+        η2 = r * r′ > 0.0 ? clamp((dd - (r - r′)^2) / (4 * r * r′), 0.0, 1.0) : 0.0
+        η = sqrt(η2)
+        nη = size(U.action, 1)
+        k, wk, dwk = cubic_stencil_and_derivative(η * (nη - 1), nη)
+        nk = 4
+    end
+    checkbounds(U.action, k, i, j)
+    checkbounds(U.action, k + nk - 1, i + 3, j + 3)
+    checkbounds(U.derivative, k, i, j)
+    checkbounds(U.derivative, k + nk - 1, i + 3, j + 3)
+    du_dτ, dudr, dudr′, dudη = 0.0, 0.0, 0.0, 0.0
+    # bounds: the two corners checked above span the stencil on both U.action and U.derivative
+    @inbounds for b in 1:4, c in 1:4
+        wbc = wi[c] * wj[b]
+        dwic_wjb = dwi[c] * wj[b]
+        wic_dwjb = wi[c] * dwj[b]
+        for e in 1:nk
+            val = U.action[k + e - 1, i + c - 1, j + b - 1]
+            dval = U.derivative[k + e - 1, i + c - 1, j + b - 1]
+            wke = wk[e]
+            du_dτ += wbc * wke * dval
+            dudr += dwic_wjb * wke * val
+            dudr′ += wic_dwjb * wke * val
+            dudη += wbc * dwk[e] * val
+        end
+    end
+    dudr *= invΔr
+    dudr′ *= invΔr
+    dudη *= (nη - 1)
+    if g.a > 0.0
+        x = (r - g.a) * (r′ - g.a) / g.σ
+        du_dτ += 2 * g.λ / g.σ * wall_log_derivative(x)
+        if x > 0.0
+            # d/dx ln(1 - e^{-x}) = e^{-x} / (1 - e^{-x}); overflow-free for all x > 0
+            dwdx = exp(-x) / (-expm1(-x))
+            dudr += dwdx * (r′ - g.a) / g.σ
+            dudr′ += dwdx * (r - g.a) / g.σ
+        end
+    end
+    return du_dτ, dudr, dudr′, dudη, r, r′, η
+end
+
+@inline function pair_action_derivative_and_gradients(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
+    g = U.grid
+    inside_core(g, rr, rr′) && return 0.0, 0.0, 0.0, 0.0
+    U.dim == 1 && g.a > 0.0 && rr + rr′ < dd && return 0.0, 0.0, 0.0, 0.0
+    beyond_table(g, rr, rr′) && return 0.0, 0.0, 0.0, 0.0
+    du_dτ, dudr, dudr′, dudη, r, r′, η = pair_action_radial_derivatives(U, rr, rr′, dd)
+    if U.dim == 1 || η <= 1.0e-6 || r <= 0.0 || r′ <= 0.0
+        C = 0.0
+        A = r > 0.0 ? dudr / r : 0.0
+        B = r′ > 0.0 ? dudr′ / r′ : 0.0
+    else
+        cosθ = 1.0 - 2.0 * η * η
+        inv_4η = 0.25 / η
+        C = -dudη * inv_4η / (r * r′)
+        A = (dudr + dudη * cosθ * inv_4η / r) / r
+        B = (dudr′ + dudη * cosθ * inv_4η / r′) / r′
+    end
+    return du_dτ, A, B, C
+end
+
+function pair_action_gradients(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
+    _, A, B, C = pair_action_derivative_and_gradients(U, rr, rr′, dd, τ, λ)
+    return A, B, C
+end
+
+function pair_action_virial(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
+    g = U.grid
+    inside_core(g, rr, rr′) && return 0.0
+    U.dim == 1 && g.a > 0.0 && rr + rr′ < dd && return 0.0
+    beyond_table(g, rr, rr′) && return 0.0
+    du_dτ, dudr, dudr′, _, r, r′, _ = pair_action_radial_derivatives(U, rr, rr′, dd)
+    # η = sin(θ/2) is invariant under uniform scaling (r, r′) → (αr, αr′), so r·∇ᵣu + r′·∇ᵣ′u = r ∂ᵣu + r′ ∂ᵣ′u.
+    return -du_dτ - (r * dudr + r′ * dudr′) / (2 * τ)
 end
 
 function pair_action_derivative(U::PairPotentialPropagator, rr, rr′, dd, τ, λ)
