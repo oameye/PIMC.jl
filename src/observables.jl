@@ -46,8 +46,8 @@ across the box. Under the [`TakahashiImada`](@ref) action V is replaced by
 particle replaces |∇V|² (summed over the particles of a slice). `estimate(e)` returns the mean and its
 autocorrelation-corrected error.
 """
-struct ThermodynamicEnergy
-    acc::BinningAccumulator
+struct ThermodynamicEnergy{A <: BinningAccumulator}
+    acc::A
 end
 ThermodynamicEnergy(::System) = ThermodynamicEnergy(BinningAccumulator())
 
@@ -78,8 +78,8 @@ replaced by V + x·∇V/2, and every slice adds, in its place,
 forces F_p, which needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interaction
 ([`has_hessian`](@ref PIMC.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
 """
-struct VirialEnergy
-    acc::BinningAccumulator
+struct VirialEnergy{A <: BinningAccumulator}
+    acc::A
 end
 
 function VirialEnergy(s::System)
@@ -115,12 +115,12 @@ bead term adds `(τ²λ/4)|∇V|² + (τ²λ/12) δR·H_V∇V` (requiring [`has_
 and with coupled pair forces every slice adds the total-force scaling derivative using
 `δR` and both [`pair_gradient`](@ref PIMC.pair_gradient) and [`pair_hessian`](@ref PIMC.pair_hessian).
 """
-struct CentroidVirialEnergy
-    acc::BinningAccumulator
-    visited::Vector{Bool}
-    delta::Array{Float64, 3}
-    pos::Vector{Float64}
-    mean_u::Vector{Float64}
+struct CentroidVirialEnergy{A <: BinningAccumulator, B <: AbstractArray{Bool}, F3 <: AbstractArray{Float64}, F1 <: AbstractArray{Float64}}
+    acc::A
+    visited::B
+    delta::F3
+    pos::F1
+    mean_u::F1
 end
 
 function CentroidVirialEnergy(s::System)
@@ -189,7 +189,7 @@ Base.@propagate_inbounds energy_potential(::Primitive, s::System, j::Int, p::Int
 function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
     coupled_forces(s) && return s.pot[j, p]
     v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-    return v + s.τ^2 * s.λ / 4 * sum(abs2, s.work.gradient)
+    return v + s.τ^2 * s.λ / 4 * sum_abs2(s.work.gradient)
 end
 
 # The bead term of the virial estimator (docs/derivations.md §9 and §17): V + x·∇V/2 for the
@@ -326,8 +326,8 @@ share is evaluated once; the pair of beads that the link from slice M ends on be
 next particles of the permutation and is evaluated with it.
 """
 @inline function add_worldline_derivatives_dim(
-        U::AbstractInteraction, sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64},
-        rr_buf::Vector{Float64}, r::Array{Float64, 3}, p::Int, q::Int,
+        U::AbstractInteraction, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
+        rr_buf::AbstractVector{Float64}, r::AbstractArray{Float64, 3}, p::Int, q::Int,
         L::Float64, τ::Float64, λ::Float64, M::Int, total::Float64, ::Val{D},
     ) where {D}
     @inbounds for j in 1:(M - 1) # bounds: callers fill buffers over 1:M and p, q ∈ 1:N
@@ -338,8 +338,8 @@ next particles of the permutation and is evaluated with it.
 end
 
 function add_worldline_derivatives(
-        U::AbstractInteraction, sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64},
-        rr_buf::Vector{Float64}, r::Array{Float64, 3}, p::Int, q::Int,
+        U::AbstractInteraction, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
+        rr_buf::AbstractVector{Float64}, r::AbstractArray{Float64, 3}, p::Int, q::Int,
         L::Float64, τ::Float64, λ::Float64, M::Int, dim::Int, total::Float64,
     )
     dim == 3 && return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(3))
@@ -492,7 +492,7 @@ end
 
 # The bead term of the centroid virial estimator (docs/derivations.md §9.1):
 # V + δR·∇V/2 for Primitive, and V + (τ²λ/4)|g|² + δR·g/2 + (τ²λ/12) δR·Hg for Takahashi-Imada.
-function centroid_virial_potential(::Primitive, s::System, delta::Array{Float64, 3}, j::Int, p::Int)
+function centroid_virial_potential(::Primitive, s::System, delta::AbstractArray{Float64, 3}, j::Int, p::Int)
     g = s.work.gradient
     v = potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
     dg = 0.0
@@ -502,7 +502,7 @@ function centroid_virial_potential(::Primitive, s::System, delta::Array{Float64,
     return v + dg / 2
 end
 
-function centroid_virial_potential(::TakahashiImada, s::System, delta::Array{Float64, 3}, j::Int, p::Int)
+function centroid_virial_potential(::TakahashiImada, s::System, delta::AbstractArray{Float64, 3}, j::Int, p::Int)
     g = s.work.gradient
     x = view(s.r, :, j, p)
     v = potential_and_gradient!(g, s.potential, x)
@@ -531,7 +531,7 @@ end
 
 # The force term of the centroid virial estimator under Takahashi-Imada with a pair potential:
 # (τ²λ/12) Σ_j [3 Σ_p |F_p|² + Q_j], with Q_j the scaling derivative along δR.
-function centroid_force_virial(s::System, delta::Array{Float64, 3})
+function centroid_force_virial(s::System, delta::AbstractArray{Float64, 3})
     coupled_forces(s) || return 0.0
     total = 0.0
     for j in 1:s.M
@@ -541,7 +541,7 @@ function centroid_force_virial(s::System, delta::Array{Float64, 3})
 end
 
 # Q of slice j that `load_forces!` has loaded, using centroid displacements `delta[:, j, :]`.
-function centroid_slice_force_scaling(s::System, delta::Array{Float64, 3}, j::Int)
+function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3}, j::Int)
     x, F, present, H = s.work.trial, s.work.forces, s.work.present, s.work.hessian
     n, L, dim = nparticles(s), s.L, s.dim
     Q = 0.0
@@ -695,12 +695,12 @@ no more than 10⁴ points: 100 per axis in one and two dimensions, 21 in three (
 points, 512 MB: `nbins = 64` in three dimensions takes 134 MB, and a larger grid throws an
 `ArgumentError`.
 """
-struct Density
+struct Density{H <: HistogramAccumulator}
     nbins::Int
     dim::Int
     L::Float64
     M::Int
-    acc::HistogramAccumulator   # nbins^dim points over one shared denominator, the samples
+    acc::H   # nbins^dim points over one shared denominator, the samples
 end
 
 """Default bins per axis of `Density`: at most 100, and at most 10⁴ points in `dim` dimensions."""
@@ -854,9 +854,9 @@ error. In the [`GrandCanonical`](@ref) ensemble both are averages per pair over 
 ⟨Σ_pairs |rₚ - r_q|²⟩/⟨N(N - 1)/2⟩ for the estimate, so a configuration counts with its
 number of pairs. The system must be able to hold two particles.
 """
-struct PairDistance{A}
+struct PairDistance{H <: HistogramAccumulator, A}
     rmax::Float64
-    profile::HistogramAccumulator   # nbins points over one shared denominator, the pairs counted
+    profile::H   # nbins points over one shared denominator, the pairs counted
     acc::A
 end
 
@@ -930,10 +930,10 @@ in exchange cycles (length ≥ 2) with its error; `distribution(c)` returns the 
 the mean particle number, ⟨particles in cycles of length k⟩/⟨N⟩, so a configuration counts
 with its number of particles.
 """
-struct PermutationCycles{A}
-    profile::HistogramAccumulator   # N (capacity) points over one shared denominator, N per sample
+struct PermutationCycles{H <: HistogramAccumulator, A, B <: AbstractArray{Bool}}
+    profile::H   # N (capacity) points over one shared denominator, N per sample
     acc::A
-    visited::Vector{Bool}
+    visited::B
 end
 
 function PermutationCycles(s::System)
@@ -991,7 +991,7 @@ For a closed configuration each sum is L times an integer, the winding of the pa
 takes the nearest image of every link: the links of a permutation cycle return to their
 first bead.
 """
-function winding_sum!(total::Vector{Float64}, s::System)
+function winding_sum!(total::AbstractVector{Float64}, s::System)
     checkbounds(total, 1:s.dim)
     fill!(total, 0.0)
     reach = 0.0
@@ -1050,7 +1050,7 @@ returns. It is the squared nearest-image winding when no link has weight in anot
 The conditional mean winding along each coordinate, and the moments of each link where they
 are computed, go to `sink`: `GlobalWinding()` keeps nothing.
 """
-function mean_square_winding(sink, total::Vector{Float64}, s::System, reach::Float64)
+function mean_square_winding(sink, total::AbstractVector{Float64}, s::System, reach::Float64)
     checkbounds(total, 1:s.dim)
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     squared = 0.0
@@ -1089,13 +1089,13 @@ has weight and the sample is the integer winding of the stored path. `wmax` boun
 windings that `distribution` reports and nothing else: `estimate` does not depend on it,
 and the distribution within -wmax..wmax is exact for every wmax.
 """
-struct WindingNumber
+struct WindingNumber{H <: HistogramAccumulator, V <: AbstractArray{Float64}, A <: BinningAccumulator}
     wmax::Int
-    profile::HistogramAccumulator  # 2 wmax + 1 points, windings -wmax..wmax over all coordinates; one shared denominator
-    total::Vector{Float64}    # dim: link displacement sums of the current sample
-    work::Vector{Float64}     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
-    scratch::Vector{Float64}  # as work
-    acc::BinningAccumulator
+    profile::H  # 2 wmax + 1 points, windings -wmax..wmax over all coordinates; one shared denominator
+    total::V    # dim: link displacement sums of the current sample
+    work::V     # 2 N M reach + 1: distribution of W - W⁰ along one coordinate
+    scratch::V  # as work
+    acc::A
 end
 
 """
@@ -1237,8 +1237,8 @@ negative, and only that weighted average is the response to moving walls. Under 
 reads. A one-particle cosine-lattice reference shows fourth-order convergence of the global
 fraction but only second-order convergence of the local profile.
 """
-struct WindingSuperfluidFraction{P, A}
-    total::Vector{Float64}        # dim: link displacement sums of the current sample
+struct WindingSuperfluidFraction{P, V <: AbstractArray{Float64}, A}
+    total::V        # dim: link displacement sums of the current sample
     profile::P                    # `GlobalWinding`, or the `LocalWinding` histograms
     acc::A                        # of the samples (L²E[W² | X], 2dλβN), see `push_ratio!`
 end
@@ -1255,14 +1255,14 @@ histograms of the local superfluid weight and of the bead density on the grid of
 and the moments and bins of every link of the current sample, so that the image sums of a
 link are evaluated once for the global and the local estimate.
 """
-struct LocalWinding
+struct LocalWinding{H <: HistogramAccumulator, F1 <: AbstractArray{Float64}, F2 <: AbstractArray{Float64}, Z <: AbstractArray{Int}}
     nbins::Int
     L::Float64
-    profile::HistogramAccumulator # nbins^dim points: local superfluid weight over beads per slice, per bin
-    mean::Vector{Float64}         # dim: E[W | X] of the current sample
-    first::Matrix{Float64}        # dim × capacity M: ⟨X_l⟩ of each link of the current sample
-    spread::Vector{Float64}       # capacity M: Σ_a Var(X_la) of each link of the current sample
-    bin::Vector{Int}              # capacity M: the bin of the first bead of each link
+    profile::H # nbins^dim points: local superfluid weight over beads per slice, per bin
+    mean::F1         # dim: E[W | X] of the current sample
+    first::F2        # dim × capacity M: ⟨X_l⟩ of each link of the current sample
+    spread::F1       # capacity M: Σ_a Var(X_la) of each link of the current sample
+    bin::Z              # capacity M: the bin of the first bead of each link
 end
 
 function LocalWinding(s::System, cells::Cells)
@@ -1302,7 +1302,7 @@ end
 # the moments of every link in the profile. The local weight of link l is
 # Σ_a (L μ_a ⟨X_la⟩ + Var(X_la)) = L E[W·X_l | X], whose sum over the links is L² E[W² | X].
 # When no link has image weight it is L W⁰·Δ_l, zero for every link unless the path winds.
-function observe!(f::WindingSuperfluidFraction{LocalWinding}, s::System)
+function observe!(f::WindingSuperfluidFraction{<:LocalWinding}, s::System)
     h, N = f.profile, nparticles(s)
     links = N * s.M
     checkbounds(h.mean, 1:s.dim)
@@ -1383,7 +1383,7 @@ Multiplied by the density of `Density(s; nbins)` on the same grid and integrated
 box it gives N times `estimate(f)`, ⟨N⟩ times it in the [`GrandCanonical`](@ref) ensemble. `WindingSuperfluidFraction(s)` accumulates no profile,
 and this function has no method for it.
 """
-function distribution(f::WindingSuperfluidFraction{LocalWinding})
+function distribution(f::WindingSuperfluidFraction{<:LocalWinding})
     h = f.profile
     mean, error = estimate(h.profile)
     return (; axis = box_bin_centres(h.L, h.nbins), mean, error)
@@ -1424,10 +1424,10 @@ no bead lies beyond `rmax`; locally it can be negative, and only that average is
 response to a rotation. Its error analysis keeps 64 block histograms of the numerators and
 64 of the denominators, 1024 bytes per bin; more than 10⁶ bins throw an `ArgumentError`.
 """
-struct RotationalSuperfluidFraction
+struct RotationalSuperfluidFraction{H <: HistogramAccumulator, A <: RatioAccumulator}
     rmax::Float64
-    profile::HistogramAccumulator # nbins points: local numerator over local denominator, per bin
-    acc::RatioAccumulator
+    profile::H # nbins points: local numerator over local denominator, per bin
+    acc::A
 end
 
 function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real = s.L / 2)
@@ -1504,9 +1504,9 @@ ensemble. `estimate(n)` returns ⟨N⟩ with its error, and `distribution(n)` th
 the sampled ensemble is cut off, can be seen. In the [`Canonical`](@ref) ensemble N is fixed
 and the estimate has no error.
 """
-struct ParticleNumber
-    profile::HistogramAccumulator # capacity + 1 points, N = 0..capacity, over one shared denominator, the samples
-    acc::BinningAccumulator
+struct ParticleNumber{H <: HistogramAccumulator, A <: BinningAccumulator}
+    profile::H # capacity + 1 points, N = 0..capacity, over one shared denominator, the samples
+    acc::A
 end
 
 function ParticleNumber(s::System)
@@ -1565,9 +1565,9 @@ that is too small together with an error that is too small; ideal bosons in a 2D
 β = 12 with ⟨N⟩ = 6.6 of 8 gave errors seven times too small after 4·10⁵ steps. Independent
 replicas show it: compare their spread with the blocked error.
 """
-struct Compressibility
+struct Compressibility{A <: RatioAccumulator}
     βV::Float64               # β L^d, the factor of the variance in κ_T
-    moments::RatioAccumulator # the joint series N² and N
+    moments::A # the joint series N² and N
 end
 
 function Compressibility(s::System)
@@ -1636,8 +1636,8 @@ the estimator would divide by the constant C of another extended ensemble than t
 function check_worm(worm::OpenClose, s::System, moves::Tuple)
     worm_move(moves) === worm ||
         throw(ArgumentError("the G-sector estimator was built with another OpenClose than the one among the moves"))
-    worm_open(s) && s.worm.limit != largest_gap(worm, s) &&
-        throw(ArgumentError("the open worm has the largest gap $(s.worm.limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
+    worm_open(s) && worm_state(s).limit != largest_gap(worm, s) &&
+        throw(ArgumentError("the open worm has the largest gap $(worm_state(s).limit) and the OpenClose of the estimator $(largest_gap(worm, s)); bring the system to Sector.Z with the moves that opened it (to_sector!)"))
     return nothing
 end
 
@@ -1774,7 +1774,7 @@ struct GreensFunction{S <: AbstractMomenta} <: GSectorEstimator   # S records wh
     head_waves::Array{ComplexF64, 3} # (2nmax + 1) × d × candidates buffer: e^{2πi m x_a/L} of the head candidates, m = -nmax..nmax
     tail_waves::Array{ComplexF64, 3} # the same for the tail candidates
     terms::Vector{Float64}          # rows buffer: Σ over the row of the regrown cos(k·Δ)
-    profile::HistogramAccumulator   # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
+    profile::OwnHistogramAccumulator   # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
 end
 
 """
@@ -1986,7 +1986,7 @@ struct OneBodyDensityMatrix <: GSectorEstimator
     L::Float64
     rmax::Float64
     ends::EndCandidates             # candidates of the head and the tail and their weights
-    profile::HistogramAccumulator   # nbins points: Σ over the candidate pairs (i, j) in the bin of aᵢbⱼ/(C M shell) of the G samples with gap 1, over N of the Z samples
+    profile::OwnHistogramAccumulator   # nbins points: Σ over the candidate pairs (i, j) in the bin of aᵢbⱼ/(C M shell) of the G samples with gap 1, over N of the Z samples
 end
 
 function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax::Real = s.L / 2, regrowths::Integer = 4)
@@ -2048,8 +2048,8 @@ function regrow_ends!(c::EndCandidates, s::System)
     end
     σ = sqrt(2 * s.λ * s.τ)
     for i in 2:size(c.heads, 2), d in 1:s.dim
-        c.heads[d, i] = wrap(s.r[d, hj, hp] + σ * randn(s.rng), s.L)
-        c.tails[d, i] = wrap(s.r[d, tj, tp] + σ * randn(s.rng), s.L)
+        c.heads[d, i] = wrap(s.r[d, hj, hp] + σ * normal(s.rng), s.L)
+        c.tails[d, i] = wrap(s.r[d, tj, tp] + σ * normal(s.rng), s.L)
     end
     for i in axes(c.heads, 2)
         head, tail = view(c.heads, :, i), view(c.tails, :, i)
@@ -2195,7 +2195,7 @@ struct RegionDensityMatrix{R} <: GSectorEstimator
     regions::R                     # Cells, Vector{Shell}, or PreparedOscillator
     scale::Vector{Float64}         # K: 1/√|A_k|, the normalisation of the indicator functions
     ends::EndCandidates            # candidates of the head and tail for end regrowth
-    matrix::HistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
+    matrix::OwnHistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
 end
 
 """Default cells per axis of `RegionDensityMatrix`: the most for which K(K + 1)/2 ≤ 10⁴, K = nbins^dim."""
@@ -2518,7 +2518,7 @@ averages over the samples of both sectors, with its autocorrelation-corrected er
 """
 struct CondensateFraction <: GSectorEstimator
     worm::OpenClose
-    acc::RatioAccumulator
+    acc::OwnRatioAccumulator
 end
 
 function CondensateFraction(s::System, moves::Tuple)
@@ -2587,7 +2587,7 @@ covariance(o::Density; points) = covariance(o.acc; points)
 covariance(o::PairDistance; points) = covariance(o.profile; points)
 covariance(o::PermutationCycles; points) = covariance(o.profile; points)
 covariance(o::WindingNumber; points) = covariance(o.profile; points)
-covariance(o::WindingSuperfluidFraction{LocalWinding}; points) = covariance(o.profile.profile; points)
+covariance(o::WindingSuperfluidFraction{<:LocalWinding}; points) = covariance(o.profile.profile; points)
 covariance(o::RotationalSuperfluidFraction; points) = covariance(o.profile; points)
 covariance(o::ParticleNumber; points) = covariance(o.profile; points)
 covariance(o::GreensFunction; points) = covariance(o.profile; points)

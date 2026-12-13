@@ -15,7 +15,7 @@ module PIMC
 using EnumX: @enumx
 using LinearAlgebra: I, Symmetric, eigen, eigvals
 using QuadGK: quadgk
-using Random: AbstractRNG, RandomDevice, Xoshiro
+using Random: Random, AbstractRNG, RandomDevice, Xoshiro
 using SpecialFunctions: besselj0, bessely0
 
 export System, nparticles, nslices, positions, permutation, timestep, rng_seed, Sector, sector
@@ -32,7 +32,7 @@ export ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, Density, PairDis
 export ParticleNumber, Compressibility
 export GreensFunction, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
-export Replicas, SerialEx, ThreadedEx, MPIEx, replica_error
+export Replicas, SerialEx, ThreadedEx, MPIEx, KernelEx, replica_error
 export Tempering, swap_rates, round_trips
 export write_state, read_state!, save_state, load_state!, read_observables!, pool_state!, run_checkpointed!
 export next_allocation
@@ -45,7 +45,10 @@ public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_h
 public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
+public uniform, normal, PhiloxStream, philox4x32
+public Chains, ChainLayout, ChainFirst, ChainLast, HostLoop, chain, nchains
 
+include("random.jl")
 include("geometry.jl")
 include("accumulator.jl")
 include("potentials.jl")
@@ -62,5 +65,6 @@ include("replicas.jl")
 include("tempering.jl")
 include("state_io.jl")
 include("adaptive.jl")
+include("chains.jl")
 
 end # module

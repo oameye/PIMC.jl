@@ -44,7 +44,7 @@ Specialised on `dim ∈ 1:3` so the inner coordinate loop is unrolled and LLVM a
 across `q` without reassociating any sum.
 """
 function slice_squared_distances!(
-        out::Vector{Float64}, a::AbstractVector{Float64}, r::Array{Float64, 3},
+        out::AbstractVector{Float64}, a::AbstractVector{Float64}, r::AbstractArray{Float64, 3},
         j::Int, L::Float64, n::Int, dim::Int,
     )
     checkbounds(out, 1:n)
@@ -85,7 +85,7 @@ Squared minimum-image distances `out[q] = |x[:, p] - x[:, q]|²` for `q in (p + 
 Specialised on `dim ∈ 1:3` for auto-vectorisation across `q`.
 """
 function matrix_squared_distances!(
-        out::Vector{Float64}, x::AbstractMatrix{Float64}, p::Int, L::Float64, n::Int, dim::Int,
+        out::AbstractVector{Float64}, x::AbstractMatrix{Float64}, p::Int, L::Float64, n::Int, dim::Int,
     )
     checkbounds(out, 1:n)
     checkbounds(x, 1:dim, 1:n)
@@ -124,8 +124,8 @@ Squared minimum-image distances `out[j] = |a[:, j, ca] - b[:, j, cb]|²` for `j 
 Specialised on `dim ∈ 1:3` for auto-vectorisation across `j`.
 """
 function worldline_squared_distances!(
-        out::Vector{Float64}, a::Array{Float64, 3}, ca::Int,
-        b::Array{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
+        out::AbstractVector{Float64}, a::AbstractArray{Float64, 3}, ca::Int,
+        b::AbstractArray{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
     )
     checkbounds(out, 1:M)
     checkbounds(a, 1:dim, 1:M, ca)
@@ -163,8 +163,8 @@ Minimum-image separation components `(sx[j], sy[j], sz[j])` and squared norm `rr
 LLVM prove no aliasing and auto-vectorise across `j`.
 """
 function worldline_separations!(
-        sx::Vector{Float64}, sy::Vector{Float64}, sz::Vector{Float64}, rr::Vector{Float64},
-        a::Array{Float64, 3}, ca::Int, b::Array{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
+        sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64}, rr::AbstractVector{Float64},
+        a::AbstractArray{Float64, 3}, ca::Int, b::AbstractArray{Float64, 3}, cb::Int, L::Float64, M::Int, dim::Int,
     )
     checkbounds(rr, 1:M)
     checkbounds(sx, 1:M)
@@ -207,8 +207,8 @@ over `q in 1:n` (`dim ∈ 1:3`, non-exact propagator, `j < M`). Specialised on `
 auto-vectorises across `q`.
 """
 function slice_pair_link_geometry!(
-        rr::Vector{Float64}, rr′::Vector{Float64}, dd::Vector{Float64},
-        a::AbstractVector{Float64}, a′::AbstractVector{Float64}, r::Array{Float64, 3},
+        rr::AbstractVector{Float64}, rr′::AbstractVector{Float64}, dd::AbstractVector{Float64},
+        a::AbstractVector{Float64}, a′::AbstractVector{Float64}, r::AbstractArray{Float64, 3},
         j::Int, L::Float64, n::Int, dim::Int,
     )
     checkbounds(rr, 1:n)
@@ -434,7 +434,7 @@ written outside `(lo - n, hi + n)`. No weight is dropped when `reach` is the `im
 of the box.
 """
 function spread_over_images!(
-        to::Vector{Float64}, from::Vector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
+        to::AbstractVector{Float64}, from::AbstractVector{Float64}, lo::Int, hi::Int, Δ::Float64, L::Float64, c::Float64, reach::Int,
     )
     checkbounds(from, lo:hi)
     checkbounds(to, (lo - reach):(hi + reach))
@@ -506,7 +506,7 @@ function free_walk!(rng::AbstractRNG, walk::AbstractMatrix{Float64}, L::Float64,
     Base.require_one_based_indexing(walk)
     σ = sqrt(2λ * τ)
     for i in 2:size(walk, 2), d in axes(walk, 1)
-        walk[d, i] = walk[d, i - 1] + σ * randn(rng)
+        walk[d, i] = walk[d, i - 1] + σ * normal(rng)
     end
     for i in 2:size(walk, 2), d in axes(walk, 1)
         walk[d, i] = wrap(walk[d, i], L)
@@ -522,7 +522,7 @@ could never be drawn either, and 0 is returned without consuming a random number
 function draw_image(rng::AbstractRNG, Δ::Float64, L::Float64, c::Float64)
     others = image_weight(Δ, L, c)
     others == 0.0 && return 0
-    u = rand(rng) * (1 + others)
+    u = uniform(rng) * (1 + others)
     u <= 1 && return 0
     acc = 1.0
     images = first_images(Δ, L, c)
@@ -564,11 +564,22 @@ function levy_bridge!(rng::AbstractRNG, bridge::AbstractMatrix{Float64}, L::Floa
         α = (K - 1) / K
         σ = sqrt(2λ * τ * α)
         for d in 1:dim
-            bridge[d, i] = α * bridge[d, i - 1] + (1 - α) * bridge[d, npoints] + σ * randn(rng)
+            bridge[d, i] = α * bridge[d, i - 1] + (1 - α) * bridge[d, npoints] + σ * normal(rng)
         end
     end
     @inbounds for i in 1:npoints, d in 1:dim # bounds: see above
         bridge[d, i] = wrap(bridge[d, i], L)
     end
     return bridge
+end
+
+# Iterative sum of squares for small coordinate/gradient vectors; avoids Base.mapreduce_impl's
+# recursive pairwise path, which SPIR-V / OpenCL backends forbid in kernels.
+@inline function sum_abs2(x::AbstractVector{Float64})
+    s = 0.0
+    @inbounds for i in eachindex(x)
+        # bounds: `i` comes from `eachindex(x)`
+        s += abs2(x[i])
+    end
+    return s
 end

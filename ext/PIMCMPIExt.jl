@@ -40,10 +40,7 @@ end
 # Binary packing and gathering of observable accumulators
 
 function pack_accumulators!(io::IOBuffer, acc::BinningAccumulator)
-    write(
-        io, acc.deviations, acc.squares, acc.counts, acc.pending,
-        acc.total, acc.shift, acc.parts, acc.part_deviations, acc.part_squares,
-    )
+    write(io, acc.deviations, acc.squares, acc.counts, acc.pending, acc.sums)
     return nothing
 end
 
@@ -52,11 +49,7 @@ function unpack_accumulators!(io::IOBuffer, acc::BinningAccumulator)
     read!(io, acc.squares)
     read!(io, acc.counts)
     read!(io, acc.pending)
-    acc.total = read(io, Float64)
-    acc.shift = read(io, Float64)
-    acc.parts = read(io, Int)
-    acc.part_deviations = read(io, Float64)
-    acc.part_squares = read(io, Float64)
+    read!(io, acc.sums)
     return nothing
 end
 
@@ -75,17 +68,14 @@ function unpack_accumulators!(io::IOBuffer, acc::RatioAccumulator)
 end
 
 function pack_accumulators!(io::IOBuffer, acc::HistogramAccumulator)
-    write(io, acc.numerators, acc.denominators, acc.block_length, acc.complete, acc.filling, acc.samples)
+    write(io, acc.numerators, acc.denominators, acc.state)
     return nothing
 end
 
 function unpack_accumulators!(io::IOBuffer, acc::HistogramAccumulator)
     read!(io, acc.numerators)
     read!(io, acc.denominators)
-    acc.block_length = read(io, Int)
-    acc.complete = read(io, Int)
-    acc.filling = read(io, Int)
-    acc.samples = read(io, Int)
+    read!(io, acc.state)
     return nothing
 end
 
@@ -161,11 +151,12 @@ function pack_config_meta!(buf::Vector{Int}, s::PIMC.System, dir::Int8)
     @inbounds for i in 1:cap # bounds: buf has length cap + 6
         buf[i] = s.next[i]
     end
-    buf[cap + 1] = s.count[]
-    buf[cap + 2] = s.worm.head
-    buf[cap + 3] = s.worm.slice
-    buf[cap + 4] = s.worm.gap
-    buf[cap + 5] = s.worm.limit
+    buf[cap + 1] = PIMC.nparticles(s)
+    (; head, slice, gap, limit) = PIMC.worm_state(s)
+    buf[cap + 2] = head
+    buf[cap + 3] = slice
+    buf[cap + 4] = gap
+    buf[cap + 5] = limit
     buf[cap + 6] = Int(dir)
     return nothing
 end
@@ -175,11 +166,15 @@ function unpack_config_meta!(s::PIMC.System, buf::Vector{Int})
     @inbounds for i in 1:cap # bounds: buf has length cap + 6
         s.next[i] = buf[i]
     end
-    s.count[] = buf[cap + 1]
-    s.worm.head = buf[cap + 2]
-    s.worm.slice = buf[cap + 3]
-    s.worm.gap = buf[cap + 4]
-    s.worm.limit = buf[cap + 5]
+    n = buf[cap + 1]
+    PIMC.set_state_count!(s.state, n)
+    for p in 1:n
+        s.prev[s.next[p]] = p
+    end
+    for p in (n + 1):cap
+        s.prev[p] = p
+    end
+    PIMC.set_worm!(s, buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5])
     return Int8(buf[cap + 6])
 end
 
@@ -213,17 +208,24 @@ function mpi_swap_round!(
         if PIMC.metropolis(pair_rng, Δ)
             copyto!(s_self.r, s_partner.r)
             copyto!(s_self.next, s_partner.next)
-            s_self.count[] = s_partner.count[]
-            for p in 1:PIMC.nparticles(s_self)
-                s_self.prev[s_self.next[p]] = p
-            end
+            copyto!(s_self.prev, s_partner.prev)
+            PIMC.set_state_count!(s_self.state, PIMC.nparticles(s_partner))
             if PIMC.has_worm(m_self)
                 mbar = PIMC.largest_gap(PIMC.worm_move(m_self), s_self)
-                gb = s_partner.worm.gap
-                s_self.worm.head, s_self.worm.slice, s_self.worm.gap, s_self.worm.limit =
-                    gb == 0 ? (0, 0, 0, 0) : (s_partner.worm.head, s_partner.worm.slice, gb, mbar)
+                hb, sb, gb = PIMC.worm_state(s_partner)
+                if gb == 0
+                    PIMC.set_worm!(s_self, 0, 0, 0, 0)
+                else
+                    PIMC.set_worm!(s_self, hb, sb, gb, mbar)
+                end
             end
-            PIMC.recompute_caches!(s_self)
+            PIMC.refresh_potential!(s_self)
+            PIMC.refresh_bounds_and_cells!(s_self)
+            PIMC.refresh_pairs!(s_self)
+            if PIMC.coupled_forces(s_self)
+                PIMC.invalidate_forces!(s_self)
+                fill!(s_self.force_cache.forces, 0.0)
+            end
             dir_ref[] = partner_dir
             idx == pair_idx && (local_accepts_ref[] += 1)
         end
