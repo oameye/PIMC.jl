@@ -280,7 +280,7 @@ end
 function scaled_pair_N2_M10(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), ScaledInteraction(HarmonicInteraction(2.0), 0.5); N = 2, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
-    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PairCorrelation(s; nbins = 16, rmax = 4.0), PermutationCycles(s))
 end
 
 # Every interaction the package exports, in each dimension where its pair action takes its own

@@ -87,10 +87,12 @@ function mark_within!(s::System, centre::AbstractVector{Float64}, R::Float64)
         end
     end
     jc = centre_slice(s)
+    rr_buf = s.work.pair_rr
+    slice_squared_distances!(rr_buf, centre, s.r, jc, s.L, N, s.dim)
     n = 0
-    # bounds: q ∈ 1:N, jc = (M + 1) ÷ 2 ∈ 1:M and n ≤ q, System shape invariant
+    # bounds: q ∈ 1:N, rr_buf filled over 1:N, and n ≤ q, System shape invariant
     @inbounds for q in 1:N
-        gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
+        gap = sqrt(rr_buf[q]) - R - s.radius[q]
         beyond_range(s, gap) && continue
         n += 1
         s.work.near[n] = q
@@ -205,20 +207,52 @@ end
     return nothing
 end
 
-@inline function visit_cell!(s::System, idx::Int, centre::AbstractVector{Float64}, R::Float64, jc::Int, n::Int)
+@inline function visit_cell!(
+        s::System, idx::Int, centre::AbstractVector{Float64}, R::Float64, jc::Int, invL::Float64, n::Int, ::Val{D},
+    ) where {D}
     cl = s.cells
     near = s.work.near
+    L = s.L
     # bounds: idx ∈ 1:ncells^dim (from wrap_cell), every particle q in the cell list lies in
-    # 1:N ⊆ 1:capacity, and each present particle appears in at most one cell so n ≤ N
+    # 1:N ⊆ 1:capacity, centre has D entries, and each present particle appears in at most one cell so n ≤ N
     @inbounds begin
         q = cl.head[idx]
-        while q != 0
-            gap = torus_distance(s, centre, view(s.r, :, jc, q)) - R - s.radius[q]
-            if !beyond_range(s, gap)
-                n += 1
-                near[n] = q
+        if D == 3
+            cx, cy, cz = centre[1], centre[2], centre[3]
+            while q != 0
+                dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                dy = min_image_inv(cy - s.r[2, jc, q], L, invL)
+                dz = min_image_inv(cz - s.r[3, jc, q], L, invL)
+                gap = sqrt((dx * dx + dy * dy) + dz * dz) - R - s.radius[q]
+                if !beyond_range(s, gap)
+                    n += 1
+                    near[n] = q
+                end
+                q = cl.next[q]
             end
-            q = cl.next[q]
+        elseif D == 2
+            cx, cy = centre[1], centre[2]
+            while q != 0
+                dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                dy = min_image_inv(cy - s.r[2, jc, q], L, invL)
+                gap = sqrt(dx * dx + dy * dy) - R - s.radius[q]
+                if !beyond_range(s, gap)
+                    n += 1
+                    near[n] = q
+                end
+                q = cl.next[q]
+            end
+        else
+            cx = centre[1]
+            while q != 0
+                dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                gap = abs(dx) - R - s.radius[q]
+                if !beyond_range(s, gap)
+                    n += 1
+                    near[n] = q
+                end
+                q = cl.next[q]
+            end
         end
     end
     return n
@@ -226,7 +260,7 @@ end
 
 function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float64, k::Int)
     cl = s.cells
-    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
+    nc, inv_c, halfL, invL = cl.ncells, cl.inv_cell, s.L / 2, inv(s.L)
     jc = centre_slice(s)
     n = 0
     checkbounds(centre, 1:s.dim)
@@ -236,7 +270,7 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
         cx0 = cell_coord(centre[1], halfL, inv_c, nc)
         for dx in -k:k
             wx = wrap_cell(cx0 + dx, nc)
-            n = visit_cell!(s, wx + 1, centre, R, jc, n)
+            n = visit_cell!(s, wx + 1, centre, R, jc, invL, n, Val(1))
         end
     elseif s.dim == 2
         cx0 = cell_coord(centre[1], halfL, inv_c, nc)
@@ -246,7 +280,7 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
             base = nc * wy + 1
             for dx in -k:k
                 wx = wrap_cell(cx0 + dx, nc)
-                n = visit_cell!(s, wx + base, centre, R, jc, n)
+                n = visit_cell!(s, wx + base, centre, R, jc, invL, n, Val(2))
             end
         end
     else
@@ -260,7 +294,7 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
                 base = nc * (wy + nc * wz) + 1
                 for dx in -k:k
                     wx = wrap_cell(cx0 + dx, nc)
-                    n = visit_cell!(s, wx + base, centre, R, jc, n)
+                    n = visit_cell!(s, wx + base, centre, R, jc, invL, n, Val(3))
                 end
             end
         end
@@ -268,6 +302,109 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
     n > 1 && insertion_sort!(s.work.near, n)
     s.work.nnear[] = n
     return nothing
+end
+
+@inline function visit_pair_cell!(
+        s::System, idx::Int, p::Int, centre::AbstractVector{Float64}, R_pad::Float64, jc::Int, invL::Float64, n::Int, ::Val{D},
+    ) where {D}
+    cl = s.cells
+    near = s.work.near
+    L = s.L
+    # bounds: idx ∈ 1:ncells^dim (from wrap_cell), every particle q in the cell list lies in
+    # 1:N ⊆ 1:capacity, centre has D entries, and each present particle appears in at most one cell so n ≤ N
+    @inbounds begin
+        q = cl.head[idx]
+        if D == 3
+            cx, cy, cz = centre[1], centre[2], centre[3]
+            while q != 0
+                if q > p
+                    dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                    dy = min_image_inv(cy - s.r[2, jc, q], L, invL)
+                    dz = min_image_inv(cz - s.r[3, jc, q], L, invL)
+                    if sqrt((dx * dx + dy * dy) + dz * dz) <= R_pad + s.radius[q]
+                        n += 1
+                        near[n] = q
+                    end
+                end
+                q = cl.next[q]
+            end
+        elseif D == 2
+            cx, cy = centre[1], centre[2]
+            while q != 0
+                if q > p
+                    dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                    dy = min_image_inv(cy - s.r[2, jc, q], L, invL)
+                    if sqrt(dx * dx + dy * dy) <= R_pad + s.radius[q]
+                        n += 1
+                        near[n] = q
+                    end
+                end
+                q = cl.next[q]
+            end
+        else
+            cx = centre[1]
+            while q != 0
+                if q > p
+                    dx = min_image_inv(cx - s.r[1, jc, q], L, invL)
+                    if abs(dx) <= R_pad + s.radius[q]
+                        n += 1
+                        near[n] = q
+                    end
+                end
+                q = cl.next[q]
+            end
+        end
+    end
+    return n
+end
+
+"""
+Collect into `s.work.near[1:n]` every particle `q > p` whose worldline can have a bead within
+torus distance `rmax` of a bead of particle `p` on any slice, returning `n`.
+"""
+function collect_pairs_within_cells!(s::System, p::Int, rmax::Float64, k::Int)
+    cl = s.cells
+    nc, inv_c, halfL, invL = cl.ncells, cl.inv_cell, s.L / 2, inv(s.L)
+    jc = centre_slice(s)
+    centre = view(s.r, :, jc, p)
+    R_pad = rmax * (1 + 1.0e-9) + @inbounds(s.radius[p]) # bounds: p ∈ 1:N
+    n = 0
+    # bounds: centre has s.dim entries (System shape invariant), s.dim ∈ 1:3 when cells_active(s),
+    # and wrap_cell keeps every cell coordinate in 0:(nc - 1) since 2k + 1 < nc
+    @inbounds if s.dim == 1
+        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
+        for dx in -k:k
+            wx = wrap_cell(cx0 + dx, nc)
+            n = visit_pair_cell!(s, wx + 1, p, centre, R_pad, jc, invL, n, Val(1))
+        end
+    elseif s.dim == 2
+        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
+        cy0 = cell_coord(centre[2], halfL, inv_c, nc)
+        for dy in -k:k
+            wy = wrap_cell(cy0 + dy, nc)
+            base = nc * wy + 1
+            for dx in -k:k
+                wx = wrap_cell(cx0 + dx, nc)
+                n = visit_pair_cell!(s, wx + base, p, centre, R_pad, jc, invL, n, Val(2))
+            end
+        end
+    else
+        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
+        cy0 = cell_coord(centre[2], halfL, inv_c, nc)
+        cz0 = cell_coord(centre[3], halfL, inv_c, nc)
+        for dz in -k:k
+            wz = wrap_cell(cz0 + dz, nc)
+            for dy in -k:k
+                wy = wrap_cell(cy0 + dy, nc)
+                base = nc * (wy + nc * wz) + 1
+                for dx in -k:k
+                    wx = wrap_cell(cx0 + dx, nc)
+                    n = visit_pair_cell!(s, wx + base, p, centre, R_pad, jc, invL, n, Val(3))
+                end
+            end
+        end
+    end
+    return n
 end
 
 function check_cells_invariants(s::System)

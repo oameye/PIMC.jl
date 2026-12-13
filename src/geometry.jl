@@ -272,6 +272,126 @@ function slice_pair_link_geometry!(
     return nothing
 end
 
+"""
+Link geometry `(rr[k], rr′[k], dd[k])` for `a → a′` against `r[:, j, near[k]] → r[:, j+1, near[k]]`
+over `k in 1:n` (`dim ∈ 1:3`, `j < M`). Specialised on `dim` and `exact` with independent SoA
+writes so LLVM vectorises across `k` with zero floating-point reassociation.
+"""
+function indexed_slice_pair_link_geometry!(
+        rr::AbstractVector{Float64}, rr′::AbstractVector{Float64}, dd::AbstractVector{Float64},
+        near::AbstractVector{Int}, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
+        r::AbstractArray{Float64, 3}, j::Int, L::Float64, n::Int, dim::Int, exact::Bool,
+    )
+    checkbounds(rr, 1:n)
+    checkbounds(rr′, 1:n)
+    checkbounds(dd, 1:n)
+    checkbounds(near, 1:n)
+    checkbounds(a, 1:dim)
+    checkbounds(a′, 1:dim)
+    checkbounds(r, 1:dim, j:(j + 1), :)
+    invL = inv(L)
+    halfL = L / 2
+    j′ = j + 1
+    if dim == 3
+        ax, ay, az = @inbounds a[1], a[2], a[3] # bounds: checked above
+        a′x, a′y, a′z = @inbounds a′[1], a′[2], a′[3]
+        if exact
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                ry = min_image_inv(ay - r[2, j, q], L, invL)
+                rz = min_image_inv(az - r[3, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+                r′z = min_image_inv(a′z - r[3, j′, q], L, invL)
+                Δx = r′x - rx
+                Δy = r′y - ry
+                Δz = r′z - rz
+                rr[k] = (rx * rx + ry * ry) + rz * rz
+                rr′[k] = (r′x * r′x + r′y * r′y) + r′z * r′z
+                dd[k] = (Δx * Δx + Δy * Δy) + Δz * Δz
+            end
+        else
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                ry = min_image_inv(ay - r[2, j, q], L, invL)
+                rz = min_image_inv(az - r[3, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+                r′z = min_image_inv(a′z - r[3, j′, q], L, invL)
+                Δx = r′x - rx
+                Δy = r′y - ry
+                Δz = r′z - rz
+                Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+                Δy = ifelse(abs(Δy) > halfL, Δy - copysign(L, Δy), Δy)
+                Δz = ifelse(abs(Δz) > halfL, Δz - copysign(L, Δz), Δz)
+                rr[k] = (rx * rx + ry * ry) + rz * rz
+                rr′[k] = (r′x * r′x + r′y * r′y) + r′z * r′z
+                dd[k] = (Δx * Δx + Δy * Δy) + Δz * Δz
+            end
+        end
+    elseif dim == 2
+        ax, ay = @inbounds a[1], a[2] # bounds: checked above
+        a′x, a′y = @inbounds a′[1], a′[2]
+        if exact
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                ry = min_image_inv(ay - r[2, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+                Δx = r′x - rx
+                Δy = r′y - ry
+                rr[k] = rx * rx + ry * ry
+                rr′[k] = r′x * r′x + r′y * r′y
+                dd[k] = Δx * Δx + Δy * Δy
+            end
+        else
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                ry = min_image_inv(ay - r[2, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                r′y = min_image_inv(a′y - r[2, j′, q], L, invL)
+                Δx = r′x - rx
+                Δy = r′y - ry
+                Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+                Δy = ifelse(abs(Δy) > halfL, Δy - copysign(L, Δy), Δy)
+                rr[k] = rx * rx + ry * ry
+                rr′[k] = r′x * r′x + r′y * r′y
+                dd[k] = Δx * Δx + Δy * Δy
+            end
+        end
+    else
+        ax = @inbounds a[1] # bounds: checked above
+        a′x = @inbounds a′[1]
+        if exact
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                Δx = r′x - rx
+                rr[k] = rx * rx
+                rr′[k] = r′x * r′x
+                dd[k] = Δx * Δx
+            end
+        else
+            @inbounds @simd for k in 1:n # bounds: checked above; near[1:n] ⊆ 1:N
+                q = near[k]
+                rx = min_image_inv(ax - r[1, j, q], L, invL)
+                r′x = min_image_inv(a′x - r[1, j′, q], L, invL)
+                Δx = r′x - rx
+                Δx = ifelse(abs(Δx) > halfL, Δx - copysign(L, Δx), Δx)
+                rr[k] = rx * rx
+                rr′[k] = r′x * r′x
+                dd[k] = Δx * Δx
+            end
+        end
+    end
+    return nothing
+end
+
 # Images of a coordinate difference further than this many box lengths are not summed. `System`
 # requires (MAX_IMAGES L)² ≥ 4 IMAGES_VANISH λβ, so over every segment of at most β their
 # weight has vanished.
