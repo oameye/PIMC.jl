@@ -1674,17 +1674,28 @@ function force_term_scale(s::System)
     return scale
 end
 
+# Cached scalar entries may originate on a device backend (OpenCL/CUDA/ROCm) whose libm
+# transcendental functions differ by a few ULPs from host libm, while zero and non-finite
+# entries must still match bit-for-bit.
+@inline function cache_matches(cached::Float64, expected::Float64)
+    cached === expected && return true
+    (isfinite(cached) && isfinite(expected)) || return false
+    return abs(cached - expected) <= 16 * eps(max(abs(cached), abs(expected)))
+end
+
 """
     check_invariants(s::System) -> true
 
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the box [-L/2, L/2), the
-permutation is a bijection, the cached external potential of every bead equals its
-recomputed value bit for bit, the cached forces of every slice not marked stale agree with
+permutation is a bijection, the cached external potential of every bead agrees with its
+recomputed value within device-libm rounding (16 ULPs, exact for zero and non-finite values),
+the cached forces of every slice not marked stale agree with
 a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
-of unused particle slots are zero, so does the cached pair action of every pair of present links,
+of unused particle slots are zero, the cached pair action of every pair of present links is
+symmetric bit for bit and agrees with its recomputed value within 16 ULPs,
 a pair with an absent link holds zero,
-the worldline bounds used for pair pruning are exact, and a
+the worldline bounds used for pair pruning agree within 16 ULPs, and a
 worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
@@ -1705,7 +1716,7 @@ function check_invariants(s::System)
         1 <= head <= nparticles(s) && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
     for p in 1:nparticles(s), j in 1:s.M
-        s.pot[j, p] === bead_potential(s, view(s.r, :, j, p), j) ||
+        cache_matches(s.pot[j, p], bead_potential(s, view(s.r, :, j, p), j)) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if coupled_forces(s)
@@ -1730,13 +1741,13 @@ function check_invariants(s::System)
     if pair_cached(s)
         for j in 1:s.M, p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s)
             expected = link_present(s, p, j) && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
-            s.pairs[q, p, j] === s.pairs[p, q, j] === expected ||
+            (s.pairs[q, p, j] === s.pairs[p, q, j] && cache_matches(s.pairs[q, p, j], expected)) ||
                 error("cached pair action of particles $p and $q on slice $j is stale")
         end
     end
     if pruned(s)
         for p in 1:nparticles(s)
-            s.radius[p] === worldline_bound(s, p) || error("worldline bound of particle $p is stale")
+            cache_matches(s.radius[p], worldline_bound(s, p)) || error("worldline bound of particle $p is stale")
         end
         if cells_active(s)
             check_cells_invariants(s)
