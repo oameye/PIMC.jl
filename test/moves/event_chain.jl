@@ -158,3 +158,46 @@ end
         3.0; steps = 40_000, therm = 5_000,
     )
 end
+
+@testset "EventChainDisplace: GrandCanonical worm + EventChainDisplace exact stationarity" begin
+    # 2D hard-core bosons in GrandCanonical ensemble: hybrid worm + EventChainDisplace
+    # leaves Sector.G untouched and preserves π(R, P) in Sector.Z.
+    U_hc2 = PIMC.prepare_interaction(
+        PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
+        2, 0.25, 0.5,
+    )
+    ens = GrandCanonical(0.8; capacity = 12)
+    make_gc(seed) = System(NoPotential(), U_hc2; dim = 2, N = 3, M = 4, β = 1.0, L = 4.5, ensemble = ens, seed, cache_pairs = false)
+
+    s_ref = make_gc(301)
+    m_ref = (Displace(0.8; weight = 4), Reshape(2; weight = 2), OpenClose(2; weight = 2), AdvanceRecede(2; weight = 2), Swap(2; weight = 2))
+    thermalise!(s_ref, m_ref; steps = 12_000)
+    o_ref = (
+        E = ThermodynamicEnergy(s_ref),
+        N = ParticleNumber(s_ref),
+        CF = CondensateFraction(s_ref, m_ref),
+        W = WindingSuperfluidFraction(s_ref),
+    )
+    measure!(s_ref, m_ref, o_ref; steps = 80_000, every = 10)
+
+    s_ec = make_gc(402)
+    m_ec = (EventChainDisplace(2.25; weight = 4), Reshape(2; weight = 2), OpenClose(2; weight = 2), AdvanceRecede(2; weight = 2), Swap(2; weight = 2))
+    thermalise!(s_ec, m_ec; steps = 12_000)
+    o_ec = (
+        E = ThermodynamicEnergy(s_ec),
+        N = ParticleNumber(s_ec),
+        CF = CondensateFraction(s_ec, m_ec),
+        W = WindingSuperfluidFraction(s_ec),
+    )
+    measure!(s_ec, m_ec, o_ec; steps = 80_000, every = 10)
+
+    @test PIMC.check_invariants(s_ec)
+    @test attempts(m_ec[1]) > 0
+    # Rejection-free whenever N >= 1; only vacuum N == 0 attempts return false.
+    @test acceptance_rate(m_ec[1]) > 0.9
+    for k in keys(o_ref)
+        er = estimate(o_ref[k])
+        ee = estimate(o_ec[k])
+        @test abs(er.mean - ee.mean) / hypot(er.error, ee.error) < 3.5
+    end
+end

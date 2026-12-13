@@ -7,6 +7,9 @@
 
 Rejection-free lifted event-chain displacement of closed permutation cycles in a
 translation-invariant bulk fluid (`NoPotential()`, `Primitive()` action, `Sector.Z`).
+In [`GrandCanonical`](@ref) or worm-algorithm runs it acts whenever the system is in
+`Sector.Z` and is skipped in `Sector.G`, composing cleanly with [`OpenClose`](@ref),
+[`AdvanceRecede`](@ref) and [`Swap`](@ref) while preserving exact stationarity.
 
 At each step a permutation cycle C is chosen uniformly among the N_c cycles of the current
 permutation (so the lifted stationary distribution is uniform over cycles, π(R, P)/N_c),
@@ -492,7 +495,7 @@ end
 end
 
 # Exact value and ray derivative dE/ds = -du/ds for PairPotentialPropagator at (x0 + s, x1 + s).
-@inline function propagator_energy_and_deriv(
+@noinline function propagator_energy_and_deriv(
         U::PairPotentialPropagator, rperp0_2::Float64, rperp1_2::Float64,
         x::Float64, x′::Float64, dd::Float64, scale::Float64,
     )
@@ -540,14 +543,18 @@ end
             wbc = wi[c] * wj[b]
             dw_r = dwi[c] * wj[b]
             dw_r′ = wi[c] * dwj[b]
-            for e in 1:4
-                val = table[k + e - 1, i + c - 1, j + b - 1]
-                wke = wk[e]
-                v += wbc * wke * val
-                dv_dr += dw_r * wke * val
-                dv_dr′ += dw_r′ * wke * val
-                dv_dη += wbc * dwk[e] * val
-            end
+            ic = i + c - 1
+            jb = j + b - 1
+            v0 = table[k, ic, jb]
+            v1 = table[k + 1, ic, jb]
+            v2 = table[k + 2, ic, jb]
+            v3 = table[k + 3, ic, jb]
+            vk = wk[1] * v0 + wk[2] * v1 + wk[3] * v2 + wk[4] * v3
+            dvk = dwk[1] * v0 + dwk[2] * v1 + dwk[3] * v2 + dwk[4] * v3
+            v += wbc * vk
+            dv_dr += dw_r * vk
+            dv_dr′ += dw_r′ * vk
+            dv_dη += wbc * dvk
         end
         if η2_raw > 1.0e-14 && η2_raw < 1.0 - 1.0e-14
             dη2_ds = -(r - r′) * (rs - r′s) / (2 * r * r′) - η2 * (rs / r + r′s / r′)
@@ -576,7 +583,7 @@ end
 # Lagrange stencil: for 4 equispaced nodes, |∑ w'_m v_m| ≤ (10/3) max |v_{m+1} - v_m|, and
 # the 2D tensor Lebesgue constant is ≤ 1.65^2, giving factor (10/3)*1.65^2 < 9.15 per axis.
 # Separating radial and angular variations keeps the bound tight when v depends weakly on η.
-@inline function propagator_table_bound(
+@noinline function propagator_table_bound(
         U::PairPotentialPropagator, r_lo::Float64, r_hi::Float64, r′_lo::Float64, r′_hi::Float64,
         η_lo::Float64, η_hi::Float64,
     )
@@ -649,11 +656,14 @@ function propagator_interval_event(
 
         # Safe sub-interval Δs keeping r, r′ strictly above core (or 0) and within ~2 grid steps.
         if g.a > 0.0
-            gap_r = r - g.a
-            gap_r′ = r′ - g.a
-            gap_approach = min(x < 0.0 ? gap_r : Inf, x′ < 0.0 ? gap_r′ : Inf)
-            gap_approach <= 1.0e-13 && return s
-            if !isfinite(gap_approach)
+            a2 = g.a * g.a
+            # Only shrink Δs toward the hard core if the ray actually intersects r = a (rperp^2 < a^2).
+            # Grazing rays with rperp^2 >= a^2 stay strictly above r = a for all s and take full steps.
+            sc0 = (x < 0.0 && rperp0_2 < a2) ? (-sqrt(a2 - rperp0_2) - x) : Inf
+            sc1 = (x′ < 0.0 && rperp1_2 < a2) ? (-sqrt(a2 - rperp1_2) - x′) : Inf
+            s_core_rem = min(sc0, sc1)
+            s_core_rem <= 1.0e-13 && return s
+            if x >= 0.0 && x′ >= 0.0
                 # Both x ≥ 0 and x′ ≥ 0: r and r′ increase monotonically, so dE_wall/ds ≤ 0.
                 Δs = min(ds_rem, 2.0 * g.Δr)
                 r_lo = max(g.a, r)
@@ -662,19 +672,53 @@ function propagator_interval_event(
                 r′_hi = min(U.rmax, r′ + Δs)
                 M_wall = 0.0
             else
-                Δs = min(ds_rem, 0.5 * gap_approach, 2.0 * g.Δr)
-                r_lo = x < 0.0 ? max(g.a + 0.5 * gap_r, r - Δs) : max(g.a, r)
-                r′_lo = x′ < 0.0 ? max(g.a + 0.5 * gap_r′, r′ - Δs) : max(g.a, r′)
+                # For grazing rays (rperp^2 >= a^2) approaching closest approach x = 0 with small
+                # clearance δ = rperp - a, halve the distance to x = 0 while x^2 > 2 rperp δ, then
+                # step to x = 0 so M_wall * Δs stays O(1) instead of blowing up as 1/δ.
+                sg0 = if x < -1.0e-14 && rperp0_2 >= a2
+                    rperp0 = sqrt(rperp0_2)
+                    x * x > 2.0 * rperp0 * (rperp0 - g.a) ? 0.5 * (-x) : (-x)
+                else
+                    Inf
+                end
+                sg1 = if x′ < -1.0e-14 && rperp1_2 >= a2
+                    rperp1 = sqrt(rperp1_2)
+                    x′ * x′ > 2.0 * rperp1 * (rperp1 - g.a) ? 0.5 * (-x′) : (-x′)
+                else
+                    Inf
+                end
+                Δs = min(ds_rem, 0.5 * s_core_rem, sg0, sg1, 2.0 * g.Δr)
+                x_end_sub = x + Δs
+                x′_end_sub = x′ + Δs
+                r_lo = if x >= 0.0
+                    max(g.a, r)
+                elseif x_end_sub <= 0.0
+                    max(g.a, sqrt(rperp0_2 + x_end_sub * x_end_sub))
+                else
+                    max(g.a, sqrt(rperp0_2))
+                end
+                r′_lo = if x′ >= 0.0
+                    max(g.a, r′)
+                elseif x′_end_sub <= 0.0
+                    max(g.a, sqrt(rperp1_2 + x′_end_sub * x′_end_sub))
+                else
+                    max(g.a, sqrt(rperp1_2))
+                end
                 r_hi = min(U.rmax, r + Δs)
                 r′_hi = min(U.rmax, r′ + Δs)
-                xw_min = (r_lo - g.a) * (r′_lo - g.a) / g.σ
-                if xw_min <= 1.0e-12
-                    # One bead is at the core and receding (x ≥ 0) while the other is far away:
-                    # dxw/ds > 0 here so E_wall is decreasing; step slightly off the core.
-                    s += min(ds_rem, 1.0e-9)
-                    continue
+                gap_lo0 = r_lo - g.a
+                gap_lo1 = r′_lo - g.a
+                if (x < 0.0 && gap_lo0 <= 1.0e-14) || (x′ < 0.0 && gap_lo1 <= 1.0e-14)
+                    return s
                 end
-                M_wall = xw_min > 35.0 ? 0.0 : ((r_hi - g.a) + (r′_hi - g.a)) / (g.σ * expm1(xw_min))
+                xw_min = gap_lo0 * gap_lo1 / g.σ
+                # Exact cancellation of receding-bead factor: for xw > 0, 1/expm1(xw) = (xw/expm1(xw))/xw,
+                # where f(z) = z/expm1(z) ∈ (0, 1] is strictly decreasing with lim_{z→0+} f(z) = 1.
+                # For approaching beads (x < 0), |x(s')/r(s')| ≤ min(1, (-x)/r_lo) on [s, s + Δs].
+                f_xw = xw_min <= 1.0e-12 ? 1.0 : (xw_min > 35.0 ? 0.0 : xw_min / expm1(xw_min))
+                c0 = x < 0.0 ? min(1.0, -x / r_lo) / gap_lo0 : 0.0
+                c1 = x′ < 0.0 ? min(1.0, -x′ / r′_lo) / gap_lo1 : 0.0
+                M_wall = f_xw * (c0 + c1)
             end
         else
             r_min_curr = min(r, r′)
@@ -693,10 +737,12 @@ function propagator_interval_event(
             dη_max = (r_lo > 0.0 && r′_lo > 0.0) ? 0.5 * (inv(r_lo) + inv(r′_lo)) * Δs : 1.0
             η_lo = max(0.0, η_curr - dη_max)
             η_hi = min(1.0, η_curr + dη_max)
-            M_tab = (r_lo > 0.0 && r′_lo > 0.0) ? propagator_table_bound(U, r_lo, r_hi, r′_lo, r′_hi, η_lo, η_hi) : 1.0e6
+            need_tab = r_lo > 0.0 && r′_lo > 0.0
         else
-            M_tab = propagator_table_bound(U, r_lo, r_hi, r′_lo, r′_hi, 0.0, 0.0)
+            η_lo, η_hi = 0.0, 0.0
+            need_tab = true
         end
+        M_tab = need_tab ? propagator_table_bound(U, r_lo, r_hi, r′_lo, r′_hi, η_lo, η_hi) : 1.0e6
 
         M_local = scale * (M_wall + M_tab)
         if M_local <= 0.0
@@ -762,7 +808,7 @@ end
     return s_enter, s_exit, s_core
 end
 
-function pair_event_distance(
+@noinline function pair_event_distance(
         U::PairPotentialPropagator, s::System, p::Int, q::Int,
         α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
     )
@@ -793,7 +839,8 @@ function pair_event_distance(
         # |r_{j+1}(s)| ≤ R lies around a single periodic image of contact: either the current
         # minimum image (x0_min, x0_min + D_α) or the image shifted by -L (approached from below
         # as s increases).
-        for shift in (0.0, -L)
+        for shift_idx in 0:1
+            shift = shift_idx == 0 ? 0.0 : -L
             x0 = x0_min + shift
             x1 = x0 + D_α
             s_enter, s_exit, s_core = active_link_interval(x0, x1, rperp0_2, rperp1_2, a, R, s_best)
@@ -820,7 +867,7 @@ end
 # 5. ContactPropagator (2D s-wave contact):
 #    Exact boundary jumps + exact Lewis-Shedler thinning with rigorous local bilinear bounds.
 
-@inline function contact_energy_and_deriv(
+@noinline function contact_energy_and_deriv(
         U::ContactPropagator, rperp0_2::Float64, rperp1_2::Float64,
         x::Float64, x′::Float64, dd::Float64, scale::Float64,
     )
@@ -857,7 +904,7 @@ end
 end
 
 # Rigorous upper bound on |d(R*G)/ds| over [r_lo, r_hi] × [r′_lo, r′_hi] for ContactPropagator.
-@inline function contact_rg_lipschitz(
+@noinline function contact_rg_lipschitz(
         U::ContactPropagator, r_lo::Float64, r_hi::Float64, r′_lo::Float64, r′_hi::Float64, dd::Float64,
     )
     g = U.grid
@@ -892,15 +939,16 @@ function contact_interval_event(
     )
     g = U.grid
     rmax = sqrt(g.rmax2)
+    s_hit = Inf
     if entered
         E_in, _ = contact_energy_and_deriv(U, rperp0_2, rperp1_2, x0_a, x1_a, dd, scale)
-        if E_in > 0.0
-            exp_budget(rng) <= E_in && return s_a
+        if E_in > 0.0 && exp_budget(rng) <= E_in
+            s_hit = s_a
         end
     end
 
     s = s_a
-    while s < s_b
+    while s < s_b && !isfinite(s_hit)
         ds_rem = s_b - s
         x = x0_a + (s - s_a)
         x′ = x1_a + (s - s_a)
@@ -909,73 +957,73 @@ function contact_interval_event(
         gap_r = r - g.a
         gap_r′ = r′ - g.a
         gap_approach = min(x < 0.0 ? gap_r : Inf, x′ < 0.0 ? gap_r′ : Inf)
-        gap_approach <= 1.0e-13 && return s
-
-        # Current denominator 1 + R*G
-        Rval = interpolate_table(U.R, table_cell(U, r, r′))
-        G = exp(-((r + r′)^2 - dd) / (4 * g.σ))
-        denom = 1.0 + Rval * G
-        if denom <= 1.0e-13
-            # Only trigger an immediate wall event if E is increasing (approaching denom == 0).
-            _, dE_now = contact_energy_and_deriv(U, rperp0_2, rperp1_2, x, x′, dd, scale)
-            if dE_now > 0.0 || !isfinite(dE_now)
-                isfinite(gap_approach) && return s
-            end
-            # Receding from the negative-weight boundary: advance past it without spurious event.
-            s += min(ds_rem, 1.0e-9)
-            continue
-        end
-
-        # Initial trial step Δs bounded by half the approaching core gap and half a grid step
-        Δs = isfinite(gap_approach) ? min(ds_rem, 0.5 * gap_approach, 0.5 * g.Δr) : min(ds_rem, 0.5 * g.Δr)
-        r_lo = max(g.a, r - Δs)
-        r′_lo = max(g.a, r′ - Δs)
-        r_hi = min(rmax, r + Δs)
-        r′_hi = min(rmax, r′ + Δs)
-        L_rg = contact_rg_lipschitz(U, r_lo, r_hi, r′_lo, r′_hi, dd)
-        if L_rg <= 0.0
-            s += Δs
-            continue
-        end
-        # Guarantee 1 + R(s')*G(s') ≥ denom / 2 on [s, s + Δs]
-        if L_rg * Δs > 0.5 * denom
-            Δs = 0.5 * denom / L_rg
-            if Δs <= 1.0e-14
+        if gap_approach <= 1.0e-13
+            s_hit = s
+        else
+            # Current denominator 1 + R*G
+            Rval = interpolate_table(U.R, table_cell(U, r, r′))
+            G = exp(-((r + r′)^2 - dd) / (4 * g.σ))
+            denom = 1.0 + Rval * G
+            if denom <= 1.0e-13
                 _, dE_now = contact_energy_and_deriv(U, rperp0_2, rperp1_2, x, x′, dd, scale)
-                dE_now > 0.0 && return s
-                s += min(ds_rem, 1.0e-9)
-                continue
+                if (dE_now > 0.0 || !isfinite(dE_now)) && isfinite(gap_approach)
+                    s_hit = s
+                else
+                    s += min(ds_rem, 1.0e-9)
+                end
+            else
+                Δs = isfinite(gap_approach) ? min(ds_rem, 0.5 * gap_approach, 0.5 * g.Δr) : min(ds_rem, 0.5 * g.Δr)
+                r_lo = max(g.a, r - Δs)
+                r′_lo = max(g.a, r′ - Δs)
+                r_hi = min(rmax, r + Δs)
+                r′_hi = min(rmax, r′ + Δs)
+                L_rg = contact_rg_lipschitz(U, r_lo, r_hi, r′_lo, r′_hi, dd)
+                if L_rg <= 0.0
+                    s += Δs
+                else
+                    if L_rg * Δs > 0.5 * denom
+                        Δs = 0.5 * denom / L_rg
+                    end
+                    if Δs <= 1.0e-14
+                        _, dE_now = contact_energy_and_deriv(U, rperp0_2, rperp1_2, x, x′, dd, scale)
+                        if dE_now > 0.0
+                            s_hit = s
+                        else
+                            s += min(ds_rem, 1.0e-9)
+                        end
+                    else
+                        M_local = scale * (2.0 * L_rg / denom)
+                        δs = exp_budget(rng) / M_local
+                        if δs >= Δs
+                            s += Δs
+                        else
+                            s += δs
+                            xt = x0_a + (s - s_a)
+                            x′t = x1_a + (s - s_a)
+                            _, dE_ds = contact_energy_and_deriv(U, rperp0_2, rperp1_2, xt, x′t, dd, scale)
+                            λ_true = max(0.0, dE_ds)
+                            if λ_true > 0.0 && uniform(rng) * M_local < λ_true
+                                s_hit = s
+                            end
+                        end
+                    end
+                end
             end
-        end
-        M_local = scale * (2.0 * L_rg / denom)
-
-        δs = exp_budget(rng) / M_local
-        if δs >= Δs
-            s += Δs
-            continue
-        end
-        s += δs
-        xt = x0_a + (s - s_a)
-        x′t = x1_a + (s - s_a)
-        _, dE_ds = contact_energy_and_deriv(U, rperp0_2, rperp1_2, xt, x′t, dd, scale)
-        λ_true = max(0.0, dE_ds)
-        if λ_true > 0.0 && uniform(rng) * M_local < λ_true
-            return s
         end
     end
 
-    if exits
+    if !isfinite(s_hit) && exits
         x_end = x0_a + (s_b - s_a)
         x′_end = x1_a + (s_b - s_a)
         E_out, _ = contact_energy_and_deriv(U, rperp0_2, rperp1_2, x_end, x′_end, dd, scale)
-        if E_out < 0.0
-            exp_budget(rng) <= -E_out && return s_b
+        if E_out < 0.0 && exp_budget(rng) <= -E_out
+            s_hit = s_b
         end
     end
-    return Inf
+    return s_hit
 end
 
-function pair_event_distance(
+@noinline function pair_event_distance(
         U::ContactPropagator, s::System, p::Int, q::Int,
         α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
     )
@@ -1001,7 +1049,8 @@ function pair_event_distance(
             d == α && (D_α = dir * Dd)
         end
 
-        for shift in (0.0, -L)
+        for shift_idx in 0:1
+            shift = shift_idx == 0 ? 0.0 : -L
             x0 = x0_min + shift
             x1 = x0 + D_α
             s_enter, s_exit, s_core = active_link_interval(x0, x1, rperp0_2, rperp1_2, a, R, s_best)
@@ -1026,140 +1075,115 @@ end
 # ---------------------------------------------------------------------------------------------
 # CellList slab traversal along ray (α, dir) with early termination
 
-@inline function ec_visit_cell(
-        s::System, idx::Int, p::Int, α::Int, dir::Float64, jc::Int, invL::Float64,
-        s_best::Float64, winner::Int, ctx::Tuple{Float64, Float64},
+# Collect all non-incycle, transversely-compatible particles in slab `m` into `w.near[1:n_slab]`.
+# Separating cell traversal from `pair_event_distance` keeps GPU/SPIR-V loop nesting shallow
+# and avoids register spilling of cell indices across the event solver.
+function ec_collect_slab!(
+        s::System, p::Int, α::Int, d_α::Int, cx0::Int, cy0::Int, cz0::Int,
+        k1::Int, k2::Int, jc::Int, invL::Float64,
     )
     cl = s.cells
+    nc = cl.ncells
     w = s.work
-    U = s.interaction
-    rng = s.rng
-    @inbounds begin # bounds: idx ∈ 1:ncells^dim, particles in cell list lie in 1:N
+    near = w.near
+    n_slab = 0
+    @inbounds for d2 in -k2:k2, d1 in -k1:k1 # bounds: cell indices wrapped to 1:nc^dim, q ∈ 1:N ≤ length(near)
+        dx = α == 1 ? d_α : d1
+        dy = α == 2 ? d_α : (α == 1 ? d1 : d2)
+        dz = α == 3 ? d_α : d2
+        wx = wrap_cell(cx0 + dx, nc)
+        idx = if s.dim == 1
+            wx + 1
+        elseif s.dim == 2
+            wy = wrap_cell(cy0 + dy, nc)
+            wx + nc * wy + 1
+        else
+            wy = wrap_cell(cy0 + dy, nc)
+            wz = wrap_cell(cz0 + dz, nc)
+            wx + nc * (wy + nc * wz) + 1
+        end
         q = cl.head[idx]
         while q != 0
             if !w.incycle[q] && !transverse_apart(s, p, q, α, jc, invL)
-                s_ev = pair_event_distance(U, s, p, q, α, dir, s_best, rng, 1.0, ctx)
-                if s_ev < s_best
-                    s_best = s_ev
-                    winner = q
-                end
+                n_slab += 1
+                near[n_slab] = q
             end
             q = cl.next[q]
         end
     end
-    return s_best, winner
+    return n_slab
 end
 
-# Scan partner particles for active cycle member `p` using `CellList` slabs along (α, dir),
-# stopping as soon as the next slab's minimum possible longitudinal approach exceeds `s_best`.
-function ec_find_partner_cells(
-        s::System, p::Int, α::Int, dir::Float64, s_best::Float64, winner::Int, ctx::Tuple{Float64, Float64},
+# Scan partner particles for active cycle member `p`: when `use_cells` is active and the
+# transverse window is narrower than the box, traverse `CellList` slabs along (α, dir) with
+# early termination; otherwise scan 1:N directly. A single `pair_event_distance` call site
+# keeps GPU/SPIR-V/PoCL kernel IR compact.
+function ec_find_partner(
+        s::System, p::Int, α::Int, dir::Float64, s_best::Float64, winner::Int,
+        ctx::Tuple{Float64, Float64}, use_cells::Bool,
     )
     cl = s.cells
-    nc = cl.ncells
-    inv_c = cl.inv_cell
-    w_cell = s.L / nc
-    halfL = 0.5 * s.L
-    invL = inv(s.L)
-    jc = centre_slice(s)
-    D_perp = s.radius[p] + interaction_range(s.interaction) * (1 + 1.0e-9) + cl.max_radius[]
-    k_perp = floor(Int, D_perp * inv_c * (1 + 1.0e-9)) + 1
-
-    # If the transverse slab covers the whole box, fall back to a plain scan over 1:N.
-    if 2 * k_perp + 1 >= nc
-        return ec_find_partner_scan(s, p, α, dir, s_best, winner, ctx)
-    end
-
-    step_sign = dir > 0.0 ? 1 : -1
-    @inbounds begin # bounds: s.dim ∈ 1:3 when cells_active(s), jc ∈ 1:M, p ∈ 1:N
-        cx0 = cell_coord(s.r[1, jc, p], halfL, inv_c, nc)
-        cy0 = s.dim >= 2 ? cell_coord(s.r[2, jc, p], halfL, inv_c, nc) : 0
-        cz0 = s.dim == 3 ? cell_coord(s.r[3, jc, p], halfL, inv_c, nc) : 0
-    end
-
-    # Sweep slabs along α from offset -k_perp ahead in direction `step_sign`, up to nc - 1 - k_perp
-    # (so each cell is visited at most once).
-    m_start = -k_perp
-    m_end = nc - 1 - k_perp
-    for m in m_start:m_end
-        # Minimum displacement before p can interact with any particle in slab `m`:
-        # cells at offset m ≥ 1 ahead have centre separation ≥ (m - 1) * w_cell along dir*e_α.
-        if m > k_perp + 1
-            s_min = (m - 1) * w_cell - D_perp
-            s_min >= s_best && break
-        end
-        d_α = step_sign * m
-        if s.dim == 1
-            wx = wrap_cell(cx0 + d_α, nc)
-            s_best, winner = ec_visit_cell(s, wx + 1, p, α, dir, jc, invL, s_best, winner, ctx)
-        elseif s.dim == 2
-            if α == 1
-                wx = wrap_cell(cx0 + d_α, nc)
-                for dy in -k_perp:k_perp
-                    wy = wrap_cell(cy0 + dy, nc)
-                    s_best, winner = ec_visit_cell(s, wx + nc * wy + 1, p, α, dir, jc, invL, s_best, winner, ctx)
-                end
-            else
-                wy = wrap_cell(cy0 + d_α, nc)
-                base = nc * wy + 1
-                for dx in -k_perp:k_perp
-                    wx = wrap_cell(cx0 + dx, nc)
-                    s_best, winner = ec_visit_cell(s, wx + base, p, α, dir, jc, invL, s_best, winner, ctx)
-                end
-            end
-        else
-            if α == 1
-                wx = wrap_cell(cx0 + d_α, nc)
-                for dz in -k_perp:k_perp
-                    wz = wrap_cell(cz0 + dz, nc)
-                    for dy in -k_perp:k_perp
-                        wy = wrap_cell(cy0 + dy, nc)
-                        s_best, winner = ec_visit_cell(s, wx + nc * (wy + nc * wz) + 1, p, α, dir, jc, invL, s_best, winner, ctx)
-                    end
-                end
-            elseif α == 2
-                wy = wrap_cell(cy0 + d_α, nc)
-                for dz in -k_perp:k_perp
-                    wz = wrap_cell(cz0 + dz, nc)
-                    base = nc * (wy + nc * wz) + 1
-                    for dx in -k_perp:k_perp
-                        wx = wrap_cell(cx0 + dx, nc)
-                        s_best, winner = ec_visit_cell(s, wx + base, p, α, dir, jc, invL, s_best, winner, ctx)
-                    end
-                end
-            else
-                wz = wrap_cell(cz0 + d_α, nc)
-                for dy in -k_perp:k_perp
-                    wy = wrap_cell(cy0 + dy, nc)
-                    base = nc * (wy + nc * wz) + 1
-                    for dx in -k_perp:k_perp
-                        wx = wrap_cell(cx0 + dx, nc)
-                        s_best, winner = ec_visit_cell(s, wx + base, p, α, dir, jc, invL, s_best, winner, ctx)
-                    end
-                end
-            end
-        end
-    end
-    return s_best, winner
-end
-
-function ec_find_partner_scan(
-        s::System, p::Int, α::Int, dir::Float64, s_best::Float64, winner::Int, ctx::Tuple{Float64, Float64},
-    )
-    N = nparticles(s)
     w = s.work
     U = s.interaction
     rng = s.rng
+    near = w.near
     is_pruned = pruned(s)
     jc = centre_slice(s)
     invL = inv(s.L)
-    @inbounds for q in 1:N # bounds: q ∈ 1:N ⊆ 1:capacity
-        w.incycle[q] && continue
-        is_pruned && transverse_apart(s, p, q, α, jc, invL) && continue
-        s_ev = pair_event_distance(U, s, p, q, α, dir, s_best, rng, 1.0, ctx)
-        if s_ev < s_best
-            s_best = s_ev
-            winner = q
+
+    slabs = false
+    m_start = 0
+    m_end = 0
+    k_perp = 0
+    w_cell = 0.0
+    D_perp = 0.0
+    step_sign = dir > 0.0 ? 1 : -1
+    cx0, cy0, cz0 = 0, 0, 0
+    k1, k2 = 0, 0
+
+    if use_cells
+        nc = cl.ncells
+        inv_c = cl.inv_cell
+        D_perp = s.radius[p] + interaction_range(U) * (1 + 1.0e-9) + cl.max_radius[]
+        k_perp = floor(Int, D_perp * inv_c * (1 + 1.0e-9)) + 1
+        if 2 * k_perp + 1 < nc
+            slabs = true
+            w_cell = s.L / nc
+            halfL = 0.5 * s.L
+            @inbounds begin # bounds: s.dim ∈ 1:3 when cells_active(s), jc ∈ 1:M, p ∈ 1:N
+                cx0 = cell_coord(s.r[1, jc, p], halfL, inv_c, nc)
+                cy0 = s.dim >= 2 ? cell_coord(s.r[2, jc, p], halfL, inv_c, nc) : 0
+                cz0 = s.dim == 3 ? cell_coord(s.r[3, jc, p], halfL, inv_c, nc) : 0
+            end
+            m_start = -k_perp
+            m_end = nc - 1 - k_perp
+            k1 = s.dim >= 2 ? k_perp : 0
+            k2 = s.dim == 3 ? k_perp : 0
+        end
+    end
+
+    N = nparticles(s)
+    for m in m_start:m_end
+        if slabs
+            if m > k_perp + 1
+                s_min = (m - 1) * w_cell - D_perp
+                s_min >= s_best && break
+            end
+            n_cand = ec_collect_slab!(s, p, α, step_sign * m, cx0, cy0, cz0, k1, k2, jc, invL)
+        else
+            n_cand = N
+        end
+        @inbounds for k in 1:n_cand # bounds: n_cand ≤ N ≤ capacity
+            q = slabs ? near[k] : k
+            if !slabs
+                w.incycle[q] && continue
+                is_pruned && transverse_apart(s, p, q, α, jc, invL) && continue
+            end
+            s_ev = pair_event_distance(U, s, p, q, α, dir, s_best, rng, 1.0, ctx)
+            if s_ev < s_best
+                s_best = s_ev
+                winner = q
+            end
         end
     end
     return s_best, winner
@@ -1235,7 +1259,9 @@ function ec_advance_cycle!(s::System, ncycle::Int, α::Int, delta::Float64)
         for j in 1:s.M
             s.r[α, j, p] = wrap(s.r[α, j, p] + delta, L)
         end
-        refresh_bounds!(s, p)
+    end
+    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
+        refresh_bounds!(s, w.cycle[c])
     end
     if cached
         @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
@@ -1249,6 +1275,7 @@ end
 # Main attempt! entry point
 
 function attempt!(move::EventChainDisplace, s::System)
+    sector(s) == Sector.Z || return false
     N = nparticles(s)
     N >= 1 || return false
     rng = s.rng
@@ -1315,11 +1342,7 @@ function attempt!(move::EventChainDisplace, s::System)
         winner = 0
         @inbounds for c in 1:ncycle # bounds: 1 ≤ c ≤ ncycle ≤ N
             p = w.cycle[c]
-            if use_cells
-                s_best, winner = ec_find_partner_cells(s, p, α, dir, s_best, winner, ctx)
-            else
-                s_best, winner = ec_find_partner_scan(s, p, α, dir, s_best, winner, ctx)
-            end
+            s_best, winner = ec_find_partner(s, p, α, dir, s_best, winner, ctx, use_cells)
         end
 
         ec_advance_cycle!(s, ncycle, α, dir * s_best)
