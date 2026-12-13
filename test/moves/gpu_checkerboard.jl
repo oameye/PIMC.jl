@@ -68,12 +68,14 @@ end
         r_k = Replicas(s_k, (Displace(0.4), Reshape(2)); count = 2, executor = ka_ex)
         thermalise!(r_h; steps = 10, executor = host_ex)
         thermalise!(r_k; steps = 10, executor = ka_ex)
-        o_h = (ThermodynamicEnergy(s_h), PairCorrelation(s_h; rmax = 4.0, nbins = 20))
-        o_k = (ThermodynamicEnergy(s_k), PairCorrelation(s_k; rmax = 4.0, nbins = 20))
+        o_h = (ThermodynamicEnergy(s_h), PairCorrelation(s_h; rmax = 4.0, nbins = 20), DensityITCF(s_h; nmax = 2), DensityITCF(s_h, MomentumGrid(); nmax = 1))
+        o_k = (ThermodynamicEnergy(s_k), PairCorrelation(s_k; rmax = 4.0, nbins = 20), DensityITCF(s_k; nmax = 2), DensityITCF(s_k, MomentumGrid(); nmax = 1))
         measure!(r_h, o_h; steps = 20, every = 2, executor = host_ex)
         measure!(r_k, o_k; steps = 20, every = 2, executor = ka_ex)
         @test isapprox(estimate(o_h[1]).mean, estimate(o_k[1]).mean; rtol = 1.0e-12)
         @test isapprox(distribution(o_h[2]).mean, distribution(o_k[2]).mean; rtol = 1.0e-12)
+        @test isapprox(distribution(o_h[3]).mean, distribution(o_k[3]).mean; rtol = 1.0e-12)
+        @test isapprox(distribution(o_h[4]).mean, distribution(o_k[4]).mean; rtol = 1.0e-12)
         @test check_invariants(r_h)
         @test check_invariants(r_k)
     end
@@ -142,6 +144,7 @@ end
             WindingSuperfluidFraction(s_bh),
             WindingNumber(s_bh; wmax = 3),
             PairCorrelation(s_bh; rmax = 8.0, nbins = 20),
+            DensityITCF(s_bh; nmax = 1),
         )
         o_bk = (
             ThermodynamicEnergy(s_bk),
@@ -149,6 +152,7 @@ end
             WindingSuperfluidFraction(s_bk),
             WindingNumber(s_bk; wmax = 3),
             PairCorrelation(s_bk; rmax = 8.0, nbins = 20),
+            DensityITCF(s_bk; nmax = 1),
         )
         measure!(r_bh, o_bh; steps = 30, every = 2, executor = h_bos)
         measure!(r_bk, o_bk; steps = 30, every = 2, executor = k_bos)
@@ -157,6 +161,7 @@ end
         @test isapprox(estimate(o_bh[3]).mean, estimate(o_bk[3]).mean; atol = 1.0e-12, rtol = 1.0e-12)
         @test isapprox(estimate(o_bh[4]).mean, estimate(o_bk[4]).mean; atol = 1.0e-12, rtol = 1.0e-12)
         @test isapprox(distribution(o_bh[5]).mean, distribution(o_bk[5]).mean; rtol = 1.0e-12)
+        @test isapprox(distribution(o_bh[6]).mean, distribution(o_bk[6]).mean; rtol = 1.0e-12)
         @test check_invariants(r_bh)
         @test check_invariants(r_bk)
     end
@@ -311,4 +316,166 @@ end
     g3_cb, g3_rf = distribution(o_3cb[4]), distribution(o_3rf[4])
     @test count(i -> abs(g3_cb.mean[i] - g3_rf.mean[i]) < 4 * hypot(g3_cb.error[i], g3_rf.error[i]) + 0.05, eachindex(g3_cb.mean)) >= length(g3_cb.mean) - 1
     @test check_invariants(r_3cb)
+end
+
+@testset "CheckerboardEx adaptive step tuning" begin
+    host_ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1)
+    ka_ex = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1)
+
+    # 1. M >= 2 worldline step tuning: HostLoop vs KernelAbstractions.CPU() exact agreement
+    #    and exact finite-M harmonic-trap energy from extreme small and large initial steps.
+    exact_ho = 4 * exact_energy_1(1.0, 8, 2)
+    for (idx, init_step) in enumerate((0.01, 5.0))
+        s_h = System(HarmonicTrap(1.0), NoInteraction(); N = 4, M = 8, β = 1.0, L = 16.0, dim = 2, seed = 600 + idx, initial_extent = 1.5, cache_pairs = false)
+        s_k = System(HarmonicTrap(1.0), NoInteraction(); N = 4, M = 8, β = 1.0, L = 16.0, dim = 2, seed = 600 + idx, initial_extent = 1.5, cache_pairs = false)
+        r_h = Replicas(s_h, (Displace(init_step), Reshape(4)); count = 4, executor = host_ex)
+        r_k = Replicas(s_k, (Displace(init_step), Reshape(4)); count = 4, executor = ka_ex)
+        thermalise!(r_h; steps = 300, executor = host_ex)
+        thermalise!(r_k; steps = 300, executor = ka_ex)
+        o_h = (ThermodynamicEnergy(s_h),)
+        o_k = (ThermodynamicEnergy(s_k),)
+        measure!(r_h, o_h; steps = 600, every = 2, executor = host_ex)
+        measure!(r_k, o_k; steps = 600, every = 2, executor = ka_ex)
+        e_h = estimate(o_h[1])
+        e_k = estimate(o_k[1])
+        @test isapprox(e_h.mean, e_k.mean; rtol = 1.0e-12)
+        @test abs(e_k.mean - exact_ho) < 4 * max(e_k.error, replica_error(o_k[1]))
+        @test check_invariants(r_k)
+    end
+
+    # 2. Verify thermalise! tunes step while measure! keeps step strictly frozen:
+    #    identical systems/seeds starting from Displace(0.01) diverge when one runs thermalise!
+    #    (tune = true) and the other runs measure! (tune = false) for the same sweep count.
+    s_t1 = System(HarmonicTrap(1.0), NoInteraction(); N = 8, M = 4, β = 1.0, L = 16.0, dim = 2, seed = 610, initial_extent = 1.5, cache_pairs = false)
+    s_t2 = System(HarmonicTrap(1.0), NoInteraction(); N = 8, M = 4, β = 1.0, L = 16.0, dim = 2, seed = 610, initial_extent = 1.5, cache_pairs = false)
+    s_fr = System(HarmonicTrap(1.0), NoInteraction(); N = 8, M = 4, β = 1.0, L = 16.0, dim = 2, seed = 610, initial_extent = 1.5, cache_pairs = false)
+    r_t1 = Replicas(s_t1, (Displace(0.01), Reshape(2)); count = 2, executor = host_ex)
+    r_t2 = Replicas(s_t2, (Displace(0.01), Reshape(2)); count = 2, executor = ka_ex)
+    r_fr = Replicas(s_fr, (Displace(0.01), Reshape(2)); count = 2, executor = ka_ex)
+    thermalise!(r_t1; steps = 60, executor = host_ex)
+    thermalise!(r_t2; steps = 60, executor = ka_ex)
+    measure!(r_fr, (ThermodynamicEnergy(s_fr),); steps = 60, every = 60, executor = ka_ex)
+    o_t1 = (ThermodynamicEnergy(s_t1),)
+    o_t2 = (ThermodynamicEnergy(s_t2),)
+    o_fr = (ThermodynamicEnergy(s_fr),)
+    measure!(r_t1, o_t1; steps = 20, every = 2, executor = host_ex)
+    measure!(r_t2, o_t2; steps = 20, every = 2, executor = ka_ex)
+    measure!(r_fr, o_fr; steps = 20, every = 2, executor = ka_ex)
+    @test isapprox(estimate(o_t1[1]).mean, estimate(o_t2[1]).mean; rtol = 1.0e-12)
+    @test estimate(o_t2[1]).mean != estimate(o_fr[1]).mean
+    @test check_invariants(r_t2)
+    @test check_invariants(r_fr)
+end
+
+@testset "CheckerboardEx parallel DensityITCF" begin
+    # Exact canonical ideal-boson density ITCF on a d-torus (self-contained helper).
+    function cb_exact_free_1d_Z(β_eff::Float64, L::Float64, λ::Float64; ncut::Int = 30)
+        c = (2π / L)^2 * λ
+        return sum(exp(-β_eff * c * n^2) for n in (-ncut):ncut)
+    end
+    function cb_exact_free_1d_F(m::Int, s::Float64, β_eff::Float64, L::Float64, λ::Float64; ncut::Int = 30)
+        c = (2π / L)^2 * λ
+        num = sum(exp(-(β_eff - s) * c * n^2 - s * c * (n + m)^2) for n in (-ncut):ncut)
+        den = sum(exp(-β_eff * c * n^2) for n in (-ncut):ncut)
+        return num / den
+    end
+    function cb_exact_boson_F(nvec::NTuple{D, Int}, t::Float64, N::Int, β::Float64, L::Float64, λ::Float64) where {D}
+        all(iszero, nvec) && return Float64(N)
+        Z = ones(Float64, N + 1)
+        Z1 = [cb_exact_free_1d_Z(ℓ * β, L, λ)^D for ℓ in 1:N]
+        for n in 1:N
+            Z[n + 1] = sum(Z1[ℓ] * Z[n - ℓ + 1] for ℓ in 1:n) / n
+        end
+        total = 0.0
+        for ℓ in 1:N
+            cycle_sum = 0.0
+            for r in 0:(ℓ - 1)
+                prod_d = 1.0
+                for a in 1:D
+                    prod_d *= cb_exact_free_1d_F(nvec[a], r * β + t, ℓ * β, L, λ)
+                end
+                cycle_sum += prod_d
+            end
+            total += Z[N - ℓ + 1] * Z1[ℓ] * cycle_sum
+        end
+        return total / (N * Z[N + 1])
+    end
+    function cb_exact_shells(D::Int, nmax::Int, times, N::Int, β::Float64, L::Float64, λ::Float64)
+        side = 2nmax + 1
+        vecs = NTuple{D, Int}[]
+        norm2s = Int[]
+        for idx in 0:(side^D - 1)
+            v = ntuple(a -> mod(div(idx, side^(a - 1)), side) - nmax, D)
+            n2 = sum(abs2, v)
+            if n2 <= nmax^2
+                push!(vecs, v)
+                push!(norm2s, n2)
+            end
+        end
+        shells = sort!(unique(norm2s))
+        out = zeros(Float64, length(shells), length(times))
+        for (si, n2) in enumerate(shells)
+            members = [v for (v, m2) in zip(vecs, norm2s) if m2 == n2]
+            for (ti, t) in enumerate(times)
+                out[si, ti] = sum(cb_exact_boson_F(v, t, N, β, L, λ) for v in members) / length(members)
+            end
+        end
+        return out
+    end
+
+    # 1. 2D ideal bosons: exact finite-M F(q, τ) with bosonic bunching F(q != 0, 0) > 1
+    N2, M2, β2, L2, λ2 = 4, 8, 2.0, 4.0, 0.5
+    ex2 = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2, permute_slices = 2)
+    s2 = System(NoPotential(), NoInteraction(); N = N2, M = M2, β = β2, L = L2, λ = λ2, dim = 2, seed = 701, cache_pairs = false)
+    r2 = Replicas(s2, (Displace(0.5), Reshape(3), Permute(3)); count = 8, executor = ex2)
+    thermalise!(r2; steps = 600, executor = ex2)
+    F2 = DensityITCF(s2; nmax = 2)
+    measure!(r2, (F2,); steps = 4_000, every = 4, executor = ex2)
+    res2 = distribution(F2)
+    exact2 = cb_exact_shells(2, 2, res2.axis[2], N2, β2, L2, λ2)
+    @test all(≈(Float64(N2); atol = 1.0e-12), res2.mean[1, :])
+    @test exact2[2, 1] > 1.05
+    @test res2.mean[2, 1] > 1.05
+    max_z2 = maximum(abs(res2.mean[i, j] - exact2[i, j]) / res2.error[i, j] for i in 2:size(exact2, 1), j in axes(exact2, 2))
+    @test max_z2 < 4.0
+
+    # 2. 3D ideal bosons: exact finite-M F(q, τ) with bosonic bunching F(q != 0, 0) > 1
+    N3, M3, β3, L3, λ3 = 8, 6, 1.5, 4.0, 0.5
+    ex3 = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 4, permute_slices = 2)
+    s3 = System(NoPotential(), NoInteraction(); N = N3, M = M3, β = β3, L = L3, λ = λ3, dim = 3, seed = 702, cache_pairs = false)
+    r3 = Replicas(s3, (Displace(0.4), Reshape(2), Permute(2)); count = 8, executor = ex3)
+    thermalise!(r3; steps = 600, executor = ex3)
+    F3 = DensityITCF(s3; nmax = 1)
+    measure!(r3, (F3,); steps = 4_000, every = 4, executor = ex3)
+    res3 = distribution(F3)
+    exact3 = cb_exact_shells(3, 1, res3.axis[2], N3, β3, L3, λ3)
+    @test all(≈(Float64(N3); atol = 1.0e-12), res3.mean[1, :])
+    @test exact3[2, 1] > 1.05
+    @test res3.mean[2, 1] > 1.05
+    max_z3 = maximum(abs(res3.mean[i, j] - exact3[i, j]) / res3.error[i, j] for i in 2:size(exact3, 1), j in axes(exact3, 2))
+    @test max_z3 < 4.0
+
+    # 3. Interacting 2D ContactInteraction bosons: CheckerboardEx(CPU()) vs ThreadedEx()
+    U_c = ContactInteraction(0.4; rmax = 0.8, ngrid = 20)
+    ex_int = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2, permute_slices = 1)
+    cpu_ex = ThreadedEx()
+    s_icb = System(NoPotential(), U_c; N = 6, M = 6, β = 0.8, L = 6.0, λ = 0.5, dim = 2, seed = 703, cache_pairs = false)
+    s_irf = System(NoPotential(), U_c; N = 6, M = 6, β = 0.8, L = 6.0, λ = 0.5, dim = 2, seed = 803, cache_pairs = false)
+    r_icb = Replicas(s_icb, (Displace(0.6), Reshape(3), Permute(3)); count = 8, executor = ex_int)
+    r_irf = Replicas(s_irf, (Displace(0.6), Reshape(3), Permute(3)); count = 8, executor = cpu_ex)
+    thermalise!(r_icb; steps = 400, executor = ex_int)
+    thermalise!(r_irf; steps = 8_000, executor = cpu_ex)
+    F_icb = DensityITCF(s_icb; nmax = 1)
+    F_irf = DensityITCF(s_irf; nmax = 1)
+    measure!(r_icb, (F_icb,); steps = 3_200, every = 8, executor = ex_int)
+    measure!(r_irf, (F_irf,); steps = 40_000, every = 40, executor = cpu_ex)
+    res_icb = distribution(F_icb)
+    res_irf = distribution(F_irf)
+    @test all(≈(6.0; atol = 1.0e-12), res_icb.mean[1, :])
+    max_z_int = maximum(
+        abs(res_icb.mean[i, j] - res_irf.mean[i, j]) / hypot(res_icb.error[i, j], res_irf.error[i, j])
+            for i in 2:size(res_icb.mean, 1), j in axes(res_icb.mean, 2)
+    )
+    @test max_z_int < 4.0
+    @test check_invariants(r_icb)
 end
