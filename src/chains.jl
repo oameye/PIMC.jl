@@ -228,7 +228,7 @@ is_batchable_move(m) =
     m isa OpenClose || m isa AdvanceRecede || m isa Swap
 
 is_batchable_observable(o) =
-    o isa ThermodynamicEnergy || o isa VirialEnergy || o isa CentroidVirialEnergy || o isa Density || o isa PairDistance ||
+    o isa ThermodynamicEnergy || o isa VirialEnergy || o isa CentroidVirialEnergy || o isa Density || o isa PairDistance || o isa PairCorrelation ||
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
@@ -307,9 +307,10 @@ batched(m::Displace, layout::ChainLayout, R::Int) = Displace(fill(m.step[], R), 
 @inline chain_move(m::Displace, layout::ChainLayout, c::Int) =
     Displace(chain_view(layout, m.step, c), m.weight, chain_view(m.stats, layout, c))
 
-batched(m::Reshape, layout::ChainLayout, R::Int) = Reshape(fill(m.slices[], R), m.weight, batched(m.stats, layout, R))
+batched(m::Reshape, layout::ChainLayout, R::Int) =
+    Reshape(fill(m.slices[], R), m.weight, m.target_low, m.target_high, m.scale, batched(m.stats, layout, R))
 @inline chain_move(m::Reshape, layout::ChainLayout, c::Int) =
-    Reshape(chain_view(layout, m.slices, c), m.weight, chain_view(m.stats, layout, c))
+    Reshape(chain_view(layout, m.slices, c), m.weight, m.target_low, m.target_high, m.scale, chain_view(m.stats, layout, c))
 
 batched(m::Permute, layout::ChainLayout, R::Int) = Permute(m.slices, m.weight, batched(m.stats, layout, R))
 @inline chain_move(m::Permute, layout::ChainLayout, c::Int) = Permute(m.slices, m.weight, chain_view(m.stats, layout, c))
@@ -413,6 +414,9 @@ batched(o::Density, layout::ChainLayout, R::Int) = Density(o.nbins, o.dim, o.L, 
 
 batched(o::PairDistance, layout::ChainLayout, R::Int) = PairDistance(o.rmax, batched(o.profile, layout, R), batched(o.acc, layout, R))
 @inline chain_observable(o::PairDistance, layout::ChainLayout, c::Int) = PairDistance(o.rmax, chain_view(o.profile, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::PairCorrelation, layout::ChainLayout, R::Int) = PairCorrelation(o.rmax, o.dim, o.L, batched(o.profile, layout, R))
+@inline chain_observable(o::PairCorrelation, layout::ChainLayout, c::Int) = PairCorrelation(o.rmax, o.dim, o.L, chain_view(o.profile, layout, c))
 
 batched(o::PermutationCycles, layout::ChainLayout, R::Int) =
     PermutationCycles(batched(o.profile, layout, R), batched(o.acc, layout, R), batched(layout, zero(o.visited), R))

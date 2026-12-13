@@ -174,12 +174,14 @@ end
 # shapes run on two systems below and the plain builders on every system of the cover.
 plain_builders(moves) = (
     ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
-    Density, PairDistance, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
+    Density, PairDistance, PairCorrelation, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
     s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
 )
 keyword_builders(moves) = (
     s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
-    s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0), s -> WindingSuperfluidFraction(s, Cells(8)),
+    s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
+    s -> PairCorrelation(s; nbins = 20), s -> PairCorrelation(s; rmax = 2.0), s -> PairCorrelation(s; nbins = 20, rmax = 2.0),
+    s -> WindingSuperfluidFraction(s, Cells(8)),
     s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
     s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
     s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0),
@@ -239,7 +241,7 @@ System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.125, L = 16.0, λ = 0.5, dim =
 System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1)
 System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = Canonical())
 System(NoPotential(); N = 0, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = GrandCanonical(-1; capacity = 3))
-Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), Reshape(4; weight = 2), Permute(4; weight = 2), Permute(4; weight = 2.0)
+Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), Reshape(4; weight = 2), Reshape(4; target = (0.3, 0.5), scale = 1.25), Permute(4; weight = 2), Permute(4; weight = 2.0)
 OpenClose(4), OpenClose(4; sector_weight = 0.3, weight = 2), AdvanceRecede(3; weight = 2), Swap(4; weight = 2)
 ContactInteraction(1.0; rmax = 1.0), ContactInteraction(1.0; rmax = 1.0, rtol = 1.0e-6)
 OpticalLattice(4.0, [2π, 0.0, -2π], [0.0, 2π, 0.0])

@@ -973,6 +973,130 @@ function distribution(g::PairDistance)
     return (; axis = radial_bin_centres(g.rmax, npoints(g.profile)), mean, error)
 end
 
+# Spherical shell volume V_shell(i) = ω_d ((i Δ)^d - ((i - 1) Δ)^d) for bin i of width Δ.
+@inline function radial_shell_volume(dim::Int, Δ::Float64, i::Int)
+    if dim == 1
+        return 2.0 * Δ
+    elseif dim == 2
+        return Float64(π) * Δ * Δ * (2 * i - 1)
+    elseif dim == 3
+        return (4.0 * Float64(π) / 3.0) * Δ * Δ * Δ * (3 * i * i - 3 * i + 1)
+    else
+        r_hi = i * Δ
+        r_lo = (i - 1) * Δ
+        return unit_ball_volume(dim) * (r_hi^dim - r_lo^dim)
+    end
+end
+
+"""
+    PairCorrelation(s; nbins = 100, rmax = L / 2)
+
+Radial distribution function g(r) over minimum-image pair distances r < `rmax` (with
+`rmax ≤ L / 2`), normalised so that an uncorrelated uniform gas has g(r) = 1:
+g(rᵢ) = (2 L^d / V_shell(i)) ⟨nᵢ⟩ / ⟨N(N - 1)⟩, where nᵢ is the number of unordered pairs
+per slice in radial shell i of width Δ = rmax / nbins and volume V_shell(i). Under the
+[`TakahashiImada`](@ref) action every bead is read at x + (τ²λ/6)∇V(x). When the system's
+linked cell list is active under the [`Primitive`](@ref) action and the search neighborhood
+for `rmax` covers at most 25 % of the grid, pairs are collected in O(N) per slice with
+bit-identical histogram counts to the O(N²) scan. `distribution(g)` returns bin centres and
+g(r) with its error. The system must be able to hold two particles.
+"""
+struct PairCorrelation{H <: HistogramAccumulator}
+    rmax::Float64
+    dim::Int
+    L::Float64
+    profile::H   # nbins points over one shared denominator: M * N * (N - 1)
+end
+
+function PairCorrelation(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
+    nbins >= 1 || throw(ArgumentError("nbins must be positive"))
+    0 < rmax <= s.L / 2 || throw(ArgumentError("rmax must satisfy 0 < rmax <= L / 2, got $rmax"))
+    g = PairCorrelation(Float64(rmax), s.dim, s.L, HistogramAccumulator(Int(nbins)))
+    check_observable(g, s)
+    return g
+end
+
+function check_observable(g::PairCorrelation, s::System)
+    capacity(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
+    g.dim == s.dim && g.L == s.L ||
+        throw(ArgumentError("PairCorrelation was built for a different box or dimension"))
+    return nothing
+end
+
+function observe!(g::PairCorrelation, s::System)
+    nbins = npoints(g.profile)
+    Δ = g.rmax / nbins
+    rmax2 = nextfloat(g.rmax * g.rmax)
+    n, dim = nparticles(s), s.dim
+    twoV = 2.0 * s.L^dim
+    rr_buf = s.work.pair_rr
+    use_cells = false
+    if n >= 2 && cells_active(s) && s.action isa Primitive
+        cl = s.cells
+        nc = cl.ncells
+        D_max = g.rmax * (1 + 1.0e-9) + 2.0 * cl.max_radius[]
+        k_max = floor(Int, D_max * cl.inv_cell * (1 + 1.0e-9)) + 1
+        span = 2 * k_max + 1
+        use_cells = span < nc && 4 * span^dim <= length(cl.head)
+    end
+    if use_cells
+        cl = s.cells
+        near = s.work.near
+        rmax_pad = g.rmax * (1 + 1.0e-9)
+        max_rad = cl.max_radius[]
+        inv_c_pad = cl.inv_cell * (1 + 1.0e-9)
+        M = s.M
+        # bounds: p, q ∈ 1:n, j ∈ 1:M, and near[1:n_cand] ⊆ 1:n; i ≤ nbins is checked before add
+        @inbounds for p in 1:(n - 1)
+            kp = floor(Int, (rmax_pad + s.radius[p] + max_rad) * inv_c_pad) + 1
+            n_cand = collect_pairs_within_cells!(s, p, g.rmax, kp)
+            for idx in 1:n_cand
+                q = near[idx]
+                worldline_squared_distances!(rr_buf, s.r, p, s.r, q, s.L, M, dim)
+                for j in 1:M
+                    rr = rr_buf[j]
+                    rr <= rmax2 || continue
+                    i = floor(Int, sqrt(rr) / Δ) + 1
+                    if i <= nbins
+                        add_numerator!(g.profile, i, twoV / radial_shell_volume(dim, Δ, i))
+                    end
+                end
+            end
+        end
+    else
+        # bounds: p, q ∈ 1:n and j ∈ 1:M under the System shape invariant; i ≤ nbins is checked
+        @inbounds for j in 1:s.M
+            x = observed_slice(s, j)
+            for p in 1:(n - 1)
+                matrix_squared_distances!(rr_buf, x, p, s.L, n, dim)
+                for q in (p + 1):n
+                    rr = rr_buf[q]
+                    rr <= rmax2 || continue
+                    i = floor(Int, sqrt(rr) / Δ) + 1
+                    if i <= nbins
+                        add_numerator!(g.profile, i, twoV / radial_shell_volume(dim, Δ, i))
+                    end
+                end
+            end
+        end
+    end
+    add_denominator!(g.profile, 1, Float64(s.M * n * (n - 1)))
+    end_sample!(g.profile)
+    return nothing
+end
+
+"""
+    distribution(g::PairCorrelation) -> (; axis, mean, error)
+
+Bin centres r and the radial distribution function g(r) (normalised to 1 for an uncorrelated
+uniform gas) with its error. Throws an `ArgumentError` when the total pair denominator is
+zero (for example, in a grand-canonical run that never visited N ≥ 2).
+"""
+function distribution(g::PairCorrelation)
+    mean, error = estimate(g.profile)
+    return (; axis = radial_bin_centres(g.rmax, npoints(g.profile)), mean, error)
+end
+
 """
     PermutationCycles(s)
 
@@ -2649,6 +2773,7 @@ sample_count(e::VirialEnergy) = length(e.acc)
 sample_count(e::CentroidVirialEnergy) = length(e.acc)
 sample_count(h::Density) = length(h.acc)
 sample_count(g::PairDistance) = length(g.acc)
+sample_count(g::PairCorrelation) = length(g.profile)
 sample_count(c::PermutationCycles) = length(c.acc)
 sample_count(w::WindingNumber) = length(w.acc)
 sample_count(f::WindingSuperfluidFraction) = length(f.acc)
@@ -2674,6 +2799,7 @@ replica_error(o::CondensateFraction) = replica_error(o.acc)
 
 covariance(o::Density; points) = covariance(o.acc; points)
 covariance(o::PairDistance; points) = covariance(o.profile; points)
+covariance(o::PairCorrelation; points) = covariance(o.profile; points)
 covariance(o::PermutationCycles; points) = covariance(o.profile; points)
 covariance(o::WindingNumber; points) = covariance(o.profile; points)
 covariance(o::WindingSuperfluidFraction{<:LocalWinding}; points) = covariance(o.profile.profile; points)
