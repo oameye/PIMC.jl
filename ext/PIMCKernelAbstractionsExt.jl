@@ -8,9 +8,10 @@ using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
 using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, Compressibility,
     CondensateFraction, ContactPropagator, Density, Displace, GreensFunction, HistogramAccumulator, KernelEx,
-    LocalWinding, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairDistance, PairPotentialPropagator,
-    ParticleNumber, PermutationCycles, Permute, RatioAccumulator, RegionDensityMatrix, Reshape,
-    RotationalSuperfluidFraction, ScaledInteraction, Swap, ThermodynamicEnergy, VirialEnergy, WindingNumber,
+    LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose, OpticalLattice, PairDistance,
+    PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute, RatioAccumulator, RegionDensityMatrix,
+    Reshape, RotationalSuperfluidFraction, ScaledInteraction, Swap, ThermodynamicEnergy, VirialEnergy,
+    WindingNumber,
     WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
@@ -23,6 +24,7 @@ Adapt.@adapt_structure ScaledInteraction
 Adapt.@adapt_structure PIMC.MoveStats
 Adapt.@adapt_structure PIMC.SectorLedger
 Adapt.@adapt_structure Displace
+Adapt.@adapt_structure MultiTryDisplace
 Adapt.@adapt_structure Reshape
 Adapt.@adapt_structure Permute
 Adapt.@adapt_structure OpenClose
@@ -122,7 +124,7 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
     M = s.M
     if lane == 1
         ncycle = 0
-        p = rand(s.choices, 1:N)
+        p = rand(PIMC.fixed_particle_number(s) ? s.choices : s.rng, 1:N)
         while true
             ncycle += 1
             # bounds: ncycle ≤ N and p ∈ 1:N by the System shape invariant
@@ -342,9 +344,10 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
     end
     w = s.work
     if lane == 1
-        m = rand(s.choices, 2:clamp(move.slices[], 2, s.M - 1))
-        p0 = rand(s.choices, 1:N)
-        j0 = rand(s.choices, 1:s.M)
+        choice_rng = PIMC.fixed_particle_number(s) ? s.choices : s.rng
+        m = rand(choice_rng, 2:clamp(move.slices[], 2, s.M - 1))
+        p0 = rand(choice_rng, 1:N)
+        j0 = rand(choice_rng, 1:s.M)
         ok = PIMC.window_present(s, p0, j0, m) ? 1 : 0
         # bounds: iscratch has 4 entries
         @inbounds begin
@@ -613,20 +616,1026 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
     return nothing
 end
 
-@inline function step_wg!(move, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
-    if PIMC.is_applicable(move, PIMC.sector(s))
-        attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, Val(W))
+# Parallel pair action of `m` proposed links in `window[:, 1:(m+1)]` against near particles,
+# writing layer 1 of `pair_trial` when `pair_cached(s)` holds. When `skip_self` is true, link `i`
+# sits on `(p, j) = chain_bead(s, p0, j0 + i - 1)` and skips `p`; when false (new worldline),
+# link `i` sits on slice `mod1(j0 + i - 1, M)` and skips no existing particle.
+function wg_window_pair_action!(
+        s, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int, skip_self::Bool,
+        lane::Int, smem, ::Val{W},
+    ) where {W}
+    PIMC.interacting(s.interaction) || return 0.0
+    w = s.work
+    if lane == 1
+        PIMC.mark_near!(s, view(window, :, 1), m, window)
+    end
+    @synchronize()
+    near = w.near
+    nnear = w.nnear[]
+    cached = PIMC.pair_cached(s)
+    open = PIMC.worm_open(s)
+    total_items = m * nnear
+    local_sum = 0.0
+    # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
+    @inbounds for idx in lane:W:total_items
+        i = (idx - 1) ÷ nnear + 1
+        k = idx - (i - 1) * nnear
+        q = near[k]
+        p, j = skip_self ? PIMC.chain_bead(s, p0, j0 + i - 1) : (0, mod1(j0 + i - 1, s.M))
+        if q == p || (open && !PIMC.link_present(s, q, j))
+            cached && (w.pair_trial[q, i, 1] = 0.0)
+            continue
+        end
+        q′, j′ = PIMC.successor(s, q, j)
+        u = PIMC.pair_link(s, view(window, :, i), view(window, :, i + 1), view(s.r, :, j, q), view(s.r, :, j′, q′))
+        if u == -Inf
+            local_sum = -Inf
+            break
+        end
+        cached && (w.pair_trial[q, i, 1] = u)
+        local_sum += u
+    end
+    return wg_sum(smem, local_sum, lane, Val(W))
+end
+
+# Parallel cached/uncached pair action of `m` existing links along the chain from `(p0, j0)`.
+# Uses `CellList` via `mark_within!` when `pruned(s)` and `!pair_cached(s)`.
+function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, ::Val{W}) where {W}
+    PIMC.interacting(s.interaction) || return 0.0
+    N = PIMC.nparticles(s)
+    local_sum = 0.0
+    if PIMC.pair_cached(s)
+        total_items = m * N
+        # bounds: i ∈ 1:m, q ∈ 1:N, chain_bead ∈ 1:N × 1:M
+        @inbounds for idx in lane:W:total_items
+            i = (idx - 1) ÷ N + 1
+            q = idx - (i - 1) * N
+            p, j = PIMC.chain_bead(s, p0, j0 + i - 1)
+            q == p && continue
+            local_sum += s.pairs[q, p, j]
+        end
+        return wg_sum(smem, local_sum, lane, Val(W))
+    elseif !PIMC.pruned(s)
+        total_items = m * N
+        # bounds: i ∈ 1:m, q ∈ 1:N, chain_bead ∈ 1:N × 1:M
+        @inbounds for idx in lane:W:total_items
+            i = (idx - 1) ÷ N + 1
+            q = idx - (i - 1) * N
+            p, j = PIMC.chain_bead(s, p0, j0 + i - 1)
+            (q == p || !PIMC.link_present(s, p, j) || !PIMC.link_present(s, q, j)) && continue
+            p′, j′ = PIMC.successor(s, p, j)
+            q′, _ = PIMC.successor(s, q, j)
+            local_sum += PIMC.pair_link(
+                s, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+            )
+        end
+        return wg_sum(smem, local_sum, lane, Val(W))
+    else
+        # A window of 1 ≤ m ≤ M links from (p0, j0) spans at most two particles: p0 on j0..M and
+        # s.next[p0] on 1..(j0 + m - 1 - M).
+        w = s.work
+        m1 = min(m, s.M - j0 + 1)
+        if lane == 1
+            PIMC.mark_within!(s, view(s.r, :, PIMC.centre_slice(s), p0), s.radius[p0])
+        end
+        @synchronize()
+        near = w.near
+        nnear1 = w.nnear[]
+        # bounds: i ∈ 1:m1, k ∈ 1:nnear1, near[k] ∈ 1:N
+        @inbounds for idx in lane:W:(m1 * nnear1)
+            i = (idx - 1) ÷ nnear1 + 1
+            k = idx - (i - 1) * nnear1
+            q = near[k]
+            j = j0 + i - 1
+            (q == p0 || !PIMC.link_present(s, p0, j) || !PIMC.link_present(s, q, j)) && continue
+            p′, j′ = PIMC.successor(s, p0, j)
+            q′, _ = PIMC.successor(s, q, j)
+            local_sum += PIMC.pair_link(
+                s, view(s.r, :, j, p0), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+            )
+        end
+        if m1 < m
+            @synchronize()
+            @inbounds p2 = s.next[p0] # bounds: p0 ∈ 1:N
+            if lane == 1
+                PIMC.mark_within!(s, view(s.r, :, PIMC.centre_slice(s), p2), s.radius[p2])
+            end
+            @synchronize()
+            nnear2 = w.nnear[]
+            m2 = m - m1
+            # bounds: i ∈ 1:m2, k ∈ 1:nnear2, near[k] ∈ 1:N
+            @inbounds for idx in lane:W:(m2 * nnear2)
+                i = (idx - 1) ÷ nnear2 + 1
+                k = idx - (i - 1) * nnear2
+                q = near[k]
+                j = i
+                (q == p2 || !PIMC.link_present(s, p2, j) || !PIMC.link_present(s, q, j)) && continue
+                p′, j′ = PIMC.successor(s, p2, j)
+                q′, _ = PIMC.successor(s, q, j)
+                local_sum += PIMC.pair_link(
+                    s, view(s.r, :, j, p2), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+                )
+            end
+        end
+        return wg_sum(smem, local_sum, lane, Val(W))
+    end
+end
+
+function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+    w = s.work
+    if lane == 1
+        rng = s.rng
+        worldline = s.ensemble isa PIMC.GrandCanonical ? rand(rng, Bool) : false
+        open = PIMC.worm_open(s)
+        op = 0
+        p = 0
+        j = 0
+        m_links = 0
+        mbar = 0
+        g_worm = 0
+        lr = 0.0
+        if open
+            if worldline
+                # remove_worm! (GrandCanonical only)
+                p_w, j_w, g_w, mbar_w = PIMC.worm_state(s)
+                if @inbounds s.next[p_w] == p_w # bounds: p_w ∈ 1:N
+                    op = 4
+                    p = p_w
+                    m_links = s.M - g_w
+                    j = mod1(j_w + g_w, s.M)
+                    mbar = mbar_w
+                    g_worm = g_w
+                    tail = view(s.r, :, j, p)
+                    lr = -PIMC.log_insert_weight(s, move, mbar, s.ensemble.μ, PIMC.nparticles(s), PIMC.tail_density(s.potential, s), tail) +
+                        s.τ * PIMC.cached_potential(s, p, j, 1:(m_links + 1)) +
+                        PIMC.force_change_removed(s, p, j, 1:s.M)
+                end
+            else
+                # close_worm!
+                op = 2
+                p_w, j_w, g_w, mbar_w = PIMC.worm_state(s)
+                p, j, m_links, mbar, g_worm = p_w, j_w, g_w, mbar_w, g_w
+                ends = PIMC.gather_chain!(w.old_a, s, p, j, m_links)
+                new = PIMC.propose_bridge!(s, w.bridge_a, view(ends, :, 1), view(ends, :, m_links + 1), m_links)
+                logρ = PIMC.free_log_propagator(s, view(new, :, 1), view(new, :, m_links + 1), m_links * s.τ)
+                lr = PIMC.log_close_weight(s, move, mbar, m_links, logρ) +
+                    PIMC.new_potential!(w.pot_a, s, new, 2:m_links) +
+                    PIMC.force_change_placed(s, new, p, j, 2:m_links)
+            end
+        else
+            if worldline
+                # insert_worm! (GrandCanonical only)
+                if PIMC.nparticles(s) < PIMC.capacity(s)
+                    op = 3
+                    mbar = PIMC.largest_gap(move, s)
+                    j = rand(rng, 1:s.M)
+                    g_worm = rand(rng, 1:mbar)
+                    m_links = s.M - g_worm
+                    walk = view(w.bridge_a, :, 1:(m_links + 1))
+                    q = PIMC.tail_density(s.potential, s)
+                    tail = PIMC.draw_tail!(rng, view(walk, :, 1), q, s.L)
+                    PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                    lr = PIMC.log_insert_weight(s, move, mbar, s.ensemble.μ, PIMC.nparticles(s) + 1, q, tail) +
+                        PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:(m_links + 1)) +
+                        PIMC.force_change_inserted(s, w.bridge_a, j, 1:(m_links + 1))
+                end
+            else
+                # open_worm!
+                if PIMC.nparticles(s) >= 1
+                    op = 1
+                    mbar = PIMC.largest_gap(move, s)
+                    p = rand(rng, 1:PIMC.nparticles(s))
+                    j = rand(rng, 1:s.M)
+                    m_links = rand(rng, 1:mbar)
+                    g_worm = m_links
+                    old = PIMC.gather_chain!(w.old_a, s, p, j, m_links)
+                    logρ = PIMC.free_log_propagator(s, view(old, :, 1), view(old, :, m_links + 1), m_links * s.τ)
+                    lr = -PIMC.log_close_weight(s, move, mbar, m_links, logρ) +
+                        s.τ * PIMC.cached_potential(s, p, j, 2:m_links) +
+                        PIMC.force_change_removed(s, p, j, 2:m_links)
+                end
+            end
+        end
+        # bounds: iscratch has 8 entries, fscratch has 4 entries
+        @inbounds begin
+            iscratch[1] = op
+            iscratch[2] = p
+            iscratch[3] = j
+            iscratch[4] = m_links
+            iscratch[5] = mbar
+            iscratch[6] = g_worm
+            fscratch[2] = lr
+        end
+        if op == 0
+            PIMC.record!(move.stats, false)
+            tune && PIMC.tune!(move, s)
+        end
+    end
+    @synchronize()
+    # bounds: iscratch has 8 entries, fscratch has 4 entries
+    @inbounds begin
+        op = iscratch[1]
+        p = iscratch[2]
+        j = iscratch[3]
+        m_links = iscratch[4]
+        mbar = iscratch[5]
+        g_worm = iscratch[6]
+        logratio = fscratch[2]
+    end
+    op == 0 && return nothing
+
+    if op == 1 || op == 4
+        logratio -= wg_cached_window_action(s, p, j, m_links, lane, smem, Val(W))
+    elseif op == 2
+        logratio += wg_window_pair_action!(s, w.bridge_a, p, j, m_links, true, lane, smem, Val(W))
+    else
+        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j, m_links, false, lane, smem, Val(W))
+    end
+
+    if lane == 1
+        accepted = PIMC.metropolis(s.rng, logratio)
+        if accepted
+            if op == 1
+                PIMC.set_worm!(s, p, j, m_links, mbar)
+                PIMC.clear_links!(s, p, j, m_links)
+            elseif op == 2
+                PIMC.write_chain!(s, w.bridge_a, w.pot_a, p, j, m_links)
+                PIMC.set_worm!(s, 0, 0, 0)
+                PIMC.commit_pairs!(s, p, j, m_links, 1, 0, 0, 1)
+            elseif op == 3
+                PIMC.insert_worldline!(s, w.bridge_a, w.pot_a, j, m_links)
+                p_new = PIMC.nparticles(s)
+                PIMC.set_worm!(s, p_new, mod1(j + m_links, s.M), g_worm, mbar)
+                PIMC.commit_pairs!(s, p_new, j, m_links, 1, 0, 0, 1)
+            else
+                PIMC.set_worm!(s, 0, 0, 0)
+                PIMC.remove_worldline!(s, p)
+            end
+        end
+        PIMC.finish_force_proposal!(s, accepted)
+        PIMC.record!(move.stats, accepted)
+        tune && PIMC.tune!(move, s)
+    end
+    return nothing
+end
+
+function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+    w = s.work
+    if lane == 1
+        rng = s.rng
+        p_w, j_w, g_w, limit_w = PIMC.worm_state(s)
+        K = min(move.slices, limit_w - 1)
+        op = 0
+        p0 = 0
+        j0 = 0
+        k_links = 0
+        aux1 = 0
+        aux2 = 0
+        aux3 = 0
+        lr = 0.0
+        if s.ensemble isa PIMC.GrandCanonical
+            at_head, advance = rand(rng, Bool), rand(rng, Bool)
+            k = rand(rng, 1:(K + 1))
+            if k <= K
+                k_links = k
+                if at_head
+                    if advance
+                        if k < g_w
+                            op = 1
+                            p0, j0 = p_w, j_w
+                            walk = view(w.bridge_a, :, 1:(k + 1))
+                            for d in 1:s.dim
+                                @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
+                            end
+                            PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) +
+                                PIMC.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
+                        end
+                    else
+                        if g_w + k <= limit_w
+                            op = 2
+                            p0, j0 = j_w > k ? (p_w, j_w - k) : (PIMC.predecessor(s, p_w), j_w - k + s.M)
+                            lr = s.τ * PIMC.cached_potential(s, p0, j0, 2:(k + 1)) +
+                                PIMC.force_change_removed(s, p0, j0, 2:(k + 1))
+                        end
+                    end
+                else
+                    if advance
+                        if k < g_w
+                            op = 3
+                            walk = view(w.old_a, :, 1:(k + 1))
+                            pt, jt = PIMC.chain_bead(s, p_w, j_w + g_w)
+                            for d in 1:s.dim
+                                @inbounds walk[d, 1] = s.r[d, jt, pt] # bounds: d ∈ 1:s.dim
+                            end
+                            PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                            @inbounds for i in 1:(k + 1), d in 1:s.dim # bounds: i ∈ 1:(k+1) ≤ M, d ∈ 1:s.dim
+                                w.bridge_a[d, i] = walk[d, k + 2 - i]
+                            end
+                            p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w - k)
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:k) +
+                                PIMC.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
+                        end
+                    else
+                        if g_w + k <= limit_w
+                            op = 4
+                            p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w)
+                            lr = s.τ * PIMC.cached_potential(s, p0, j0, 1:k) +
+                                PIMC.force_change_removed(s, p0, j0, 1:k)
+                        end
+                    end
+                end
+            else
+                # Whole worldline advance or recede (GrandCanonical)
+                if advance
+                    n = PIMC.nparticles(s)
+                    if n < PIMC.capacity(s)
+                        op = 5
+                        M = s.M
+                        k_links = M
+                        a, σ = PIMC.worldline_start(s, at_head)
+                        walk = view(w.old_a, :, 1:(M + 1))
+                        pe, je = at_head ? (a, σ - 1) : PIMC.chain_bead(s, a, σ)
+                        for d in 1:s.dim
+                            @inbounds walk[d, 1] = s.r[d, je, pe] # bounds: d ∈ 1:s.dim
+                        end
+                        PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                        @inbounds for i in 1:(M + 1), d in 1:s.dim # bounds: i ∈ 1:(M+1), d ∈ 1:s.dim
+                            w.bridge_a[d, i] = walk[d, at_head ? i : M + 2 - i]
+                        end
+                        new_range, j_raw = at_head ? (2:(M + 1), σ - 1) : (1:M, σ)
+                        p0 = 0
+                        j0 = mod1(j_raw, M)
+                        aux1 = a
+                        aux2 = σ
+                        aux3 = at_head ? 1 : 0
+                        lr = s.β * s.ensemble.μ + log(n / (n + 1)) +
+                            PIMC.new_potential!(w.pot_a, s, w.bridge_a, new_range) +
+                            PIMC.force_change_inserted(s, w.bridge_a, j_raw, new_range)
+                    end
+                else
+                    if @inbounds s.next[p_w] != p_w # bounds: p_w ∈ 1:N
+                        op = 6
+                        n = PIMC.nparticles(s)
+                        k_links = s.M
+                        a, σ = at_head ? (PIMC.predecessor(s, p_w), j_w + 1) : PIMC.worldline_start(s, false)
+                        p0, j0 = PIMC.chain_bead(s, a, at_head ? σ - 1 : σ)
+                        aux1 = a
+                        aux2 = σ
+                        aux3 = at_head ? 1 : 0
+                        lr = -s.β * s.ensemble.μ + log(n / (n - 1)) +
+                            s.τ * PIMC.cached_potential(s, a, σ, 1:s.M) +
+                            PIMC.force_change_removed(s, a, σ, 1:s.M)
+                    end
+                end
+            end
+        else
+            # Canonical
+            if K >= 1
+                at_head, advance = rand(rng, Bool), rand(rng, Bool)
+                k = rand(rng, 1:K)
+                k_links = k
+                if at_head
+                    if advance
+                        if k < g_w
+                            op = 1
+                            p0, j0 = p_w, j_w
+                            walk = view(w.bridge_a, :, 1:(k + 1))
+                            for d in 1:s.dim
+                                @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
+                            end
+                            PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 2:(k + 1)) +
+                                PIMC.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
+                        end
+                    else
+                        if g_w + k <= limit_w
+                            op = 2
+                            p0, j0 = j_w > k ? (p_w, j_w - k) : (PIMC.predecessor(s, p_w), j_w - k + s.M)
+                            lr = s.τ * PIMC.cached_potential(s, p0, j0, 2:(k + 1)) +
+                                PIMC.force_change_removed(s, p0, j0, 2:(k + 1))
+                        end
+                    end
+                else
+                    if advance
+                        if k < g_w
+                            op = 3
+                            walk = view(w.old_a, :, 1:(k + 1))
+                            pt, jt = PIMC.chain_bead(s, p_w, j_w + g_w)
+                            for d in 1:s.dim
+                                @inbounds walk[d, 1] = s.r[d, jt, pt] # bounds: d ∈ 1:s.dim
+                            end
+                            PIMC.free_walk!(rng, walk, s.L, s.τ, s.λ)
+                            @inbounds for i in 1:(k + 1), d in 1:s.dim # bounds: i ∈ 1:(k+1) ≤ M, d ∈ 1:s.dim
+                                w.bridge_a[d, i] = walk[d, k + 2 - i]
+                            end
+                            p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w - k)
+                            lr = PIMC.new_potential!(w.pot_a, s, w.bridge_a, 1:k) +
+                                PIMC.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
+                        end
+                    else
+                        if g_w + k <= limit_w
+                            op = 4
+                            p0, j0 = PIMC.chain_bead(s, p_w, j_w + g_w)
+                            lr = s.τ * PIMC.cached_potential(s, p0, j0, 1:k) +
+                                PIMC.force_change_removed(s, p0, j0, 1:k)
+                        end
+                    end
+                end
+            end
+        end
+        # bounds: iscratch has 8 entries, fscratch has 4 entries
+        @inbounds begin
+            iscratch[1] = op
+            iscratch[2] = p0
+            iscratch[3] = j0
+            iscratch[4] = k_links
+            iscratch[5] = aux1
+            iscratch[6] = aux2
+            iscratch[7] = aux3
+            fscratch[2] = lr
+        end
+        op == 0 && PIMC.record!(move.stats, false)
+    end
+    @synchronize()
+    # bounds: iscratch has 8 entries, fscratch has 4 entries
+    @inbounds begin
+        op = iscratch[1]
+        p0 = iscratch[2]
+        j0 = iscratch[3]
+        k_links = iscratch[4]
+        aux1 = iscratch[5]
+        aux2 = iscratch[6]
+        aux3 = iscratch[7]
+        logratio = fscratch[2]
+    end
+    op == 0 && return nothing
+
+    if op == 1 || op == 3
+        logratio += wg_window_pair_action!(s, w.bridge_a, p0, j0, k_links, true, lane, smem, Val(W))
+    elseif op == 5
+        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j0, k_links, false, lane, smem, Val(W))
+    else
+        logratio -= wg_cached_window_action(s, p0, j0, k_links, lane, smem, Val(W))
+    end
+
+    if lane == 1
+        accepted = PIMC.metropolis(s.rng, logratio)
+        if accepted
+            p_w, j_w, g_w = PIMC.worm_state(s)
+            if op == 1
+                PIMC.write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k_links + 1)
+                p′, j′ = PIMC.chain_bead(s, p0, j0 + k_links)
+                PIMC.set_worm!(s, p′, j′, g_w - k_links)
+                PIMC.commit_pairs!(s, p0, j0, k_links, 1, 0, 0, 1)
+            elseif op == 2
+                PIMC.set_worm!(s, p0, j0, g_w + k_links)
+                PIMC.clear_links!(s, p0, j0, k_links)
+            elseif op == 3
+                PIMC.write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k_links, 1:k_links)
+                PIMC.set_worm!(s, p_w, j_w, g_w - k_links)
+                PIMC.commit_pairs!(s, p0, j0, k_links, 1, 0, 0, 1)
+            elseif op == 4
+                PIMC.set_worm!(s, p_w, j_w, g_w + k_links)
+                PIMC.clear_links!(s, p0, j0, k_links)
+            elseif op == 5
+                a, σ, at_head = aux1, aux2, aux3 == 1
+                new_range = at_head ? (2:(s.M + 1)) : (1:s.M)
+                j_raw = at_head ? σ - 1 : σ
+                q = PIMC.splice_worldline!(s, a, σ, view(w.bridge_a, :, new_range), view(w.pot_a, new_range))
+                at_head && PIMC.set_worm!(s, q, σ - 1, PIMC.worm_gap(s))
+                p0′, j0′ = PIMC.chain_bead(s, a, j_raw)
+                PIMC.commit_pairs!(s, p0′, j0′, s.M, 1, a, q, σ)
+            else
+                a, σ, at_head = aux1, aux2, aux3 == 1
+                PIMC.excise_worldline!(s, a, σ)
+                at_head && PIMC.clear_links!(s, PIMC.worm_state(s).head, PIMC.worm_state(s).slice, 1)
+            end
+        end
+        PIMC.finish_force_proposal!(s, accepted)
+        PIMC.record!(move.stats, accepted)
+    end
+    return nothing
+end
+
+function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+    N = PIMC.nparticles(s)
+    if N < 2
+        if lane == 1
+            PIMC.record!(move.stats, false)
+        end
+        return nothing
+    end
+    w = s.work
+    m = clamp(move.slices, 1, s.M - 1)
+    p, j, g = PIMC.worm_state(s)
+    jm = j + m
+    t = m * s.τ
+    xh = view(s.r, :, j, p)
+    R_swap = PIMC.swap_cutoff(s, t)
+
+    if PIMC.swap_uses_cutoff(s, R_swap)
+        if lane == 1
+            @inbounds iscratch[1] = PIMC.collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0) # bounds: iscratch has 8 entries
+            @inbounds iscratch[1] == 0 && PIMC.record!(move.stats, false)
+        end
+        @synchronize()
+        @inbounds ncand = iscratch[1] # bounds: iscratch has 8 entries
+        ncand == 0 && return nothing
+
+        local_max = -Inf
+        # bounds: i ∈ 1:ncand ≤ N on w.logweights
+        @inbounds for i in lane:W:ncand
+            lw = w.logweights[i]
+            local_max = ifelse(lw > local_max, lw, local_max)
+        end
+        maxw = wg_max(smem, local_max, lane, Val(W))
+        local_tot = 0.0
+        # bounds: i ∈ 1:ncand ≤ N on w.logweights
+        @inbounds for i in lane:W:ncand
+            ew = exp(w.logweights[i] - maxw)
+            w.logweights[i] = ew
+            local_tot += ew
+        end
+        total = wg_sum(smem, local_tot, lane, Val(W))
+
+        if lane == 1
+            u = PIMC.uniform(s.rng) * total
+            idx = 0
+            acc = 0.0
+            # bounds: i ∈ 1:ncand ≤ N on w.logweights
+            @inbounds for i in 1:ncand
+                acc += w.logweights[i]
+                if u <= acc
+                    idx = i
+                    break
+                end
+            end
+            idx == 0 && (idx = ncand)
+            @inbounds d = w.near[idx] # bounds: idx ∈ 1:ncand
+            xδ, Eα = view(s.r, :, j, d), PIMC.chain_end(s, d, jm)
+            if PIMC.squared_distance(xδ, Eα, s.L) <= R_swap * R_swap
+                @inbounds w.logweights[1] = PIMC.free_log_propagator(s, xδ, Eα, t) # bounds: N ≥ 2
+                ncand′ = PIMC.collect_swap_candidates!(s, xδ, jm, t, R_swap, d, p, 1)
+                @inbounds iscratch[2] = d # bounds: iscratch has 8 entries
+                @inbounds iscratch[3] = ncand′
+            else
+                @inbounds iscratch[2] = 0
+                PIMC.record!(move.stats, false)
+            end
+        end
+        @synchronize()
+        @inbounds d = iscratch[2] # bounds: iscratch has 8 entries
+        d == 0 && return nothing
+        @inbounds ncand′ = iscratch[3]
+        logΣ = maxw + log(total)
+
+        local_max′ = -Inf
+        # bounds: i ∈ 1:ncand′ ≤ N on w.logweights
+        @inbounds for i in lane:W:ncand′
+            lw = w.logweights[i]
+            local_max′ = ifelse(lw > local_max′, lw, local_max′)
+        end
+        maxw′ = wg_max(smem, local_max′, lane, Val(W))
+        local_tot′ = 0.0
+        # bounds: i ∈ 1:ncand′ ≤ N on w.logweights
+        @inbounds for i in lane:W:ncand′
+            local_tot′ += exp(w.logweights[i] - maxw′)
+        end
+        total′ = wg_sum(smem, local_tot′, lane, Val(W))
+        logΣ′ = maxw′ + log(total′)
+    else
+        local_max = -Inf
+        # bounds: k ∈ 1:N on w.logweights
+        @inbounds for k in lane:W:N
+            lw = k == p ? -Inf : PIMC.free_log_propagator(s, xh, PIMC.chain_end(s, k, jm), t)
+            w.logweights[k] = lw
+            local_max = ifelse(lw > local_max, lw, local_max)
+        end
+        maxw = wg_max(smem, local_max, lane, Val(W))
+        local_tot = 0.0
+        # bounds: k ∈ 1:N on w.logweights
+        @inbounds for k in lane:W:N
+            ew = exp(w.logweights[k] - maxw)
+            w.logweights[k] = ew
+            local_tot += ew
+        end
+        total = wg_sum(smem, local_tot, lane, Val(W))
+
+        if lane == 1
+            u = PIMC.uniform(s.rng) * total
+            d = 0
+            acc = 0.0
+            # bounds: k ∈ 1:N on w.logweights
+            @inbounds for k in 1:N
+                acc += w.logweights[k]
+                if u <= acc && k != p
+                    d = k
+                    break
+                end
+            end
+            d == 0 && (d = p == N ? N - 1 : N)
+            @inbounds iscratch[2] = d # bounds: iscratch has 8 entries
+        end
+        @synchronize()
+        @inbounds d = iscratch[2] # bounds: iscratch has 8 entries
+        logΣ = maxw + log(total)
+
+        xδ, Eα = view(s.r, :, j, d), PIMC.chain_end(s, d, jm)
+        local_max′ = -Inf
+        # bounds: k ∈ 1:N on w.logweights
+        @inbounds for k in lane:W:N
+            lw = k == d ? -Inf : PIMC.free_log_propagator(s, xδ, k == p ? Eα : PIMC.chain_end(s, k, jm), t)
+            w.logweights[k] = lw
+            local_max′ = ifelse(lw > local_max′, lw, local_max′)
+        end
+        maxw′ = wg_max(smem, local_max′, lane, Val(W))
+        local_tot′ = 0.0
+        # bounds: k ∈ 1:N on w.logweights
+        @inbounds for k in lane:W:N
+            local_tot′ += exp(w.logweights[k] - maxw′)
+        end
+        total′ = wg_sum(smem, local_tot′, lane, Val(W))
+        logΣ′ = maxw′ + log(total′)
+    end
+
+    if lane == 1
+        old = PIMC.gather_chain!(w.old_a, s, d, j, m)
+        new = PIMC.propose_bridge!(s, w.bridge_a, xh, view(old, :, m + 1), m)
+        lr = logΣ - logΣ′ + PIMC.interior_potential_change!(w.pot_a, s, new, d, j, m) +
+            PIMC.force_change_placed(s, new, d, j, 2:m)
+        @inbounds fscratch[2] = lr # bounds: fscratch has 4 entries
+        if PIMC.interacting(s.interaction)
+            PIMC.mark_near!(s, view(old, :, 1), m, new, old)
+        end
+    end
+    @synchronize()
+    @inbounds logratio = fscratch[2] # bounds: fscratch has 4 entries
+
+    if PIMC.interacting(s.interaction)
+        new = w.bridge_a
+        near = w.near
+        nnear = w.nnear[]
+        cached = PIMC.pair_cached(s)
+        total_items = m * nnear
+        local_sum = 0.0
+        # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
+        @inbounds for idx in lane:W:total_items
+            i = (idx - 1) ÷ nnear + 1
+            k = idx - (i - 1) * nnear
+            q = near[k]
+            qp, jj = PIMC.chain_bead(s, d, j + i - 1)
+            if q == qp || !PIMC.link_present(s, q, jj)
+                cached && (w.pair_trial[q, i, 1] = 0.0)
+                continue
+            end
+            q′, jj′ = PIMC.successor(s, q, jj)
+            b, b′ = view(s.r, :, jj, q), view(s.r, :, jj′, q′)
+            u_new = PIMC.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′)
+            if u_new == -Inf
+                local_sum = -Inf
+                break
+            end
+            cached && (w.pair_trial[q, i, 1] = u_new)
+            u_old = if cached
+                s.pairs[q, qp, jj]
+            else
+                qp′, _ = PIMC.successor(s, qp, jj)
+                PIMC.pair_link(s, view(s.r, :, jj, qp), view(s.r, :, jj′, qp′), b, b′)
+            end
+            local_sum += u_new - u_old
+        end
+        logratio += wg_sum(smem, local_sum, lane, Val(W))
+    end
+
+    if lane == 1
+        accepted = PIMC.metropolis(s.rng, logratio)
+        if accepted
+            PIMC.exchange_tails!(s, p, d, j + 1)
+            PIMC.write_chain!(s, w.bridge_a, w.pot_a, p, j, m)
+            PIMC.set_worm!(s, d, j, g)
+            PIMC.clear_links!(s, d, j, 1)
+            PIMC.commit_pairs!(s, p, j, m, 1, p, d, j + 1)
+        end
+        PIMC.finish_force_proposal!(s, accepted)
+        PIMC.record!(move.stats, accepted)
+    end
+    return nothing
+end
+
+# Register-resident coordinate / shift vector for dim <= 3 in warp-parallel Multi-Try Metropolis.
+struct RegVec3 <: AbstractVector{Float64}
+    x1::Float64
+    x2::Float64
+    x3::Float64
+    dim::Int
+end
+Base.size(v::RegVec3) = (v.dim,)
+Base.IndexStyle(::Type{RegVec3}) = IndexLinear()
+@inline function Base.getindex(v::RegVec3, d::Int)
+    d == 1 && return v.x1
+    d == 2 && return v.x2
+    return v.x3
+end
+
+# Evaluate a batch of `B <= W` Multi-Try Metropolis displacements in parallel across `W` lanes.
+# Lanes are partitioned into `B` groups of `g = W ÷ B` lanes; each group evaluates one trial's
+# potential and pair-action change (using `CellList` when active) and reduces into `trial_lw[1:B]`.
+function wg_eval_multitry_batch!(
+        s, ncycle::Int, B::Int, from_chosen::Bool, c1::Float64, c2::Float64, c3::Float64,
+        δ_chosen::Float64, trial_shifts, δ_max::Float64, trial_lw, smem, lane::Int, ::Val{W},
+    ) where {W}
+    w = s.work
+    M, L, τ, dim = s.M, s.L, s.τ, s.dim
+    g = W ÷ B
+    active = lane <= B * g
+    t = active ? (lane - 1) ÷ g + 1 : 1
+    sub = active ? (lane - 1) - (t - 1) * g + 1 : 1
+
+    # Load this lane's trial shift into registers (bounds: t ∈ 1:B ≤ W)
+    @inbounds s1 = trial_shifts[1, t]
+    @inbounds s2 = dim >= 2 ? trial_shifts[2, t] : 0.0
+    @inbounds s3 = dim >= 3 ? trial_shifts[3, t] : 0.0
+    δ_shift = sqrt(s1 * s1 + s2 * s2 + s3 * s3)
+    δ_bound_t = from_chosen ? δ_chosen + δ_shift : δ_shift
+    eff_shift = from_chosen ? RegVec3(c1 + s1, c2 + s2, c3 + s3, dim) : RegVec3(s1, s2, s3, dim)
+
+    local_sum = 0.0
+    if active
+        total_beads = ncycle * M
+        # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, d ∈ 1:dim ≤ 3 on System arrays
+        @inbounds for idx in sub:g:total_beads
+            c = (idx - 1) ÷ M + 1
+            j = idx - (c - 1) * M
+            p = w.cycle[c]
+            PIMC.bead_present(s, p, j) || continue
+            b1 = from_chosen ? PIMC.wrap(s.r[1, j, p] + c1, L) : s.r[1, j, p]
+            x1 = PIMC.wrap(b1 + s1, L)
+            x2 = if dim >= 2
+                b2 = from_chosen ? PIMC.wrap(s.r[2, j, p] + c2, L) : s.r[2, j, p]
+                PIMC.wrap(b2 + s2, L)
+            else
+                0.0
+            end
+            x3 = if dim >= 3
+                b3 = from_chosen ? PIMC.wrap(s.r[3, j, p] + c3, L) : s.r[3, j, p]
+                PIMC.wrap(b3 + s3, L)
+            else
+                0.0
+            end
+            v = PIMC.bead_potential(s, RegVec3(x1, x2, x3, dim))
+            local_sum -= τ * (v - s.pot[j, p])
+        end
+    end
+
+    if PIMC.interacting(s.interaction)
+        cached = PIMC.pair_cached(s)
+        use_cells = PIMC.cells_active(s)
+        jc = PIMC.centre_slice(s)
+        open = PIMC.worm_open(s)
+        N = PIMC.nparticles(s)
+        δ_bound_max = from_chosen ? δ_chosen + δ_max : δ_max
+        for c in 1:ncycle
+            @inbounds p = w.cycle[c] # bounds: c ∈ 1:ncycle ≤ N
+            if use_cells
+                c > 1 && @synchronize()
+                if lane == 1
+                    PIMC.mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ_bound_max))
+                end
+                @synchronize()
+                n_cand = w.nnear[]
+            else
+                n_cand = N
+            end
+            if active && local_sum != -Inf
+                total_items = n_cand * M
+                # bounds: k ∈ 1:n_cand, j ∈ 1:M, q ∈ 1:N on System arrays
+                @inbounds for idx in sub:g:total_items
+                    k = (idx - 1) ÷ M + 1
+                    j = idx - (k - 1) * M
+                    q = use_cells ? w.near[k] : k
+                    (w.incycle[q] || PIMC.apart(s, p, q, δ_bound_t)) && continue
+                    present = !open || (PIMC.link_present(s, p, j) && PIMC.link_present(s, q, j))
+                    present || continue
+                    p′, j′ = PIMC.successor(s, p, j)
+                    q′, _ = PIMC.successor(s, q, j)
+                    a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+                    b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
+                    u = PIMC.pair_link(s, a, a′, b, b′, eff_shift)
+                    if u == -Inf
+                        local_sum = -Inf
+                        break
+                    end
+                    u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(s, a, a′, b, b′)
+                    local_sum += u - u_old
+                end
+            end
+        end
+    end
+
+    # Reduce each trial's `g` lanes into `trial_lw[1:B]` in one barrier.
+    # bounds: lane ∈ 1:W on smem, 1:B on trial_lw
+    @inbounds smem[lane] = active ? local_sum : 0.0
+    @synchronize()
+    if lane <= B
+        acc = 0.0
+        base = (lane - 1) * g
+        @inbounds for sidx in 1:g
+            acc += smem[base + sidx]
+        end
+        @inbounds trial_lw[lane] = acc
     end
     @synchronize()
     return nothing
 end
 
-@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::Int, smem, iscratch, fscratch, ::Val{W}) where {W} = nothing
-@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+function attempt_wg!(
+        move::MultiTryDisplace, s, tune::Bool, lane::Int, smem, iscratch, fscratch,
+        trial_shifts, trial_u, trial_lw, ::Val{W},
+    ) where {W}
+    N = PIMC.nparticles(s)
+    if N < 1
+        if lane == 1
+            PIMC.record!(move.stats, false)
+            tune && PIMC.tune!(move, s)
+        end
+        return nothing
+    end
+    # Fallback for coupled forces (Takahashi-Imada) or dim > 3: exact serial on lane 1.
+    if PIMC.coupled_forces(s) || !(s.action isa PIMC.Primitive) || s.dim > 3
+        if lane == 1
+            accepted = PIMC.attempt!(move, s)
+            PIMC.record!(move.stats, accepted)
+            tune && PIMC.tune!(move, s)
+        end
+        return nothing
+    end
+
+    w = s.work
+    dim = s.dim
+    K = move.trials
+    if lane == 1
+        ncycle = 0
+        p = rand(PIMC.fixed_particle_number(s) ? s.choices : s.rng, 1:N)
+        while true
+            ncycle += 1
+            @inbounds begin # bounds: ncycle ≤ N and p ∈ 1:N
+                w.cycle[ncycle] = p
+                w.incycle[p] = true
+                p = s.next[p]
+                p == w.cycle[1] && break
+            end
+        end
+        @inbounds iscratch[1] = ncycle # bounds: iscratch has 8 entries
+        @inbounds fscratch[2] = -Inf   # log_sum_y
+    end
+    @synchronize()
+    @inbounds ncycle = iscratch[1] # bounds: iscratch has 8 entries
+    step = move.step[]
+
+    # Step 1: forward trials in batches of B = min(K - k0, W)
+    k0 = 0
+    while k0 < K
+        B = min(K - k0, W)
+        if lane == 1
+            δ_max = 0.0
+            # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
+            @inbounds for t in 1:B
+                r2 = 0.0
+                for d in 1:dim
+                    sd = step * (2 * PIMC.uniform(s.rng) - 1)
+                    trial_shifts[d, t] = sd
+                    r2 += sd * sd
+                end
+                trial_u[t] = PIMC.uniform(s.rng)
+                r = sqrt(r2)
+                δ_max = ifelse(r > δ_max, r, δ_max)
+            end
+            @inbounds fscratch[3] = δ_max # bounds: fscratch has 4 entries
+        end
+        @synchronize()
+        @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
+
+        wg_eval_multitry_batch!(s, ncycle, B, false, 0.0, 0.0, 0.0, 0.0, trial_shifts, δ_max, trial_lw, smem, lane, Val(W))
+
+        if lane == 1
+            @inbounds log_sum_y = fscratch[2] # bounds: fscratch has 4 entries
+            chosen = view(w.old_a, :, 1)
+            # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
+            @inbounds for t in 1:B
+                lw = trial_lw[t]
+                if lw != -Inf
+                    first_finite = log_sum_y == -Inf
+                    log_sum_y = PIMC.logaddexp_exact(log_sum_y, lw)
+                    if first_finite || trial_u[t] < exp(lw - log_sum_y)
+                        for d in 1:dim
+                            chosen[d] = trial_shifts[d, t]
+                        end
+                    end
+                end
+            end
+            @inbounds fscratch[2] = log_sum_y
+        end
+        @synchronize()
+        k0 += B
+    end
+
+    @inbounds log_sum_y = fscratch[2] # bounds: fscratch has 4 entries
+    if log_sum_y == -Inf
+        if lane == 1
+            @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+                w.incycle[w.cycle[c]] = false
+            end
+            PIMC.record!(move.stats, false)
+            tune && PIMC.tune!(move, s)
+        end
+        return nothing
+    end
+
+    # Broadcast chosen shift to all lanes for backward reference evaluation
+    # bounds: w.old_a has dim rows
+    @inbounds begin
+        c1 = w.old_a[1, 1]
+        c2 = dim >= 2 ? w.old_a[2, 1] : 0.0
+        c3 = dim >= 3 ? w.old_a[3, 1] : 0.0
+    end
+    δ_chosen = sqrt(c1 * c1 + c2 * c2 + c3 * c3)
+
+    # Step 2: K - 1 reference points around y_j, plus x_K* = x (lw = 0.0)
+    if lane == 1
+        @inbounds fscratch[4] = 0.0 # log_sum_x; bounds: fscratch has 4 entries
+    end
+    @synchronize()
+    m0 = 0
+    while m0 < K - 1
+        B = min(K - 1 - m0, W)
+        if lane == 1
+            δ_max = 0.0
+            # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
+            @inbounds for t in 1:B
+                r2 = 0.0
+                for d in 1:dim
+                    sd = step * (2 * PIMC.uniform(s.rng) - 1)
+                    trial_shifts[d, t] = sd
+                    r2 += sd * sd
+                end
+                r = sqrt(r2)
+                δ_max = ifelse(r > δ_max, r, δ_max)
+            end
+            @inbounds fscratch[3] = δ_max # bounds: fscratch has 4 entries
+        end
+        @synchronize()
+        @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
+
+        wg_eval_multitry_batch!(s, ncycle, B, true, c1, c2, c3, δ_chosen, trial_shifts, δ_max, trial_lw, smem, lane, Val(W))
+
+        if lane == 1
+            @inbounds log_sum_x = fscratch[4] # bounds: fscratch has 4 entries
+            @inbounds for t in 1:B # bounds: t ∈ 1:B ≤ W
+                log_sum_x = PIMC.logaddexp_exact(log_sum_x, trial_lw[t])
+            end
+            @inbounds fscratch[4] = log_sum_x
+        end
+        @synchronize()
+        m0 += B
+    end
+
+    # Step 3: accept/reject and commit on lane 1
+    if lane == 1
+        @inbounds log_sum_x = fscratch[4] # bounds: fscratch has 4 entries
+        accepted = PIMC.metropolis(s.rng, log_sum_y - log_sum_x)
+        if accepted
+            PIMC.commit_multitry_displace!(s, ncycle, view(w.old_a, :, 1), step)
+        end
+        @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+            w.incycle[w.cycle[c]] = false
+        end
+        PIMC.record!(move.stats, accepted)
+        tune && PIMC.tune!(move, s)
+    end
+    return nothing
+end
+
+@inline function step_wg!(
+        move, s, tune::Bool, lane::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W},
+    ) where {W}
+    if PIMC.is_applicable(move, PIMC.sector(s))
+        if move isa MultiTryDisplace
+            attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
+        else
+            attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, Val(W))
+        end
+    end
+    @synchronize()
+    return nothing
+end
+
+@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W}) where {W} = nothing
+@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, lane::Int, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, ::Val{W}) where {W}
     if u <= first(cumulative) || length(moves) == 1
-        step_wg!(first(moves), s, tune, lane, smem, iscratch, fscratch, Val(W))
+        step_wg!(first(moves), s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
     else
-        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, lane, smem, iscratch, fscratch, Val(W))
+        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
     end
     return nothing
 end
@@ -635,17 +1644,20 @@ end
     c = @index(Group, Linear)
     lane = @index(Local, Linear)
     smem = @localmem Float64 (W,)
-    iscratch = @localmem Int (4,)
-    fscratch = @localmem Float64 (3,)
+    iscratch = @localmem Int (8,)
+    fscratch = @localmem Float64 (4,)
+    trial_shifts = @localmem Float64 (3, W)
+    trial_u = @localmem Float64 (W,)
+    trial_lw = @localmem Float64 (W,)
     s = PIMC.chain(b, c)
     moves = PIMC.chain_moves(b, c)
     for _ in 1:steps
         if lane == 1
-            @inbounds fscratch[1] = PIMC.uniform(s.choices) # bounds: fscratch has 3 entries
+            @inbounds fscratch[1] = PIMC.uniform(s.choices) # bounds: fscratch has 4 entries
         end
         @synchronize()
-        @inbounds u = fscratch[1] # bounds: fscratch has 3 entries
-        select_and_step_wg!(moves, cumulative, u, s, tune, lane, smem, iscratch, fscratch, Val(W))
+        @inbounds u = fscratch[1] # bounds: fscratch has 4 entries
+        select_and_step_wg!(moves, cumulative, u, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
     end
 end
 

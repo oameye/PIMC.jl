@@ -978,6 +978,285 @@ function tune!(move::Displace, s::System)
     return nothing
 end
 
+# Exact log(exp(a) + exp(b)) without overflow, underflow, or @fastmath, handling -Inf cleanly.
+@inline function logaddexp_exact(a::Float64, b::Float64)
+    a == -Inf && return b
+    b == -Inf && return a
+    m = ifelse(a >= b, a, b)
+    return m + log(exp(a - m) + exp(b - m))
+end
+
+"""
+    MultiTryDisplace(step; trials = 8, weight = 1)
+
+Multi-Try Metropolis rigid displacement of one permutation cycle (Liu, Liang and Wong 2000;
+Calderhead 2014). A particle is chosen uniformly and its whole cycle moves. From the current
+state x:
+
+1. Draw K = `trials` independent displacements δ₁, …, δ_K uniform in [-step, step]^dim, giving
+   trial states y_k = wrap(x + δ_k, L) with unnormalised weights w(y_k) = exp(Δ ln π(y_k)).
+   Select y = y_j with probability w(y_j) / Σ_{k=1}^K w(y_k) (rejecting if all w(y_k) = 0).
+2. Draw K - 1 reference displacements δ₁*, …, δ_{K-1}* uniform in [-step, step]^dim around y,
+   giving x_m* = wrap(y + δ_m*, L) for m = 1, …, K - 1, and set x_K* = x (with w(x_K*) = 1).
+3. Accept y with probability
+
+       A(x → y) = min(1, (Σ_{k=1}^K w(y_k)) / (Σ_{m=1}^K w(x_m*))),
+
+   evaluated in log-space with exact log-sum-exp.
+
+Because the box proposal T(x, y) is symmetric and every particle in the cycle selects the same
+cycle with the same probability, the move satisfies exact detailed balance in both sectors and
+both ensembles (docs/derivations.md). On `KernelEx` with `lanes_per_chain > 1`, all lanes in
+the workgroup evaluate the K trial and K - 1 reference proposals in parallel. Tuned towards
+40–60 % acceptance, with step ≤ L/2.
+"""
+struct MultiTryDisplace{F, S <: MoveStats} <: AbstractMove
+    step::F       # a cell holding the current maximal displacement
+    trials::Int   # number of trial proposals K >= 1
+    weight::Float64
+    stats::S
+end
+
+function MultiTryDisplace(step::Real; trials::Integer = 8, weight::Real = 1.0)
+    0 < step < Inf || throw(ArgumentError("step must be positive and finite, got $step"))
+    trials >= 1 || throw(ArgumentError("trials must be at least 1, got $trials"))
+    return MultiTryDisplace(Ref(Float64(step)), Int(trials), selection_weight(weight), MoveStats())
+end
+
+move_size(m::MultiTryDisplace) = m.step[]
+is_applicable(::MultiTryDisplace, ::Sector.T) = true
+
+# Evaluate Δ ln π(z) = ln π(z) - ln π(x) for the cycle `w.cycle[1:ncycle]` displaced by `shift`
+# from x (when `from_chosen == false`) or from y_j = wrap(x + chosen, L) (when `from_chosen == true`).
+# Leaves `s` and `s.forces` unmodified; returns -Inf on any hard-core overlap.
+function eval_multitry_displace_trial(
+        s::System, ncycle::Int, shift::AbstractVector{Float64},
+        from_chosen::Bool, chosen::AbstractVector{Float64}, δ_chosen::Float64,
+    )
+    w = s.work
+    M, L, τ, dim = s.M, s.L, s.τ, s.dim
+    coupled = coupled_forces(s)
+    logratio = 0.0
+    # bounds: ncycle ≤ N, j ∈ 1:M, d ∈ 1:dim on System arrays
+    @inbounds for c in 1:ncycle, j in 1:M
+        p = w.cycle[c]
+        for d in 1:dim
+            base = from_chosen ? wrap(s.r[d, j, p] + chosen[d], L) : s.r[d, j, p]
+            x = wrap(base + shift[d], L)
+            w.point[d] = x
+            coupled && (w.moved_cycle[d, j, c] = x)
+        end
+        v = bead_potential(s, w.point)
+        bead_present(s, p, j) && (logratio -= τ * (v - s.pot[j, p]))
+    end
+    if coupled
+        logratio += force_change_shifted(s, ncycle)
+        finish_force_proposal!(s, false)
+    end
+    if interacting(s.interaction)
+        cached = pair_cached(s)
+        use_cells = cells_active(s)
+        jc = centre_slice(s)
+        open = worm_open(s)
+        δ_shift = sqrt(sum_abs2(shift))
+        δ_bound = from_chosen ? δ_chosen + δ_shift : δ_shift
+        total_shift = view(w.old_a, :, 2)
+        if from_chosen
+            @inbounds for d in 1:dim # bounds: d ∈ 1:dim on w.old_a
+                total_shift[d] = chosen[d] + shift[d]
+            end
+        end
+        eff_shift = from_chosen ? total_shift : shift
+        # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, q ∈ 1:N on System arrays
+        @inbounds for c in 1:ncycle
+            p = w.cycle[c]
+            if use_cells
+                mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ_bound))
+                n_cand = w.nnear[]
+            else
+                n_cand = nparticles(s)
+            end
+            for k in 1:n_cand
+                q = use_cells ? w.near[k] : k
+                (w.incycle[q] || apart(s, p, q, δ_bound)) && continue
+                for j in 1:M
+                    present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                    present || continue
+                    p′, j′ = successor(s, p, j)
+                    q′, _ = successor(s, q, j)
+                    a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+                    b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
+                    u = pair_link(s, a, a′, b, b′, eff_shift)
+                    u == -Inf && return -Inf
+                    u_old = cached ? s.pairs[q, p, j] : pair_link(s, a, a′, b, b′)
+                    logratio += u - u_old
+                end
+            end
+        end
+    end
+    return logratio
+end
+
+# Materialise the accepted cycle displacement `chosen` into `w.moved_cycle`, `w.pot_cycle`,
+# force proposals (when coupled), and cached pair trial tables (when `pair_cached(s)`),
+# then commit it to `s`.
+function commit_multitry_displace!(s::System, ncycle::Int, chosen::AbstractVector{Float64}, step::Float64)
+    w = s.work
+    M, L, dim = s.M, s.L, s.dim
+    # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, d ∈ 1:dim on System arrays
+    @inbounds for c in 1:ncycle, j in 1:M
+        p = w.cycle[c]
+        for d in 1:dim
+            x = wrap(s.r[d, j, p] + chosen[d], L)
+            w.point[d] = x
+            w.moved_cycle[d, j, c] = x
+        end
+        w.pot_cycle[j, c] = bead_potential(s, w.point)
+    end
+    if coupled_forces(s)
+        force_change_shifted(s, ncycle)
+    end
+    if interacting(s.interaction) && pair_cached(s)
+        use_cells = cells_active(s)
+        jc = centre_slice(s)
+        δ = sqrt(sum_abs2(chosen))
+        open = worm_open(s)
+        # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, q ∈ 1:N on System arrays
+        @inbounds for c in 1:ncycle
+            p = w.cycle[c]
+            c′ = c == ncycle ? 1 : c + 1
+            w.npartners[c] = 0
+            if use_cells
+                mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ))
+                n_cand = w.nnear[]
+            else
+                n_cand = nparticles(s)
+            end
+            for k in 1:n_cand
+                q = use_cells ? w.near[k] : k
+                (w.incycle[q] || apart(s, p, q, δ)) && continue
+                w.npartners[c] += 1
+                w.partners[w.npartners[c], c] = q
+                for j in 1:M
+                    present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                    j′, cj′ = j < M ? (j + 1, c) : (1, c′)
+                    q′, _ = successor(s, q, j)
+                    u = present ? pair_link(
+                        s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                        view(s.r, :, j, q), view(s.r, :, j′, q′),
+                    ) : 0.0
+                    w.pair_trial[q, j, c] = u
+                end
+            end
+        end
+        if ncycle > 1
+            ε = shift_rounding(s, step)
+            # bounds: c, e ∈ 1:ncycle ≤ N, j ∈ 1:M on System arrays
+            @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
+                p, q = w.cycle[c], w.cycle[e]
+                apart(s, p, q, ε) && continue
+                c′, e′ = c + 1, e == ncycle ? 1 : e + 1
+                w.npartners[c] += 1
+                w.partners[w.npartners[c], c] = q
+                w.npartners[e] += 1
+                w.partners[w.npartners[e], e] = p
+                for j in 1:M
+                    present = !open || (link_present(s, p, j) && link_present(s, q, j))
+                    j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
+                    u = present ? pair_link(
+                        s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
+                        view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                    ) : 0.0
+                    w.pair_trial[q, j, c] = u
+                    w.pair_trial[p, j, e] = u
+                end
+            end
+        end
+    end
+    @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+        p = w.cycle[c]
+        move_worldline!(s, p, view(w.moved_cycle, :, :, c), view(w.pot_cycle, :, c))
+        commit_worldline_pairs!(s, p, c)
+    end
+    finish_force_proposal!(s, true)
+    return nothing
+end
+
+function attempt!(move::MultiTryDisplace, s::System)
+    nparticles(s) >= 1 || return false
+    rng, w = s.rng, s.work
+    ncycle = 0
+    p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
+    while true
+        ncycle += 1
+        @inbounds begin # bounds: ncycle ≤ N and p ∈ 1:N by the System shape invariant
+            w.cycle[ncycle] = p
+            w.incycle[p] = true
+            p = s.next[p]
+            p == w.cycle[1] && break
+        end
+    end
+    step = move.step[]
+    K = move.trials
+    chosen = view(w.old_a, :, 1)
+    log_sum_y = -Inf
+    # Step 1: draw K forward trials y_k = wrap(x + δ_k, L) and select y_j with probability w(y_j) / Σ w(y_k)
+    # via exact online weighted reservoir sampling.
+    for _ in 1:K
+        @inbounds for d in 1:s.dim # bounds: d ∈ 1:s.dim on w.shift
+            w.shift[d] = step * (2 * uniform(rng) - 1)
+        end
+        u_sel = uniform(rng)
+        lw = eval_multitry_displace_trial(s, ncycle, w.shift, false, chosen, 0.0)
+        if lw != -Inf
+            first_finite = log_sum_y == -Inf
+            log_sum_y = logaddexp_exact(log_sum_y, lw)
+            if first_finite || u_sel < exp(lw - log_sum_y)
+                @inbounds for d in 1:s.dim # bounds: d ∈ 1:s.dim on chosen, w.shift
+                    chosen[d] = w.shift[d]
+                end
+            end
+        end
+    end
+    if log_sum_y == -Inf
+        @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+            w.incycle[w.cycle[c]] = false
+        end
+        return false
+    end
+
+    # Step 2: draw K - 1 reference points x_m* = wrap(y_j + δ_m*, L) around y_j, plus x_K* = x (lw = 0).
+    δ_chosen = sqrt(sum_abs2(chosen))
+    log_sum_x = 0.0
+    for _ in 1:(K - 1)
+        @inbounds for d in 1:s.dim # bounds: d ∈ 1:s.dim on w.shift
+            w.shift[d] = step * (2 * uniform(rng) - 1)
+        end
+        lw_ref = eval_multitry_displace_trial(s, ncycle, w.shift, true, chosen, δ_chosen)
+        log_sum_x = logaddexp_exact(log_sum_x, lw_ref)
+    end
+
+    # Step 3: accept y_j with probability min(1, Σ w(y_k) / Σ w(x_m*)).
+    accepted = metropolis(rng, log_sum_y - log_sum_x)
+    if accepted
+        commit_multitry_displace!(s, ncycle, chosen, step)
+    end
+    @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
+        w.incycle[w.cycle[c]] = false
+    end
+    return accepted
+end
+
+function tune!(move::MultiTryDisplace, s::System)
+    window_full(move.stats) || return nothing
+    rate = window_rate!(move.stats)
+    step = move.step[]
+    rate < 0.4 && (step *= 0.9)
+    rate > 0.6 && (step *= 1.1)
+    move.step[] = clamp(step, 1.0e-3 * (s.L / 2), s.L / 2)
+    return nothing
+end
+
 """
     Reshape(slices; weight = 1, target = (0.6, 0.8), scale = 1.0)
 

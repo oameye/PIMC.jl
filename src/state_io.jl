@@ -16,6 +16,7 @@ const MOVE_PERMUTE = UInt8(3)
 const MOVE_OPENCLOSE = UInt8(4)
 const MOVE_ADVANCERECEDE = UInt8(5)
 const MOVE_SWAP = UInt8(6)
+const MOVE_MULTITRY_DISPLACE = UInt8(7)
 
 const ACC_BINNING = UInt8(1)
 const ACC_RATIO = UInt8(2)
@@ -320,6 +321,26 @@ function read_move!(io::IO, m::Displace)
     read_stats!(io, m.stats)
     step = read_scalar(io, Float64)
     0 < step < Inf || throw(ArgumentError("invalid Displace step $step"))
+    m.step[] = step
+    return nothing
+end
+
+function write_move(io::IO, m::MultiTryDisplace)
+    write_scalar(io, MOVE_MULTITRY_DISPLACE)
+    write_stats(io, m.stats)
+    write_scalar(io, m.step[])
+    write_scalar(io, Int64(m.trials))
+    return nothing
+end
+
+function read_move!(io::IO, m::MultiTryDisplace)
+    tag = read_scalar(io, UInt8)
+    tag == MOVE_MULTITRY_DISPLACE || throw(ArgumentError("expected MultiTryDisplace move (tag $MOVE_MULTITRY_DISPLACE), got tag $tag"))
+    read_stats!(io, m.stats)
+    step = read_scalar(io, Float64)
+    0 < step < Inf || throw(ArgumentError("invalid MultiTryDisplace step $step"))
+    trials = Int(read_scalar(io, Int64))
+    trials == m.trials || throw(ArgumentError("state MultiTryDisplace trials = $trials does not match move trials = $(m.trials)"))
     m.step[] = step
     return nothing
 end
