@@ -80,14 +80,14 @@ struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F 
 end
 
 """
-    KernelEx(backend = HostLoop(); layout = ChainFirst(), shared_choices = true)
-    KernelEx(backend, activate, devices; layout = ChainFirst(), shared_choices = true)
+    KernelEx(backend = HostLoop(); layout = ChainFirst(), shared_choices = true, lanes_per_chain = 1)
+    KernelEx(backend, activate, devices; layout = ChainFirst(), shared_choices = true, lanes_per_chain = 1)
 
 The executor that runs the replicas of a [`Replicas`](@ref) side by side in the batch of a
-[`Chains`](@ref), one work-item per replica: it moves the replicas into the batch, runs it, and
-moves the configurations and tuned move sizes back, so that a later [`measure!`](@ref) or a run
-by another executor continues from them. [`measure!`](@ref) pools the observables of the chains into
-those given, in the order of the replicas, as for the other executors.
+[`Chains`](@ref): it moves the replicas into the batch, runs it, and moves the configurations
+and tuned move sizes back, so that a later [`measure!`](@ref) or a run by another executor
+continues from them. [`measure!`](@ref) pools the observables of the chains into those given,
+in the order of the replicas, as for the other executors.
 
 `backend` is a KernelAbstractions backend (`CUDABackend()`, `ROCBackend()`, `oneAPIBackend()`,
 `KernelAbstractions.CPU()`, with Adapt and KernelAbstractions loaded) or the default
@@ -95,6 +95,11 @@ those given, in the order of the replicas, as for the other executors.
 (such as `CUDA.device!` or `AMDGPU.device!`) and a non-empty collection `devices` shards the
 replicas evenly across those devices on separate tasks, calling `activate(d)` on each task
 before launching its batch, and pools the observables in shard order.
+
+`lanes_per_chain` sets how many work-items cooperate on each chain on a KernelAbstractions
+backend (a power of two in `1..64`, default `1` for one work-item per chain). Values greater
+than `1` launch one workgroup of `lanes_per_chain` lanes per chain, splitting the inner
+particle and pair-action loops across lanes and reducing in workgroup local memory.
 
 The replicas may hold a [`Canonical`](@ref) or [`GrandCanonical`](@ref) system, the canonical
 and worm moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), [`OpenClose`](@ref),
@@ -107,8 +112,15 @@ struct KernelEx{B, L <: ChainLayout} <: AbstractExecutor
     backend::B
     layout::L
     shared_choices::Bool
+    lanes_per_chain::Int
 end
-KernelEx(backend = HostLoop(); layout::ChainLayout = ChainFirst(), shared_choices::Bool = true) = KernelEx(backend, layout, shared_choices)
+function check_lanes_per_chain(lanes_per_chain::Integer)
+    W = Int(lanes_per_chain)
+    (1 <= W <= 64 && ispow2(W)) || throw(ArgumentError("lanes_per_chain must be a power of two in 1..64, got $W"))
+    return W
+end
+KernelEx(backend = HostLoop(); layout::ChainLayout = ChainFirst(), shared_choices::Bool = true, lanes_per_chain::Integer = 1) =
+    KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain))
 
 struct MultiKernelEx{B, F, D, L <: ChainLayout} <: AbstractExecutor
     backend::B
@@ -116,12 +128,13 @@ struct MultiKernelEx{B, F, D, L <: ChainLayout} <: AbstractExecutor
     devices::Vector{D}
     layout::L
     shared_choices::Bool
+    lanes_per_chain::Int
 end
 
-function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirst(), shared_choices::Bool = true) where {F}
+function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirst(), shared_choices::Bool = true, lanes_per_chain::Integer = 1) where {F}
     devs = collect(devices)
     isempty(devs) && throw(ArgumentError("KernelEx needs at least one device"))
-    return MultiKernelEx(backend, activate, devs, layout, shared_choices)
+    return MultiKernelEx(backend, activate, devs, layout, shared_choices, check_lanes_per_chain(lanes_per_chain))
 end
 
 """The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
@@ -567,7 +580,7 @@ end
 function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiKernelEx)
     check_batchable(r, ())
     nshards = min(length(executor.devices), length(r))
-    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices)
+    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices, lanes_per_chain = executor.lanes_per_chain)
     tasks = map(1:nshards) do k
         range = shard_range(length(r), nshards, k)
         dev = executor.devices[k]
@@ -584,7 +597,7 @@ end
 function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiKernelEx)
     check_batchable(r, observables)
     nshards = min(length(executor.devices), length(r))
-    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices)
+    single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices, lanes_per_chain = executor.lanes_per_chain)
     tasks = map(1:nshards) do k
         range = shard_range(length(r), nshards, k)
         dev = executor.devices[k]
