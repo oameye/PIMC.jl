@@ -71,15 +71,17 @@ function reseeded_at_beta(s::System, β::Float64, seed::Int128)
         seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
         CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
     )
-    refresh_swapped_caches!(copy_s)
+    refresh_all_caches!(copy_s)
     return copy_s
 end
 
-function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int)
+function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int, executor::AbstractExecutor)
+    executor isa KernelEx || throw(ArgumentError("a tempering batch requires a KernelEx executor, got $(typeof(executor))"))
     K = length(beta_vec)
     K >= 2 || throw(ArgumentError("tempering needs at least two inverse temperatures, got $K"))
     L >= 1 || throw(ArgumentError("ladders must be positive, got $L"))
     s.ensemble isa Canonical || throw(ArgumentError("a tempering batch holds canonical systems only"))
+    s.action isa Chin && throw(ArgumentError("a tempering batch does not support the Chin action"))
     worm_open(s) && throw(ArgumentError("a tempering batch requires closed configurations (Sector.Z)"))
     cumulative_weights(moves)
     all(m -> m isa Displace || m isa Reshape || m isa Permute, moves) ||
@@ -98,11 +100,11 @@ end
 
 function TemperingBatch(
         s::System, moves::Tuple, betas::AbstractVector{<:Real};
-        ladders::Integer = 1, executor::KernelEx = KernelEx(HostLoop()),
+        ladders::Integer = 1, executor::AbstractExecutor = KernelEx(HostLoop()),
     )
     beta_vec = Float64[Float64(b) for b in betas]
     L = Int(ladders)
-    check_tempering_setup(s, moves, beta_vec, L)
+    check_tempering_setup(s, moves, beta_vec, L, executor)
     K = length(beta_vec)
     R = L * K
     systems = Vector{typeof(s)}(undef, R)
@@ -186,10 +188,11 @@ function potential_action(::TakahashiImada, s::System, τ::Float64)
         end
         return τ * vsum + (τ^3 * s.λ / 12) * fsum
     else
+        v_self = interaction_self_energy(s.interaction)
         wsum = 0.0
         for p in 1:n, j in 1:(s.M)
             v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-            wsum += v + τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
+            wsum += v + v_self + τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
         end
         return τ * wsum
     end
@@ -232,29 +235,6 @@ function config_log_weight(s::System, τ::Float64)
     return lw
 end
 
-function refresh_swapped_caches!(s::System)
-    n = nparticles(s)
-    M = s.M
-    for p in 1:n
-        for j in 1:M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
-        end
-        refresh_bounds!(s, p)
-    end
-    if pair_cached(s)
-        for j in 1:M, p in 1:n
-            s.pairs[p, p, j] = 0.0
-            for q in (p + 1):n
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    end
-    invalidate_forces!(s)
-    return nothing
-end
-
 function swap_configurations!(s1::System, s2::System)
     n = nparticles(s1)
     M = s1.M
@@ -273,8 +253,8 @@ function swap_configurations!(s1::System, s2::System)
     set_state_worm!(s1.state, h2, sl2, g2, l2)
     set_state_count!(s2.state, c1)
     set_state_worm!(s2.state, h1, sl1, g1, l1)
-    refresh_swapped_caches!(s1)
-    refresh_swapped_caches!(s2)
+    refresh_all_caches!(s1)
+    refresh_all_caches!(s2)
     return nothing
 end
 
@@ -464,6 +444,8 @@ function check_tempering_observables(tb::TemperingBatch, observables_per_temp::A
         obs = values(observables_per_temp[k])
         all(is_batchable_observable, obs) ||
             throw(ArgumentError("a tempering batch measures Z-sector observables only"))
+        any(o -> o isa DensityITCF, obs) &&
+            throw(ArgumentError("a tempering batch does not support DensityITCF (its time lag τ varies across temperatures)"))
         check_measure(tb.systems[k], tb.moves[k], obs)
     end
     return nothing

@@ -352,3 +352,57 @@ end
     @test all(>(0.05), swap_rates(t))
     @test round_trips(t) > 0
 end
+
+@testset "Chin action β ladder stationarity against exact finite-M" begin
+    M, dim, κ, α = 6, 2, 1.0, 0.3
+    βs = [0.6, 1.0, 1.5]
+    systems = [
+        System(
+            HarmonicTrap(1.0), HarmonicInteraction(κ);
+            N = 2, M, β, L = 16.0, dim, action = Chin(; α), seed = 800 + i, initial_extent = 2.0,
+        )
+            for (i, β) in enumerate(βs)
+    ]
+    moves = [canonical_moves(s) for s in systems]
+    t = Tempering(systems, moves)
+    thermalise!(t; steps = 10_000, swap_every = 50, executor = ThreadedEx())
+    obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
+    measure!(t, obs; steps = 80_000, swap_every = 50, every = 10, executor = ThreadedEx())
+
+    for (i, β) in enumerate(βs)
+        @test check_invariants(t[i])
+        exact = chin_energy_2(β, M, dim, α; κ, bosons = true)
+        @test agrees(estimate(obs[i].E), exact)
+    end
+    @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end
+
+@testset "Grand-canonical ScaledInteraction(EwaldCoulomb) self-energy stationarity" begin
+    β, M, dim, L, λ, g, μ = 1.0, 4, 3, 6.0, 0.5, 4.0, -1.5
+    base = prepare_interaction(EwaldCoulombInteraction(g), dim, β / M, λ, L)
+    scales = [0.0, 0.5, 1.0]
+    systems = [
+        System(
+            NoPotential(), ScaledInteraction(base, α);
+            N = 0, M, β, L, dim, λ, ensemble = GrandCanonical(μ; capacity = 1), seed = 900 + i,
+        )
+            for (i, α) in enumerate(scales)
+    ]
+    moves = [worm_moves(s) for s in systems]
+    t = Tempering(systems, moves)
+    thermalise!(t; steps = 8_000, swap_every = 20, executor = ThreadedEx())
+    obs = [(; N = ParticleNumber(s)) for s in systems]
+    measure!(t, obs; steps = 60_000, swap_every = 20, every = 5, executor = ThreadedEx())
+
+    v_self = PIMC.interaction_self_energy(base)
+    z_free = (L / sqrt(4 * π * λ * β))^dim
+    for (i, α) in enumerate(scales)
+        @test check_invariants(t[i])
+        z1 = z_free * exp(β * (μ - α * v_self))
+        exact_N = z1 / (1 + z1)
+        @test agrees(estimate(obs[i].N), exact_N)
+    end
+    @test all(>(0.1), swap_rates(t))
+    @test round_trips(t) > 0
+end

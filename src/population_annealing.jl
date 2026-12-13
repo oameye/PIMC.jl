@@ -49,43 +49,19 @@ function with_temperature(b::Chains, β::Float64, τ::Float64)
     return Chains(b.layout, setup, b.arrays, b.work, b.forces, b.cells, b.counters, b.key, b.shared, b.moves, b.observables)
 end
 
-# Recompute all configuration caches (`pot`, `radius`, `pairs`, `force_cache`) from `s.r` and
-# `s.next` at the system's current `(s.β, s.τ)`.
+# Recompute all configuration caches (`prev`, `pot`, `radius`, `cells`, `pairs`, `force_cache`)
+# from `s.r` and `s.next` at the system's current `(s.β, s.τ)`.
 function refresh_caches!(s::System)
     n = nparticles(s)
-    M = s.M
     for p in 1:n
         s.prev[s.next[p]] = p
     end
     for p in (n + 1):capacity(s)
         s.prev[p] = p
     end
-    if cells_active(s)
-        fill!(s.cells.head, 0)
-        fill!(s.cells.next, 0)
-        fill!(s.cells.prev, 0)
-        fill!(s.cells.cell, 0)
-        s.cells.max_radius[] = 0.0
-    end
-    for p in 1:n
-        for j in 1:M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
-        end
-        refresh_bounds!(s, p)
-    end
-    if pair_cached(s)
-        for j in 1:M, p in 1:(n - 1), q in (p + 1):n
-            u = link_action(s, p, q, j)
-            s.pairs[q, p, j] = u
-            s.pairs[p, q, j] = u
-        end
-    end
+    refresh_all_caches!(s)
     if coupled_forces(s)
-        c = s.force_cache
-        for j in eachindex(c.stale)
-            c.stale[j] = true
-            c.proposed[j] = false
-        end
+        fill!(s.force_cache.proposed, false)
     end
     return s
 end
@@ -115,11 +91,12 @@ function potential_log_weight_ratio(::TakahashiImada, s::System, τ_new::Float64
         end
         return -(τ_new - τ_old) * vsum - ((τ_new^3 - τ_old^3) * s.λ / 12) * fsum
     else
+        v_self = interaction_self_energy(s.interaction)
         Δ = 0.0
         c_new = τ_new^2 * s.λ / 12
         for p in 1:n, j in 1:s.M
             v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-            w_new = v + c_new * sum_abs2(s.work.gradient)
+            w_new = v + v_self + c_new * sum_abs2(s.work.gradient)
             Δ += τ_old * s.pot[j, p] - τ_new * w_new
         end
         return Δ
@@ -146,14 +123,26 @@ function log_weight_ratio(s::System, τ_new::Float64)
         for j in 1:M, p in 1:(n - 1), q in (p + 1):n
             p′, j′ = successor(s, p, j)
             q′, _ = successor(s, q, j)
-            rr, rr′, dd = link_geometry(
-                s.interaction,
-                view(s.r, :, j, p), view(s.r, :, j′, p′),
-                view(s.r, :, j, q), view(s.r, :, j′, q′),
-                NoShift(), s.L,
-            )
-            u_new = pair_action(s.interaction, rr, rr′, dd, τ_new, s.λ)
-            u_old = pair_cached(s) ? s.pairs[q, p, j] : pair_action(s.interaction, rr, rr′, dd, τ_old, s.λ)
+            u_new, u_old = if is_anisotropic(s.interaction)
+                g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+                g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
+                (
+                    bead_pair_action(s.interaction, g, g′, τ_new),
+                    pair_cached(s) ? s.pairs[q, p, j] : bead_pair_action(s.interaction, g, g′, τ_old),
+                )
+            else
+                rr, rr′, dd = link_geometry(
+                    s.interaction,
+                    view(s.r, :, j, p), view(s.r, :, j′, p′),
+                    view(s.r, :, j, q), view(s.r, :, j′, q′),
+                    NoShift(), s.L,
+                )
+                (
+                    pair_action(s.interaction, rr, rr′, dd, τ_new, s.λ),
+                    pair_cached(s) ? s.pairs[q, p, j] : pair_action(s.interaction, rr, rr′, dd, τ_old, s.λ),
+                )
+            end
+            u_new == -Inf && return -Inf
             if u_new != u_old
                 logw += u_new - u_old
             end
@@ -252,7 +241,8 @@ function pa_resample_chains!(::KernelEx{HostLoop}, b::Chains, r_buf, next_buf, p
 end
 
 function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int, thermalise_initial::Int, executor::AbstractExecutor)
-    executor isa MPIEx && throw(ArgumentError("population annealing does not support MPIEx"))
+    (executor isa SerialEx || executor isa ThreadedEx || executor isa KernelEx) ||
+        throw(ArgumentError("population annealing supports SerialEx, ThreadedEx and KernelEx only, got $(typeof(executor))"))
     length(sched) >= 2 || throw(ArgumentError("schedule must contain at least two inverse temperatures, got $(length(sched))"))
     for β in sched
         0 < β < Inf || throw(ArgumentError("every inverse temperature in schedule must be positive and finite, got $β"))
@@ -261,7 +251,10 @@ function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int,
     thermalise_initial >= 0 || throw(ArgumentError("thermalise_initial must be non-negative, got $thermalise_initial"))
     s = first(r.systems)
     s.ensemble isa Canonical || throw(ArgumentError("population annealing supports canonical systems only"))
+    s.action isa Chin && throw(ArgumentError("population annealing does not support the Chin action"))
     all(sys -> sector(sys) == Sector.Z, r.systems) || throw(ArgumentError("population annealing requires all replicas to be in Sector.Z"))
+    any(m -> m isa OpenClose || m isa AdvanceRecede || m isa Swap, first(r.moves)) &&
+        throw(ArgumentError("population annealing requires canonical moves only (worm moves are not supported)"))
     isapprox(sched[1], s.β; rtol = 1.0e-12) ||
         throw(ArgumentError("schedule[1] = $(sched[1]) must match the replicas' current inverse temperature β = $(s.β)"))
     all(sys -> isapprox(sys.β, s.β; rtol = 1.0e-12), r.systems) ||
@@ -275,7 +268,7 @@ function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int,
     end
     check_thermalise(s, first(r.moves))
     check_measure(s, first(r.moves), ())
-    if executor isa KernelEx || executor isa MultiKernelEx
+    if executor isa KernelEx
         check_batchable(r, ())
     end
     return nothing
