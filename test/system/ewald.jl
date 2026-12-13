@@ -23,7 +23,7 @@ const MADELUNG_NACL = 1.7475645946331822
 
     # 2×2×2 simple-cubic crystal (N = 8, spacing a = L/2): energy per particle = (g/2) ξ_SC / a.
     a = L / 2
-    pts = [(ix * a, iy * a, iz * a) for ix in 0:1 for iy in 0:1 for iz in 0:1]
+    pts = [(nx * a, ny * a, nz * a) for nx in 0:1 for ny in 0:1 for nz in 0:1]
     e_sc = length(pts) * interaction_self_energy(U)
     for p in 1:(length(pts) - 1), q in (p + 1):length(pts)
         dx = rem(pts[p][1] - pts[q][1], L, RoundNearest)
@@ -34,7 +34,7 @@ const MADELUNG_NACL = 1.7475645946331822
     @test e_sc / length(pts) ≈ 0.5 * g * XI_SC / a atol = 1.0e-11 rtol = 1.0e-11
 
     # NaCl (rocksalt) Madelung constant on 8-ion conventional cell of side L = 2a.
-    charges = [isodd(ix + iy + iz) ? -1.0 : 1.0 for ix in 0:1 for iy in 0:1 for iz in 0:1]
+    charges = [isodd(nx + ny + nz) ? -1.0 : 1.0 for nx in 0:1 for ny in 0:1 for nz in 0:1]
     e_nacl = sum(q^2 for q in charges) * interaction_self_energy(U)
     for p in 1:(length(pts) - 1), q in (p + 1):length(pts)
         dx = rem(pts[p][1] - pts[q][1], L, RoundNearest)
@@ -197,9 +197,9 @@ end
     moves = worm_moves(s)
     thermalise!(s, moves; steps = 20_000)
     en = ThermodynamicEnergy(s)
-    pn = ParticleNumber(s)
-    measure!(s, moves, (en, pn); steps = 80_000)
-    mn, errn = estimate(pn)
+    nobs = ParticleNumber(s)
+    measure!(s, moves, (en, nobs); steps = 80_000)
+    mn, errn = estimate(nobs)
     me, erre = estimate(en)
     @test abs(mn - N_exact) < 4.0 * errn
     @test abs(me - E_exact) < 4.0 * erre

@@ -174,7 +174,7 @@ end
 # shapes run on two systems below and the plain builders on every system of the cover.
 plain_builders(moves) = (
     ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
-    Density, PairDistance, PairCorrelation, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
+    Density, PairDistance, PairCorrelation, DensityITCF, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
     s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
 )
 keyword_builders(moves) = (
@@ -186,6 +186,7 @@ keyword_builders(moves) = (
     s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
     s -> GreensFunction(s, moves; nmax = 2), s -> GreensFunction(s, moves; nmax = 2, regrowths = 0),
     s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2), s -> GreensFunction(s, moves, MomentumGrid(); nmax = 2, regrowths = 0),
+    s -> DensityITCF(s; nmax = 0), s -> DensityITCF(s; nmax = 2), s -> DensityITCF(s, MomentumGrid(); nmax = 2),
     s -> OneBodyDensityMatrix(s, moves; nbins = 10), s -> OneBodyDensityMatrix(s, moves; rmax = 2.0),
     s -> OneBodyDensityMatrix(s, moves; nbins = 10, rmax = 2.0), s -> OneBodyDensityMatrix(s, moves; regrowths = 0),
     s -> RegionDensityMatrix(s, moves, Cells(4)), s -> RegionDensityMatrix(s, moves, [Shell(zeros(size(positions(s), 1)); rmax = 1.0), Shell(fill(2.0, size(positions(s), 1)); rmax = 1.0)]),

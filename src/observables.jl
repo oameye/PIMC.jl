@@ -2045,27 +2045,27 @@ EndCandidates(dim::Int, regrowths::Int) = EndCandidates(zeros(dim, regrowths + 1
 """
     AbstractMomenta
 
-The set of momenta k = 2πn/L at which a [`GreensFunction`](@ref) samples:
-[`MomentumShells`](@ref) or [`MomentumGrid`](@ref). The set is closed.
+The set of momenta k = 2πn/L at which [`GreensFunction`](@ref) and [`DensityITCF`](@ref)
+sample: [`MomentumShells`](@ref) or [`MomentumGrid`](@ref). The set is closed.
 """
 abstract type AbstractMomenta end
 
 """
     MomentumShells()
 
-The momenta of a [`GreensFunction`](@ref) averaged over each shell of equal |n| of the ball
-|n| ≤ nmax, one value per shell, with the axis |k| = 2π|n|/L. The default, and the right
-choice for an isotropic system, where the vectors of a shell are equivalent and their mean
-has the smaller error.
+The momenta of a [`GreensFunction`](@ref) or [`DensityITCF`](@ref) averaged over each shell
+of equal |n| of the ball |n| ≤ nmax, one value per shell, with the axis |k| = 2π|n|/L. The
+default, and the right choice for an isotropic system, where the vectors of a shell are
+equivalent and their mean has the smaller error.
 """
 struct MomentumShells <: AbstractMomenta end
 
 """
     MomentumGrid()
 
-Every momentum vector of the cube |n_a| ≤ nmax of a [`GreensFunction`](@ref), one value per
-vector, with the axis 2πm/L, m = -nmax..nmax, of one component: the momentum distribution as
-an image. It is the choice for a lattice or any potential that breaks the rotations of the
+Every momentum vector of the cube |n_a| ≤ nmax of a [`GreensFunction`](@ref) or
+[`DensityITCF`](@ref), one value per vector, with the axis 2πm/L, m = -nmax..nmax, of one
+component. It is the choice for a lattice or any potential that breaks the rotations of the
 box, where vectors of one shell, such as (1, 0) and (0, 1) of a rectangular cell or (5, 0)
 and (4, 3) of a square one, are inequivalent.
 """
@@ -2333,6 +2333,201 @@ function distribution(o::GreensFunction)
     times = npoints(o.profile) ÷ rows
     t = range(o.τ; step = o.τ, length = times)
     return (; axis = (copy(o.k), t), mean = reshape(mean, rows, times), error = reshape(error, rows, times))
+end
+
+"""
+    DensityITCF(s, momenta = MomentumShells(); nmax = 1)
+
+Density imaginary-time correlation function (ITCF) F(q, t) = ⟨ρ(q, t) ρ(-q, 0)⟩ / ⟨N⟩ of a
+closed configuration (Z sector), with Fourier density modes ρ_j(q) = Σ_{p=1}^N e^{-i q·r_{p,j}},
+for the reciprocal-lattice wavevectors q = 2πn/L of the box and imaginary-time lags
+t = kτ for k = 0, 1, …, ⌊M/2⌋ (using time-translation and time-reversal symmetry
+F(q, t) = F(q, β - t); docs/derivations.md §30).
+
+With `momenta` = [`MomentumShells`](@ref)(), the default, F(q, t) is averaged over each shell
+of equal |n| of the ball |n| ≤ `nmax`; with [`MomentumGrid`](@ref)() it is resolved at every
+vector of the cube |n_a| ≤ `nmax`. At t = 0, F(q, 0) = S(q) is the static structure factor,
+and at q = 0, F(0, t) = ⟨N²⟩/⟨N⟩ (equal to N in [`Canonical`](@ref)). Under the
+[`TakahashiImada`](@ref) action every bead is read at x + (τ²λ/6)∇V(x).
+
+In the [`GrandCanonical`](@ref) ensemble the shared denominator of the
+[`HistogramAccumulator`](@ref) is M N per Z-sector sample, giving
+F(q, kτ) = ⟨(1/M) Σ_j Re[ρ_j(q) ρ*_{j+k}(q)]⟩ / ⟨N⟩ with ratio-estimator blocked errors;
+in [`Canonical`](@ref) this reduces identically to (1/N) ⟨(1/M) Σ_j Re[ρ_j(q) ρ*_{j+k}(q)]⟩.
+
+`nmax` must lie in 0..`largest_nmax(dim)` and the total number of points
+(rows × (⌊M/2⌋ + 1)) must not exceed 10⁶; otherwise the constructor throws an
+`ArgumentError`. `distribution(F)` returns the momentum axis and the lags t = kτ as its
+axes, and F(q, kτ) with its errors as matrices, one row per shell or grid vector and one
+column per lag.
+"""
+struct DensityITCF{
+        S <: AbstractMomenta,
+        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
+        CW <: AbstractArray{ComplexF64}, CR <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64},
+        H <: HistogramAccumulator,
+    }   # S records what the rows of `distribution` are; no field holds it
+    M::Int                          # number of time slices
+    τ::Float64                      # imaginary time step β / M
+    L::Float64                      # box side
+    vectors::ZM                     # d × V: integer wavevectors n sampled
+    row::ZV                         # V: row index (shell or grid vector) of each wavevector
+    multiplicity::ZV                # rows: number of wavevectors in each row
+    q::FK                           # momentum axis: |q| per shell, or q_a of one grid axis
+    waves::CW                       # (2nmax + 1) × d buffer: e^{-2πi m x_a / L} for one bead
+    rho::CR                         # V × M buffer: Fourier density modes ρ_j(q)
+    terms::FT                       # rows buffer: row sums of Re[ρ_j(q) ρ*_{j+k}(q)]
+    profile::H                      # rows × lags points (row fastest), shared denominator M * N
+end
+
+function DensityITCF{S}(
+        M::Int, τ::Float64, L::Float64,
+        vectors::ZM, row::ZV, multiplicity::ZV, q::FK,
+        waves::CW, rho::CR, terms::FT, profile::H,
+    ) where {
+        S <: AbstractMomenta,
+        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
+        CW <: AbstractArray{ComplexF64}, CR <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64},
+        H <: HistogramAccumulator,
+    }
+    return DensityITCF{S, ZM, ZV, FK, CW, CR, FT, H}(
+        M, τ, L, vectors, row, multiplicity, q, waves, rho, terms, profile,
+    )
+end
+
+function DensityITCF(s::System, momenta::AbstractMomenta = MomentumShells(); nmax::Integer = 1)
+    0 <= nmax <= largest_nmax(s.dim) ||
+        throw(ArgumentError("nmax must lie in 0..$(largest_nmax(s.dim)) in $(s.dim) dimensions, got $nmax"))
+    n = Int(nmax)
+    vectors, row, multiplicity, q = momentum_rows(s.dim, n, s.L, momenta)
+    rows = length(multiplicity)
+    lags = s.M ÷ 2 + 1
+    rows * lags <= MAX_POINTS || throw(
+        ArgumentError(
+            "DensityITCF at nmax = $n has $rows rows of momenta at each of $lags time lags, more than the $MAX_POINTS points " *
+                "of its histogram; lower nmax or M"
+        ),
+    )
+    o = DensityITCF{typeof(momenta)}(
+        s.M, s.τ, s.L, vectors, row, multiplicity, q,
+        zeros(ComplexF64, 2n + 1, s.dim),
+        zeros(ComplexF64, size(vectors, 2), s.M),
+        zeros(rows),
+        HistogramAccumulator(rows * lags),
+    )
+    check_observable(o, s)
+    return o
+end
+
+function check_observable(o::DensityITCF, s::System)
+    o.M == s.M && o.τ == s.τ && o.L == s.L && size(o.vectors, 1) == s.dim &&
+        npoints(o.profile) == length(o.multiplicity) * (s.M ÷ 2 + 1) ||
+        throw(ArgumentError("DensityITCF was built for a different bead count, time step, box or dimension"))
+    return nothing
+end
+
+# Fill `waves[m + nmax + 1, a]` with e^{-2πi m x_a / L} for m = -nmax..nmax and a = 1..d.
+@inline function bead_plane_waves!(waves::AbstractMatrix{ComplexF64}, x::AbstractMatrix{Float64}, p::Int, L::Float64, d::Int, nmax::Int)
+    invL = 1.0 / L
+    # bounds: caller checked size(waves) == (2nmax + 1, d) and p ∈ 1:size(x, 2), d == size(x, 1)
+    @inbounds for a in 1:d
+        z = cispi(-2.0 * x[a, p] * invL)
+        w = one(ComplexF64)
+        waves[nmax + 1, a] = w
+        for m in 1:nmax
+            w *= z
+            waves[nmax + 1 + m, a] = w
+            waves[nmax + 1 - m, a] = conj(w)
+        end
+    end
+    return waves
+end
+
+function observe!(o::DensityITCF, s::System)
+    M = o.M
+    d = size(o.vectors, 1)
+    V = size(o.vectors, 2)
+    rows = length(o.multiplicity)
+    lags = M ÷ 2 + 1
+    nmax = (size(o.waves, 1) - 1) ÷ 2
+    s.M == M && s.dim == d ||
+        throw(ArgumentError("DensityITCF was built for a different bead count or dimension"))
+    n = nparticles(s)
+    if n > 0
+        waves = o.waves
+        rho = o.rho
+        vectors = o.vectors
+        row = o.row
+        terms = o.terms
+        L = o.L
+        # bounds: s.M == M, s.dim == d checked above; vectors entries lie in -nmax:nmax and
+        # row entries in 1:rows by construction in momentum_rows; rho is V × M, waves is (2nmax+1) × d
+        @inbounds for j in 1:M
+            x = observed_slice(s, j)
+            for v in 1:V
+                rho[v, j] = zero(ComplexF64)
+            end
+            for p in 1:n
+                bead_plane_waves!(waves, x, p, L, d, nmax)
+                for v in 1:V
+                    z = waves[vectors[1, v] + nmax + 1, 1]
+                    for a in 2:d
+                        z *= waves[vectors[a, v] + nmax + 1, a]
+                    end
+                    rho[v, j] += z
+                end
+            end
+        end
+        @inbounds for k in 0:(lags - 1)
+            for i in 1:rows
+                terms[i] = 0.0
+            end
+            for j in 1:(M - k)
+                j2 = j + k
+                for v in 1:V
+                    z1 = rho[v, j]
+                    z2 = rho[v, j2]
+                    terms[row[v]] += real(z1) * real(z2) + imag(z1) * imag(z2)
+                end
+            end
+            for j in (M - k + 1):M
+                j2 = j + k - M
+                for v in 1:V
+                    z1 = rho[v, j]
+                    z2 = rho[v, j2]
+                    terms[row[v]] += real(z1) * real(z2) + imag(z1) * imag(z2)
+                end
+            end
+            offset = k * rows
+            for i in 1:rows
+                add_numerator!(o.profile, offset + i, terms[i] / o.multiplicity[i])
+            end
+        end
+        add_denominator!(o.profile, 1, Float64(M * n))
+    end
+    end_sample!(o.profile)
+    return nothing
+end
+
+"""
+    distribution(F::DensityITCF) -> (; axis = (q, t), mean, error)
+
+The momentum axis q and the imaginary-time lags t = kτ for k = 0..⌊M/2⌋ as the axes, and
+the density imaginary-time correlation function F(q, kτ) with the error of each value as
+matrices, one row per momentum and one column per lag. With [`MomentumShells`](@ref) the
+rows are the shells and q their |q| = 2π|n|/L, so `mean[i, k + 1]` is F(|q_i|, kτ). With
+[`MomentumGrid`](@ref) q holds the 2nmax + 1 values 2πm/L of one component (the same along
+every axis) and the rows are the (2nmax + 1)^d vectors in column-major order, so that
+`reshape(mean, ntuple(_ -> length(q), d)..., :)[i₁, …, i_d, k + 1]` is
+F((q[i₁], …, q[i_d]), kτ). Throws an `ArgumentError` when the total denominator M N is zero
+(for example, before two samples or in a grand-canonical run that only visited N = 0).
+"""
+function distribution(o::DensityITCF)
+    mean, error = estimate(o.profile)
+    rows = length(o.multiplicity)
+    lags = o.M ÷ 2 + 1
+    t = range(0.0; step = o.τ, length = lags)
+    return (; axis = (copy(o.q), t), mean = reshape(mean, rows, lags), error = reshape(error, rows, lags))
 end
 
 """Volume of the unit ball in `d` dimensions."""
@@ -2988,6 +3183,7 @@ sample_count(f::RotationalSuperfluidFraction) = length(f.acc)
 sample_count(n::ParticleNumber) = length(n.profile)
 sample_count(k::Compressibility) = length(k.moments)
 sample_count(o::GreensFunction) = length(o.profile)
+sample_count(o::DensityITCF) = length(o.profile)
 sample_count(o::OneBodyDensityMatrix) = length(o.profile)
 sample_count(o::RegionDensityMatrix) = length(o.matrix)
 sample_count(f::CondensateFraction) = length(f.acc)
@@ -3013,6 +3209,7 @@ covariance(o::WindingSuperfluidFraction{<:LocalWinding}; points) = covariance(o.
 covariance(o::RotationalSuperfluidFraction; points) = covariance(o.profile; points)
 covariance(o::ParticleNumber; points) = covariance(o.profile; points)
 covariance(o::GreensFunction; points) = covariance(o.profile; points)
+covariance(o::DensityITCF; points) = covariance(o.profile; points)
 covariance(o::OneBodyDensityMatrix; points) = covariance(o.profile; points)
 # the matrix is stored as its upper triangle: point (k, l) of the K × K matrix is entry
 # packed_index(min(k, l), max(k, l)) of the accumulator

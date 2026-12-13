@@ -160,15 +160,15 @@ end
         N = 2, M, β = β0, L = 20.0, dim = d, action = TakahashiImada(), seed = 501, initial_extent = 2.0,
     )
     moves = (Displace(1.0), Reshape(3), Permute(3))
-    r_ser = Replicas(s, moves; count = 8, executor = SerialEx())
-    r_thr = Replicas(s, moves; count = 8, executor = ThreadedEx())
-    res_ser = anneal!(r_ser, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = SerialEx())
-    res_thr = anneal!(r_thr, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = ThreadedEx())
-    @test check_invariants(r_ser)
-    @test check_invariants(r_thr)
-    @test res_ser.log_Z_ratio == res_thr.log_Z_ratio
-    @test res_ser.entropic_family_size == res_thr.entropic_family_size
-    @test res_ser.mean_square_family_size == res_thr.mean_square_family_size
+    r_serial = Replicas(s, moves; count = 8, executor = SerialEx())
+    r_threaded = Replicas(s, moves; count = 8, executor = ThreadedEx())
+    res_serial = anneal!(r_serial, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = SerialEx())
+    res_threaded = anneal!(r_threaded, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = ThreadedEx())
+    @test check_invariants(r_serial)
+    @test check_invariants(r_threaded)
+    @test res_serial.log_Z_ratio == res_threaded.log_Z_ratio
+    @test res_serial.entropic_family_size == res_threaded.entropic_family_size
+    @test res_serial.mean_square_family_size == res_threaded.mean_square_family_size
 end
 
 @testset "family-size diagnostics: bounds, ordering, and identity schedule" begin
