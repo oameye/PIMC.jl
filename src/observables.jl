@@ -200,7 +200,9 @@ function energy_potential(::TakahashiImada, s::System, j::Int, p::Int)
 end
 
 # ∂(τ U_j)/∂τ for Chin (docs/derivations.md §23): c V + 3 d τ²λ|∇V|² with the weights of slice j.
+# With coupled forces the bead holds c V alone and `force_energy` adds the squared forces.
 function energy_potential(a::Chin, s::System, j::Int, p::Int)
+    coupled_forces(s) && return s.pot[j, p]
     c, d = slice_weights(a, j)
     v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
     return c * v + 3d * s.τ^2 * s.λ * sum(abs2, s.work.gradient)
@@ -231,8 +233,9 @@ end
 # The bead term of the virial estimator for Chin (docs/derivations.md §23): the thermodynamic
 # term c V + 3 d τ²λ G plus x·∇U_j/2 = c x·g/2 + d τ²λ x·Hg, with g = ∇V, G = |g|² and H the Hessian.
 function virial_potential(a::Chin, s::System, j::Int, p::Int)
-    x, g, H = view(s.r, :, j, p), s.work.gradient, s.work.hessian
     c, d = slice_weights(a, j)
+    coupled_forces(s) && return s.pot[j, p] + c * virial(s.potential, view(s.r, :, j, p)) / 2
+    x, g, H = view(s.r, :, j, p), s.work.gradient, s.work.hessian
     v = potential_and_gradient!(g, s.potential, x)
     hessian!(H, s.potential, x)
     G, xg, xHg = 0.0, 0.0, 0.0
@@ -246,11 +249,17 @@ function virial_potential(a::Chin, s::System, j::Int, p::Int)
     return c * v + 3d * s.τ^2 * s.λ * G + c * xg / 2 + d * s.τ^2 * s.λ * xHg
 end
 
-# Σ_j ∂(τ · (τ²λ/12) Σ_p |F_p|²)/∂τ = (τ²λ/4) Σ_j Σ_p |F_p|², the force term of the
-# thermodynamic energy under Takahashi-Imada with a pair potential; zero otherwise.
+# Σ_j ∂(τ · d_j τ²λ Σ_p |F_p|²)/∂τ = Σ_j 3 d_j τ²λ Σ_p |F_p|², the force term of the
+# thermodynamic energy with a pair potential; zero otherwise.
 function force_energy(s::System)
     coupled_forces(s) || return 0.0
     total = 0.0
+    if s.action isa Chin
+        for j in 1:s.M
+            total += 3 * last(slice_weights(s.action, j)) * force_sum(s, j)
+        end
+        return s.τ^2 * s.λ * total
+    end
     for j in 1:s.M
         total += force_sum(s, j)
     end
@@ -258,21 +267,22 @@ function force_energy(s::System)
 end
 
 """
-The beads of slice `j` as a position observable reads them, a `dim × capacity` array whose
-columns 1..N are the present particles: the beads
-themselves for [`Primitive`](@ref), and for [`TakahashiImada`](@ref) the shifted beads
-x + (τ²λ/6)∇V(x), wrapped into the box, at which a function of the positions is fourth
-order; with a pair potential the gradient is the total force on the bead. The result of the second form is a buffer of the system, valid until the next call.
+Weight of slice `j` in a position observable: 1 for [`Primitive`](@ref) and
+[`TakahashiImada`](@ref), and c_j (2/3 on odd slices, 4/3 on even) for [`Chin`](@ref).
 """
-Base.@propagate_inbounds observed_slice(s::System, j::Int) = observed_slice(s.action, s, j)
+slice_position_weight(s::System, j::Int) = slice_position_weight(s.action, j)
+slice_position_weight(::AbstractAction, ::Int) = 1.0
+slice_position_weight(a::Chin, j::Int) = first(slice_weights(a, j))
 
 """
-Throw an `ArgumentError` when the position estimator `name` is not defined under the action of
-`s`: those of [`Chin`](@ref), whose slices alternate, are not derived yet.
+The beads of slice `j` as a position observable reads them, a `dim × capacity` array whose
+columns 1..N are the present particles: the beads themselves for [`Primitive`](@ref),
+x + (τ²λ/6)∇V(x) for [`TakahashiImada`](@ref), and x + (2 d_j / c_j) τ²λ ∇V(x) for
+[`Chin`](@ref), wrapped into the box, at which a function of the positions is fourth order;
+with a pair potential the gradient is the total force on the bead. The result of the shifted
+forms is a buffer of the system, valid until the next call.
 """
-check_positions(s::System, name::String) = check_positions(s.action, name)
-check_positions(::AbstractAction, ::String) = nothing
-check_positions(::Chin, name::String) = throw(ArgumentError("$name is not defined under the Chin action: its position estimators are not derived"))
+Base.@propagate_inbounds observed_slice(s::System, j::Int) = observed_slice(s.action, s, j)
 Base.@propagate_inbounds observed_slice(::Primitive, s::System, j::Int) = view(s.r, :, j, :)
 function observed_slice(::TakahashiImada, s::System, j::Int)
     checkbounds(s.r, :, j, :)
@@ -294,14 +304,40 @@ function observed_slice(::TakahashiImada, s::System, j::Int)
     end
     return x̃
 end
+function observed_slice(a::Chin, s::System, j::Int)
+    checkbounds(s.r, :, j, :)
+    x̃, g = s.work.slice, s.work.gradient
+    c, d = slice_weights(a, j)
+    shift = (2d / c) * s.τ^2 * s.λ
+    if coupled_forces(s)
+        load_forces!(s, j)
+        F = s.work.forces
+        @inbounds for p in 1:nparticles(s), i in 1:s.dim # bounds: the check above; x̃ and F are dim × capacity
+            x̃[i, p] = wrap(s.r[i, j, p] + shift * F[i, p], s.L)
+        end
+        return x̃
+    end
+    @inbounds for p in 1:nparticles(s) # bounds: the check above and the System shape invariant
+        potential_and_gradient!(g, s.potential, view(s.r, :, j, p))
+        for i in 1:s.dim
+            x̃[i, p] = wrap(s.r[i, j, p] + shift * g[i], s.L)
+        end
+    end
+    return x̃
+end
 
-# The force term of the virial estimator under Takahashi-Imada with a pair potential
-# (docs/derivations.md §17): (τ²λ/12) Σ_j [3 Σ_p |F_p|² + Q_j], with the scaling derivative
-# Q_j = Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q) of half the squared forces
+# The force term of the virial estimator with a pair potential (docs/derivations.md §17, §23):
+# τ²λ Σ_j d_j [3 Σ_p |F_p|² + Q_j], with the scaling derivative Q_j of half the squared forces
 # of slice j. Zero otherwise.
 function force_virial(s::System)
     coupled_forces(s) || return 0.0
     total = 0.0
+    if s.action isa Chin
+        for j in 1:s.M
+            total += last(slice_weights(s.action, j)) * (3 * load_forces!(s, j) + slice_force_scaling(s))
+        end
+        return s.τ^2 * s.λ * total
+    end
     for j in 1:s.M
         total += 3 * load_forces!(s, j) + slice_force_scaling(s)
     end
@@ -366,25 +402,24 @@ share is evaluated once; the pair of beads that the link from slice M ends on be
 next particles of the permutation and is evaluated with it.
 """
 @inline function add_worldline_derivatives_dim(
-        U::AbstractInteraction, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
-        rr_buf::AbstractVector{Float64}, r::AbstractArray{Float64, 3}, p::Int, q::Int,
-        L::Float64, τ::Float64, λ::Float64, M::Int, total::Float64, ::Val{D},
+        s::System, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
+        rr_buf::AbstractVector{Float64}, p::Int, q::Int, total::Float64, ::Val{D},
     ) where {D}
+    U, r, L, M = s.interaction, s.r, s.L, s.M
     @inbounds for j in 1:(M - 1) # bounds: callers fill buffers over 1:M and p, q ∈ 1:N
         rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, r, p, r, q, j, L, Val(D))
-        total += pair_action_derivative(U, rr, rr′, dd, τ, λ)
+        total += slice_pair_action_derivative(s, rr, rr′, dd, j)
     end
     return total
 end
 
 function add_worldline_derivatives(
-        U::AbstractInteraction, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
-        rr_buf::AbstractVector{Float64}, r::AbstractArray{Float64, 3}, p::Int, q::Int,
-        L::Float64, τ::Float64, λ::Float64, M::Int, dim::Int, total::Float64,
+        s::System, sx::AbstractVector{Float64}, sy::AbstractVector{Float64}, sz::AbstractVector{Float64},
+        rr_buf::AbstractVector{Float64}, p::Int, q::Int, total::Float64,
     )
-    dim == 3 && return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(3))
-    dim == 2 && return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(2))
-    return add_worldline_derivatives_dim(U, sx, sy, sz, rr_buf, r, p, q, L, τ, λ, M, total, Val(1))
+    s.dim == 3 && return add_worldline_derivatives_dim(s, sx, sy, sz, rr_buf, p, q, total, Val(3))
+    s.dim == 2 && return add_worldline_derivatives_dim(s, sx, sy, sz, rr_buf, p, q, total, Val(2))
+    return add_worldline_derivatives_dim(s, sx, sy, sz, rr_buf, p, q, total, Val(1))
 end
 
 function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
@@ -396,33 +431,33 @@ function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
             g = @inbounds bead_term_at(U, view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)
             @inbounds for j in 1:(M - 1)
                 g′ = bead_term_at(U, view(s.r, :, j + 1, p), view(s.r, :, j + 1, q), s.L)
-                total += bead_pair_action_derivative(U, g, g′, s.τ)
+                total += slice_bead_pair_action_derivative(s, g, g′, j)
                 g = g′
             end
             p′, q′ = @inbounds s.next[p], s.next[q]
             g′ = @inbounds bead_term_at(U, view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L)
-            return total + bead_pair_action_derivative(U, g, g′, s.τ)
+            return total + slice_bead_pair_action_derivative(s, g, g′, M)
         end
         worldline_squared_distances!(rr_buf, s.r, p, s.r, q, s.L, M, dim)
         g = @inbounds bead_term(U, rr_buf[1])
         @inbounds for j in 1:(M - 1)
             g′ = bead_term(U, rr_buf[j + 1])
-            total += bead_pair_action_derivative(U, g, g′, s.τ)
+            total += slice_bead_pair_action_derivative(s, g, g′, j)
             g = g′
         end
         p′, q′ = @inbounds s.next[p], s.next[q]
         g′ = @inbounds bead_term(U, squared_distance(view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L))
-        return total + bead_pair_action_derivative(U, g, g′, s.τ)
+        return total + slice_bead_pair_action_derivative(s, g, g′, M)
     end
     if dim <= 3
         sx, sy, sz = s.work.pair_sep
         worldline_separations!(sx, sy, sz, rr_buf, s.r, p, s.r, q, s.L, M, dim)
-        total = add_worldline_derivatives(U, sx, sy, sz, rr_buf, s.r, p, q, s.L, s.τ, s.λ, M, dim, total)
+        total = add_worldline_derivatives(s, sx, sy, sz, rr_buf, p, q, total)
         p′, q′ = @inbounds s.next[p], s.next[q]
         rr, rr′, dd = @inbounds link_geometry(
             U, view(s.r, :, M, p), view(s.r, :, 1, p′), view(s.r, :, M, q), view(s.r, :, 1, q′), NoShift(), s.L,
         )
-        return total + pair_action_derivative(U, rr, rr′, dd, s.τ, s.λ)
+        return total + slice_pair_action_derivative(s, rr, rr′, dd, M)
     end
     @inbounds for j in 1:M
         p′, j′ = successor(s, p, j)
@@ -430,7 +465,7 @@ function add_pair_derivatives(s::System, p::Int, q::Int, total::Float64)
         rr, rr′, dd = link_geometry(
             U, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
         )
-        total += pair_action_derivative(U, rr, rr′, dd, s.τ, s.λ)
+        total += slice_pair_action_derivative(s, rr, rr′, dd, j)
     end
     return total
 end
@@ -501,7 +536,7 @@ function add_pair_virials(s::System, p::Int, q::Int, total::Float64)
         end
     else
         @inbounds for j in 1:s.M
-            total += pair_virial(U, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
+            total += slice_position_weight(s, j) * pair_virial(U, squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), s.L))
         end
     end
     return total
@@ -961,7 +996,6 @@ function Density(s::System; nbins::Integer = default_density_bins(s.dim))
 end
 
 function check_observable(h::Density, s::System)
-    check_positions(s, "Density")
     h.dim == s.dim && h.M == s.M && h.L == s.L ||
         throw(ArgumentError("Density was built for a different box, dimension or bead count"))
     return nothing
@@ -973,9 +1007,10 @@ function observe!(h::Density, s::System)
     # read once: N lives in a Ref, which the compiler reloads after every store to the
     # histogram unless it is a local
     N = nparticles(s)
-    weight = 1 / (h.M * (h.L / h.nbins)^h.dim)
+    base = 1 / (h.M * (h.L / h.nbins)^h.dim)
     for j in 1:s.M
         x = observed_slice(s, j)
+        weight = s.action isa Chin ? slice_position_weight(s, j) * base : base
         for p in 1:N
             add_numerator!(h.acc, box_bin(x, p, h.L, h.nbins), weight)
         end
@@ -1120,7 +1155,6 @@ function PairDistance(s::System; nbins::Integer = 100, rmax::Real = s.L / 2)
 end
 
 function check_observable(g::PairDistance, s::System)
-    check_positions(s, "PairDistance")
     capacity(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
     fits_ensemble(g.acc, s) || throw(ArgumentError("PairDistance was built for a different ensemble"))
     return nothing
@@ -1129,27 +1163,28 @@ end
 function observe!(g::PairDistance, s::System)
     nbins = npoints(g.profile)
     Δ = g.rmax / nbins
-    total, counted = 0.0, 0
+    total, counted = 0.0, 0.0
     n, dim = nparticles(s), s.dim
     rr_buf = s.work.pair_rr
     # bounds: p, q ∈ 1:n and j ∈ 1:M under the System shape invariant; the bin i ≥ 1 as
     # rr ≥ 0, and i ≤ nbins is checked before it is added
     @inbounds for j in 1:s.M
         x = observed_slice(s, j)
+        w = slice_position_weight(s, j)
         for p in 1:(n - 1)
             matrix_squared_distances!(rr_buf, x, p, s.L, n, dim)
             for q in (p + 1):n
                 rr = rr_buf[q]
-                total += rr
+                total += w * rr
                 i = floor(Int, sqrt(rr) / Δ) + 1
                 if i <= nbins
-                    add_numerator!(g.profile, i, 1 / Δ)
-                    counted += 1
+                    add_numerator!(g.profile, i, w / Δ)
+                    counted += w
                 end
             end
         end
     end
-    add_denominator!(g.profile, 1, Float64(counted))
+    add_denominator!(g.profile, 1, counted)
     end_sample!(g.profile)
     push_ratio!(g.acc, total, Float64(s.M * n * (n - 1) ÷ 2))
     return nothing
@@ -1706,11 +1741,8 @@ function check_observable(f::WindingSuperfluidFraction, s::System)
     is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
     length(f.total) == s.dim && fits(f.profile, s) && fits_ensemble(f.acc, s) ||
         throw(ArgumentError("WindingSuperfluidFraction was built for a different dimension, particle number, bead count, box or ensemble"))
-    check_profile(f.profile, s)
     return nothing
 end
-check_profile(::GlobalWinding, ::System) = nothing
-check_profile(::LocalWinding, s::System) = check_positions(s, "The local winding profile")
 fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
     h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)
@@ -1782,9 +1814,9 @@ them.
 function bin_links!(h::LocalWinding, s::System)
     N = nparticles(s)
     checkbounds(h.bin, 1:(N * s.M))
-    weight = 1 / s.M
     for j in 1:s.M
         x = observed_slice(s, j)
+        weight = slice_position_weight(s, j) / s.M
         for p in 1:N
             i = box_bin(x, p, h.L, h.nbins)
             @inbounds h.bin[link_index(s, p, j)] = i   # bounds: p ∈ 1:N, j ∈ 1:M, checked above
@@ -1863,7 +1895,6 @@ function RotationalSuperfluidFraction(s::System; nbins::Integer = 50, rmax::Real
 end
 
 function check_observable(::RotationalSuperfluidFraction, s::System)
-    check_positions(s, "RotationalSuperfluidFraction")
     check_cloud_in_box(s, "area estimator")
     s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
     is_rotation_invariant(s.potential) || throw(ArgumentError("the area estimator needs a potential invariant under rotation about the origin"))
@@ -1882,6 +1913,42 @@ end
 
 function observe!(f::RotationalSuperfluidFraction, s::System)
     checkbounds(s.r, 1:2, :, :)
+    if s.action isa Chin
+        links, area, radii, shift_diff = 0.0, 0.0, 0.0, 0.0
+        for j in 1:s.M
+            x̃ = observed_slice(s, j)
+            c = slice_position_weight(s, j)
+            @inbounds for p in 1:nparticles(s) # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+                x, y, Δx, Δy = plane_link(s, p, j)
+                r̃² = x̃[1, p]^2 + x̃[2, p]^2
+                links += Δx^2 + Δy^2
+                area += x * Δy - y * Δx
+                radii += c * r̃²
+                shift_diff += c * r̃² - (x^2 + y^2)
+            end
+        end
+        area /= 2
+        push!(f.acc, links / (4 * s.λ * s.M) + shift_diff / (2 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M))
+        nbins = npoints(f.profile)
+        width = f.rmax / nbins
+        for j in 1:s.M
+            x̃ = observed_slice(s, j)
+            c = slice_position_weight(s, j)
+            for p in 1:nparticles(s)
+                x, y, Δx, Δy = plane_link(s, p, j)
+                r̃² = x̃[1, p]^2 + x̃[2, p]^2
+                i = floor(Int, sqrt(r̃²) / width) + 1
+                i <= nbins || continue
+                add_numerator!(
+                    f.profile, i,
+                    (Δx^2 + Δy^2) / (4 * s.λ * s.M) + (c * r̃² - (x^2 + y^2)) / (2 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β),
+                )
+                add_denominator!(f.profile, i, c * r̃² / (2 * s.λ * s.M))
+            end
+        end
+        end_sample!(f.profile)
+        return nothing
+    end
     links, area, radii = 0.0, 0.0, 0.0
     @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
         x, y, Δx, Δy = plane_link(s, p, j)
@@ -2834,7 +2901,7 @@ function end_log_weight(s::System, x::AbstractVector{Float64}, a::AbstractVector
     for q in 1:nparticles(s)
         (q == owner || !link_present(s, q, j)) && continue
         q′, j′ = successor(s, q, j)
-        logw += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+        logw += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), j)
     end
     return logw
 end
@@ -2850,7 +2917,7 @@ function end_force_weight(s::System, x::AbstractVector{Float64}, p::Int, j::Int)
     coupled_forces(s) || return 0.0
     total = load_forces!(s, j)
     total += move_bead!(s, p, x, true)
-    return -force_weight(s) * total
+    return -force_weight(s, j) * total
 end
 
 """Replace the log weights `w` by the weights normalised to sum to one; the largest is finite."""
@@ -3410,13 +3477,20 @@ function observe!(o::StructureFactor, s::System)
     nmax = (size(o.waves, 1) - 1) ÷ 2
     for j in 1:s.M
         plane_waves!(o.waves, observed_slice(s, j), N, o.L)
+        w = slice_position_weight(s, j)
         for v in 1:V
             # ρ_{-q} = conj(ρ_q), so the vector of the larger index takes it from its partner
             ρ = o.partner[v] < v ? conj(o.modes[o.partner[v]]) : density_mode(o, v, N, nmax)
             o.modes[v] = ρ
-            add_numerator!(o.profile, v, abs2(ρ) / o.M)
-            add_numerator!(o.profile, V + v, real(ρ) / o.M)
-            add_numerator!(o.profile, 2V + v, imag(ρ) / o.M)
+            if s.action isa Chin
+                add_numerator!(o.profile, v, w * abs2(ρ) / o.M)
+                add_numerator!(o.profile, V + v, w * real(ρ) / o.M)
+                add_numerator!(o.profile, 2V + v, w * imag(ρ) / o.M)
+            else
+                add_numerator!(o.profile, v, abs2(ρ) / o.M)
+                add_numerator!(o.profile, V + v, real(ρ) / o.M)
+                add_numerator!(o.profile, 2V + v, imag(ρ) / o.M)
+            end
         end
     end
     add_numerator!(o.profile, 3V + 1, Float64(N))

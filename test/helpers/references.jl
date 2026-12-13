@@ -425,3 +425,123 @@ function chin_energy_2bosons(β, M, d, α)
     E(closed) = d * chin_mode_energy(chin_cell_angles(M, closed), τ, 1.0, M, α)
     return E(true) + (1 - p) * E(true) + p * E(false)
 end
+
+"""
+Exact finite-M bead variances `(x2_odd, x2_even)` of a one-dimensional harmonic mode of
+frequency `ω` and mass `m` on the Chin two-site-cell ring of `M` beads with cell angles `φs`.
+"""
+function chin_mode_x2(φs, τ, ω, M, α, m = 1.0)
+    u₁, u₂, _, _ = chin_cell(τ, ω, α)
+    D(φ) = (2 + u₁) * (2 + u₂) - 2 - 2cos(φ)
+    x2_1 = (2τ / (m * M)) * sum((2 + u₂) / D(φ) for φ in φs)
+    x2_2 = (2τ / (m * M)) * sum((2 + u₁) / D(φ) for φ in φs)
+    return x2_1, x2_2
+end
+
+"""Slice weights `c_j` and position-shift scales `s_j = 1 + (d_j / c_j) (τω)²` on odd and even slices (λ = 1/2)."""
+function chin_shift_scales(τ, ω, α)
+    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    return (c₁, 1 + (d₁ / c₁) * (τ * ω)^2), (c₂, 1 + (d₂ / c₂) * (τ * ω)^2)
+end
+
+"""Exact finite-M weighted shifted variance ½(c₁ s₁² ⟨x_odd²⟩ + c₂ s₂² ⟨x_even²⟩) of one Chin harmonic mode."""
+function chin_shifted_x2(φs, τ, ω, M, α, m = 1.0)
+    x2_1, x2_2 = chin_mode_x2(φs, τ, ω, M, α, m)
+    (c₁, s₁), (c₂, s₂) = chin_shift_scales(τ, ω, α)
+    return 0.5 * (c₁ * s₁^2 * x2_1 + c₂ * s₂^2 * x2_2)
+end
+
+"""Exact finite-M 1D bin-averaged density of one particle in HarmonicTrap(1.0) under Chin(; α)."""
+function chin_density_1d(xs, β, M, α)
+    τ = β / M
+    Δ = step(xs)
+    x2_1, x2_2 = chin_mode_x2(chin_cell_angles(M, true), τ, 1.0, M, α, 1.0)
+    (c₁, s₁), (c₂, s₂) = chin_shift_scales(τ, 1.0, α)
+    v₁, v₂ = s₁^2 * x2_1, s₂^2 * x2_2
+    bin_prob(x, v) = 0.5 * (erf((x + Δ / 2) / sqrt(2v)) - erf((x - Δ / 2) / sqrt(2v))) / Δ
+    return [0.5 * (c₁ * bin_prob(x, v₁) + c₂ * bin_prob(x, v₂)) for x in xs]
+end
+
+"""Exact finite-M pair exchange probability of two bosons with pair potential κ r²/2 under Chin."""
+function chin_pair_exchange_probability(β, M, d, α, κ)
+    τ, ω = β / M, relative_ω(κ)
+    a = d * chin_mode_lnz(chin_cell_angles(M, true), τ, ω, α)
+    b = d * chin_mode_lnz(chin_cell_angles(M, false), τ, ω, α)
+    return 1 / (1 + exp(a - b))
+end
+
+"""Exact finite-M energy of two particles with pair potential κ r²/2 under Chin with the total force."""
+function chin_energy_2(β, M, d, α; κ, bosons::Bool)
+    τ, ω = β / M, relative_ω(κ)
+    E_com = d * chin_mode_energy(chin_cell_angles(M, true), τ, 1.0, M, α)
+    E_per = d * chin_mode_energy(chin_cell_angles(M, true), τ, ω, M, α)
+    bosons || return E_com + E_per
+    p = chin_pair_exchange_probability(β, M, d, α, κ)
+    return E_com + (1 - p) * E_per + p * d * chin_mode_energy(chin_cell_angles(M, false), τ, ω, M, α)
+end
+
+"""Exact finite-M weighted shifted ⟨|x̃₁ - x̃₂|²⟩ of two particles with pair potential κ r²/2 under Chin."""
+function chin_pair_r2(β, M, d, α; κ, bosons::Bool)
+    τ, ω = β / M, relative_ω(κ)
+    x2_per = d * chin_shifted_x2(chin_cell_angles(M, true), τ, ω, M, α, 0.5)
+    p = bosons ? chin_pair_exchange_probability(β, M, d, α, κ) : 0.0
+    return (1 - p) * x2_per + p * d * chin_shifted_x2(chin_cell_angles(M, false), τ, ω, M, α, 0.5)
+end
+
+function chin_pair_modes(β, M, d, N, α; κ)
+    τ, ω = β / M, sqrt(1 + N * κ)
+    z(k) = exp(d * chin_mode_lnz(chin_cell_angles(k * M, true), τ, ω, α))
+    ε(k) = d * k * chin_mode_energy(chin_cell_angles(k * M, true), τ, ω, k * M, α)
+    lnz_shift = d * (chin_mode_lnz(chin_cell_angles(M, true), τ, 1.0, α) - chin_mode_lnz(chin_cell_angles(M, true), τ, ω, α))
+    energy_shift = d * (chin_mode_energy(chin_cell_angles(M, true), τ, 1.0, M, α) - chin_mode_energy(chin_cell_angles(M, true), τ, ω, M, α))
+    return z, ε, lnz_shift, energy_shift
+end
+
+"""Exact energy and cycle-length fractions of `N` bosons in the trap with pair potential κ r²/2 under Chin."""
+function chin_pair_bosons(β, M, d, N, α; κ)
+    z, ε, _, energy_shift = chin_pair_modes(β, M, d, N, α; κ)
+    energy, fractions = ideal_bosons(z, ε, N)
+    return energy + energy_shift, fractions
+end
+
+"""Exact finite-M canonical partition functions and energies of n = 0..capacity bosons with pair potential κ r²/2 under Chin."""
+function chin_pair_ladder(β, M, d, capacity, α; κ)
+    Z, E = ones(capacity + 1), zeros(capacity + 1)
+    for n in 1:capacity
+        z, ε, lnz_shift, energy_shift = chin_pair_modes(β, M, d, n, α; κ)
+        Zn, En = ideal_boson_ladder(z, ε, n)
+        Z[n + 1] = Zn[n + 1] * exp(lnz_shift)
+        E[n + 1] = En[n + 1] + energy_shift
+    end
+    return Z, E
+end
+
+"""Ideal bosons in the d-dimensional harmonic trap under the Chin action on M beads."""
+function chin_trapped_bosons(β, M, d, N, α)
+    τ = β / M
+    z(k) = exp(d * chin_mode_lnz(chin_cell_angles(k * M, true), τ, 1.0, α))
+    ε(k) = d * k * chin_mode_energy(chin_cell_angles(k * M, true), τ, 1.0, k * M, α)
+    return ideal_bosons(z, ε, N)
+end
+
+"""
+Exact finite-M non-classical rotational inertia of `N` ideal bosons in the d-dimensional
+harmonic trap under the Chin action: returns `(fraction, I, I_cl)` with `I_cl` evaluated at
+the weighted shifted beads.
+"""
+function chin_trapped_bosons_rotation(β, M, d, N, α)
+    τ = β / M
+    u₁, u₂, _, _ = chin_cell(τ, 1.0, α)
+    ψ = acosh(1 + u₁ + u₂ + u₁ * u₂ / 2)
+    plane(k) = 1 / (2cosh((k * M ÷ 2) * ψ) - 2)
+    axial(k) = d == 3 ? exp(chin_mode_lnz(chin_cell_angles(k * M, true), τ, 1.0, α)) : 1.0
+    z(k) = plane(k) * axial(k)
+    curvature(k) = 2 * (k * β)^2 * plane(k) * z(k)
+    Z, D = canonical_partition_functions(z, N), zeros(N + 1)
+    for n in 1:N
+        D[n + 1] = sum(curvature(k) * Z[n - k + 1] + z(k) * D[n - k + 1] for k in 1:n) / n
+    end
+    I = D[N + 1] / (β * Z[N + 1])
+    I_cl = sum(z(k) * Z[N - k + 1] / Z[N + 1] * 2 * chin_shifted_x2(chin_cell_angles(k * M, true), τ, 1.0, k * M, α, 1.0) for k in 1:N)
+    return 1 - I / I_cl, I, I_cl
+end

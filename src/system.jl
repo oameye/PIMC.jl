@@ -583,6 +583,7 @@ function bead_potential(::TakahashiImada, s::System, x::AbstractVector{Float64},
 end
 function bead_potential(a::Chin, s::System, x::AbstractVector{Float64}, j::Int)
     c, d = slice_weights(a, j)
+    coupled_forces(s) && return c * potential(s.potential, x)
     v = potential_and_gradient!(s.work.gradient, s.potential, x)
     return c * (v + interaction_self_energy(s.interaction)) + d * s.τ^2 * s.λ * sum_abs2(s.work.gradient)
 end
@@ -617,8 +618,64 @@ bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == state_h
 
 coupled_forces(s::System) = coupled_forces(s.action, s.interaction)
 
-"""The factor of the force sum in the action: ln π holds -`force_weight(s)` Σ_j Σ_p |F_p|²."""
+"""The factor of the force sum on slice `j` in the action: ln π holds -Σ_j `force_weight(s, j)` Σ_p |F_p|²."""
+force_weight(s::System, j::Int) = force_weight(s.action, s, j)
+force_weight(::TakahashiImada, s::System, ::Int) = s.τ^3 * s.λ / 12
+force_weight(a::Chin, s::System, j::Int) = last(slice_weights(a, j)) * s.τ^3 * s.λ
 force_weight(s::System) = s.τ^3 * s.λ / 12
+
+"""
+Pair action of a link leaving slice `j` with squared separations `rr`, `rr′` and squared
+relative displacement `dd`: for [`Chin`](@ref) with a primitive pair potential the ends carry
+the slice weights c_j and c_{j+1}, -τ/2 (c_j U(r) + c_{j+1} U(r′)); every other combination
+calls [`pair_action`](@ref PIMC.pair_action) directly.
+"""
+@inline function slice_pair_action(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int)
+    if s.action isa Chin && coupled_forces(s)
+        c1, _ = slice_weights(s.action, j)
+        c2, _ = slice_weights(s.action, j + 1)
+        u1 = pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ)
+        u2 = pair_action(s.interaction, rr′, rr′, 0.0, s.τ, s.λ)
+        return 0.5 * (c1 * u1 + c2 * u2)
+    end
+    return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+end
+
+"""∂/∂τ of [`slice_pair_action`](@ref) for [`ThermodynamicEnergy`](@ref)."""
+@inline function slice_pair_action_derivative(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int)
+    if s.action isa Chin && coupled_forces(s)
+        c1, _ = slice_weights(s.action, j)
+        c2, _ = slice_weights(s.action, j + 1)
+        du1 = pair_action_derivative(s.interaction, rr, rr, 0.0, s.τ, s.λ)
+        du2 = pair_action_derivative(s.interaction, rr′, rr′, 0.0, s.τ, s.λ)
+        return 0.5 * (c1 * du1 + c2 * du2)
+    end
+    return pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
+end
+
+@inline function slice_bead_pair_action(s::System, g::Float64, g′::Float64, j::Int)
+    if s.action isa Chin && coupled_forces(s)
+        c1, _ = slice_weights(s.action, j)
+        c2, _ = slice_weights(s.action, j + 1)
+        return 0.5 * (
+            c1 * bead_pair_action(s.interaction, g, g, s.τ) +
+                c2 * bead_pair_action(s.interaction, g′, g′, s.τ)
+        )
+    end
+    return bead_pair_action(s.interaction, g, g′, s.τ)
+end
+
+@inline function slice_bead_pair_action_derivative(s::System, g::Float64, g′::Float64, j::Int)
+    if s.action isa Chin && coupled_forces(s)
+        c1, _ = slice_weights(s.action, j)
+        c2, _ = slice_weights(s.action, j + 1)
+        return 0.5 * (
+            c1 * bead_pair_action_derivative(s.interaction, g, g, s.τ) +
+                c2 * bead_pair_action_derivative(s.interaction, g′, g′, s.τ)
+        )
+    end
+    return bead_pair_action_derivative(s.interaction, g, g′, s.τ)
+end
 
 """
 Number of particles a trial slice can hold: those present and the one a worldline insertion
@@ -1241,7 +1298,7 @@ function link_action(s::System, p::Int, q::Int, j::Int)
         s.interaction,
         view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
     )
-    return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+    return slice_pair_action(s, rr, rr′, dd, j)
 end
 
 @inline function link_action_derivative(s::System, p::Int, q::Int, j::Int)
@@ -1395,7 +1452,7 @@ function insert_worldline!(s::System, walk::AbstractMatrix{Float64}, pot::Abstra
         for d in 1:s.dim
             s.r[d, j, p] = walk[d, i]
         end
-        s.pot[j, p] = pot[i]
+        s.pot[j, p] = (k <= links + 1 || !(s.action isa Chin)) ? pot[i] : bead_potential(s, view(walk, :, 1), j)
     end
     if pair_cached(s)
         @inbounds for j in 1:s.M, q in 1:p # bounds: p ∈ 1:capacity (checked above), q ≤ p, j ∈ 1:M

@@ -227,8 +227,6 @@ cover_system(V, U, dim, action, ensemble) = System(V, U; N = 3, M = 8, β = 2.0,
 built = Any[]
 pairwise_cover((length(potentials), length(prepared_cases), length(actions), length(modes))) do (v, u, a, m)
     ensemble, default = modes[m]
-    # the worm moves are refused under Chin
-    actions[a] isa Chin && default !== canonical_moves && return false
     s = try
         cover_system(potentials[v], prepared_cases[u][3], prepared_cases[u][2], actions[a], ensemble)
     catch e

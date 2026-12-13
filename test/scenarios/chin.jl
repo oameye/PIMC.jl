@@ -98,23 +98,16 @@ end
 @testset "What the Chin action refuses" begin
     trap(; action, M = 8, kwargs...) = System(HarmonicTrap(1.0); N = 2, M, β = 2.0, L = 12.0, seed = 1, action, kwargs...)
     @test trap(action = Chin()) isa System{HarmonicTrap, NoInteraction, Chin}
+    @test System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = Chin()) isa System{HarmonicTrap, HarmonicInteraction, Chin}
+    @test trap(action = Chin(), ensemble = GrandCanonical(1.0; capacity = 4)) isa System{HarmonicTrap, NoInteraction, Chin, <:GrandCanonical}
     @test_throws "α must lie" Chin(α = 1.5)
     @test_throws "α must lie" Chin(α = -0.1)
     @test_throws "even bead count" trap(action = Chin(), M = 6 + 1)
-    @test_throws "exact two-body propagator" System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, action = Chin())
-    @test_throws "Canonical ensemble only" trap(action = Chin(), ensemble = GrandCanonical(1.0; capacity = 4))
-    s = trap(action = Chin())
-    worm = (OpenClose(4), Reshape(3))
-    @test_throws "worm moves" measure!(s, worm, (); steps = 10)
-    @test_throws "worm moves" thermalise!(s, worm; steps = 10)
-    @test_throws "worm moves" to_sector!(s, worm, Sector.G)
-    @test_throws "not defined under the Chin action" Density(s)
-    @test_throws "not defined under the Chin action" PairDistance(s)
-    @test_throws "not defined under the Chin action" RotationalSuperfluidFraction(s)
-    # the global winding fraction reads links only; the local profile bins beads
+    # the global and local winding fractions both work under Chin
     w = System(NoPotential(); N = 2, M = 8, β = 2.0, L = 4.0, seed = 1, action = Chin())
-    @test_throws "not defined under the Chin action" WindingSuperfluidFraction(w, Cells(4))
     f = WindingSuperfluidFraction(w)
-    measure!(w, canonical_moves(w), (f,); steps = 200)
+    fl = WindingSuperfluidFraction(w, Cells(4))
+    measure!(w, canonical_moves(w), (f, fl); steps = 200)
     @test sample_count(f) > 0
+    @test sample_count(fl) > 0
 end

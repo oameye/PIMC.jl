@@ -504,29 +504,29 @@ end
                                 if M == 1
                                     b_old = s.next[p] == p ? x_old : b
                                     b_new = s.next[p] == p ? x_new : b
-                                    u_new = pair_link(s, x_new, b_new, qj, q_jnext)
+                                    u_new = pair_link(s, x_new, b_new, qj, q_jnext, j)
                                     u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, x_old, b_old, qj, q_jnext)
+                                    u_old = pair_link(s, x_old, b_old, qj, q_jnext, j)
                                     logratio += u_new - u_old
                                     if s.prev[p] != p
                                         q_prev = s.prev[q]
                                         q_jprev = cb_load_vec(r, 1, q_prev, Val(D))
-                                        u_new_p = pair_link(s, a, x_new, q_jprev, qj)
+                                        u_new_p = pair_link(s, a, x_new, q_jprev, qj, 1)
                                         u_new_p == -Inf && return -Inf
-                                        u_old_p = pair_link(s, a, x_old, q_jprev, qj)
+                                        u_old_p = pair_link(s, a, x_old, q_jprev, qj, 1)
                                         logratio += u_new_p - u_old_p
                                     end
                                 else
-                                    u_new = pair_link(s, x_new, b, qj, q_jnext)
+                                    u_new = pair_link(s, x_new, b, qj, q_jnext, j)
                                     u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, x_old, b, qj, q_jnext)
+                                    u_old = pair_link(s, x_old, b, qj, q_jnext, j)
                                     logratio += u_new - u_old
 
                                     q_prev = j == 1 ? s.prev[q] : q
                                     q_jprev = cb_load_vec(r, j_prev, q_prev, Val(D))
-                                    u_new_p = pair_link(s, a, x_new, q_jprev, qj)
+                                    u_new_p = pair_link(s, a, x_new, q_jprev, qj, j_prev)
                                     u_new_p == -Inf && return -Inf
-                                    u_old_p = pair_link(s, a, x_old, q_jprev, qj)
+                                    u_old_p = pair_link(s, a, x_old, q_jprev, qj, j_prev)
                                     logratio += u_new_p - u_old_p
                                 end
                             end
@@ -707,9 +707,9 @@ end
                                     pj_next = cb_load_vec(r, j_next, p, Val(D))
                                     qj = cb_load_vec(r, j, q, Val(D))
                                     qj_next = cb_load_vec(r, j_next, q_next, Val(D))
-                                    u_new = pair_link(s, pj, pj_next, qj, qj_next, δ)
+                                    u_new = pair_link(s, pj, pj_next, qj, qj_next, j, δ)
                                     u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, pj, pj_next, qj, qj_next)
+                                    u_old = pair_link(s, pj, pj_next, qj, qj_next, j)
                                     logratio += u_new - u_old
                                 end
                             end
@@ -1017,9 +1017,9 @@ end
                 xp_n_new = cb_load_perm_vec(perm_buf, i + 1, cell_in_col, c, Val(D))
                 xq_n_new = cb_load_perm_vec(perm_buf, m1 + i + 1, cell_in_col, c, Val(D))
             end
-            u_mut_new = pair_link(s, xp_new, xp_n_new, xq_new, xq_n_new)
+            u_mut_new = pair_link(s, xp_new, xp_n_new, xq_new, xq_n_new, j)
             u_mut_new == -Inf && return -Inf
-            u_mut_old = pair_link(s, xp_old, xp_n_old, xq_old, xq_n_old)
+            u_mut_old = pair_link(s, xp_old, xp_n_old, xq_old, xq_n_old, j)
             logratio += u_mut_new - u_mut_old
             for dz in dz_range
                 nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
@@ -1042,15 +1042,15 @@ end
                                     w_next = j == M ? s.next[w] : w
                                     xw_next = cb_load_vec(r, j_next, w_next, Val(D))
                                     if hit_p
-                                        u_new = pair_link(s, xp_new, xp_n_new, xw, xw_next)
+                                        u_new = pair_link(s, xp_new, xp_n_new, xw, xw_next, j)
                                         u_new == -Inf && return -Inf
-                                        u_old = pair_link(s, xp_old, xp_n_old, xw, xw_next)
+                                        u_old = pair_link(s, xp_old, xp_n_old, xw, xw_next, j)
                                         logratio += u_new - u_old
                                     end
                                     if hit_q
-                                        u_new = pair_link(s, xq_new, xq_n_new, xw, xw_next)
+                                        u_new = pair_link(s, xq_new, xq_n_new, xw, xw_next, j)
                                         u_new == -Inf && return -Inf
-                                        u_old = pair_link(s, xq_old, xq_n_old, xw, xw_next)
+                                        u_old = pair_link(s, xq_old, xq_n_old, xw, xw_next, j)
                                         logratio += u_new - u_old
                                     end
                                 end

@@ -463,3 +463,92 @@ function region_matrix_reference(V, β, M, L, λ, N, d, projector; n = 240, imag
         Z[N - k + 1] / Z[N + 1] .* reduce(kron, fill(B, d)) ./ N
     end
 end
+
+"""
+Chin-action chains of one coordinate on the ring [-L/2, L/2) with potential `V` and derivative
+`dV`, for alternating odd/even slices with parameter `α`, by the transfer matrices on `n`
+midpoints for ℓ = 1..`links`:
+- `closed[ℓ]` = Tr[(T₂ T₁)^{ℓ/2}] (defined for even ℓ);
+- `open_odd[ℓ]`, `open_even[ℓ]`: open chain weights starting at an odd or even tail slice;
+- `cosine_odd[ℓ, q]`, `cosine_even[ℓ, q]`: Fourier moments ⟨cos(2πq(h - t)/L)⟩ for each tail parity.
+"""
+function chin_coordinate_chains(V, dV, τ, L, λ, links, α; n = 240, images = 6, harmonics = 2)
+    dx = L / n
+    x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
+    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    e1 = [exp(-τ * (c₁ * V(xi) + d₁ * τ^2 * λ * dV(xi)^2)) for xi in x]
+    e2 = [exp(-τ * (c₂ * V(xi) + d₂ * τ^2 * λ * dV(xi)^2)) for xi in x]
+    ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)
+    K = [ρ(x[i] - x[j]) * dx for i in 1:n, j in 1:n]
+    T1 = K .* e1'
+    T2 = K .* e2'
+    ends1 = [dx * e1[i] for i in 1:n, j in 1:n]
+    ends2 = [dx * e2[i] for i in 1:n, j in 1:n]
+    mom1 = [dx * e1[i] * cos(2π * q / L * (x[i] - x[j])) for i in 1:n, j in 1:n, q in 1:harmonics]
+    mom2 = [dx * e2[i] * cos(2π * q / L * (x[i] - x[j])) for i in 1:n, j in 1:n, q in 1:harmonics]
+    closed = zeros(links)
+    open_odd, open_even = zeros(links), zeros(links)
+    cos_odd, cos_even = zeros(links, harmonics), zeros(links, harmonics)
+    P_odd, P_even = copy(T1), copy(T2)
+    for ℓ in 1:links
+        if ℓ > 1
+            P_odd = (iseven(ℓ) ? T2 : T1) * P_odd
+            P_even = (iseven(ℓ) ? T1 : T2) * P_even
+        end
+        iseven(ℓ) && (closed[ℓ] = tr(P_odd))
+        e_head_odd = iseven(ℓ) ? ends1 : ends2
+        e_head_even = iseven(ℓ) ? ends2 : ends1
+        m_head_odd = iseven(ℓ) ? mom1 : mom2
+        m_head_even = iseven(ℓ) ? mom2 : mom1
+        open_odd[ℓ] = dot(e_head_odd, P_odd)
+        open_even[ℓ] = dot(e_head_even, P_even)
+        for q in 1:harmonics
+            cos_odd[ℓ, q] = dot(view(m_head_odd, :, :, q), P_odd) / open_odd[ℓ]
+            cos_even[ℓ, q] = dot(view(m_head_even, :, :, q), P_even) / open_even[ℓ]
+        end
+    end
+    return closed, open_odd, open_even, cos_odd, cos_even
+end
+
+function chin_ring_trap_sector_probability(β, M, L, d, N, α; n = 240, kwargs...)
+    τ = β / M
+    closed, open_odd, open_even, _, _ = chin_coordinate_chains(x -> x^2 / 2, x -> x, τ, L, 0.5, N * M, α; n)
+    open_d(ℓ) = 0.5 * (open_odd[ℓ]^d + open_even[ℓ]^d)
+    return sector_probability(k -> closed[k * M]^d, open_d, N; λ = 0.5, τ, d, M, kwargs...)
+end
+
+function chin_ring_trap_head_tail(β, M, L, d, N, α; mbar, n = 240, harmonics = 2)
+    τ = β / M
+    closed, open_odd, open_even, cos_odd, cos_even = chin_coordinate_chains(x -> x^2 / 2, x -> x, τ, L, 0.5, N * M, α; n, harmonics)
+    open_d(ℓ) = 0.5 * (open_odd[ℓ]^d + open_even[ℓ]^d)
+    cos_d(ℓ, q) = (open_odd[ℓ]^d * cos_odd[ℓ, q] + open_even[ℓ]^d * cos_even[ℓ, q]) / (open_odd[ℓ]^d + open_even[ℓ]^d)
+    return head_tail_reference(k -> closed[k * M]^d, open_d, cos_d, N; mbar, M, harmonics)
+end
+
+"""Exact finite-M Green's function G(k, gτ) on the ring trap under Chin(; α) for shells |n| ≤ nmax."""
+function chin_ring_trap_greens_function(β, M, L, d, N, α; mbar, nmax = 2, n = 240)
+    τ = β / M
+    harmonics = max(1, nmax)
+    closed, open_odd, open_even, cos_odd, cos_even = chin_coordinate_chains(x -> x^2 / 2, x -> x, τ, L, 0.5, N * M, α; n, harmonics)
+    Z = canonical_partition_functions(k -> closed[k * M]^d, N)
+    side = 2nmax + 1
+    vecs = [ [mod(div(idx, side^(a - 1)), side) - nmax for a in 1:d] for idx in 0:(side^d - 1) ]
+    vecs = [v for v in vecs if sum(abs2, v) <= nmax^2]
+    norms = sort!(unique!([sum(abs2, v) for v in vecs]))
+    G = zeros(length(norms), mbar)
+    cval(tbl, ℓ, m) = m == 0 ? 1.0 : tbl[ℓ, abs(m)]
+    for (r, norm2) in enumerate(norms)
+        shell = [v for v in vecs if sum(abs2, v) == norm2]
+        for g in 1:mbar
+            acc = 0.0
+            for v in shell, k in 1:N
+                ℓ = k * M - g
+                odd_term = open_odd[ℓ]^d * prod(cval(cos_odd, ℓ, m) for m in v)
+                even_term = open_even[ℓ]^d * prod(cval(cos_even, ℓ, m) for m in v)
+                acc += 0.5 * (odd_term + even_term) * Z[N - k + 1] / Z[N + 1]
+            end
+            G[r, g] = acc / (length(shell) * L^d)
+        end
+    end
+    return G
+end
