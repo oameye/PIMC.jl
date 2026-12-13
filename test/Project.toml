@@ -1,5 +1,6 @@
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MPI = "da04e1cc-30fd-572f-bb4f-1f8673147195"
 PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
 ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
@@ -11,6 +12,7 @@ PIMC = {path = ".."}
 
 [compat]
 LinearAlgebra = "1"
+MPI = "0.20"
 ParallelTestRunner = "2"
 Random = "1"
 SpecialFunctions = "2"

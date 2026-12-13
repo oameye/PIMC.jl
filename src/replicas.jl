@@ -96,9 +96,10 @@ end
 # Executors
 
 """
-Where the replicas of a [`Replicas`](@ref) run: [`SerialEx`](@ref) or [`ThreadedEx`](@ref).
-Each replica owns its system, its moves and its generator, and the results are merged in the
-order of the replicas, so every executor gives bit-identical results at any thread count.
+Where the replicas of a [`Replicas`](@ref) or [`Tempering`](@ref) run: [`SerialEx`](@ref),
+[`ThreadedEx`](@ref), or [`MPIEx`](@ref). Each replica owns its system, its moves and its
+generator, and the results of [`Replicas`](@ref) are merged in the order of the replicas, so
+every executor gives bit-identical results at any thread or rank count.
 """
 abstract type AbstractExecutor end
 
@@ -118,6 +119,31 @@ with `julia -t T` up to `T` replicas run at once. It gives the same results as
 """
 struct ThreadedEx <: AbstractExecutor end
 
+"""
+    MPIEx(comm; local_executor = SerialEx())
+
+The executor that distributes replicas or a [`Tempering`](@ref) ladder across the ranks of
+the MPI communicator `comm`. It is implemented by the weak-dependency extension
+`PIMCMPIExt` and requires `using MPI` and `MPI.Init()` before the call.
+
+For [`Replicas`](@ref), the replicas are partitioned into contiguous blocks across the ranks;
+each rank runs its assigned replicas with `local_executor` ([`SerialEx`](@ref) or
+[`ThreadedEx`](@ref)), and [`measure!`](@ref) gathers the observable accumulators onto every
+rank in strict replica order `1:length(r)` before pooling, so [`estimate`](@ref),
+[`distribution`](@ref), and [`replica_error`](@ref) are bit-identical to [`SerialEx`](@ref)
+and [`ThreadedEx`](@ref).
+
+For [`Tempering`](@ref), `MPI.Comm_size(comm)` must equal `length(t)`: rank `r` owns replica
+`r + 1`, paired neighbor ranks exchange configurations directly via `MPI.Sendrecv!` on each
+DEO swap round, and `measure!` gathers the per-replica observables and swap statistics onto
+every rank.
+"""
+struct MPIEx{C, E <: AbstractExecutor} <: AbstractExecutor
+    comm::C
+    local_executor::E
+end
+MPIEx(comm; local_executor::AbstractExecutor = SerialEx()) = MPIEx(comm, local_executor)
+
 function foreach_replica(f::F, ::SerialEx, count::Int) where {F}
     for r in 1:count
         f(r)
@@ -135,6 +161,39 @@ function foreach_replica(f::F, ::ThreadedEx, count::Int) where {F}
     foreach(fetch, tasks)
     return nothing
 end
+
+foreach_replica(f::F, executor::MPIEx, count::Int) where {F} =
+    foreach_replica(f, executor.local_executor, count)
+
+# ---------------------------------------------------------------------------------------------
+# Executor dispatch for Replicas. Local executors run in place; `MPIEx` is implemented by
+# `ext/PIMCMPIExt.jl`.
+
+function run_thermalise!(r, steps::Int, executor::SerialEx)
+    foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
+    return nothing
+end
+
+function run_thermalise!(r, steps::Int, executor::ThreadedEx)
+    foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
+    return nothing
+end
+
+function run_measure!(r, parts, steps::Int, every::Int, executor::SerialEx)
+    foreach_replica(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor, length(r))
+    return nothing
+end
+
+function run_measure!(r, parts, steps::Int, every::Int, executor::ThreadedEx)
+    foreach_replica(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor, length(r))
+    return nothing
+end
+
+run_thermalise!(r, steps::Int, executor::AbstractExecutor) = throw(missing_extension(executor))
+run_measure!(r, parts, steps::Int, every::Int, executor::AbstractExecutor) = throw(missing_extension(executor))
+
+missing_extension(::MPIEx) = ArgumentError("load MPI (`using MPI`) to use MPIEx")
+missing_extension(executor::AbstractExecutor) = MethodError(run_thermalise!, (executor,))
 
 # ---------------------------------------------------------------------------------------------
 # Replicas
@@ -154,7 +213,7 @@ The `executor` makes the copies, each by the task that will run it, so that the 
 neighbouring replicas do not share cache lines.
 
 [`thermalise!`](@ref) and [`measure!`](@ref) take a `Replicas` and an executor
-([`SerialEx`](@ref), [`ThreadedEx`](@ref)); `count` is data, any positive number. Thermalise
+([`SerialEx`](@ref), [`ThreadedEx`](@ref), [`MPIEx`](@ref)); `count` is data, any positive number. Thermalise
 the replicas before measuring them: each pays for its own burn-in, which more replicas do not
 shorten.
 """
@@ -189,8 +248,7 @@ the method for a system throws on.
 function thermalise!(r::Replicas; steps::Integer, executor::AbstractExecutor = ThreadedEx())
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     check_thermalise(first(r.systems), first(r.moves))
-    foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
-    return nothing
+    return run_thermalise!(r, Int(steps), executor)
 end
 
 """
@@ -214,7 +272,7 @@ function measure!(r::Replicas, observables::Union{Tuple, NamedTuple}; steps::Int
     parts = Vector{typeof(first_part)}(undef, length(r))
     parts[1] = first_part
     foreach_replica(i -> i > 1 && (parts[i] = fresh(observables, r.moves[i])), executor, length(r))
-    foreach_replica(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor, length(r))
+    run_measure!(r, parts, Int(steps), Int(every), executor)
     for part in parts
         pool!(observables, part)
     end
