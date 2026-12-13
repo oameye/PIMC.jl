@@ -54,62 +54,6 @@ function exact_pair_r2(β, M, d; κ = 0.0, bosons::Bool)
     return (1 - p) * x2_per + p * d * mode_x2(antiperiodic(M), τ, ω, M, 0.5)
 end
 
-# Three particles in the trap with pair potential U = κ r²/2 on every pair: a centre of mass
-# (ω = 1, periodic) and two relative modes of mass 1 with ω² = 1 + 3κ. A permutation turns
-# the relative plane by eigenvalues e^{±iφ}, so its ring closes with the twisted angles
-# θₖ = (2πk + φ)/M: φ = 0, 0 for the identity, 0, π for the three exchanges of two particles
-# and ±2π/3 for the two cycles of three. The pair distance summed over the three pairs is
-# 3 Σ |q|² over the relative modes q, so ⟨r²⟩ per pair is their Σ ⟨|q|²⟩.
-twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
-
-# The permutation classes of three particles: (number of permutations, twist angles of the two
-# relative modes, fractions of the particles in cycles of length 1, 2 and 3).
-const THREE_BOSON_CLASSES = (
-    (1, (0.0, 0.0), [1.0, 0.0, 0.0]), (3, (0.0, Float64(π)), [1 / 3, 2 / 3, 0.0]), (2, (2π / 3, -2π / 3), [0.0, 0.0, 1.0]),
-)
-
-"""ln z of the two relative modes of three particles in `d` dimensions, for each class of `THREE_BOSON_CLASSES`."""
-three_boson_lnz(β, M, d; κ) = [d * sum(mode_lnz(twisted(M, φ), β / M, sqrt(1 + 3κ)) for φ in φs) for (_, φs, _) in THREE_BOSON_CLASSES]
-
-"""Probability of each class of `THREE_BOSON_CLASSES` for three bosons."""
-function three_boson_weights(β, M, d; κ)
-    lnz = three_boson_lnz(β, M, d; κ)
-    w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(THREE_BOSON_CLASSES, lnz)]
-    return w ./ sum(w)
-end
-
-"""
-Exact finite-M canonical partition functions `Z[n + 1]` of n = 0..3 bosons in the trap with
-pair potential κ r²/2. In orthonormal Jacobi coordinates the Jacobian is one and a mode's
-partition function does not depend on its mass, so Z_n is the sum over the permutations of
-the products of the centre-of-mass ring and the relative rings, twisted as above, over n!.
-At κ = 0 it equals the ideal-boson recursion.
-"""
-function harmonic_boson_ladder(β, M, d; κ)
-    τ = β / M
-    centre = d * mode_lnz(periodic(M), τ, 1.0)
-    pair = relative_ω(κ)
-    Z2 = (exp(centre + d * mode_lnz(periodic(M), τ, pair)) + exp(centre + d * mode_lnz(antiperiodic(M), τ, pair))) / 2
-    Z3 = sum(n * exp(centre + l) for ((n, _, _), l) in zip(THREE_BOSON_CLASSES, three_boson_lnz(β, M, d; κ))) / 6
-    return [1.0, exp(centre), Z2, Z3]
-end
-
-"""
-Exact finite-M energy, ⟨|rₚ - r_q|²⟩ per pair and fraction of particles in exchange cycles
-of three bosons with pair potential κ r²/2. At κ = 0 it equals `trapped_bosons(β, M, d, 3)`.
-The fourth value holds the fractions of particles in permutation cycles of length 1, 2 and 3.
-"""
-function exact_3bosons(β, M, d; κ)
-    τ, ω = β / M, sqrt(1 + 3κ)
-    classes = THREE_BOSON_CLASSES
-    w = three_boson_weights(β, M, d; κ)
-    E = d * mode_energy(periodic(M), τ, 1.0, M) +
-        sum(wi * d * sum(mode_energy(twisted(M, φ), τ, ω, M) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
-    r2 = sum(wi * d * sum(mode_x2(twisted(M, φ), τ, ω, M, 1.0) for φ in φs) for (wi, (_, φs, _)) in zip(w, classes))
-    fractions = sum(wi * f for (wi, (_, _, f)) in zip(w, classes))
-    return E, r2, 1 - fractions[1], fractions
-end
-
 # N bosons without a pair interaction. A permutation cycle of k particles is one closed path
 # of kM beads with the same time step, with partition function z_k and energy
 # ε_k = -∂ ln z_k/∂β at fixed M. The canonical partition function follows from the recursion
@@ -179,6 +123,54 @@ function trapped_bosons(β, M, d, N)
     z(k) = exp(d * mode_lnz(periodic(k * M), τ, 1.0))
     ε(k) = d * k * mode_energy(periodic(k * M), τ, 1.0, k * M)
     return ideal_bosons(z, ε, N)
+end
+
+# N bosons with the pair potential κ r²/2: Σ_{p<q} |x_p - x_q|² = N Σ_p |x_p|² - N² |X|² with
+# the centre of mass X, so the system is N ideal bosons in a trap of frequency
+# ω′ = √(1 + Nκ) whose centre of mass, a closed ring of M beads under every permutation,
+# has ω = 1 instead. The cycle fractions are those of the ideal bosons at ω′, and so is the
+# distribution of the relative modes: Σ_{p<q} |x_p - x_q|² = N(Σ_p |x_p|² - N|X|²), with
+# ⟨Σ_p |x_p|²⟩ = N Σ_k fₖ ⟨x²⟩ₖ over the fractions fₖ in cycles of length k, a cycle being one
+# ring of kM beads, and N⟨|X|²⟩ the centre-of-mass ring at ω′.
+
+# The cycle weights, energies and ⟨x²⟩ per bead of the N ideal bosons at ω′, and the shift of
+# ln z and of the energy that replaces their centre of mass by one at ω = 1.
+function pair_modes(β, M, d, N; κ)
+    τ, ω = β / M, sqrt(1 + N * κ)
+    z(k) = exp(d * mode_lnz(periodic(k * M), τ, ω))
+    ε(k) = d * k * mode_energy(periodic(k * M), τ, ω, k * M)
+    x2(k) = d * mode_x2(periodic(k * M), τ, ω, k * M, 1.0)
+    lnz_shift = d * (mode_lnz(periodic(M), τ, 1.0) - mode_lnz(periodic(M), τ, ω))
+    energy_shift = d * (mode_energy(periodic(M), τ, 1.0, M) - mode_energy(periodic(M), τ, ω, M))
+    return z, ε, x2, lnz_shift, energy_shift
+end
+
+"""
+Exact finite-M energy, ⟨|x_p - x_q|²⟩ per pair, fraction of particles in exchange cycles and
+fractions of particles in cycles of length 1..N of `N` bosons in the trap with pair potential
+κ r²/2. At κ = 0 the energy and fractions are those of `trapped_bosons(β, M, d, N)`.
+"""
+function pair_bosons(β, M, d, N; κ)
+    z, ε, x2, _, energy_shift = pair_modes(β, M, d, N; κ)
+    energy, fractions = ideal_bosons(z, ε, N)
+    centre = d * mode_x2(periodic(M), β / M, sqrt(1 + N * κ), M, 1.0)
+    relative = N * sum(f * x2(k) for (k, f) in pairs(fractions)) - centre
+    return energy + energy_shift, 2relative / (N - 1), 1 - fractions[1], fractions
+end
+
+"""
+Exact finite-M canonical partition functions `Z[n + 1]` and energies `E[n + 1]` of n = 0..`capacity`
+bosons in the trap with pair potential κ r²/2.
+"""
+function pair_ladder(β, M, d, capacity; κ)
+    Z, E = ones(capacity + 1), zeros(capacity + 1)
+    for n in 1:capacity
+        z, ε, _, lnz_shift, energy_shift = pair_modes(β, M, d, n; κ)
+        Zn, En = ideal_boson_ladder(z, ε, n)
+        Z[n + 1] = Zn[n + 1] * exp(lnz_shift)
+        E[n + 1] = En[n + 1] + energy_shift
+    end
+    return Z, E
 end
 
 """

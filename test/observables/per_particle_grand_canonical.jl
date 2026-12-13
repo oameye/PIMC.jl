@@ -78,11 +78,11 @@ end
 # The exchange fraction mixes the two-particle exchange with the cycles of three.
 @testset "Pair distance and exchange fraction of interacting bosons in a trap, grand-canonical" begin
     β, M, d, μ, κ, L, capacity = 1.0, 10, 1, 1.5, 1.0, 12.0, 3
-    Z = harmonic_boson_ladder(β, M, d; κ)
+    Z, _ = pair_ladder(β, M, d, capacity; κ)
     P = grand_canonical_weights(Z, β, μ)
     N = sum(n * P[n + 1] for n in 0:capacity)
     r²₂, p₂ = exact_pair_r2(β, M, d; κ, bosons = true), exchange_probability(β, M, d, κ)
-    _, r²₃, exchanged₃ = exact_3bosons(β, M, d; κ)
+    _, r²₃, exchanged₃ = pair_bosons(β, M, d, 3; κ)
     r² = (P[3] * r²₂ + 3 * P[4] * r²₃) / (P[3] + 3 * P[4])
     exchange = (2 * P[3] * p₂ + 3 * P[4] * exchanged₃) / N
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 1, M, β, L, dim = d, seed = 53, ensemble = GrandCanonical(μ; capacity))

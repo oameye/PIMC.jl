@@ -64,6 +64,31 @@ function trapped_boson_bin_probabilities(edges, β, M, d, N)
     return [sum(fractions[k] * (normal_cdf(b, σ[k]) - normal_cdf(a, σ[k])) for k in 1:N) for (a, b) in zip(edges, edges[2:end])]
 end
 
+# Three particles in the trap with pair potential U = κ r²/2 on every pair: a centre of mass
+# (ω = 1, periodic) and two relative modes of mass 1 with ω² = 1 + 3κ. A permutation turns
+# the relative plane by eigenvalues e^{±iφ}, so its ring closes with the twisted angles
+# θₖ = (2πk + φ)/M: φ = 0, 0 for the identity, 0, π for the three exchanges of two particles
+# and ±2π/3 for the two cycles of three. The pair distance summed over the three pairs is
+# 3 Σ |q|² over the relative modes q, so ⟨r²⟩ per pair is their Σ ⟨|q|²⟩.
+twisted(M, φ) = ((2π * k + φ) / M for k in 0:(M - 1))
+
+# The permutation classes of three particles: (number of permutations, twist angles of the two
+# relative modes, fractions of the particles in cycles of length 1, 2 and 3).
+const THREE_BOSON_CLASSES = (
+    (1, (0.0, 0.0), [1.0, 0.0, 0.0]), (3, (0.0, Float64(π)), [1 / 3, 2 / 3, 0.0]), (2, (2π / 3, -2π / 3), [0.0, 0.0, 1.0]),
+)
+
+"""ln z of the two relative modes of three particles in `d` dimensions, for each class of `THREE_BOSON_CLASSES`."""
+three_boson_lnz(β, M, d; κ) = [d * sum(mode_lnz(twisted(M, φ), β / M, sqrt(1 + 3κ)) for φ in φs) for (_, φs, _) in THREE_BOSON_CLASSES]
+
+"""Probability of each class of `THREE_BOSON_CLASSES` for three bosons."""
+function three_boson_weights(β, M, d; κ)
+    lnz = three_boson_lnz(β, M, d; κ)
+    w = [n * exp(l - maximum(lnz)) for ((n, _, _), l) in zip(THREE_BOSON_CLASSES, lnz)]
+    return w ./ sum(w)
+end
+
+
 """
 Gaussian mixture of the displacement x_p - x_q between two of n = 2 or 3 bosons at one time
 slice in the one-dimensional trap with pair potential κ r²/2 (mass 1): a vector of
@@ -73,7 +98,7 @@ exchange. For n = 3 the orthonormal Jacobi modes q₁ = (x₁ - x₂)/√2, q₂
 ω² = 1 + 3κ) are periodic for the identity, turn by ±2π/3 for the cycles of three, and for
 a transposition are antiperiodic along the exchanged pair's direction and periodic across
 it; a pair is that pair with probability 1/3 and at 60° to it otherwise. Each class is
-weighted as in [`exact_3bosons`](@ref).
+weighted by `three_boson_weights`.
 """
 function trapped_pair_mixture(β, M, n; κ)
     τ = β / M

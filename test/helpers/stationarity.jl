@@ -87,7 +87,7 @@ cases = Dict{Type, Function}(
         κ3, β3, M3 = 1.0, 2.0, 3
         s = System(HarmonicTrap(1.0), HarmonicInteraction(κ3); N = 3, M = M3, β = β3, L = 200.0, dim = 2, λ = 0.5, seed = 37, initial_extent = 2.0)
         E, G, C = dominated_run(s, (Displace(1.0; weight = 9), Permute(2), Reshape(2)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)))
-        E3, r2, exchanged = exact_3bosons(β3, M3, 2; κ = κ3)
+        E3, r2, exchanged = pair_bosons(β3, M3, 2, 3; κ = κ3)
         @test agrees(estimate(E), E3)
         @test agrees(estimate(G), r2)
         return @test agrees(estimate(C), exchanged)
