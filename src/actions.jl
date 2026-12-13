@@ -66,18 +66,20 @@ equals exp(-2τH) per pair of slices to order τ⁵ as an operator, so it is fou
 density matrix and not for the trace alone (docs/derivations.md §23).
 
 The potential implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!) and
-declares [`has_gradient`](@ref PIMC.has_gradient). An interaction must be an exact pair
-propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), as for
-[`TakahashiImada`](@ref): only the external potential is corrected. A pair potential in the
-primitive approximation needs the total force on every slice and is refused, and so is the
-[`GrandCanonical`](@ref) ensemble, whose moves are the worm moves.
+declares [`has_gradient`](@ref PIMC.has_gradient). With an exact pair propagator
+([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), only the external potential is
+corrected, as for [`TakahashiImada`](@ref). With a pair potential in the primitive
+approximation ([`HarmonicInteraction`](@ref)), slice `j` carries
+c_j (Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q)) + d_j τ²λ Σ_p |F_p|² with the total force
+F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q); the interaction implements
+[`pair_gradient`](@ref PIMC.pair_gradient) and declares [`has_gradient`](@ref PIMC.has_gradient).
 
-The estimators defined under it are [`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref)
-(which needs [`hessian!`](@ref PIMC.hessian!)), with [`PermutationCycles`](@ref) and the
-global [`WindingSuperfluidFraction`](@ref), which do not read the potential term. The moves are [`Displace`](@ref), [`Reshape`](@ref) and
-[`Permute`](@ref): the worm moves and the position estimators ([`Density`](@ref),
-[`PairDistance`](@ref), [`RotationalSuperfluidFraction`](@ref) and the local winding profile)
-are refused with an `ArgumentError`.
+All moves (canonical, worm and grand-canonical) and all observables are defined under `Chin`.
+[`VirialEnergy`](@ref) needs [`hessian!`](@ref PIMC.hessian!) (and
+[`pair_hessian`](@ref PIMC.pair_hessian) for a primitive pair potential). Position
+observables ([`Density`](@ref), [`PairDistance`](@ref), [`RotationalSuperfluidFraction`](@ref),
+[`StructureFactor`](@ref) and the local profile of [`WindingSuperfluidFraction`](@ref)) weight
+slice `j` by c_j and read every bead at x_p + (2 d_j / c_j) τ²λ F_p.
 """
 struct Chin <: AbstractAction
     α::Float64
@@ -99,11 +101,10 @@ Throw an `ArgumentError` when `action` is not defined for the potential `V`, the
 interaction `U`, the bead count `M` and the ensemble. Called by the [`System`](@ref) constructor.
 """
 check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction, ::Int, _) = nothing
-function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int, ensemble)
-    ensemble isa Canonical || throw(ArgumentError("Chin is defined for the Canonical ensemble only: the grand-canonical ensemble needs the worm moves"))
+function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int, _)
     iseven(M) || throw(ArgumentError("Chin alternates its slices and needs an even bead count M, got $M"))
     has_gradient(V) || throw(ArgumentError("Chin needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
-    is_exact_propagator(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator); a pair potential in the primitive approximation needs the total force and is not defined for it"))
+    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator) or a pair potential with its gradient (PIMC.pair_gradient and PIMC.has_gradient(U) = true)"))
     return nothing
 end
 function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction, ::Int, _)
@@ -114,13 +115,13 @@ end
 
 """
 Whether the action couples the particles of one time slice through the total force: the
-[`TakahashiImada`](@ref) action with a pair potential. The potential term is then V at every
-bead plus (τ²λ/12) Σ_p |F_p|² at every slice (`force_sum`), in place of a term per bead.
-Resolved from the types, so that every other combination compiles to the code it had
-without the force term.
+[`TakahashiImada`](@ref) or [`Chin`](@ref) action with a pair potential. The potential term is
+then c_j V at every bead plus d_j τ²λ Σ_p |F_p|² at every slice (`force_sum`), in place of a
+term per bead. Resolved from the types, so that every other combination compiles to the code it
+had without the force term.
 """
 coupled_forces(::Primitive, ::AbstractInteraction) = false
-coupled_forces(::Chin, ::AbstractInteraction) = false
+coupled_forces(::Chin, U::AbstractInteraction) = !is_exact_propagator(U)
 coupled_forces(::TakahashiImada, U::AbstractInteraction) = !is_exact_propagator(U)
 
 """
@@ -128,8 +129,9 @@ Throw an `ArgumentError` when the virial estimator of `action` cannot be evaluat
 potential `V` and the interaction `U`. Called by the [`VirialEnergy`](@ref) constructor.
 """
 check_virial(::Primitive, ::AbstractPotential, ::AbstractInteraction) = nothing
-function check_virial(::Chin, V::AbstractPotential, ::AbstractInteraction)
+function check_virial(action::Chin, V::AbstractPotential, U::AbstractInteraction)
     has_hessian(V) || throw(ArgumentError("the virial estimator under Chin needs the Hessian of the potential: implement PIMC.hessian! and declare PIMC.has_hessian(V) = true"))
+    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under Chin with a pair potential needs its Hessian: implement PIMC.pair_hessian and declare PIMC.has_hessian(U) = true"))
     return nothing
 end
 function check_virial(action::TakahashiImada, V::AbstractPotential, U::AbstractInteraction)

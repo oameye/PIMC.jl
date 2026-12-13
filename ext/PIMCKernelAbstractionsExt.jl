@@ -265,7 +265,7 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                         q′, _ = PIMC.successor(s, q, j)
                         a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                         b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                        u = PIMC.pair_link(s, a, a′, b, b′)
+                        u = PIMC.pair_link(s, a, a′, b, b′, j)
                         w.pair_trial[q, j, c] = present ? u : 0.0
                         if present
                             if u == -Inf
@@ -303,12 +303,12 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                         p′, _ = PIMC.successor(s, p, j)
                         a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                         b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                        u = PIMC.pair_link(s, a, a′, b, b′)
+                        u = PIMC.pair_link(s, a, a′, b, b′, j)
                         if u == -Inf
                             local_sum = -Inf
                             break
                         end
-                        u_old = PIMC.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′)
+                        u_old = PIMC.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
                         local_sum += u - u_old
                     end
                 end
@@ -335,7 +335,7 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                         j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
                         u = PIMC.pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
                         )
                         if cached
                             w.pair_trial[q, j, c] = present ? u : 0.0
@@ -356,7 +356,7 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                             q′, _ = PIMC.successor(s, q, j)
                             u_old = PIMC.pair_link(
                                 s, view(s.r, :, j, p), view(s.r, :, j′, p′),
-                                view(s.r, :, j, q), view(s.r, :, j′, q′),
+                                view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                             )
                             local_sum += u - u_old
                         end
@@ -456,7 +456,7 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
             end
             q′, j′ = PIMC.successor(s, q, j)
             b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-            u_new = PIMC.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′)
+            u_new = PIMC.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′, j)
             if u_new == -Inf
                 local_sum = -Inf
                 break
@@ -466,7 +466,7 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
                 s.pairs[q, p, j]
             else
                 p′, _ = PIMC.successor(s, p, j)
-                PIMC.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′)
+                PIMC.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
             end
             local_sum += u_new - u_old
         end
@@ -589,7 +589,7 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
             @inbounds for i in 1:m
                 pa, j = PIMC.chain_bead(s, n1, j0 + i - 1)
                 pb, _ = PIMC.chain_bead(s, n2, j0 + i - 1)
-                u_mut = PIMC.pair_link(s, view(newA, :, i), view(newA, :, i + 1), view(newB, :, i), view(newB, :, i + 1))
+                u_mut = PIMC.pair_link(s, view(newA, :, i), view(newA, :, i + 1), view(newB, :, i), view(newB, :, i + 1), j)
                 w.pair_mutual[i] = u_mut
                 old_mut = cached ? s.pairs[pb, pa, j] : PIMC.link_action(s, pa, pb, j)
                 lr += u_mut - old_mut
@@ -623,12 +623,12 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
             end
             q′, j′ = PIMC.successor(s, q, j)
             bq, bq′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-            u_a = PIMC.pair_link(s, view(newA, :, i), view(newA, :, i + 1), bq, bq′)
+            u_a = PIMC.pair_link(s, view(newA, :, i), view(newA, :, i + 1), bq, bq′, j)
             if u_a == -Inf
                 local_sum = -Inf
                 break
             end
-            u_b = PIMC.pair_link(s, view(newB, :, i), view(newB, :, i + 1), bq, bq′)
+            u_b = PIMC.pair_link(s, view(newB, :, i), view(newB, :, i + 1), bq, bq′, j)
             if u_b == -Inf
                 local_sum = -Inf
                 break
@@ -641,8 +641,8 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
             else
                 pa′, _ = PIMC.successor(s, pa, j)
                 pb′, _ = PIMC.successor(s, pb, j)
-                old_a = PIMC.pair_link(s, view(s.r, :, j, pa), view(s.r, :, j′, pa′), bq, bq′)
-                old_b = PIMC.pair_link(s, view(s.r, :, j, pb), view(s.r, :, j′, pb′), bq, bq′)
+                old_a = PIMC.pair_link(s, view(s.r, :, j, pa), view(s.r, :, j′, pa′), bq, bq′, j)
+                old_b = PIMC.pair_link(s, view(s.r, :, j, pb), view(s.r, :, j′, pb′), bq, bq′, j)
             end
             local_sum += (u_a - old_a) + (u_b - old_b)
         end
@@ -702,7 +702,7 @@ function wg_window_pair_action!(
             continue
         end
         q′, j′ = PIMC.successor(s, q, j)
-        u = PIMC.pair_link(s, view(window, :, i), view(window, :, i + 1), view(s.r, :, j, q), view(s.r, :, j′, q′))
+        u = PIMC.pair_link(s, view(window, :, i), view(window, :, i + 1), view(s.r, :, j, q), view(s.r, :, j′, q′), j)
         if u == -Inf
             local_sum = -Inf
             break
@@ -741,7 +741,7 @@ function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, :
             p′, j′ = PIMC.successor(s, p, j)
             q′, _ = PIMC.successor(s, q, j)
             local_sum += PIMC.pair_link(
-                s, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+                s, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
             )
         end
         return wg_sum(smem, local_sum, lane, Val(W))
@@ -766,7 +766,7 @@ function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, :
             p′, j′ = PIMC.successor(s, p0, j)
             q′, _ = PIMC.successor(s, q, j)
             local_sum += PIMC.pair_link(
-                s, view(s.r, :, j, p0), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+                s, view(s.r, :, j, p0), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
             )
         end
         if m1 < m
@@ -788,7 +788,7 @@ function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, :
                 p′, j′ = PIMC.successor(s, p2, j)
                 q′, _ = PIMC.successor(s, q, j)
                 local_sum += PIMC.pair_link(
-                    s, view(s.r, :, j, p2), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′),
+                    s, view(s.r, :, j, p2), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                 )
             end
         end
@@ -1346,7 +1346,7 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
             end
             q′, jj′ = PIMC.successor(s, q, jj)
             b, b′ = view(s.r, :, jj, q), view(s.r, :, jj′, q′)
-            u_new = PIMC.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′)
+            u_new = PIMC.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′, jj)
             if u_new == -Inf
                 local_sum = -Inf
                 break
@@ -1356,7 +1356,7 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
                 s.pairs[q, qp, jj]
             else
                 qp′, _ = PIMC.successor(s, qp, jj)
-                PIMC.pair_link(s, view(s.r, :, jj, qp), view(s.r, :, jj′, qp′), b, b′)
+                PIMC.pair_link(s, view(s.r, :, jj, qp), view(s.r, :, jj′, qp′), b, b′, jj)
             end
             local_sum += u_new - u_old
         end
@@ -1461,12 +1461,12 @@ function wg_eval_multitry_batch!(
                     q′, _ = PIMC.successor(s, q, j)
                     a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
                     b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                    u = PIMC.pair_link(s, a, a′, b, b′, eff_shift)
+                    u = PIMC.pair_link(s, a, a′, b, b′, j, eff_shift)
                     if u == -Inf
                         local_sum = -Inf
                         break
                     end
-                    u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(s, a, a′, b, b′)
+                    u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(s, a, a′, b, b′, j)
                     local_sum += u - u_old
                 end
             end

@@ -4111,30 +4111,43 @@ the parity and nothing else.
 **Weight.** The target distribution of §1 changes in its potential term only: τ Σ V becomes
 τ Σ_{j,p} U_j(x_{j,p}). With exact pair propagators (§10, §18) the pair term is part of the
 kinetic factor, K = T + U with U commuting with V, so that [V, [K, V]] = [V, [T, V]] and only the
-external potential is corrected. A pair potential in the primitive approximation changes the
-gradient to the total force of the slice (§17), which is not implemented.
+external potential is corrected. With a pair potential U in the primitive approximation
+(`HarmonicInteraction`), slice j carries τ [c_j (Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q)) + d_j τ²λ Σ_p |F_p|²]
+with the total force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q) (§17). The pair potential enters each
+link j → j + 1 with the alternating end weights -τ/2 (c_j U(r) + c_{j+1} U(r′)), which sums to
+-τ Σ_j c_j Σ_{p<q} U(r_{pq,j}) on closed rings, and the squared total force enters each slice
+through the force cache (`ForceCache`, ADR 0068) with the slice weight d_j τ³λ.
 
-**Moves.** The acceptance of every move of §4 to §6 is that of §1 with ΔV replaced by the change
-of Σ U_j over the beads that change, each bead at its own slice: a bead's weight does not depend
-on its neighbours, and the proposals (free bridges, shifts of whole worldlines, permutations
-of the links) do not depend on the potential term. Detailed balance is therefore that of the
-primitive action with a different bead weight. `Displace` shifts every bead of a cycle at its
-slice, `Reshape` re-draws the interior beads of a window at their chain positions, and `Permute`
-leaves every bead where it is. The potential cache holds U_j at each bead. The worm moves of §12
-and the grand-canonical ensemble are refused, because the weights of the open sector and the estimators of §12.7 have not been
-derived for slices that alternate.
+**Moves.** The acceptance of every canonical move (§4 to §6) and every worm and grand-canonical
+move (§12) is that of §1 with ΔV replaced by the change of Σ U_j over the beads that change,
+each bead at its own slice, plus the change of -Σ_j d_j τ³λ Σ_p |F_p|² when forces are coupled:
+the proposals do not depend on the potential term, and M is even so the parity of any chain
+position j + i - 1 equals that of mod1(j + i - 1, M). The potential cache holds U_j at each bead
+(or c_j V when forces are coupled).
 
-**Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c V + 3 d τ²λ|∇V|²:
+**Open sector and G-sector estimators.** In the G sector (§12.5, §12.7) a worm with head on slice
+j_h and gap g has tail on slice j_t = mod1(j_h + g, M), so its head and tail have the same parity
+when g is even and opposite parity when g is odd. Every present bead carries its slice weight
+exp(-τ U_j), and with coupled forces every slice j carries exp(-d_j τ³λ Σ_{p present} |F_p|²).
+Because M is even, half of the M head slices are odd and half are even, so the open-chain weight
+of ℓ = kM - g links averaged over head slice is W_k(g) = ½ (W_k^{odd}(g) + W_k^{even}(g)), and
+G_M(x, y; gτ) = ½ (G_M^{odd}(x, y; gτ) + G_M^{even}(x, y; gτ)) remains symmetric under x ↔ y
+for every g (time reversal maps odd-to-even chains onto even-to-odd chains). End regrowth (§12.7)
+weighs each candidate end by `bead_potential(s, x, k)` on its slice k, the pair action of its
+present link, and `-d_k τ³λ Σ_p |F_p|²` when forces are coupled.
+
+**Thermodynamic energy.** E = -∂ ln Z/∂β at fixed M as in §8, with ∂(τ U_j)/∂τ = c_j V + 3 d_j τ²λ|∇V|²:
 
     E = ⟨ dN/(2τ) - Σ⟨|Δ + nL|²⟩/(4λτ²M) + (1/M) Σ_{j,p} [c_j V + 3 d_j τ²λ G] - (1/M) Σ ∂_τ u ⟩,    G = |∇V|².
 
-The sum over a pair of slices of the potential term is 2V + τ²λ G/3 for every α, because
-d_odd + d_even = 2/9; the estimator reads each bead with its own slice weights. The kinetic and pair
-terms are those of §8.
+With coupled forces the bead term is c_j V, the slice force term is 3 d_j τ²λ Σ_p |F_p|², and
+∂_τ u carries the alternating link weights -½ (c_j U(r) + c_{j+1} U(r′)).
 
 **Virial energy.** As in §17 the bead part of r·∇S is τ r·∇U_j, and eliminating the kinetic term
-as in §9 gives the bead term c V + 3 d τ²λ G + (c/2) r·∇V + d τ²λ r·Hg, with g = ∇V and H the
-Hessian of V (∇G = 2Hg). Its expectation equals that of the thermodynamic estimator exactly.
+as in §9 gives the bead term c_j V + 3 d_j τ²λ G + (c_j/2) r·∇V + d_j τ²λ r·Hg, with g = ∇V and H
+the Hessian of V (∇G = 2Hg). With coupled forces the pair virial on slice j is weighted by c_j
+and the force virial adds (τ²λ/M) Σ_j d_j (3 Σ_p |F_p|² + Q_j) with Q_j of §17. Its expectation
+equals that of the thermodynamic estimator exactly.
 
 **Harmonic reference.** In the trap V = ω²x²/2 with λ = 1/2 the weight of bead j is harmonic,
 U_j = (c_j + d_j (τω)²) ω² x²/2, with a frequency of its own on the odd and the even slices. The ring is a Gaussian
@@ -4144,20 +4157,32 @@ determinant D(φ) = (2 + u₁)(2 + u₂) - 2 - 2 cos φ, where φ = 4πk/M for t
 
     E = (1/2M) Σ_φ [u₁′(2 + u₂) + u₂′(2 + u₁)] / D(φ),    u_j′ = ∂_τ u_j = 2τω² c_j + 4τ³ω⁴ d_j.
 
-For c₁ = c₂ = 1 and d = 0 this is the primitive mode energy. For a harmonic trap the exact finite-M
-energy converges to the continuum as τ⁴ for every α (the ratio of the errors at M = 64 and 128
-is 2^4.000 at α = 0 and 2^3.999 at α = 0.5 and 1).
+The inverse of the 2 × 2 Bloch matrix gives the raw bead variances of the odd and even slices:
 
-**Positions.** The marginal of a bead of slice j carries the weight exp(-τ U_j), which is not
-the weight that a density needs: the source ηA(x) added to V enters U_j as η[c_j A + 2 d_j τ²λ g·∇A],
-which suggests a density that is weighted by c_j and shifted by 2 d_j τ²λ ∇V/c_j, as in §17 for c = 1,
-d = 1/12. That estimator is not tested, so `Density`, `PairDistance` and `RotationalSuperfluidFraction`
-and the local profile of `WindingSuperfluidFraction` are refused under `Chin`.
+    ⟨x_odd²⟩ = (2τ / (mM)) Σ_φ (2 + u₂) / D(φ),    ⟨x_even²⟩ = (2τ / (mM)) Σ_φ (2 + u₁) / D(φ).
 
-**Validated by** `test/scenarios/chin.jl`: the exact finite-M energies converge as τ⁴ for every α;
-one step applied to a smooth state on a grid agrees with exp(-εH) to the order ε^4.7 to ε^4.8 (the
-Takahashi-Imada step gives ε^2.7 to ε^2.8, the order ε³ of the leftover C₁ term), which is the
-off-diagonal property; one particle in the trap at α = 0, 0.5, 1 with the thermodynamic and virial
-estimators against the exact finite-M energy; and the moves `Displace`, `Reshape` and `Permute`,
-each dominating the chain, for one particle and for two bosons, against the exact energy and the
-exchange probability. A swap of the parity of every slice is a relabelling and changes nothing; a parity in `Reshape` that differs from that of the cache and the estimators (`Reshape` weighing bead j at slice j + 1) was run on the one-particle test at α = 0: the thermodynamic energy reads 1.1078 ± 0.0018 and the virial energy 1.1734 ± 0.0039 against the exact 1.0236, 46 and 38 errors off. The exact energies of α = 0, 0.5 and 1 are at least 7 errors apart in that test, which also excludes the other values of α.
+For N bosons with pair potential κ r²/2 the centre of mass is a Chin ring at ω = 1 and the N - 1
+relative modes are Chin rings at ω′ = √(1 + Nκ), as in §17. For rotation in the plane, the
+two-site cell has 2 cosh ψ = (2 + u₁)(2 + u₂) - 2, so the cycle determinant is
+2 cosh((kM/2) ψ) - 2 cosh(kβω), matching §15 with cell count kM/2 and effective angle ψ.
+
+**Positions.** Adding a source η A(x) to V enters U_j as η [c_j A + 2 d_j τ²λ F·∇A], where F = ∇V
+(or the total force with coupled forces). Thus slice j carries the weight c_j (averaging to 1
+over even M) and the shifted bead position
+
+    x̃_{j,p} = x_{j,p} + (2 d_j / c_j) τ²λ F_{j,p},
+
+wrapped into the box. `Density`, `PairDistance`, `StructureFactor` and the local profile of
+`WindingSuperfluidFraction` weight slice j by c_j and read `observed_slice(s, j)`. In
+`RotationalSuperfluidFraction`, the moment of inertia I of §15 is unchanged (since [L_z, V] = 0),
+while the classical moment of inertia I_cl = (1/(2λM)) ⟨Σ_j c_j Σ_p |r̃⊥|²⟩ uses the weighted
+shifted beads, so both I and I_cl are fourth order and 1 - I/I_cl is exact at finite M.
+
+**Validated by** `test/scenarios/chin.jl` and `test/scenarios/chin_complete.jl`: τ⁴ convergence of
+the exact finite-M energy, shifted variance ⟨x̃²⟩, rotational superfluid fraction and three-boson
+interacting energy; one-step operator accuracy against the Mehler kernel; canonical and worm
+stationarity (`Displace`, `Reshape`, `Permute`, `OpenClose`, `AdvanceRecede`, `Swap`) each
+dominating the chain; `Density`, `PairDistance`, `RotationalSuperfluidFraction` and `StructureFactor`
+against exact finite-M references; 2- and 3-boson `HarmonicInteraction` (canonical, worm and
+`GrandCanonical`) against exact finite-M references; ring-trap P(G) and `GreensFunction` (with
+end regrowth), and free-torus `CondensateFraction`, `OneBodyDensityMatrix` and `RegionDensityMatrix`.

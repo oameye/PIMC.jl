@@ -115,10 +115,10 @@ ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to 
 @inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
     torus_log_propagator(x, y, s.L, s.λ, t)
 
-"""Pair action of the link (a → a′) against (b → b′), with a and a′ displaced by `δ`."""
+"""Pair action of the link (a → a′) against (b → b′) leaving slice `j`, with a and a′ displaced by `δ`."""
 @inline function pair_link(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
-        b::AbstractVector{Float64}, b′::AbstractVector{Float64}, δ = NoShift(),
+        b::AbstractVector{Float64}, b′::AbstractVector{Float64}, j::Int, δ = NoShift(),
     )
     if is_anisotropic(s.interaction)
         L = s.L
@@ -137,10 +137,10 @@ ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to 
                 min_image(a′[3] + δ[3] - b′[3], L),
             )
         end
-        return bead_pair_action(s.interaction, g, g′, s.τ)
+        return slice_bead_pair_action(s, g, g′, j)
     end
     rr, rr′, dd = link_geometry(s.interaction, a, a′, b, b′, δ, s.L)
-    return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+    return slice_pair_action(s, rr, rr′, dd, j)
 end
 
 """
@@ -223,7 +223,7 @@ function pair_sum_trial!(
                     cached && (trial[q, i, slot] = 0.0)
                     continue
                 end
-                u = pair_action(U, rr_buf[q], rr′_buf[q], dd_buf[q], s.τ, s.λ)
+                u = slice_pair_action(s, rr_buf[q], rr′_buf[q], dd_buf[q], j)
                 u == -Inf && return -Inf
                 cached && (trial[q, i, slot] = u)
                 total += u
@@ -247,7 +247,7 @@ function pair_sum_trial!(
                         a, a′, view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L, R, rr, rr′, dd,
                     )
                 end
-                u = pair_action(U, rr, rr′, dd, s.τ, s.λ)
+                u = slice_pair_action(s, rr, rr′, dd, j)
                 u == -Inf && return -Inf
                 cached && (trial[q, i, slot] = u)
                 total += u
@@ -264,9 +264,9 @@ function pair_sum_trial!(
         end
         q′, j′ = successor(s, q, j)
         u = if has_bead_terms(s.interaction)
-            bead_pair_action(s.interaction, s.work.bead_terms[q, i, slot], s.work.bead_terms[q′, i + 1, slot], s.τ)
+            slice_bead_pair_action(s, s.work.bead_terms[q, i, slot], s.work.bead_terms[q′, i + 1, slot], j)
         else
-            pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+            pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), j)
         end
         u == -Inf && return -Inf
         cached && (trial[q, i, slot] = u)
@@ -315,7 +315,7 @@ function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
                         a, a′, view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L, R, rr, rr′, dd,
                     )
                 end
-                total += pair_action(U, rr, rr′, dd, s.τ, s.λ)
+                total += slice_pair_action(s, rr, rr′, dd, j)
             end
             return total
         end
@@ -323,7 +323,7 @@ function cached_pair_sum(s::System, p::Int, j::Int, skip::Int)
             q = near[k]
             (q == p || q == skip || (open && !link_present(s, q, j))) && continue
             q′, _ = successor(s, q, j)
-            total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+            total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), j)
         end
     end
     return total
@@ -385,14 +385,14 @@ function cached_window_action(s::System, p0::Int, j0::Int, m::Int)
                             a, a′, view(s.r, :, j, q), view(s.r, :, j′, q), NoShift(), s.L, R, rr, rr′, dd,
                         )
                     end
-                    total += pair_action(U, rr, rr′, dd, s.τ, s.λ)
+                    total += slice_pair_action(s, rr, rr′, dd, j)
                 end
             else
                 for k in 1:n
                     q = near[k]
                     (q == p || (open && !link_present(s, q, j))) && continue
                     q′, _ = successor(s, q, j)
-                    total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′))
+                    total += pair_link(s, a, a′, view(s.r, :, j, q), view(s.r, :, j′, q′), j)
                 end
             end
         end
@@ -495,8 +495,11 @@ function cached_potential(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
     return V
 end
 
+@inline weighted_force_delta(s::System, j::Int, Δj::Float64) = s.action isa Chin ? force_weight(s, j) * Δj : Δj
+@inline finish_force_delta(s::System, Δ::Float64) = s.action isa Chin ? -Δ : -force_weight(s) * Δ
+
 """
-Change of the force term of the action, -`force_weight` ΔΣ|F|² over the slices of chain
+Change of the force term of the action, -Σ_j `force_weight(s, j)` ΔΣ|F|² over the slices of chain
 positions j0 + i - 1, i ∈ `cols`, of the chain from particle `p0`, when the bead there takes
 column i of `new` and is present: a bead that moves (Reshape, Swap) or one that is created
 (closing or advancing a worm). The window is shorter than M, so every slice is met once.
@@ -509,10 +512,10 @@ function force_change_placed(s::System, new::AbstractMatrix{Float64}, p0::Int, j
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(new, :, i), true)
+        Δ += weighted_force_delta(s, j, move_bead!(s, p, view(new, :, i), true))
         propose_forces!(s, j)
     end
-    return -force_weight(s) * Δ
+    return finish_force_delta(s, Δ)
 end
 
 """
@@ -530,11 +533,12 @@ function force_change_placed(
         pa, j = chain_bead(s, n1, j0 + i - 1)
         pb, _ = chain_bead(s, n2, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, pa, view(newA, :, i), true)
-        Δ += move_bead!(s, pb, view(newB, :, i), true)
+        Δj = move_bead!(s, pa, view(newA, :, i), true)
+        Δj += move_bead!(s, pb, view(newB, :, i), true)
+        Δ += weighted_force_delta(s, j, Δj)
         propose_forces!(s, j)
     end
-    return -force_weight(s) * Δ
+    return finish_force_delta(s, Δ)
 end
 
 """
@@ -547,10 +551,10 @@ function force_change_removed(s::System, p0::Int, j0::Int, cols::UnitRange{Int})
     for i in cols
         p, j = chain_bead(s, p0, j0 + i - 1)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(s.work.trial, :, p), false)
+        Δ += weighted_force_delta(s, j, move_bead!(s, p, view(s.work.trial, :, p), false))
         propose_forces!(s, j)
     end
-    return -force_weight(s) * Δ
+    return finish_force_delta(s, Δ)
 end
 
 """
@@ -566,10 +570,10 @@ function force_change_inserted(s::System, new::AbstractMatrix{Float64}, j0::Int,
     for i in cols
         j = mod1(j0 + i - 1, s.M)
         load_forces!(s, j)
-        Δ += move_bead!(s, p, view(new, :, i), true)
+        Δ += weighted_force_delta(s, j, move_bead!(s, p, view(new, :, i), true))
         propose_forces!(s, j)
     end
-    return -force_weight(s) * Δ
+    return finish_force_delta(s, Δ)
 end
 
 """
@@ -585,15 +589,17 @@ function force_change_shifted(s::System, ncycle::Int)
     Δ = 0.0
     for j in 1:s.M
         load_forces!(s, j)
+        Δj = 0.0
         # bounds: the checks above, and the entries of w.cycle are particles of 1:N ⊆ 1:capacity,
         # which w.present holds (capacity entries by the System shape invariant)
         @inbounds for c in 1:ncycle
             p = w.cycle[c]
-            Δ += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])
+            Δj += move_bead!(s, p, view(w.moved_cycle, :, j, c), w.present[p])
         end
+        Δ += weighted_force_delta(s, j, Δj)
         propose_forces!(s, j)
     end
-    return -force_weight(s) * Δ
+    return finish_force_delta(s, Δ)
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -639,7 +645,7 @@ is_applicable(::Displace, ::Sector.T) = true
     U = s.interaction
     @inbounds for j in 1:(M - 1) # bounds: buffers filled over 1:M, p, q ∈ 1:N, c, e ∈ 1:ncycle
         rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, w.moved_cycle, c, b, cb, j, L, Val(D))
-        u = pair_action(U, rr, rr′, dd, τ, λ)
+        u = slice_pair_action(s, rr, rr′, dd, j)
         present = !open || (link_present(s, p, j) && link_present(s, q, j))
         w.pair_trial[q, j, c] = present ? u : 0.0
         e > 0 && (w.pair_trial[p, j, e] = present ? u : 0.0)
@@ -675,7 +681,7 @@ end
         present = !open || (link_present(s, p, j) && link_present(s, q, j))
         present || continue
         rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, w.moved_cycle, c, b, cb, j, L, Val(D))
-        u = pair_action(U, rr, rr′, dd, τ, λ)
+        u = slice_pair_action(s, rr, rr′, dd, j)
         u == -Inf && return -Inf
         u_new[j] = u
     end
@@ -684,7 +690,7 @@ end
         present = !open || (link_present(s, p, j) && link_present(s, q, j))
         present || continue
         rr, rr′, dd = worldline_link_geometry(U, sx, sy, sz, rr_buf, s.r, p, s.r, q, j, L, Val(D))
-        u_old = pair_action(U, rr, rr′, dd, τ, λ)
+        u_old = slice_pair_action(s, rr, rr′, dd, j)
         logratio += u_new[j] - u_old
     end
     return logratio
@@ -768,7 +774,7 @@ function attempt!(move::Displace, s::System)
                             g = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c), view(s.r, :, 1, q), s.L)
                             for j in 1:(M - 1)
                                 g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, j + 1, c), view(s.r, :, j + 1, q), s.L)
-                                u = bead_pair_action(s.interaction, g, g′, s.τ)
+                                u = slice_bead_pair_action(s, g, g′, j)
                                 g = g′
                                 present = !open || (link_present(s, p, j) && link_present(s, q, j))
                                 w.pair_trial[q, j, c] = present ? u : 0.0
@@ -776,7 +782,7 @@ function attempt!(move::Displace, s::System)
                             end
                             q′ = s.next[q]
                             g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L)
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, M)
                             present = !open || (link_present(s, p, M) && link_present(s, q, M))
                             w.pair_trial[q, M, c] = present ? u : 0.0
                             present && (logratio += u - s.pairs[q, p, M])
@@ -785,7 +791,7 @@ function attempt!(move::Displace, s::System)
                             g = bead_term(s.interaction, rr_buf[1])
                             for j in 1:(M - 1)
                                 g′ = bead_term(s.interaction, rr_buf[j + 1])
-                                u = bead_pair_action(s.interaction, g, g′, s.τ)
+                                u = slice_bead_pair_action(s, g, g′, j)
                                 g = g′
                                 present = !open || (link_present(s, p, j) && link_present(s, q, j))
                                 w.pair_trial[q, j, c] = present ? u : 0.0
@@ -793,7 +799,7 @@ function attempt!(move::Displace, s::System)
                             end
                             q′ = s.next[q]
                             g′ = bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L))
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, M)
                             present = !open || (link_present(s, p, M) && link_present(s, q, M))
                             w.pair_trial[q, M, c] = present ? u : 0.0
                             present && (logratio += u - s.pairs[q, p, M])
@@ -803,7 +809,7 @@ function attempt!(move::Displace, s::System)
                         q′ = s.next[q]
                         u = pair_link(
                             s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
-                            view(s.r, :, M, q), view(s.r, :, 1, q′),
+                            view(s.r, :, M, q), view(s.r, :, 1, q′), M,
                         )
                         present = !open || (link_present(s, p, M) && link_present(s, q, M))
                         w.pair_trial[q, M, c] = present ? u : 0.0
@@ -814,7 +820,7 @@ function attempt!(move::Displace, s::System)
                             q′, _ = successor(s, q, j)
                             u = pair_link(
                                 s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                                view(s.r, :, j, q), view(s.r, :, j′, q′),
+                                view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                             )
                             present = !open || (link_present(s, p, j) && link_present(s, q, j))
                             w.pair_trial[q, j, c] = present ? u : 0.0
@@ -828,19 +834,19 @@ function attempt!(move::Displace, s::System)
                             g_old = bead_term_at(s.interaction, view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)
                             for j in 1:(M - 1)
                                 g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, j + 1, c), view(s.r, :, j + 1, q), s.L)
-                                u = bead_pair_action(s.interaction, g, g′, s.τ)
+                                u = slice_bead_pair_action(s, g, g′, j)
                                 g = g′
                                 g_old′ = bead_term_at(s.interaction, view(s.r, :, j + 1, p), view(s.r, :, j + 1, q), s.L)
-                                u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                                u_old = slice_bead_pair_action(s, g_old, g_old′, j)
                                 g_old = g_old′
                                 present = !open || (link_present(s, p, j) && link_present(s, q, j))
                                 present && (logratio += u - u_old)
                             end
                             p′, q′ = s.next[p], s.next[q]
                             g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L)
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, M)
                             g_old′ = bead_term_at(s.interaction, view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L)
-                            u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                            u_old = slice_bead_pair_action(s, g_old, g_old′, M)
                             present = !open || (link_present(s, p, M) && link_present(s, q, M))
                             present && (logratio += u - u_old)
                         else
@@ -851,19 +857,19 @@ function attempt!(move::Displace, s::System)
                             g_old = bead_term(s.interaction, rr_old[1])
                             for j in 1:(M - 1)
                                 g′ = bead_term(s.interaction, rr_buf[j + 1])
-                                u = bead_pair_action(s.interaction, g, g′, s.τ)
+                                u = slice_bead_pair_action(s, g, g′, j)
                                 g = g′
                                 g_old′ = bead_term(s.interaction, rr_old[j + 1])
-                                u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                                u_old = slice_bead_pair_action(s, g_old, g_old′, j)
                                 g_old = g_old′
                                 present = !open || (link_present(s, p, j) && link_present(s, q, j))
                                 present && (logratio += u - u_old)
                             end
                             p′, q′ = s.next[p], s.next[q]
                             g′ = bead_term(s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(s.r, :, 1, q′), s.L))
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, M)
                             g_old′ = bead_term(s.interaction, squared_distance(view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L))
-                            u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                            u_old = slice_bead_pair_action(s, g_old, g_old′, M)
                             present = !open || (link_present(s, p, M) && link_present(s, q, M))
                             present && (logratio += u - u_old)
                         end
@@ -873,8 +879,8 @@ function attempt!(move::Displace, s::System)
                         if present
                             p′, q′ = s.next[p], s.next[q]
                             b, b′ = view(s.r, :, M, q), view(s.r, :, 1, q′)
-                            u = pair_link(s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′), b, b′)
-                            u_old = pair_link(s, view(s.r, :, M, p), view(s.r, :, 1, p′), b, b′)
+                            u = pair_link(s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′), b, b′, M)
+                            u_old = pair_link(s, view(s.r, :, M, p), view(s.r, :, 1, p′), b, b′, M)
                             logratio += u - u_old
                         end
                     else
@@ -886,8 +892,8 @@ function attempt!(move::Displace, s::System)
                             a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
                             b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
                             p′, _ = successor(s, p, j)
-                            u = pair_link(s, a, a′, b, b′)
-                            u_old = pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′)
+                            u = pair_link(s, a, a′, b, b′, j)
+                            u_old = pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
                             logratio += u - u_old
                         end
                     end
@@ -920,7 +926,7 @@ function attempt!(move::Displace, s::System)
                         g = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c), view(w.moved_cycle, :, 1, e), s.L)
                         for j in 1:(M - 1)
                             g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, j + 1, c), view(w.moved_cycle, :, j + 1, e), s.L)
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, j)
                             g = g′
                             present = !open || (link_present(s, p, j) && link_present(s, q, j))
                             w.pair_trial[q, j, c] = present ? u : 0.0
@@ -928,7 +934,7 @@ function attempt!(move::Displace, s::System)
                             present && (logratio += u - s.pairs[q, p, j])
                         end
                         g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L)
-                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        u = slice_bead_pair_action(s, g, g′, M)
                         present = !open || (link_present(s, p, M) && link_present(s, q, M))
                         w.pair_trial[q, M, c] = present ? u : 0.0
                         w.pair_trial[p, M, e] = present ? u : 0.0
@@ -938,7 +944,7 @@ function attempt!(move::Displace, s::System)
                         g = bead_term(s.interaction, rr_buf[1])
                         for j in 1:(M - 1)
                             g′ = bead_term(s.interaction, rr_buf[j + 1])
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, j)
                             g = g′
                             present = !open || (link_present(s, p, j) && link_present(s, q, j))
                             w.pair_trial[q, j, c] = present ? u : 0.0
@@ -948,7 +954,7 @@ function attempt!(move::Displace, s::System)
                         g′ = bead_term(
                             s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L),
                         )
-                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        u = slice_bead_pair_action(s, g, g′, M)
                         present = !open || (link_present(s, p, M) && link_present(s, q, M))
                         w.pair_trial[q, M, c] = present ? u : 0.0
                         w.pair_trial[p, M, e] = present ? u : 0.0
@@ -958,7 +964,7 @@ function attempt!(move::Displace, s::System)
                     logratio = displace_worldline_links!(s, w.moved_cycle, c, e, p, q, e, open, logratio)
                     u = pair_link(
                         s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
-                        view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′),
+                        view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′), M,
                     )
                     present = !open || (link_present(s, p, M) && link_present(s, q, M))
                     w.pair_trial[q, M, c] = present ? u : 0.0
@@ -969,7 +975,7 @@ function attempt!(move::Displace, s::System)
                         j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
                         u = pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
                         )
                         present = !open || (link_present(s, p, j) && link_present(s, q, j))
                         w.pair_trial[q, j, c] = present ? u : 0.0
@@ -984,19 +990,19 @@ function attempt!(move::Displace, s::System)
                         g_old = bead_term_at(s.interaction, view(s.r, :, 1, p), view(s.r, :, 1, q), s.L)
                         for j in 1:(M - 1)
                             g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, j + 1, c), view(w.moved_cycle, :, j + 1, e), s.L)
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, j)
                             g = g′
                             g_old′ = bead_term_at(s.interaction, view(s.r, :, j + 1, p), view(s.r, :, j + 1, q), s.L)
-                            u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                            u_old = slice_bead_pair_action(s, g_old, g_old′, j)
                             g_old = g_old′
                             present = !open || (link_present(s, p, j) && link_present(s, q, j))
                             present && (logratio += u - u_old)
                         end
                         p′, q′ = s.next[p], s.next[q]
                         g′ = bead_term_at(s.interaction, view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L)
-                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        u = slice_bead_pair_action(s, g, g′, M)
                         g_old′ = bead_term_at(s.interaction, view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L)
-                        u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                        u_old = slice_bead_pair_action(s, g_old, g_old′, M)
                         present = !open || (link_present(s, p, M) && link_present(s, q, M))
                         present && (logratio += u - u_old)
                     else
@@ -1007,10 +1013,10 @@ function attempt!(move::Displace, s::System)
                         g_old = bead_term(s.interaction, rr_old[1])
                         for j in 1:(M - 1)
                             g′ = bead_term(s.interaction, rr_buf[j + 1])
-                            u = bead_pair_action(s.interaction, g, g′, s.τ)
+                            u = slice_bead_pair_action(s, g, g′, j)
                             g = g′
                             g_old′ = bead_term(s.interaction, rr_old[j + 1])
-                            u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                            u_old = slice_bead_pair_action(s, g_old, g_old′, j)
                             g_old = g_old′
                             present = !open || (link_present(s, p, j) && link_present(s, q, j))
                             present && (logratio += u - u_old)
@@ -1019,9 +1025,9 @@ function attempt!(move::Displace, s::System)
                         g′ = bead_term(
                             s.interaction, squared_distance(view(w.moved_cycle, :, 1, c′), view(w.moved_cycle, :, 1, e′), s.L),
                         )
-                        u = bead_pair_action(s.interaction, g, g′, s.τ)
+                        u = slice_bead_pair_action(s, g, g′, M)
                         g_old′ = bead_term(s.interaction, squared_distance(view(s.r, :, 1, p′), view(s.r, :, 1, q′), s.L))
-                        u_old = bead_pair_action(s.interaction, g_old, g_old′, s.τ)
+                        u_old = slice_bead_pair_action(s, g_old, g_old′, M)
                         present = !open || (link_present(s, p, M) && link_present(s, q, M))
                         present && (logratio += u - u_old)
                     end
@@ -1032,11 +1038,11 @@ function attempt!(move::Displace, s::System)
                         p′, q′ = s.next[p], s.next[q]
                         u = pair_link(
                             s, view(w.moved_cycle, :, M, c), view(w.moved_cycle, :, 1, c′),
-                            view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′),
+                            view(w.moved_cycle, :, M, e), view(w.moved_cycle, :, 1, e′), M,
                         )
                         u_old = pair_link(
                             s, view(s.r, :, M, p), view(s.r, :, 1, p′),
-                            view(s.r, :, M, q), view(s.r, :, 1, q′),
+                            view(s.r, :, M, q), view(s.r, :, 1, q′), M,
                         )
                         logratio += u - u_old
                     end
@@ -1049,11 +1055,11 @@ function attempt!(move::Displace, s::System)
                         q′, _ = successor(s, q, j)
                         u = pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
                         )
                         u_old = pair_link(
                             s, view(s.r, :, j, p), view(s.r, :, j′, p′),
-                            view(s.r, :, j, q), view(s.r, :, j′, q′),
+                            view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                         )
                         logratio += u - u_old
                     end
@@ -1200,9 +1206,9 @@ function eval_multitry_displace_trial(
                     q′, _ = successor(s, q, j)
                     a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
                     b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                    u = pair_link(s, a, a′, b, b′, eff_shift)
+                    u = pair_link(s, a, a′, b, b′, j, eff_shift)
                     u == -Inf && return -Inf
-                    u_old = cached ? s.pairs[q, p, j] : pair_link(s, a, a′, b, b′)
+                    u_old = cached ? s.pairs[q, p, j] : pair_link(s, a, a′, b, b′, j)
                     logratio += u - u_old
                 end
             end
@@ -1257,7 +1263,7 @@ function commit_multitry_displace!(s::System, ncycle::Int, chosen::AbstractVecto
                     q′, _ = successor(s, q, j)
                     u = present ? pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(s.r, :, j, q), view(s.r, :, j′, q′),
+                            view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                         ) : 0.0
                     w.pair_trial[q, j, c] = u
                 end
@@ -1279,7 +1285,7 @@ function commit_multitry_displace!(s::System, ncycle::Int, chosen::AbstractVecto
                     j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
                     u = present ? pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
-                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′),
+                            view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
                         ) : 0.0
                     w.pair_trial[q, j, c] = u
                     w.pair_trial[p, j, e] = u
@@ -1562,7 +1568,7 @@ function attempt!(move::Permute, s::System)
             pb, _ = chain_bead(s, n2, j0 + i - 1)
             a, a′ = view(newA, :, i), view(newA, :, i + 1)
             b, b′ = view(newB, :, i), view(newB, :, i + 1)
-            w.pair_mutual[i] = pair_link(s, a, a′, b, b′)
+            w.pair_mutual[i] = pair_link(s, a, a′, b, b′, j)
             old_mutual = pair_cached(s) ? s.pairs[pb, pa, j] : link_action(s, pa, pb, j)
             logratio += pair_sum_trial!(s, a, a′, j, pa, pb, i, 1) + pair_sum_trial!(s, b, b′, j, pa, pb, i, 2) +
                 w.pair_mutual[i] -
