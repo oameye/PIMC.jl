@@ -65,12 +65,13 @@ same order, which leaves the equilibrium distribution of every chain stationary 
 chains independent given the choices (docs/derivations.md §24). With `false` every chain
 draws them from a stream of its own.
 """
-struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F <: Tuple, K <: NamedTuple, MV <: Tuple, OB <: Tuple}
+struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F <: Tuple, CL <: CellList, K <: NamedTuple, MV <: Tuple, OB <: Tuple}
     layout::L
     setup::S          # the scalar setup shared by every chain: dim, M, β, τ, L, λ, models and seed
     arrays::T         # r, pot, radius, pairs, next, state of the System, with a chain index
     work::W           # the fields of the Workspace in their order, with a chain index
     forces::F         # the fields of the ForceCache in their order, with a chain index
+    cells::CL         # the CellList, with a chain index on its arrays
     counters::K       # rng and choices: the block counters of the two streams of every chain
     key::UInt64
     shared::Bool
@@ -146,16 +147,16 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
         (;
             r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs),
             next = collect(1:n), prev = collect(1:n), state = zeros(Int, STATE_ENTRIES),
-            cell_head = Int[], cell_prev = Int[], cell_next = Int[], cell_idx = Int[], cell_max_radius = Ref(0.0),
         ),
     )
     coupled = coupled_forces(s)
     work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, pair_cached(s), has_bead_terms(s.interaction), coupled)))
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
+    cells = batched(s.cells, layout, R)
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
     batched_moves = map(m -> batched(m, layout, R), first(r.moves))
     b = Chains(
-        layout, setup, arrays, work, forces, counters, rand(s.rng, UInt64), executor.shared_choices,
+        layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
         batched_moves, map(o -> batched(o, layout, R, batched_moves), observables),
     )
     for c in 1:R
@@ -235,7 +236,7 @@ nchains(b::Chains) = length(b.counters.rng)
 # The same batch with `observables = ()`: lets move and observe kernels compile independently
 # without passing unrelated observable buffers in kernel arguments.
 @inline without_observables(b::Chains) =
-    Chains(b.layout, b.setup, b.arrays, b.work, b.forces, b.counters, b.key, b.shared, b.moves, ())
+    Chains(b.layout, b.setup, b.arrays, b.work, b.forces, b.cells, b.counters, b.key, b.shared, b.moves, ())
 
 @inline chain_scalar(x::Float64, ::Int) = x
 @inline chain_scalar(x::AbstractVector{Float64}, c::Int) = x[c]
@@ -251,9 +252,9 @@ move and observable applies to it, and what it changes is changed in `b`.
     v = a -> chain_view(layout, a, c)
     work = Workspace(map(v, b.work)...)
     force_cache = ForceCache(map(v, b.forces)...)
+    cells = chain_view(b.cells, layout, c)
     rng = PhiloxStream(b.key, UInt64(c), v(b.counters.rng))
     choices = PhiloxStream(b.key, b.shared ? UInt64(0) : OWN_CHOICES | UInt64(c), v(b.counters.choices))
-    cells = CellList(0, 0.0, v(arrays.cell_head), v(arrays.cell_prev), v(arrays.cell_next), v(arrays.cell_idx), v(arrays.cell_max_radius))
     return System(
         setup.dim, setup.M, chain_scalar(setup.β, c), chain_scalar(setup.τ, c), setup.L, setup.λ,
         setup.potential, setup.interaction, setup.action, setup.ensemble,
@@ -268,8 +269,23 @@ end
 """The observables of chain `c` of `b`, as a tuple that `sweep!` fills from `chain(b, c)`."""
 @inline chain_observables(b::Chains, c::Int) = map(o -> chain_observable(o, b.layout, c), b.observables)
 
-# A move or observable with one copy of its mutable state per chain (`batched`), and the copy
-# of chain c (`chain_move`, `chain_observable`).
+# A move, cell list or observable with one copy of its mutable state per chain (`batched`),
+# and the copy of chain c (`chain_view`, `chain_move`, `chain_observable`).
+
+function batched(cl::CellList, layout::ChainLayout, R::Int)
+    return CellList(
+        cl.ncells, cl.inv_cell,
+        batched(layout, zero(cl.head), R),
+        batched(layout, zero(cl.prev), R),
+        batched(layout, zero(cl.next), R),
+        batched(layout, zero(cl.cell), R),
+        batched(layout, cl.max_radius, R),
+    )
+end
+@inline function chain_view(cl::CellList, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return CellList(cl.ncells, cl.inv_cell, v(cl.head), v(cl.prev), v(cl.next), v(cl.cell), v(cl.max_radius))
+end
 
 batched(c::MoveStats, layout::ChainLayout, R::Int) = MoveStats(batched(layout, zero(c.counts), R))
 @inline chain_view(c::MoveStats, layout::ChainLayout, i::Int) = MoveStats(chain_view(layout, c.counts, i))

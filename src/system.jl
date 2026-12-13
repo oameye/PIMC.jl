@@ -3,7 +3,6 @@ const IntRef = typeof(Ref(0))
 
 """The concrete type of `Ref(0.0)`, a mutable cell of one `Float64`."""
 const FloatRef = typeof(Ref(0.0))
-
 # Default memory budget (bytes) for the dense N x N x M pair-action cache `System.pairs`.
 # Above this threshold `System` defaults to `cache_pairs = false` so memory stays O(N M).
 const PAIR_CACHE_MAX_BYTES = 2_097_152
@@ -15,15 +14,17 @@ const MAX_CELLS = 65_536
 Periodic linked cell list over worldline centre beads for short-range interactions
 (`pruned(s)` in 1 to 3 dimensions), owned by one [`System`](@ref). Empty (`ncells == 0`)
 when pruning is inactive, `dim > 3`, or fewer than four cells fit per axis.
+The array types are parameters so that a chain of a batch holds views into the batch's storage
+and a batch holds batched device or host arrays.
 """
-struct CellList{Z <: AbstractVector{Int}, R}
+struct CellList{Z <: AbstractArray{Int}, R}
     ncells::Int            # cells per axis (0 when inactive)
     inv_cell::Float64      # ncells / L (0.0 when inactive)
     head::Z                # ncells^dim: first particle in each cell, 0 if empty
     prev::Z                # capacity: previous particle in its cell's list, 0 if head
     next::Z                # capacity: next particle in its cell's list, 0 if tail
     cell::Z                # capacity: 1-based linear cell index of particle p, 0 if absent
-    max_radius::R          # exact maximum of s.radius[1:N]
+    max_radius::R          # 0-d cell (Ref(0.0) or view): exact maximum of s.radius[1:N]
 end
 
 function CellList(dim::Int, L::Float64, n::Int, is_pruned::Bool, rcut::Float64, λ::Float64, β::Float64)
@@ -297,7 +298,8 @@ O(N M) memory). A new system is in
 struct System{
         P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble,
         F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
-        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache, CL <: CellList,
+        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache,
+        CL <: CellList,
     }
     dim::Int
     M::Int
@@ -390,7 +392,6 @@ function check_bead_terms(U::AbstractInteraction)
     isfinite(interaction_range(U)) && throw(ArgumentError("an interaction with bead terms must have an infinite interaction_range"))
     return nothing
 end
-
 function default_cache_pairs(interaction::AbstractInteraction, ensemble::AbstractEnsemble, N::Integer, β::Real, M::Integer, τ::Real)
     interacting(interaction) || return false
     n = stored_particles(ensemble, Int(N))

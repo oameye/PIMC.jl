@@ -46,7 +46,7 @@ end
 function with_temperature(b::Chains, β::Float64, τ::Float64)
     s = b.setup
     setup = (; s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
-    return Chains(b.layout, setup, b.arrays, b.work, b.forces, b.counters, b.key, b.shared, b.moves, b.observables)
+    return Chains(b.layout, setup, b.arrays, b.work, b.forces, b.cells, b.counters, b.key, b.shared, b.moves, b.observables)
 end
 
 # Recompute all configuration caches (`pot`, `radius`, `pairs`, `force_cache`) from `s.r` and

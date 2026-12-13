@@ -336,15 +336,15 @@ function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::Kern
         (;
             r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs),
             next = collect(1:n), prev = collect(1:n), state = zeros(Int, STATE_ENTRIES),
-            cell_head = Int[], cell_prev = Int[], cell_next = Int[], cell_idx = Int[], cell_max_radius = Ref(0.0),
         ),
     )
     coupled = coupled_forces(s)
     work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, pair_cached(s), has_bead_terms(s.interaction), coupled)))
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
+    cells = batched(s.cells, layout, R)
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
     b = Chains(
-        layout, setup, arrays, work, forces, counters, rand(s.rng, UInt64), executor.shared_choices,
+        layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
         map(m -> batched(m, layout, R), first(tb.moves)), map(o -> batched(o, layout, R), observables),
     )
     for c in 1:R
