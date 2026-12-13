@@ -3,10 +3,13 @@
 # Takahashi-Imada fourth-order action, grand-canonical ensemble, variance reduction
 # at large M, and replica pooling.
 using PIMC, Test
-using PIMC: observe!
+using PIMC: observe!, AbstractPairPotential, pair_potential
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
+
+struct NoGradPairPotential <: AbstractPairPotential end
+PIMC.pair_potential(::NoGradPairPotential, r::Float64) = exp(-r^2)
 
 @testset "CentroidVirialEnergy compatibility and boundary checks" begin
     # Periodic box without confinement works (unlike VirialEnergy).
@@ -25,8 +28,21 @@ include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
     # Interactions without pair_gradient throw.
     contact = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 1.0, ngrid = 16); N = 2, M = 8, β = 1.0, L = 12.0, seed = 1, initial_extent = 2.0)
     @test_throws ArgumentError CentroidVirialEnergy(contact)
-    aziz = System(NoPotential(), PrimitivePairInteraction(AzizPotential(); rmax = 3.5); N = 2, M = 20, β = 0.5, L = 8.0, dim = 3, λ = 6.0596, seed = 1)
-    @test_throws ArgumentError CentroidVirialEnergy(aziz)
+    aziz_hard = System(NoPotential(), PrimitivePairInteraction(AzizPotential(); rmax = 3.5); N = 2, M = 20, β = 0.5, L = 8.0, dim = 3, λ = 6.0596, seed = 1)
+    @test_throws ArgumentError CentroidVirialEnergy(aziz_hard)
+    @test_throws ArgumentError VirialEnergy(System(HarmonicTrap(1.0), PrimitivePairInteraction(AzizPotential(); rmax = 3.5); N = 2, M = 20, β = 0.5, L = 24.0, dim = 3, λ = 6.0596, seed = 1, initial_extent = 1.0))
+
+    # Shifted-force PrimitivePairInteraction enables CentroidVirialEnergy, VirialEnergy and TakahashiImada.
+    aziz_sf_u = PrimitivePairInteraction(AzizPotential(); rmax = 3.5, cutoff = CutoffMode.ShiftedForce)
+    aziz_sf = System(NoPotential(), aziz_sf_u; N = 2, M = 20, β = 0.5, L = 8.0, dim = 3, λ = 6.0596, seed = 1)
+    @test CentroidVirialEnergy(aziz_sf) isa CentroidVirialEnergy
+    aziz_sf_ti = System(NoPotential(), aziz_sf_u; N = 2, M = 20, β = 0.5, L = 8.0, dim = 3, λ = 6.0596, action = TakahashiImada(), seed = 1)
+    @test CentroidVirialEnergy(aziz_sf_ti) isa CentroidVirialEnergy
+    aziz_sf_trap = System(HarmonicTrap(1.0), aziz_sf_u; N = 2, M = 20, β = 0.5, L = 24.0, dim = 3, λ = 6.0596, seed = 1, initial_extent = 1.0)
+    @test VirialEnergy(aziz_sf_trap) isa VirialEnergy
+
+    # Shifted-force cutoff rejects pair potentials without pair_potential_derivative.
+    @test_throws ArgumentError PrimitivePairInteraction(NoGradPairPotential(); rmax = 3.0, cutoff = CutoffMode.ShiftedForce)
 
     # Mismatched system passed to measure! or observe! is rejected safely.
     ec = CentroidVirialEnergy(free)
@@ -141,4 +157,54 @@ end
     @test sample_count(o_serial[1]) == sample_count(o_threaded[1])
     @test replica_error(o_serial[1]) == replica_error(o_threaded[1])
     @test replica_error(o_serial[1]) > 0
+end
+
+@testset "CentroidVirialEnergy: 3D bulk He-4 Aziz shifted-force across M" begin
+    # Bulk 4He density n = 0.02198 A^-3, N = 8, L = (N/n)^(1/3) ≈ 7.14 A, rmax = L/2.
+    # Hard truncation has ~3.9 K/particle virial bias; C^1 shifted-force eliminates it completely.
+    N, n_dens, β, λ = 8, 0.02198, 0.5, 6.0596
+    L = (N / n_dens)^(1 / 3)
+    U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2, cutoff = CutoffMode.ShiftedForce)
+    for (idx, M) in enumerate((20, 40, 80))
+        s = System(NoPotential(), U; N, M, β, L, dim = 3, λ, seed = 100 + idx)
+        Et, Ec = sample!(
+            s, canonical_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
+            thermalisation = 20_000, steps = 150_000,
+        )
+        et, ec = estimate(Et), estimate(Ec)
+        @test abs(ec.mean - et.mean) < 4 * hypot(ec.error, et.error)
+        # Variance reduction grows with M.
+        if M >= 40
+            @test ec.error < et.error
+        end
+    end
+end
+
+@testset "CentroidVirialEnergy: 3D bulk He-4 Aziz shifted-force TakahashiImada" begin
+    N, n_dens, β, λ = 4, 0.02198, 0.5, 6.0596
+    L = (N / n_dens)^(1 / 3)
+    U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2, cutoff = CutoffMode.ShiftedForce)
+    s = System(NoPotential(), U; N, M = 20, β, L, dim = 3, λ, action = TakahashiImada(), seed = 110)
+    Et, Ec = sample!(
+        s, canonical_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
+        thermalisation = 15_000, steps = 80_000,
+    )
+    et, ec = estimate(Et), estimate(Ec)
+    @test abs(ec.mean - et.mean) < 4 * hypot(ec.error, et.error)
+end
+
+@testset "CentroidVirialEnergy: cache_pairs = true vs false equivalence on bulk He-4" begin
+    N, n_dens, β, λ = 8, 0.02198, 0.5, 6.0596
+    L = (N / n_dens)^(1 / 3)
+    U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2, cutoff = CutoffMode.ShiftedForce)
+    s_cached = System(NoPotential(), U; N, M = 20, β, L, dim = 3, λ, seed = 120, cache_pairs = true)
+    s_sparse = System(NoPotential(), U; N, M = 20, β, L, dim = 3, λ, seed = 120, cache_pairs = false)
+    m_cached, m_sparse = canonical_moves(s_cached), canonical_moves(s_sparse)
+    thermalise!(s_cached, m_cached; steps = 5_000)
+    thermalise!(s_sparse, m_sparse; steps = 5_000)
+    e_cached, e_sparse = CentroidVirialEnergy(s_cached), CentroidVirialEnergy(s_sparse)
+    measure!(s_cached, m_cached, (e_cached,); steps = 5_000)
+    measure!(s_sparse, m_sparse, (e_sparse,); steps = 5_000)
+    @test estimate(e_cached).mean ≈ estimate(e_sparse).mean rtol = 1.0e-12
+    @test estimate(e_cached).error ≈ estimate(e_sparse).error rtol = 1.0e-12
 end

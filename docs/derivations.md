@@ -631,10 +631,39 @@ where for a radial pair potential `U(r)` with `g_1 = U'(r)/r = pair_gradient` an
 `g_2 = U''(r) = pair_hessian`,
 `DeltaR . H_U(r) DeltaF = g_1 (DeltaR . DeltaF) + (g_2 - g_1) (DeltaR . r)(DeltaF . r) / r^2`.
 
+**Shifted-force cutoff for primitive pair potentials (`CutoffMode.ShiftedForce`).**
+The virial and centroid virial derivations integrate by parts on `exp(-tau U(r))`. A hard
+truncation `U(r) = V(r) Theta(rmax - r)` (`CutoffMode.Hard`) has a step discontinuity of size
+`-V(rmax)` at `r = rmax`, whose distributional derivative carries a Dirac-delta impulse
+`-V(rmax) delta(r - rmax)` that a naive pointwise `V'(r)` omits. For bulk 4He with the Aziz
+potential at `rmax = L/2`, that omitted boundary impulse biases the virial energy by roughly
+3.9 K per particle.
+
+With `CutoffMode.ShiftedForce`, the truncated potential is instead
+
+    V_sf(r) = V(r) - V(rmax) - (r - rmax) V'(rmax)   (r < rmax),    0   (r >= rmax),
+
+with radial derivative
+
+    V'_sf(r) = V'(r) - V'(rmax)                      (r < rmax),    0   (r >= rmax),
+
+and second radial derivative `V''_sf(r) = V''(r)` for `r < rmax` and `0` beyond. Both `V_sf`
+and `V'_sf` vanish continuously at `r = rmax`, so `V_sf` is `C^1` across the cutoff and the
+integration by parts has zero boundary impulse under `Primitive`. Under `TakahashiImada`, the
+total force `F_p = grad V(x_p) + sum_{q != p} grad V_sf(r_pq)` is continuous (`C^0`) and
+piecewise `C^1` across `r = rmax`, so `|F_p|^2` is also continuous and has no Dirac-delta
+contribution in its scaling derivative. The pair virial is
+`pair_virial(U, r^2) = V_sf(r) + r V'_sf(r) / 2`, the gradient factor is
+`pair_gradient(U, r^2) = V'_sf(r) / r`, and the Hessian factor is
+`pair_hessian(U, r^2) = V''_sf(r)`.
+
 **Validated by** `test/observables/centroid_virial.jl` (exact finite-M energies for periodic
 free bosons with winding and permutations, winding ring, trapped interacting bosons under
 `Primitive` and `TakahashiImada`, periodic `OpticalLattice` under `Primitive` and
-`TakahashiImada`, grand-canonical ensemble with `N = 0`, and replica pooling).
+`TakahashiImada`, 3D bulk 4He with shifted-force `AzizPotential` at `M = 20, 40, 80` under
+`Primitive` and `TakahashiImada`, `cache_pairs = true` vs `false` equivalence, grand-canonical
+ensemble with `N = 0`, and replica pooling) and `test/system/interface.jl` (finite-difference
+checks of `pair_virial`, `pair_gradient`, and `pair_hessian`).
 
 ## 10. Contact propagator
 

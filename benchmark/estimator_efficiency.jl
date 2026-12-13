@@ -45,6 +45,13 @@ function build_helium_3d()
     return (; seed) -> System(NoPotential(), U; N = 4, M = 20, β = 0.5, L = 7.2, dim = 3, λ = 6.0596, seed)
 end
 
+function build_helium_3d_sf(M::Int)
+    N, n_dens = 8, 0.02198
+    L = (N / n_dens)^(1 / 3)
+    U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2, cutoff = CutoffMode.ShiftedForce)
+    return (; seed) -> System(NoPotential(), U; N, M, β = 0.5, L, dim = 3, λ = 6.0596, seed)
+end
+
 const CASES = (
     EfficiencyCase(
         "2D OpticalLattice (N=16, M=25, Primitive)",
@@ -117,6 +124,30 @@ const CASES = (
         (ThermodynamicEnergy,),
         2.0,
         50_000,
+    ),
+    EfficiencyCase(
+        "3D Bulk He-4 Aziz ShiftedForce (N=8, M=20, Primitive)",
+        build_helium_3d_sf(20),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "3D Bulk He-4 Aziz ShiftedForce (N=8, M=40, Primitive)",
+        build_helium_3d_sf(40),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "3D Bulk He-4 Aziz ShiftedForce (N=8, M=80, Primitive)",
+        build_helium_3d_sf(80),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
     ),
 )
 

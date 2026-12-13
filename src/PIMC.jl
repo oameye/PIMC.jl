@@ -22,7 +22,7 @@ export System, nparticles, nslices, positions, permutation, timestep, rng_seed, 
 export worm_head, worm_tail, worm_gap
 export NoPotential, HarmonicTrap, OpticalLattice, lattice_angles
 export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerInteraction, HardRodInteraction, InverseSquareInteraction, ScaledInteraction
-export AzizPotential, HardCorePotential, PairPotentialInteraction, PrimitivePairInteraction
+export AzizPotential, HardCorePotential, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
 export Displace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
@@ -44,7 +44,7 @@ public HistogramAccumulator, add_numerator!, add_denominator!, end_sample!
 public AbstractExecutor, replica_seed, pool!
 public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size, check_dimension, periods, is_inversion_symmetric
 public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, scaled_besseli, scaled_besseli_slope
-public AbstractPairPotential, pair_potential, core_radius, PairPotentialPropagator
+public AbstractPairPotential, pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius, PairPotentialPropagator
 public observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
 public uniform, normal, PhiloxStream, philox4x32
 public Chains, ChainLayout, ChainFirst, ChainLast, HostLoop, chain, nchains

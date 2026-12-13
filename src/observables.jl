@@ -553,30 +553,77 @@ function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3
             Q += delta[a, j, p] * H[a, b] * F[b, p]
         end
     end
-    @inbounds for p in 1:(n - 1)
-        present[p] || continue
-        for q in (p + 1):n
-            present[q] || continue
-            rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
-            for d in 1:dim
-                r_d = min_image(x[d, p] - x[d, q], L)
-                dR_d = delta[d, j, p] - delta[d, j, q]
-                dF_d = F[d, p] - F[d, q]
-                rr += r_d^2
-                dRdF += dR_d * dF_d
-                dRr += dR_d * r_d
-                dFr += dF_d * r_d
+    if cells_active(s)
+        jc = centre_slice(s)
+        near = s.work.near
+        # bounds: see above; near[1:nnear[]] ⊆ 1:n ⊆ 1:capacity
+        @inbounds for p in 1:(n - 1)
+            present[p] || continue
+            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+            for k in 1:s.work.nnear[]
+                q = near[k]
+                (q > p && present[q]) || continue
+                rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
+                for d in 1:dim
+                    r_d = min_image(x[d, p] - x[d, q], L)
+                    dR_d = delta[d, j, p] - delta[d, j, q]
+                    dF_d = F[d, p] - F[d, q]
+                    rr += r_d^2
+                    dRdF += dR_d * dF_d
+                    dRr += dR_d * r_d
+                    dFr += dF_d * r_d
+                end
+                g1 = pair_gradient(s.interaction, rr)
+                g2 = pair_hessian(s.interaction, rr)
+                if rr > 0.0
+                    Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
+                else
+                    Q += g1 * dRdF
+                end
             end
-            g1 = pair_gradient(s.interaction, rr)
-            g2 = pair_hessian(s.interaction, rr)
-            if rr > 0.0
-                Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
-            else
-                Q += g1 * dRdF
+        end
+    else
+        @inbounds for p in 1:(n - 1)
+            present[p] || continue
+            for q in (p + 1):n
+                present[q] || continue
+                rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
+                for d in 1:dim
+                    r_d = min_image(x[d, p] - x[d, q], L)
+                    dR_d = delta[d, j, p] - delta[d, j, q]
+                    dF_d = F[d, p] - F[d, q]
+                    rr += r_d^2
+                    dRdF += dR_d * dF_d
+                    dRr += dR_d * r_d
+                    dFr += dF_d * r_d
+                end
+                g1 = pair_gradient(s.interaction, rr)
+                g2 = pair_hessian(s.interaction, rr)
+                if rr > 0.0
+                    Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
+                else
+                    Q += g1 * dRdF
+                end
             end
         end
     end
     return Q
+end
+
+function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
+    U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
+    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; delta is checked by centroid_virial_energy
+    @inbounds for j in 1:M
+        rr, dRr = 0.0, 0.0
+        for d in 1:dim
+            r_d = min_image(s.r[d, j, p] - s.r[d, j, q], L)
+            rr += r_d^2
+            dRr += (delta[d, j, p] - delta[d, j, q]) * r_d
+        end
+        u, g = pair_value_and_gradient(U, rr, τ, λ)
+        total += u + 0.5 * g * dRr
+    end
+    return total
 end
 
 function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
@@ -664,16 +711,22 @@ function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
         end
     end
     if interacting(s.interaction)
-        U = s.interaction
-        @inbounds for j in 1:M, p in 1:(n - 1), q in (p + 1):n
-            rr, dRr = 0.0, 0.0
-            for d in 1:dim
-                r_d = min_image(s.r[d, j, p] - s.r[d, j, q], L)
-                rr += r_d^2
-                dRr += (delta[d, j, p] - delta[d, j, q]) * r_d
+        if cells_active(s)
+            jc = centre_slice(s)
+            near = s.work.near
+            @inbounds for p in 1:(n - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
+                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+                for k in 1:s.work.nnear[]
+                    q = near[k]
+                    q > p || continue
+                    pot = add_centroid_pair_virials(s, delta, p, q, pot)
+                end
             end
-            # For a primitive pair potential, -∂_τ u(r, r) = U(r).
-            pot += -pair_action_derivative(U, rr, rr, 0.0, s.τ, s.λ) + 0.5 * pair_gradient(U, rr) * dRr
+        else
+            @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: see above
+                apart(s, p, q, 0.0) && continue
+                pot = add_centroid_pair_virials(s, delta, p, q, pot)
+            end
         end
     end
     pot += centroid_force_virial(s, delta)

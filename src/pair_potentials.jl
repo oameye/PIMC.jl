@@ -2,14 +2,21 @@
     AbstractPairPotential
 
 Isotropic pair potential V(r) of two particles at separation r, from which
-[`PairPotentialInteraction`](@ref) computes the pair propagator by matrix squaring. A
-subtype implements
+[`PairPotentialInteraction`](@ref) computes the pair propagator by matrix squaring and
+[`PrimitivePairInteraction`](@ref) builds a primitive pair action. A subtype implements
 
 - `pair_potential(V, r::Float64) -> Float64`: the value V(r), finite for every
   r > [`core_radius`](@ref PIMC.core_radius)`(V)`;
 - optionally `core_radius(V) -> Float64`: a radius a > 0 below which V is infinite (a hard
   core), so that the pair propagator vanishes whenever one end of a link lies inside it
-  (default `0.0`, no hard core).
+  (default `0.0`, no hard core);
+- optionally `pair_potential_derivative(V, r::Float64) -> Float64` together with
+  `has_gradient(V) = true`: the first radial derivative V′(r) = dV/dr, which enables
+  [`CutoffMode`](@ref)`.ShiftedForce` on [`PrimitivePairInteraction`](@ref) and with it
+  [`VirialEnergy`](@ref), [`CentroidVirialEnergy`](@ref) and [`TakahashiImada`](@ref);
+- optionally `pair_potential_second_derivative(V, r::Float64) -> Float64` together with
+  `has_hessian(V) = true`: the second radial derivative V″(r) = d²V/dr², which enables
+  [`VirialEnergy`](@ref) and [`CentroidVirialEnergy`](@ref) under [`TakahashiImada`](@ref).
 
 `pair_potential` is called for radii above the core radius only, with one exception: in one
 dimension without a core it is also called at contact, r = 0, where a potential that
@@ -29,6 +36,27 @@ without a core also at contact, r = 0, where it may be `Inf`. Required for every
 [`AbstractPairPotential`](@ref).
 """
 function pair_potential end
+
+"""
+    pair_potential_derivative(V::AbstractPairPotential, r::Float64) -> Float64
+
+The first radial derivative V′(r) = dV/dr at separation `r` above the core radius.
+Implemented together with `has_gradient(V) = true` to enable
+[`CutoffMode`](@ref)`.ShiftedForce` on [`PrimitivePairInteraction`](@ref).
+"""
+function pair_potential_derivative end
+
+"""
+    pair_potential_second_derivative(V::AbstractPairPotential, r::Float64) -> Float64
+
+The second radial derivative V″(r) = d²V/dr² at separation `r` above the core radius.
+Implemented together with `has_hessian(V) = true` to enable virial estimators under
+[`TakahashiImada`](@ref) with a shifted-force [`PrimitivePairInteraction`](@ref).
+"""
+function pair_potential_second_derivative end
+
+has_gradient(::AbstractPairPotential) = false
+has_hessian(::AbstractPairPotential) = false
 
 """
     core_radius(V::AbstractPairPotential) -> Float64
@@ -64,6 +92,66 @@ function pair_potential(::AzizPotential, r::Float64)
     x2 = x^2
     dispersion = damping * (1.3732412 + (0.4253785 + 0.1781 / x2) / x2) / x2^3
     return 10.8 * (repulsion - dispersion)
+end
+
+# Fused V(r) and V′(r) from one evaluation of shared terms (such as exp(-αx) and the damping
+# factor in AzizPotential). Custom potentials fall back to the two separate methods.
+@inline pair_potential_and_derivative(V::AbstractPairPotential, r::Float64) =
+    (pair_potential(V, r), has_gradient(V) ? pair_potential_derivative(V, r) : 0.0)
+
+@inline function pair_potential_and_derivative(::AzizPotential, r::Float64)
+    rm = 2.9673
+    x = r / rm
+    α = 13.353384
+    repulsion = 0.5448504e6 * exp(-α * x)
+    drepulsion = -α * repulsion
+    D = 1.241314
+    x < D / 40 && return (10.8 * repulsion, (10.8 / rm) * drepulsion)
+    inv_x = 1.0 / x
+    inv_x2 = inv_x * inv_x
+    inv_x6 = inv_x2 * inv_x2 * inv_x2
+    S = (1.3732412 + (0.4253785 + 0.1781 * inv_x2) * inv_x2) * inv_x6
+    dS = -(6 * 1.3732412 + (8 * 0.4253785 + 10 * 0.1781 * inv_x2) * inv_x2) * inv_x6 * inv_x
+    if x < D
+        u = D * inv_x - 1.0
+        F = exp(-u^2)
+        dF = (2 * D * u * inv_x2) * F
+        disp = F * S
+        ddisp = dF * S + F * dS
+    else
+        disp = S
+        ddisp = dS
+    end
+    return (10.8 * (repulsion - disp), (10.8 / rm) * (drepulsion - ddisp))
+end
+
+pair_potential_derivative(V::AzizPotential, r::Float64) = pair_potential_and_derivative(V, r)[2]
+
+function pair_potential_second_derivative(::AzizPotential, r::Float64)
+    rm = 2.9673
+    x = r / rm
+    α = 13.353384
+    d2repulsion = α^2 * 0.5448504e6 * exp(-α * x)
+    D = 1.241314
+    x < D / 40 && return (10.8 / rm^2) * d2repulsion
+    inv_x = 1.0 / x
+    inv_x2 = inv_x * inv_x
+    inv_x6 = inv_x2 * inv_x2 * inv_x2
+    S = (1.3732412 + (0.4253785 + 0.1781 * inv_x2) * inv_x2) * inv_x6
+    dS = -(6 * 1.3732412 + (8 * 0.4253785 + 10 * 0.1781 * inv_x2) * inv_x2) * inv_x6 * inv_x
+    d2S = (42 * 1.3732412 + (72 * 0.4253785 + 110 * 0.1781 * inv_x2) * inv_x2) * inv_x6 * inv_x2
+    if x < D
+        u = D * inv_x - 1.0
+        F = exp(-u^2)
+        g = 2 * D * u * inv_x2
+        dg = -2 * D * (3 * D * inv_x - 2.0) * inv_x2 * inv_x
+        dF = g * F
+        d2F = (dg + g^2) * F
+        d2disp = d2F * S + 2 * dF * dS + F * d2S
+    else
+        d2disp = d2S
+    end
+    return (10.8 / rm^2) * (d2repulsion - d2disp)
 end
 
 """
@@ -145,40 +233,126 @@ function PairPotentialInteraction(
 end
 
 """
-    PrimitivePairInteraction(V; rmax)
+    CutoffMode
+
+Truncation mode at `rmax` for [`PrimitivePairInteraction`](@ref):
+
+- `CutoffMode.Hard`: hard truncation, V(r) for r ≤ rmax and 0 beyond. Because the step at
+  `rmax` carries a Dirac-delta force impulse, virial estimators and [`TakahashiImada`](@ref)
+  are not available for this mode.
+- `CutoffMode.ShiftedForce`: C¹ shifted-force cutoff,
+  V_sf(r) = V(r) - V(rmax) - (r - rmax) V′(rmax) for r < rmax and 0 beyond. Both V_sf and
+  its radial derivative V′_sf(r) = V′(r) - V′(rmax) vanish continuously at `rmax`, enabling
+  unbiased [`VirialEnergy`](@ref), [`CentroidVirialEnergy`](@ref) and
+  [`TakahashiImada`](@ref).
+"""
+@enumx CutoffMode Hard ShiftedForce
+
+"""
+    PrimitivePairInteraction(V; rmax, cutoff = CutoffMode.Hard)
 
 Pair interaction by the isotropic pair potential `V` ([`AbstractPairPotential`](@ref)) in the
-primitive approximation: the link action is -τ/2 (V(r) + V(r′)), with r and r′ the minimum-image
-separations of the two ends of the link, and V = 0 beyond the cutoff `rmax`. Unlike
+primitive approximation: the link action is -τ/2 (U(r) + U(r′)), with r and r′ the minimum-image
+separations of the two ends of the link, and U = 0 beyond the cutoff `rmax`. Unlike
 [`PairPotentialInteraction`](@ref) it needs no table, is correct to first order in τ only,
 and is not an exact propagator, so it takes no hard core (`core_radius(V) > 0` throws an
 `ArgumentError`) and its range is infinite: pairs are not pruned, and `rmax` is a cut of the
 minimum-image distance, not a bound that the box must exceed. V is evaluated at every
 separation below `rmax`, contact included, so it must be finite there.
 
+With `cutoff = CutoffMode.Hard` (the default), U(r) = V(r) for r ≤ rmax and 0 beyond. With
+`cutoff = CutoffMode.ShiftedForce`, U(r) = V(r) - V(rmax) - (r - rmax) V′(rmax) for r < rmax
+and 0 beyond, which is C¹ across `rmax` and enables [`VirialEnergy`](@ref),
+[`CentroidVirialEnergy`](@ref) and [`TakahashiImada`](@ref) when `V` implements
+[`pair_potential_derivative`](@ref PIMC.pair_potential_derivative) (and
+[`pair_potential_second_derivative`](@ref PIMC.pair_potential_second_derivative) for
+`TakahashiImada` virials). V(rmax) and V′(rmax) are precomputed at construction.
+
 It declares bead terms ([`has_bead_terms`](@ref PIMC.has_bead_terms)), so the moves evaluate
-V once per pair of beads rather than once for each of the two links that share it.
+U once per pair of beads rather than once for each of the two links that share it.
 """
 struct PrimitivePairInteraction{P <: AbstractPairPotential} <: AbstractInteraction
     potential::P
     rmax::Float64
-    function PrimitivePairInteraction(V::P, rmax::Float64) where {P <: AbstractPairPotential}
+    cutoff::CutoffMode.T
+    v_rmax::Float64
+    dv_rmax::Float64
+    function PrimitivePairInteraction(V::P, rmax::Float64, cutoff::CutoffMode.T) where {P <: AbstractPairPotential}
         core_radius(V) == 0 ||
             throw(ArgumentError("a hard core has no primitive pair action: use PairPotentialInteraction"))
         0 < rmax < Inf || throw(ArgumentError("the cutoff rmax must be positive and finite, got $rmax"))
-        return new{P}(V, rmax)
+        if cutoff == CutoffMode.ShiftedForce
+            has_gradient(V) || throw(
+                ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PIMC.pair_potential_derivative and declare PIMC.has_gradient(V) = true"),
+            )
+            v_rmax = pair_potential(V, rmax)
+            dv_rmax = pair_potential_derivative(V, rmax)
+            isfinite(v_rmax) && isfinite(dv_rmax) || throw(
+                ArgumentError("the pair potential and its derivative must be finite at rmax = $rmax, got V = $v_rmax, V′ = $dv_rmax"),
+            )
+            return new{P}(V, rmax, cutoff, v_rmax, dv_rmax)
+        end
+        return new{P}(V, rmax, cutoff, 0.0, 0.0)
     end
 end
 
-PrimitivePairInteraction(V::AbstractPairPotential; rmax::Real) = PrimitivePairInteraction(V, Float64(rmax))
+PrimitivePairInteraction(V::P; rmax::Real, cutoff::CutoffMode.T = CutoffMode.Hard) where {P <: AbstractPairPotential} =
+    PrimitivePairInteraction(V, Float64(rmax), cutoff)
 
 has_bead_terms(::PrimitivePairInteraction) = true
-bead_term(U::PrimitivePairInteraction, rr) = rr > U.rmax^2 ? 0.0 : pair_potential(U.potential, sqrt(rr))
+has_virial(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_gradient(U.potential)
+has_gradient(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_gradient(U.potential)
+has_hessian(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_hessian(U.potential)
+
+@inline function bead_term(U::PrimitivePairInteraction, rr)
+    if U.cutoff == CutoffMode.Hard
+        return rr > U.rmax^2 ? 0.0 : pair_potential(U.potential, sqrt(rr))
+    end
+    rr >= U.rmax^2 && return 0.0
+    r = sqrt(rr)
+    return pair_potential(U.potential, r) - U.v_rmax - (r - U.rmax) * U.dv_rmax
+end
 bead_pair_action(::PrimitivePairInteraction, g, g′, τ) = -τ / 2 * (g + g′)
 bead_pair_action_derivative(::PrimitivePairInteraction, g, g′, τ) = -(g + g′) / 2
 pair_action(U::PrimitivePairInteraction, rr, rr′, dd, τ, λ) = bead_pair_action(U, bead_term(U, rr), bead_term(U, rr′), τ)
 pair_action_derivative(U::PrimitivePairInteraction, rr, rr′, dd, τ, λ) =
     bead_pair_action_derivative(U, bead_term(U, rr), bead_term(U, rr′), τ)
+
+has_gradient(::AzizPotential) = true
+has_hessian(::AzizPotential) = true
+
+@inline function pair_virial(U::PrimitivePairInteraction, rr)
+    rr >= U.rmax^2 && return 0.0
+    r = sqrt(rr)
+    v_raw, dv_raw = pair_potential_and_derivative(U.potential, r)
+    v = v_raw - U.v_rmax - (r - U.rmax) * U.dv_rmax
+    dv = dv_raw - U.dv_rmax
+    return v + 0.5 * r * dv
+end
+
+# Fused U(r) and U′(r)/r for CentroidVirialEnergy.
+@inline function pair_value_and_gradient(U::PrimitivePairInteraction, rr, τ, λ)
+    rr >= U.rmax^2 && return (0.0, 0.0)
+    r = sqrt(rr)
+    v_raw, dv_raw = pair_potential_and_derivative(U.potential, r)
+    v = v_raw - U.v_rmax - (r - U.rmax) * U.dv_rmax
+    g = rr == 0.0 ? 0.0 : (dv_raw - U.dv_rmax) / r
+    return (v, g)
+end
+
+@inline pair_value_and_gradient(U::AbstractInteraction, rr, τ, λ) =
+    (-pair_action_derivative(U, rr, rr, 0.0, τ, λ), pair_gradient(U, rr))
+
+@inline function pair_gradient(U::PrimitivePairInteraction, rr)
+    (rr >= U.rmax^2 || rr == 0.0) && return 0.0
+    r = sqrt(rr)
+    return (pair_potential_derivative(U.potential, r) - U.dv_rmax) / r
+end
+
+@inline function pair_hessian(U::PrimitivePairInteraction, rr)
+    rr >= U.rmax^2 && return 0.0
+    return pair_potential_second_derivative(U.potential, sqrt(rr))
+end
 
 """
     PairPotentialPropagator
