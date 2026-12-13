@@ -138,6 +138,21 @@ Declare `has_pair_action_virial(U) = true` and `has_virial(U) = true`.
 function pair_action_virial end
 
 """
+    pair_action_gradients(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> NTuple{3, Float64}
+
+Spatial gradient coefficients `(A, B, C)` of `u = pair_action(U, rr, rr′, dd, τ, λ)` for a
+rotation-invariant exact pair propagator on a relative link from `r` to `r′` with
+`|r|² = rr`, `|r′|² = rr′` and `|r - r′|² = dd`, such that
+
+    ∇ᵣ u = A r + C r′,    ∇ᵣ′ u = B r′ + C r.
+
+Used by [`CentroidVirialEnergy`](@ref) (and [`VirialEnergy`](@ref) via
+`r·∇ᵣ u + r′·∇ᵣ′ u = A rr + B rr′ + C (rr + rr′ - dd)`). Implement together with
+`has_pair_action_gradients(U) = true`.
+"""
+function pair_action_gradients end
+
+"""
     pair_gradient(U::AbstractInteraction, rr) -> Float64
 
 U′(r)/r at |r|² = `rr` for a pair potential U, so that its gradient is
@@ -193,6 +208,29 @@ Whether `U` implements [`pair_action_virial`](@ref), the link contribution used 
 [`VirialEnergy`](@ref) for an exact pair propagator. Default `false`.
 """
 has_pair_action_virial(::AbstractInteraction) = false
+
+"""
+    has_pair_action_gradients(U::AbstractInteraction) -> Bool
+
+Whether `U` implements [`pair_action_gradients`](@ref PIMC.pair_action_gradients), the
+spatial gradient coefficients of the link action used by [`CentroidVirialEnergy`](@ref) for
+an exact pair propagator. Default `false`.
+"""
+has_pair_action_gradients(::AbstractInteraction) = false
+
+@inline function pair_action_derivative_and_gradients(U::AbstractInteraction, rr, rr′, dd, τ, λ)
+    du = pair_action_derivative(U, rr, rr′, dd, τ, λ)
+    A, B, C = pair_action_gradients(U, rr, rr′, dd, τ, λ)
+    return du, A, B, C
+end
+
+# Maximum allowed weighted discontinuity of a tabulated pair action at its outer cutoff rmax
+# for virial estimators (which integrate by parts and would otherwise omit a boundary delta).
+const VIRIAL_BOUNDARY_TOL = 1.0e-3
+
+# API-boundary check called by VirialEnergy and CentroidVirialEnergy to ensure a tabulated
+# pair propagator vanishes continuously at its outer cutoff rmax.
+check_virial_boundary(::AbstractInteraction) = nothing
 
 """
     has_virial(U::AbstractInteraction) -> Bool
@@ -681,8 +719,32 @@ function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Fl
 end
 
 is_exact_propagator(::ContactPropagator) = true
+has_virial(::ContactPropagator) = true
+has_pair_action_virial(::ContactPropagator) = true
+has_pair_action_gradients(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
 core_radius(U::ContactPropagator) = U.grid.a
+
+function check_virial_boundary(U::ContactPropagator)
+    g = U.grid
+    n = size(U.R, 1)
+    rmax = sqrt(g.rmax2)
+    max_jump = 0.0
+    for j in 1:n
+        rj = g.a + (j - 1) * g.Δr
+        # |T/ρ₀| at the collinear peak times the free-link weight exp(-(rmax - rj)²/(4σ))
+        # equals |R[n, j]| * exp(-(rmax + rj)²/(4σ)).
+        jump = abs(U.R[n, j]) * exp(-(rmax + rj)^2 / (4 * g.σ))
+        jump > max_jump && (max_jump = jump)
+    end
+    max_jump <= VIRIAL_BOUNDARY_TOL || throw(
+        ArgumentError(
+            "ContactPropagator has a discontinuity of $max_jump at rmax = $rmax " *
+                "(limit $VIRIAL_BOUNDARY_TOL), which would bias virial estimators; increase rmax so the pair action vanishes at the table boundary",
+        ),
+    )
+    return nothing
+end
 
 # The cell (i, j) of the uniform grid shared by both tables that holds (r1, r2), and the
 # position (fx, fy) in it; callers guarantee a ≤ r1, r2 ≤ rmax. The energy estimator reads
@@ -727,6 +789,51 @@ function pair_action_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
     dR = interpolate_table(U.dRdσ, cell)
     dratio = (dR + R * gap / (4σ^2)) * E    # ∂(T/ρ₀)/∂σ
     return 2U.grid.λ * dratio / (1 + R * E)   # ∂σ/∂τ = 2λ
+end
+
+@inline function pair_action_derivative_and_gradients(U::ContactPropagator, rr, rr′, dd, τ, λ)
+    g = U.grid
+    inside_core(g, rr, rr′) && return 0.0, 0.0, 0.0, 0.0
+    beyond_table(g, rr, rr′) && return 0.0, 0.0, 0.0, 0.0
+    r, r′ = sqrt(rr), sqrt(rr′)
+    σ = g.σ
+    i, j, fx, fy = table_cell(U, r, r′)
+    checkbounds(U.R, i, j)
+    checkbounds(U.R, i + 1, j + 1)
+    checkbounds(U.dRdσ, i, j)
+    checkbounds(U.dRdσ, i + 1, j + 1)
+    # bounds: the two corners checked above span the cell on both U.R and U.dRdσ
+    @inbounds begin
+        R00, R10, R01, R11 = U.R[i, j], U.R[i + 1, j], U.R[i, j + 1], U.R[i + 1, j + 1]
+        dR = (1 - fx) * (1 - fy) * U.dRdσ[i, j] + fx * (1 - fy) * U.dRdσ[i + 1, j] +
+            (1 - fx) * fy * U.dRdσ[i, j + 1] + fx * fy * U.dRdσ[i + 1, j + 1]
+    end
+    R = (1 - fx) * (1 - fy) * R00 + fx * (1 - fy) * R10 + (1 - fx) * fy * R01 + fx * fy * R11
+    gap = (r + r′)^2 - dd
+    E = exp(-gap / (4σ))
+    F = 1 + R * E
+    F > 0.0 || return 0.0, 0.0, 0.0, 0.0
+    invF = inv(F)
+    du_dτ = 2 * g.λ * (dR + R * gap / (4σ^2)) * E * invF
+    invΔr = inv(g.Δr)
+    dRdr = ((1 - fy) * (R10 - R00) + fy * (R11 - R01)) * invΔr
+    dRdr′ = ((1 - fx) * (R01 - R00) + fx * (R11 - R10)) * invΔr
+    c = (r + r′) / (2σ)
+    # u = ln(1 + R E): ∇_r u = (g_r + g_d) r - g_d r′, ∇_{r′} u = (g_{r′} + g_d) r′ - g_d r
+    g_r = (dRdr - c * R) * E * invF / r
+    g_r′ = (dRdr′ - c * R) * E * invF / r′
+    g_d = R * E * invF / (2σ)
+    return du_dτ, g_r + g_d, g_r′ + g_d, -g_d
+end
+
+function pair_action_gradients(U::ContactPropagator, rr, rr′, dd, τ, λ)
+    _, A, B, C = pair_action_derivative_and_gradients(U, rr, rr′, dd, τ, λ)
+    return A, B, C
+end
+
+function pair_action_virial(U::ContactPropagator, rr, rr′, dd, τ, λ)
+    du, A, B, C = pair_action_derivative_and_gradients(U, rr, rr′, dd, τ, λ)
+    return -du - (A * rr + B * rr′ + C * (rr + rr′ - dd)) / (2 * τ)
 end
 
 """
@@ -1006,6 +1113,8 @@ interacting(S::ScaledInteraction) = interacting(S.interaction)
 is_exact_propagator(S::ScaledInteraction) = is_exact_propagator(S.interaction)
 has_virial(S::ScaledInteraction) = has_virial(S.interaction)
 has_pair_action_virial(S::ScaledInteraction) = has_pair_action_virial(S.interaction)
+has_pair_action_gradients(S::ScaledInteraction) = has_pair_action_gradients(S.interaction)
+check_virial_boundary(S::ScaledInteraction) = S.scale == 0.0 ? nothing : check_virial_boundary(S.interaction)
 has_gradient(S::ScaledInteraction) = has_gradient(S.interaction)
 has_hessian(S::ScaledInteraction) = has_hessian(S.interaction)
 interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
@@ -1035,6 +1144,18 @@ end
 @inline function pair_action_virial(S::ScaledInteraction, rr, rr′, dd, τ, λ)
     S.scale == 0.0 && return 0.0
     return S.scale * pair_action_virial(S.interaction, rr, rr′, dd, τ, λ)
+end
+
+@inline function pair_action_gradients(S::ScaledInteraction, rr, rr′, dd, τ, λ)
+    S.scale == 0.0 && return 0.0, 0.0, 0.0
+    A, B, C = pair_action_gradients(S.interaction, rr, rr′, dd, τ, λ)
+    return S.scale * A, S.scale * B, S.scale * C
+end
+
+@inline function pair_action_derivative_and_gradients(S::ScaledInteraction, rr, rr′, dd, τ, λ)
+    S.scale == 0.0 && return 0.0, 0.0, 0.0, 0.0
+    du, A, B, C = pair_action_derivative_and_gradients(S.interaction, rr, rr′, dd, τ, λ)
+    return S.scale * du, S.scale * A, S.scale * B, S.scale * C
 end
 
 @inline function pair_gradient(S::ScaledInteraction, rr)

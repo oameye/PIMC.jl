@@ -108,9 +108,14 @@ without requiring confinement or a large cloud margin.
 
 Throws an `ArgumentError` unless the box side satisfies `L ≥ 8√(2λτ)` (so single-link
 periodic images have negligible weight), the external potential implements its gradient
-([`has_gradient`](@ref PIMC.has_gradient)), and the interaction is either absent or a smooth
+([`has_gradient`](@ref PIMC.has_gradient)), and the interaction is either absent, a smooth
 primitive pair potential implementing [`pair_gradient`](@ref PIMC.pair_gradient)
-([`has_gradient`](@ref PIMC.has_gradient)). Under the [`TakahashiImada`](@ref) action, the
+([`has_gradient`](@ref PIMC.has_gradient)), or an exact pair propagator implementing
+[`pair_action_gradients`](@ref PIMC.pair_action_gradients)
+([`has_pair_action_gradients`](@ref PIMC.has_pair_action_gradients)) whose pair action
+vanishes continuously at its outer cutoff `rmax`. For an exact pair propagator, each pair
+link `(r, r′)` contributes `-∂τ u - (∇ᵣ u · δr + ∇ᵣ′ u · δr′)/(2τ)`. Under the
+[`TakahashiImada`](@ref) action, the
 bead term adds `(τ²λ/4)|∇V|² + (τ²λ/12) δR·H_V∇V` (requiring [`has_hessian`](@ref PIMC.has_hessian)),
 and with coupled pair forces every slice adds the total-force scaling derivative using
 `δR` and both [`pair_gradient`](@ref PIMC.pair_gradient) and [`pair_hessian`](@ref PIMC.pair_hessian).
@@ -163,6 +168,7 @@ function check_observable(::VirialEnergy, s::System)
     check_cloud_in_box(s, "virial estimator")
     check_virial(s.action, s.potential, s.interaction)
     has_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (has_virial is false)"))
+    check_virial_boundary(s.interaction)
     return nothing
 end
 
@@ -173,8 +179,9 @@ function check_observable(e::CentroidVirialEnergy, s::System)
     Lmin = PAIR_PROPAGATOR_BOX * sqrt(2 * s.λ * s.τ)
     s.L >= Lmin || throw(ArgumentError("the box side L = $(s.L) is too small for the centroid virial estimator at τ = $(s.τ): L must be at least $(PAIR_PROPAGATOR_BOX)√(2λτ) = $Lmin"))
     has_gradient(s.potential) || throw(ArgumentError("the centroid virial estimator needs the gradient of the potential (has_gradient is false)"))
-    !interacting(s.interaction) || has_gradient(s.interaction) ||
-        throw(ArgumentError("the centroid virial estimator needs a smooth primitive pair potential with pair_gradient (has_gradient is false)"))
+    !interacting(s.interaction) || has_gradient(s.interaction) || has_pair_action_gradients(s.interaction) ||
+        throw(ArgumentError("the centroid virial estimator needs a smooth primitive pair potential with pair_gradient (has_gradient is false) or an exact pair propagator with pair_action_gradients (has_pair_action_gradients is false)"))
+    check_virial_boundary(s.interaction)
     check_virial(s.action, s.potential, s.interaction)
     return nothing
 end
@@ -645,12 +652,102 @@ end
     return u + 0.5 * g * dRr
 end
 
+@inline function centroid_pair_virial_link(
+        U::AbstractInteraction, r::AbstractArray{Float64, 3}, next::AbstractVector{Int},
+        delta::AbstractArray{Float64, 3}, p::Int, q::Int, j::Int, M::Int, dim::Int,
+        L::Float64, invL::Float64, τ::Float64, λ::Float64,
+    )
+    # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; callers check delta and System shape invariants
+    @inbounds begin
+        if j < M
+            j′, p′, q′ = j + 1, p, q
+        else
+            j′, p′, q′ = 1, next[p], next[q]
+        end
+        rr, rr′, dd = 0.0, 0.0, 0.0
+        for d in 1:dim
+            r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+            rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+            Δ = rp_d - r_d
+            rr += r_d * r_d
+            rr′ += rp_d * rp_d
+            dd += Δ * Δ
+        end
+        R = interaction_range(U)
+        isfinite(R) && (rr > R * R || rr′ > R * R) && return 0.0
+        # Check if the relative link crosses the antipode (matching `joint_link` in `link_geometry`).
+        possible = !isfinite(R)
+        if !possible
+            thresh = L - 2 * R
+            for d in 1:dim
+                possible |= abs(r[d, j′, p′] - r[d, j, p]) + abs(r[d, j′, q′] - r[d, j, q]) >= thresh
+            end
+        end
+        joint = false
+        far′, far, DD = 0.0, 0.0, 0.0
+        if possible
+            halfL = 0.5 * L
+            for d in 1:dim
+                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+                D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
+                joint |= abs(D - (rp_d - r_d)) > halfL
+                far′ += (r_d + D)^2
+                far += (rp_d - D)^2
+                DD += D * D
+            end
+        end
+        r_dot_dr, rp_dot_drp, rp_dot_dr, r_dot_drp = 0.0, 0.0, 0.0, 0.0
+        if joint
+            use_r = rr <= rr′
+            rr_eff, rrp_eff, dd_eff = use_r ? (rr, far′, DD) : (far, rr′, DD)
+            for d in 1:dim
+                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+                D = relative_displacement(r[d, j′, p′] - r[d, j, p], r[d, j′, q′] - r[d, j, q], L)
+                if use_r
+                    rp_d = r_d + D
+                else
+                    r_d = rp_d - D
+                end
+                dr_d = delta[d, j, p] - delta[d, j, q]
+                drp_d = delta[d, j′, p′] - delta[d, j′, q′]
+                r_dot_dr += r_d * dr_d
+                rp_dot_drp += rp_d * drp_d
+                rp_dot_dr += rp_d * dr_d
+                r_dot_drp += r_d * drp_d
+            end
+        else
+            rr_eff, rrp_eff, dd_eff = rr, rr′, dd
+            for d in 1:dim
+                r_d = min_image_inv(r[d, j, p] - r[d, j, q], L, invL)
+                rp_d = min_image_inv(r[d, j′, p′] - r[d, j′, q′], L, invL)
+                dr_d = delta[d, j, p] - delta[d, j, q]
+                drp_d = delta[d, j′, p′] - delta[d, j′, q′]
+                r_dot_dr += r_d * dr_d
+                rp_dot_drp += rp_d * drp_d
+                rp_dot_dr += rp_d * dr_d
+                r_dot_drp += r_d * drp_d
+            end
+        end
+    end
+    du_dτ, A, B, C = pair_action_derivative_and_gradients(U, rr_eff, rrp_eff, dd_eff, τ, λ)
+    grad_dot = A * r_dot_dr + B * rp_dot_drp + C * (rp_dot_dr + r_dot_drp)
+    return -du_dτ - grad_dot / (2 * τ)
+end
+
 function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
     U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
     invL = inv(L)
     # bounds: p, q ∈ 1:N, j ∈ 1:M, d ∈ 1:dim; delta is checked by centroid_virial_energy
-    @inbounds for j in 1:M
-        total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
+    if has_pair_action_gradients(U)
+        @inbounds for j in 1:M
+            total += centroid_pair_virial_link(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
+        end
+    else
+        @inbounds for j in 1:M
+            total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
+        end
     end
     return total
 end

@@ -12,7 +12,7 @@ using PIMC
 using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
 using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
+using PIMC: pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
     pair_potential, core_radius
 using PIMC: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
 using Random: Xoshiro
@@ -264,6 +264,7 @@ for (specified, dim, U) in specified_cases
     if has_virial(U)
         has_pair_action_virial(U) ? pair_action_virial(U, 0.5, 0.6, 0.02, 0.1, 0.5) : pair_virial(U, 0.5)
     end
+    has_pair_action_gradients(U) && pair_action_gradients(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_gradient(U) && pair_gradient(U, 0.5)
     has_hessian(U) && pair_hessian(U, 0.5)
     interaction_range(U), is_exact_propagator(U)

@@ -52,6 +52,23 @@ function build_helium_3d_sf(M::Int)
     return (; seed) -> System(NoPotential(), U; N, M, β = 0.5, L, dim = 3, λ = 6.0596, seed)
 end
 
+function build_contact_2d(M::Int)
+    U = ContactInteraction(1.5; rmax = 2.2, ngrid = 80)
+    return (; seed) -> System(NoPotential(), U; N = 4, M, β = 0.8, L = 5.0, dim = 2, λ = 0.5, seed)
+end
+
+function build_hardcore_3d_pair_prop(M::Int)
+    U = PairPotentialInteraction(HardCorePotential(0.5); rmax = 2.5, ngrid = 48, nangle = 12, nsquare = 8)
+    return (; seed) -> System(NoPotential(), U; N = 4, M, β = 0.8, L = 6.0, dim = 3, λ = 0.5, seed)
+end
+
+function build_helium_3d_pair_prop(M::Int)
+    N, n_dens = 8, 0.02198
+    L = (N / n_dens)^(1 / 3)
+    U = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 64, nangle = 16, nsquare = 8, cutoff = CutoffMode.ShiftedForce)
+    return (; seed) -> System(NoPotential(), U; N, M, β = 0.5, L, dim = 3, λ = 6.0596, seed)
+end
+
 const CASES = (
     EfficiencyCase(
         "2D OpticalLattice (N=16, M=25, Primitive)",
@@ -149,6 +166,46 @@ const CASES = (
         1.0,
         30_000,
     ),
+    EfficiencyCase(
+        "2D ContactPropagator (N=4, M=16, periodic)",
+        build_contact_2d(16),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "2D ContactPropagator (N=4, M=32, periodic)",
+        build_contact_2d(32),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "3D HardCore PairPotentialPropagator (N=4, M=16, periodic)",
+        build_hardcore_3d_pair_prop(16),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        1.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "3D Bulk He-4 Aziz PairPotentialPropagator ShiftedForce (N=8, M=16)",
+        build_helium_3d_pair_prop(16),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        2.0,
+        30_000,
+    ),
+    EfficiencyCase(
+        "3D Bulk He-4 Aziz PairPotentialPropagator ShiftedForce (N=8, M=32)",
+        build_helium_3d_pair_prop(32),
+        canonical_moves,
+        (ThermodynamicEnergy, CentroidVirialEnergy),
+        2.0,
+        30_000,
+    ),
 )
 
 function converged(obs, percent::Float64)
@@ -233,6 +290,7 @@ function main()
     println("PIMC.jl End-to-End Estimator Efficiency Benchmark")
     println("CPU: ", Sys.cpu_info()[1].model, " | Threads: ", Threads.nthreads())
     for c in CASES
+        isempty(ARGS) || any(a -> occursin(a, c.name), ARGS) || continue
         run_case(c)
     end
     return nothing

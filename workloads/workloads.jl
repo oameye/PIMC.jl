@@ -27,7 +27,7 @@ function contact_N8_M20(; seed::Integer = 1234)
     β, M, λ = 2.0, 20, 0.5
     U = ContactInteraction(1.0; rmax = 3.0, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 16.0, λ, seed, initial_extent = 3.0)
-    return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
 end
 
 # The largest hard core the contact interaction accepts at this time step (a ≈ √(2λτ)/3), in
@@ -297,6 +297,7 @@ end
 # here. The tables are coarse, so that preparing them stays short.
 const INTERACTIONS = let
     helium = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4)
+    helium_sf = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 12, nangle = 8, nsquare = 4, cutoff = CutoffMode.ShiftedForce)
     core = PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 12, nangle = 8, nsquare = 4)
     primitive = PrimitivePairInteraction(AzizPotential(); rmax = 3.5)
     primitive_sf = PrimitivePairInteraction(AzizPotential(); rmax = 3.5, cutoff = CutoffMode.ShiftedForce)
@@ -304,7 +305,7 @@ const INTERACTIONS = let
         (NoInteraction(), 2), (HarmonicInteraction(0.5), 2), (ContactInteraction(1.0; rmax = 1.5, ngrid = 16), 2),
         (LiebLinigerInteraction(2.0), 1), (HardRodInteraction(0), 1), (HardRodInteraction(0.3), 1),
         (InverseSquareInteraction(1.0), 1), (InverseSquareInteraction(1.0), 2), (InverseSquareInteraction(1.0), 3),
-        (helium, 2), (helium, 3), (core, 1), (core, 2), (core, 3),
+        (helium, 2), (helium, 3), (helium_sf, 3), (core, 1), (core, 2), (core, 3),
         (primitive, 2), (primitive, 3), (primitive_sf, 3),
         (ScaledInteraction(HarmonicInteraction(0.5), 0.5), 2), (ScaledInteraction(LiebLinigerInteraction(2.0), 0.5), 1),
     )
