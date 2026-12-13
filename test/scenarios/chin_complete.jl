@@ -97,10 +97,10 @@ end
 end
 
 @testset "Worm moves stationarity on Chin (#236)" for (name, moves_fn, seed) in (
-    ("OpenClose", () -> (OpenClose(3; sector_weight = 0.2, weight = 6), Reshape(3), Swap(3)), 2361),
-    ("AdvanceRecede", () -> (OpenClose(3; sector_weight = 0.2), AdvanceRecede(2; weight = 6), Reshape(3), Swap(3)), 2362),
-    ("Swap", () -> (OpenClose(3; sector_weight = 0.2), AdvanceRecede(2), Reshape(3), Swap(3; weight = 6)), 2363),
-)
+        ("OpenClose", () -> (OpenClose(3; sector_weight = 0.2, weight = 6), Reshape(3), Swap(3)), 2361),
+        ("AdvanceRecede", () -> (OpenClose(3; sector_weight = 0.2), AdvanceRecede(2; weight = 6), Reshape(3), Swap(3)), 2362),
+        ("Swap", () -> (OpenClose(3; sector_weight = 0.2), AdvanceRecede(2), Reshape(3), Swap(3; weight = 6)), 2363),
+    )
     β, M, α = 3.0, 6, 0.3
     s = System(HarmonicTrap(1.0); N = 2, M, β, L = 40.0, dim = 2, action = Chin(; α), seed, initial_extent = 2.0)
     moves = moves_fn()
