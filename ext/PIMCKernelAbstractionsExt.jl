@@ -7,7 +7,7 @@ module PIMCKernelAbstractionsExt
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
 using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
-    Compressibility, CondensateFraction, ContactPropagator, Density, DensityITCF, Displace, EventChainDisplace, GreensFunction,
+    Compressibility, CondensateFraction, ContactPropagator, Density, DensityITCF, Displace, EventChainDisplace, GrandCanonical, GreensFunction,
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
     PrimitivePairInteraction, RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction,

@@ -240,6 +240,16 @@ is_batchable_observable(o) =
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
     o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix
 
+is_gpu_adaptable_observable(o) = is_batchable_observable(o)
+is_gpu_adaptable_observable(o::RegionDensityMatrix) = o.regions isa Cells
+
+function check_gpu_observables(observables::Tuple, backend)
+    backend isa HostLoop && return nothing
+    all(is_gpu_adaptable_observable, observables) ||
+        throw(ArgumentError("RegionDensityMatrix with OscillatorBasis or Shell regions is only supported on HostLoop; use Cells on GPU backends"))
+    return nothing
+end
+
 # What a batch holds: canonical or grand-canonical systems, the built-in moves, and batchable observables.
 function check_batchable(r::Replicas, observables::Tuple)
     all(is_batchable_move, first(r.moves)) ||
@@ -553,8 +563,8 @@ end
 batched(r::Cells, ::ChainLayout, ::Int) = r
 @inline chain_view(r::Cells, ::ChainLayout, ::Int) = r
 
-batched(r::AbstractVector{Shell}, ::ChainLayout, ::Int) = r
-@inline chain_view(r::AbstractVector{Shell}, ::ChainLayout, ::Int) = r
+batched(r::AbstractVector{<:Shell}, ::ChainLayout, ::Int) = r
+@inline chain_view(r::AbstractVector{<:Shell}, ::ChainLayout, ::Int) = r
 
 function batched(p::PreparedOscillator, layout::ChainLayout, R::Int)
     return PreparedOscillator(
@@ -598,6 +608,7 @@ end
 # written back; returns the batch on the host.
 function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::Int, every::Int, tune::Bool)
     check_batchable(r, observables)
+    check_gpu_observables(observables, executor.backend)
     if tune
         foreach(resume_all!, r.moves)
     else
@@ -654,6 +665,7 @@ end
 
 function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiKernelEx)
     check_batchable(r, observables)
+    check_gpu_observables(observables, executor.backend)
     nshards = min(length(executor.devices), length(r))
     single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices, lanes_per_chain = executor.lanes_per_chain)
     tasks = map(1:nshards) do k

@@ -11,12 +11,6 @@ end
     PIMC.refresh_caches!(PIMC.chain(b, c))
 end
 
-launch_observables!(obs!, b_state, ::Tuple{}, ::Int) = nothing
-function launch_observables!(obs!, b_state, observables::Tuple, n::Int)
-    obs!(b_state, first(observables); ndrange = n)
-    return launch_observables!(obs!, b_state, Base.tail(observables), n)
-end
-
 
 function PIMC.pa_log_weights!(executor::KernelEx{<:Backend}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
     backend = executor.backend

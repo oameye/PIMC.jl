@@ -162,6 +162,7 @@ function check_checkerboard(r::Replicas, observables::Tuple, executor::Checkerbo
     cb_resolve_permute_slices(s, nc, executor)
     all(is_batchable_observable, observables) ||
         throw(ArgumentError("CheckerboardEx does not support this observable"))
+    check_gpu_observables(observables, executor.backend)
     return nothing
 end
 
@@ -340,6 +341,7 @@ end
             return sign * (Float64(mag) * ZIG_W[idx]), ctr
         end
         idx == 1 && return cb_philox_normal_tail(key, c1, c2, c3, ctr, sign)
+        # bounds: idx ∈ 2:256 on 256-element tuples ZIG_W, ZIG_F
         @inbounds begin
             x = Float64(mag) * ZIG_W[idx]
             u2 = unit_interval(join64(b[3], b[4]))
@@ -426,39 +428,29 @@ end
     return (dx * dx + dy * dy) + dz * dz
 end
 
-@inline function cb_load_vec(r, j::Int, p::Int, ::Val{1})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return RegVec3(r[1, j, p], 0.0, 0.0, 1)
+Base.@propagate_inbounds @inline function cb_load_vec(r, j::Int, p::Int, ::Val{1})
+    return RegVec3(r[1, j, p], 0.0, 0.0, 1)
 end
-@inline function cb_load_vec(r, j::Int, p::Int, ::Val{2})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return RegVec3(r[1, j, p], r[2, j, p], 0.0, 2)
+Base.@propagate_inbounds @inline function cb_load_vec(r, j::Int, p::Int, ::Val{2})
+    return RegVec3(r[1, j, p], r[2, j, p], 0.0, 2)
 end
-@inline function cb_load_vec(r, j::Int, p::Int, ::Val{3})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return RegVec3(r[1, j, p], r[2, j, p], r[3, j, p], 3)
+Base.@propagate_inbounds @inline function cb_load_vec(r, j::Int, p::Int, ::Val{3})
+    return RegVec3(r[1, j, p], r[2, j, p], r[3, j, p], 3)
 end
 
-@inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{1})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds r[1, j, p] = v.x1
+Base.@propagate_inbounds @inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{1})
+    r[1, j, p] = v.x1
     return nothing
 end
-@inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{2})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds begin
-        r[1, j, p] = v.x1
-        r[2, j, p] = v.x2
-    end
+Base.@propagate_inbounds @inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{2})
+    r[1, j, p] = v.x1
+    r[2, j, p] = v.x2
     return nothing
 end
-@inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{3})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds begin
-        r[1, j, p] = v.x1
-        r[2, j, p] = v.x2
-        r[3, j, p] = v.x3
-    end
+Base.@propagate_inbounds @inline function cb_store_vec!(r, j::Int, p::Int, v::RegVec3, ::Val{3})
+    r[1, j, p] = v.x1
+    r[2, j, p] = v.x2
+    r[3, j, p] = v.x3
     return nothing
 end
 
@@ -1239,6 +1231,7 @@ end
             reach = ifelse(a3 > reach, a3, reach)
         end
     end
+    # bounds: w_buf has shape (4, N, R) with p ∈ 1:N, c ∈ 1:R
     @inbounds begin
         w_buf[1, p, c] = s1
         w_buf[2, p, c] = s2
@@ -1300,7 +1293,7 @@ end
     push!(o.acc, sq)
     counted = 0.0
     for d in 1:D
-        @inbounds nearest = round(Int, o.total[d] / L)
+        @inbounds nearest = round(Int, o.total[d] / L) # bounds: o.total has length D
         if !exact
             counted += count_windings!(o, s, d, nearest)
         elseif abs(nearest) <= o.wmax
@@ -1379,17 +1372,14 @@ end
     return k_span, full_box
 end
 
-@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{1})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return Float64(n1) * r[1, j, p]
+Base.@propagate_inbounds @inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{1})
+    return Float64(n1) * r[1, j, p]
 end
-@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{2})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]
+Base.@propagate_inbounds @inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{2})
+    return Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]
 end
-@inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{3})
-    # bounds: caller ensures j ∈ 1:M, p ∈ 1:N on System.r
-    @inbounds return (Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]) + Float64(n3) * r[3, j, p]
+Base.@propagate_inbounds @inline function cb_itcf_phase(r, j::Int, p::Int, n1::Int, n2::Int, n3::Int, ::Val{3})
+    return (Float64(n1) * r[1, j, p] + Float64(n2) * r[2, j, p]) + Float64(n3) * r[3, j, p]
 end
 
 function cb_observe_itcf_host!(o::DensityITCF, s::System, ::Val{D}) where {D}
@@ -1630,13 +1620,17 @@ function cb_build_slice_cells_host!(b::Chains, cb::CheckerboardState, ::Val{D}) 
     return nothing
 end
 
-function cb_build_wl_cells_host!(b::Chains, cb::CheckerboardState, nc_wl::Int, ::Val{D}) where {D}
+function cb_build_wl_cells_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
     R = nchains(b)
     L = b.setup.L
     halfL = 0.5 * L
-    inv_cell = nc_wl / L
-    ntotal = nc_wl^D
+    nc_max = cb.ncells
     for c in 1:R
+        @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
+        nc_wl = cb_wl_ncells(L, cb.r_cut, max_rad, nc_max)
+        nc_wl < 4 && continue
+        inv_cell = nc_wl / L
+        ntotal = nc_wl^D
         s = chain(b, c)
         N = nparticles(s)
         jc = centre_slice(s)
@@ -1776,6 +1770,7 @@ function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
                             end
                         end
                     end
+                    # bounds: i ∈ 1:nbins <= size(cb.gr_hist, 1), c ∈ 1:R
                     @inbounds for i in 1:nbins
                         cnt = cb.gr_hist[i, 1, c]
                         if cnt != 0
@@ -1845,52 +1840,56 @@ function sweep_checkerboard_host!(
             cb_tune_step_host!(cb, ncells_color, step_min, step_max, R)
         end
         if executor.worldline_sweeps > 0 && M >= 2
-            max_rad = 0.0
             for c in 1:R
                 s = chain(b, c)
                 jc = centre_slice(s)
-                # bounds: 1:nparticles(s) ⊆ 1:capacity(s)
-                @inbounds for p in 1:nparticles(s)
-                    rp = max_distance(view(s.r, :, :, p), view(s.r, :, jc, p), s.L)
-                    s.radius[p] = rp
-                    max_rad = max(max_rad, rp)
+                max_rad_c = 0.0
+                # bounds: 1:nparticles(s) ⊆ 1:capacity(s), c ∈ 1:R on cb.max_radius
+                @inbounds begin
+                    for p in 1:nparticles(s)
+                        rp = max_distance(view(s.r, :, :, p), view(s.r, :, jc, p), s.L)
+                        s.radius[p] = rp
+                        max_rad_c = max(max_rad_c, rp)
+                    end
+                    cb.max_radius[c] = max_rad_c
                 end
             end
-            nc_wl = cb_wl_ncells(L, cb.r_cut, max_rad, nc)
-            if nc_wl >= 4
-                ncells_wl_col = (nc_wl^D) ÷ ncolors
-                for wpass in 1:executor.worldline_sweeps
-                    cb_draw_shifts!(cb.shifts, key, sw, wpass, L, R)
-                    cb_build_wl_cells_host!(b, cb, nc_wl, Val(D))
-                    for ci in 0:(ncolors - 1)
-                        col = rev ? (ncolors - 1 - ci) : ci
-                        Threads.@threads for idx in 1:(R * ncells_wl_col)
-                            tmp = idx - 1
-                            cell_in_col = tmp % ncells_wl_col + 1
-                            c = tmp ÷ ncells_wl_col + 1
-                            cx, cy, cz = cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
-                            # bounds: shifts has size (3, R), step has length R
+            for wpass in 1:executor.worldline_sweeps
+                cb_draw_shifts!(cb.shifts, key, sw, wpass, L, R)
+                cb_build_wl_cells_host!(b, cb, Val(D))
+                for ci in 0:(ncolors - 1)
+                    col = rev ? (ncolors - 1 - ci) : ci
+                    Threads.@threads for idx in 1:(R * ncells_color)
+                        tmp = idx - 1
+                        cell_in_col = tmp % ncells_color + 1
+                        c = tmp ÷ ncells_color + 1
+                        @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
+                        nc_wl = cb_wl_ncells(L, cb.r_cut, max_rad, nc)
+                        nc_wl < 4 && continue
+                        ncells_wl_col = (nc_wl^D) ÷ ncolors
+                        cell_in_col > ncells_wl_col && continue
+                        cx, cy, cz = cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+                        # bounds: shifts has size (3, R), step has length R
+                        @inbounds begin
+                            ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                            st = cb.step[c]
+                        end
+                        att, acc = cb_update_wl_cell!(
+                            chain(b, c), cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl,
+                            ξ1, ξ2, ξ3, cb.r_cut, cb.r_cut2, key, sw, wpass, st, Val(D),
+                        )
+                        if tune
+                            # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
                             @inbounds begin
-                                ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
-                                st = cb.step[c]
-                            end
-                            att, acc = cb_update_wl_cell!(
-                                chain(b, c), cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl,
-                                ξ1, ξ2, ξ3, cb.r_cut, cb.r_cut2, key, sw, wpass, st, Val(D),
-                            )
-                            if tune
-                                # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
-                                @inbounds begin
-                                    cb.tune_att[cell_in_col, c] += Int32(att)
-                                    cb.tune_acc[cell_in_col, c] += Int32(acc)
-                                end
+                                cb.tune_att[cell_in_col, c] += Int32(att)
+                                cb.tune_acc[cell_in_col, c] += Int32(acc)
                             end
                         end
                     end
                 end
-                if tune
-                    cb_tune_step_host!(cb, ncells_wl_col, step_min, step_max, R)
-                end
+            end
+            if tune
+                cb_tune_step_host!(cb, ncells_color, step_min, step_max, R)
             end
         end
         if executor.permute_sweeps > 0

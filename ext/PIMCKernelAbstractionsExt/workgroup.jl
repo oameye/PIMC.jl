@@ -9,12 +9,13 @@
     stride = W >> 1
     while stride >= 1
         if lane <= stride
+            # bounds: lane + stride <= 2 * stride <= W on W-element smem
             @inbounds smem[lane] += smem[lane + stride]
         end
         @synchronize()
         stride >>= 1
     end
-    @inbounds res = smem[1]
+    @inbounds res = smem[1] # bounds: W >= 1 on smem
     @synchronize()
     return res
 end
@@ -26,14 +27,17 @@ end
     stride = W >> 1
     while stride >= 1
         if lane <= stride
-            @inbounds a = smem[lane]
-            @inbounds b = smem[lane + stride]
-            @inbounds smem[lane] = ifelse(a >= b, a, b)
+            # bounds: lane + stride <= 2 * stride <= W on W-element smem
+            @inbounds begin
+                a = smem[lane]
+                b = smem[lane + stride]
+                smem[lane] = ifelse(a >= b, a, b)
+            end
         end
         @synchronize()
         stride >>= 1
     end
-    @inbounds res = smem[1]
+    @inbounds res = smem[1] # bounds: W >= 1 on smem
     @synchronize()
     return res
 end
@@ -48,6 +52,7 @@ end
     stride = W >> 1
     while stride >= 1
         if lane <= stride
+            # bounds: lane + stride <= 2 * stride <= W on W-element smem and imem
             @inbounds begin
                 a = smem[lane]
                 b = smem[lane + stride]
@@ -62,6 +67,7 @@ end
         @synchronize()
         stride >>= 1
     end
+    # bounds: W >= 1 on smem and imem
     @inbounds res_val = smem[1]
     @inbounds res_idx = imem[1]
     @synchronize()
@@ -1137,7 +1143,7 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
                 @inbounds iscratch[2] = d # bounds: iscratch has 8 entries
                 @inbounds iscratch[3] = ncand′
             else
-                @inbounds iscratch[2] = 0
+                @inbounds iscratch[2] = 0 # bounds: iscratch has 8 entries
                 PIMC.record!(move.stats, false)
             end
         end
@@ -1294,10 +1300,12 @@ function wg_eval_multitry_batch!(
     t = active ? (lane - 1) ÷ g + 1 : 1
     sub = active ? (lane - 1) - (t - 1) * g + 1 : 1
 
-    # Load this lane's trial shift into registers (bounds: t ∈ 1:B ≤ W)
-    @inbounds s1 = trial_shifts[1, t]
-    @inbounds s2 = dim >= 2 ? trial_shifts[2, t] : 0.0
-    @inbounds s3 = dim >= 3 ? trial_shifts[3, t] : 0.0
+    # bounds: t ∈ 1:B ≤ W on (3, W) trial_shifts
+    @inbounds begin
+        s1 = trial_shifts[1, t]
+        s2 = dim >= 2 ? trial_shifts[2, t] : 0.0
+        s3 = dim >= 3 ? trial_shifts[3, t] : 0.0
+    end
     δ_shift = sqrt(s1 * s1 + s2 * s2 + s3 * s3)
     δ_bound_t = from_chosen ? δ_chosen + δ_shift : δ_shift
     eff_shift = from_chosen ? PIMC.RegVec3(c1 + s1, c2 + s2, c3 + s3, dim) : PIMC.RegVec3(s1, s2, s3, dim)
@@ -1382,10 +1390,13 @@ function wg_eval_multitry_batch!(
     if lane <= B
         acc = 0.0
         base = (lane - 1) * g
-        @inbounds for sidx in 1:g
-            acc += smem[base + sidx]
+        # bounds: base + sidx <= B * g <= W on smem, lane ∈ 1:B ≤ W on trial_lw
+        @inbounds begin
+            for sidx in 1:g
+                acc += smem[base + sidx]
+            end
+            trial_lw[lane] = acc
         end
-        @inbounds trial_lw[lane] = acc
     end
     @synchronize()
     return nothing
@@ -1476,7 +1487,7 @@ function attempt_wg!(
                     end
                 end
             end
-            @inbounds fscratch[2] = log_sum_y
+            @inbounds fscratch[2] = log_sum_y # bounds: fscratch has 4 entries
         end
         @synchronize()
         k0 += B
@@ -1505,7 +1516,7 @@ function attempt_wg!(
 
     # Step 2: K - 1 reference points around y_j, plus x_K* = x (lw = 0.0)
     if lane == 1
-        @inbounds fscratch[4] = 0.0 # log_sum_x; bounds: fscratch has 4 entries
+        @inbounds fscratch[4] = 0.0 # bounds: fscratch has 4 entries (log_sum_x)
     end
     @synchronize()
     m0 = 0
@@ -1536,7 +1547,7 @@ function attempt_wg!(
             @inbounds for t in 1:B # bounds: t ∈ 1:B ≤ W
                 log_sum_x = PIMC.logaddexp_exact(log_sum_x, trial_lw[t])
             end
-            @inbounds fscratch[4] = log_sum_x
+            @inbounds fscratch[4] = log_sum_x # bounds: fscratch has 4 entries
         end
         @synchronize()
         m0 += B
@@ -1751,18 +1762,26 @@ end
     return nothing
 end
 
-@kernel function move_workgroup_kernel!(b, cumulative, steps::Int, tune::Bool, ::Val{W}) where {W}
+@inline has_multitry_move(::Tuple{}) = Val(false)
+@inline has_multitry_move(moves::Tuple) =
+    first(moves) isa MultiTryDisplace ? Val(true) : has_multitry_move(Base.tail(moves))
+
+@inline has_event_chain_move(::Tuple{}) = Val(false)
+@inline has_event_chain_move(moves::Tuple) =
+    first(moves) isa EventChainDisplace ? Val(true) : has_event_chain_move(Base.tail(moves))
+
+@kernel function move_workgroup_kernel!(b, cumulative, steps::Int, tune::Bool, ::Val{W}, ::Val{MTR}, ::Val{EC}) where {W, MTR, EC}
     c = @index(Group, Linear)
     lane = @index(Local, Linear)
     smem = @localmem Float64 (W,)
-    imem = @localmem Int (W,)
+    imem = @localmem Int (EC ? W : 1,)
     iscratch = @localmem Int (8,)
     fscratch = @localmem Float64 (4,)
-    trial_shifts = @localmem Float64 (3, W)
-    trial_u = @localmem Float64 (W,)
-    trial_lw = @localmem Float64 (W,)
-    lane_ctr = @localmem UInt64 (W,)
-    u64scratch = @localmem UInt64 (2,)
+    trial_shifts = @localmem Float64 (MTR ? 3 : 1, MTR ? W : 1)
+    trial_u = @localmem Float64 (MTR ? W : 1,)
+    trial_lw = @localmem Float64 (MTR ? W : 1,)
+    lane_ctr = @localmem UInt64 (EC ? W : 1,)
+    u64scratch = @localmem UInt64 (EC ? 2 : 1,)
     s = PIMC.chain(b, c)
     moves = PIMC.chain_moves(b, c)
     for _ in 1:steps
