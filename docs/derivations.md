@@ -3667,3 +3667,118 @@ numerical agreement (`rtol = 1e-12`) between `CheckerboardEx(HostLoop())` and
 correlation $g(r)$) against analytic `exact_energy_1` and serial `System` in 2D and 3D across
 `ContactInteraction`, `HardCorePotential`, and bulk $^4\text{He}$ `AzizPotential`
 (`CutoffMode.ShiftedForce`).
+
+---
+
+## 29. Checkerboard-parallel bosonic permutations and parallel observables (`CheckerboardEx`)
+
+**Goal.** Extend `CheckerboardEx` (§28) from distinguishable Boltzmannons to full bosonic
+superfluidity at ultra-large $N$ ($N = 10^3\text{--}32768$) by adding: (1) checkerboard-parallel
+bosonic 2-particle permutation passes with exact finite-$M$ detailed balance, and (2) on-device
+parallel $O(N M)$ evaluation of `WindingNumber`, `WindingSuperfluidFraction`,
+`CentroidVirialEnergy`, and `PairCorrelation` $g(r)$.
+
+### Checkerboard-parallel bosonic 2-particle permutations (`permute_sweeps`, `permute_slices`)
+
+Fix a closing permutation window of $m \in \{1, \dots, \max(1, M - 1)\}$ links ending at slice
+$1$ across the closing link $M \to 1$, starting at slice $j_0 = M - m + 1$. On a freshly shifted
+$2^d$-color spatial grid with even $n_c \ge 4$, cell width $h = L / n_c > r_{\mathrm{cut}}$, and
+uniform shift $\vec{\xi} \in [0, L)^d$, build the per-slice cell lists for slices $1 \dots M$.
+
+For each cell $C$ of color $c \in \{0, \dots, 2^d - 1\}$, define the **eligible set**
+
+    E(C) = { p ∈ {1, ..., N} : cell_ξ(r_{p, j}) = C for all j ∈ {j_0, j_0 + 1, ..., M} }.
+
+When $m = 1$ ($j_0 = M$), $E(C)$ is simply the set of all particles whose slice-$M$ bead lies in
+$C$. Let $k = |E(C)|$. If $k < 2$, cell $C$ performs no updates. Otherwise, the work-item owning
+cell $C$ executes $k$ sequential pair-swap proposals driven by a register-only counter-based
+Philox4x32-10 stream keyed by `(key, cell, pass, sweep, chain)`:
+
+1. **Uniform pair selection:** Draw an ordered pair $(p, q)$ of distinct particles uniformly from
+   $E(C)$ with probability $1 / (k(k - 1))$. Let $p' = \mathrm{next}[p]$ and
+   $q' = \mathrm{next}[q]$ be their current slice-$1$ successors ($p \neq q \implies p' \neq q'$
+   because $\mathrm{next}$ is a bijection on $\{1, \dots, N\}$). Set $a_p = r_{p, j_0}$,
+   $a_q = r_{q, j_0}$, $b_p = r_{p', 1}$, and $b_q = r_{q', 1}$.
+2. **Link swap and torus Lévy bridge proposal:** Propose swapping the closing links
+   $\mathrm{next}'[p] = q'$, $\mathrm{next}'[q] = p'$ (and $\mathrm{prev}'[q'] = p$,
+   $\mathrm{prev}'[p'] = q$). For $m \ge 2$, redraw the $m - 1$ interior beads
+   $j \in \{j_0 + 1, \dots, M\}$ of $p$ from the exact $m$-link torus Lévy bridge
+   $a_p \to b_q$ and of $q$ from $a_q \to b_p$:
+
+       T_bridge(x'_p, x'_q | a_p, a_q, b_p, b_q) =
+           [Π_{l=1}^m ρ_0(x'_{p,l-1}, x'_{p,l}; τ) / ρ_0(a_p, b_q; mτ)]
+         × [Π_{l=1}^m ρ_0(x'_{q,l-1}, x'_{q,l}; τ) / ρ_0(a_q, b_p; mτ)].
+
+   For $m = 1$, no beads move ($x'_p = x_p$, $x'_q = x_q$).
+3. **Symmetric cell-boundary rejection:** For $m \ge 2$, if any proposed interior bead
+   $x'_{p, j}$ or $x'_{q, j}$ ($j \in \{j_0 + 1, \dots, M\}$) satisfies
+   $\mathrm{cell}_\xi(x') \neq C$, reject immediately. Because $p, q \in E(C)$ already have all
+   their old beads on slices $j_0 \dots M$ in $C$, the indicator
+   $\mathbb{1}[\text{all } x'_p, x'_q \in C]$ is strictly symmetric between $X \to X'$ and
+   $X' \to X$, and the eligible set $E(C)$ (hence $k = |E(C)|$) is invariant under every
+   accepted swap.
+4. **Metropolis-Hastings acceptance:** When all proposed interior beads lie in $C$, accept with
+
+       A(X → X') = min(1, exp(Δ ln ρ_0 - τ ΔV_int + ΔU_pair)),
+
+   where all $2m$ single-link kinetic propagators cancel identically leaving
+
+       Δ ln ρ_0 = ln ρ_0(a_p, b_q; mτ) + ln ρ_0(a_q, b_p; mτ)
+                - ln ρ_0(a_p, b_p; mτ) - ln ρ_0(a_q, b_q; mτ),
+
+   $\Delta V_{\mathrm{int}} = \sum_{j=j_0+1}^M [V(x'_{p,j}) - V(x_{p,j}) + V(x'_{q,j}) - V(x_{q,j})]$
+   (zero for $m = 1$), and $\Delta U_{\mathrm{pair}}$ is the exact pair-action change against
+   each other and against all $w \notin \{p, q\}$ in the $3^d$ neighboring cells of $C$ on each
+   affected slice (zero identically for `NoInteraction` and for `PrimitivePairInteraction` at
+   $m = 1$; for pair-product propagators, `beyond_table` guarantees zero contribution whenever
+   the slice-$j$ separation exceeds $r_{\mathrm{cut}}$). Evaluated in `Float64` without
+   `@fastmath`; `-Inf` on hard-core overlap rejects outright.
+
+**Exact detailed balance and race freedom.** Because $T(X \to X') / T(X' \to X)$ has identical
+pair-selection probability $1/(k(k - 1))$, identical cell-confinement indicator, and exact
+cancellation of all $2m$ single-link kinetic propagators, detailed balance holds identically:
+
+    π(X) T(X → X') A(X → X') = π(X') T(X' → X) A(X' → X).
+
+Across distinct cells $C_1, C_2$ of the same color $c$: (i) every modified bead lies strictly in
+its owning cell $C_i$, separated from $C_j$ ($i \neq j$) by at least $h > r_{\mathrm{cut}}$, so
+no modified beads in distinct same-color cells interact and per-slice cell lists remain
+invariant; (ii) the sets $E(C_i)$ are pairwise disjoint, and because $\mathrm{next}$ is a
+bijection, the modified link entries `next[p]`, `next[q]`, `prev[next[p]]`, `prev[next[q]]` are
+strictly disjoint across all cells, guaranteeing zero data races. Reversing the color order on
+alternating sweeps and redrawing $\vec{\xi} \in [0, L)^d$ each pass ensures ergodicity across
+cell boundaries and all permutation and winding sectors.
+
+When `permute_slices = 0` (auto), `CheckerboardEx` selects the largest
+$m \in \{1, \dots, \min(M - 1, 8)\}$ satisfying $\sqrt{2\lambda m \tau} \le 0.35 (L / n_c)$ (or
+$1$ for $M = 1$), balancing multi-slice bridge acceptance against cell-confinement probability.
+
+### On-device parallel observables in `CheckerboardEx`
+
+All four large-$N$ observables run on-device in $O(N M)$ time without falling back to serial
+1-work-item-per-chain loops:
+
+- **`WindingNumber` and `WindingSuperfluidFraction` (`GlobalWinding`):** One work-item per
+  `(chain, particle)` accumulates the $M$ minimum-image link displacements and maximum link
+  reach along each axis in parallel (`R * N` threads), followed by a 64-lane workgroup reduction
+  per chain. When `images_vanish` holds, the integer winding square is evaluated directly; for
+  coarse links, lane 1 falls back to the exact image-moment convolution of §13–§14.
+- **`CentroidVirialEnergy`:** Unwraps permutation cycles per chain to populate `o.delta` and the
+  cycle kinetic term (§23), then evaluates external-potential and pair-virial contributions in
+  parallel across all `(chain, slice, cell)` work-items using the per-slice checkerboard cell
+  list (skipping pairs beyond $r_{\mathrm{cut}}$, where `pair_value_and_gradient` is exact zero),
+  followed by a 64-lane workgroup reduction per chain.
+- **`PairCorrelation` $g(r)$:** Launches `R * M * gr_tiles` workgroups of 64 lanes each; each
+  workgroup scans a disjoint subset of cells on its `(chain, slice)` across neighbor cells within
+  `k_span = floor(rmax * nc / L) + 1` (clamped to the full box when `2 * k_span + 1 >= nc` so
+  every cell is visited at most once) with `q > p`, accumulating exact `Int32` bin counts in
+  bank-conflict-free `@localmem Int32 (64, 64)` tiles with zero atomics, followed by a 64-lane
+  workgroup reduction per chain into `o.profile`.
+
+**Validated by** `test/moves/gpu_checkerboard.jl` and `benchmark/gpu_checkerboard_bosons_benchmark.jl`:
+exact numerical agreement (`rtol = 1e-12`) across `HostLoop`, `KernelAbstractions.CPU()`, and
+`CUDABackend()` for `m = 1` and `m = 3` permutations and all four parallel observables; exact
+finite-$M$ bosonic superfluidity (`WindingSuperfluidFraction`, `WindingNumber`,
+`PermutationCycles`, `ThermodynamicEnergy`, `CentroidVirialEnergy`, `PairCorrelation`) against
+analytic `free_boson_winding` (2D ideal bosons) and `ThreadedEx` with `Permute` (2D interacting
+`ContactInteraction` bosons and 3D bosonic $^4\text{He}$ `AzizPotential`).

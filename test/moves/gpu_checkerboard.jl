@@ -1,8 +1,9 @@
 # Checkerboard spatial domain decomposition (`CheckerboardEx`):
 # verifies boundary validation, exact numerical agreement between `HostLoop` and
-# `KernelAbstractions.CPU()`, invariants, and exact finite-M stationarity (energy and pair
-# correlation g(r)) in 2D and 3D across ContactInteraction, HardCorePotential, and bulk He-4
-# AzizPotential (CutoffMode.ShiftedForce).
+# `KernelAbstractions.CPU()`, invariants, and exact finite-M stationarity (including bosonic
+# permutations, WindingSuperfluidFraction, WindingNumber, CentroidVirialEnergy,
+# PermutationCycles, and PairCorrelation g(r)) in 2D and 3D across NoInteraction,
+# ContactInteraction, HardCorePotential, and bulk He-4 AzizPotential.
 using PIMC, Test, Adapt, KernelAbstractions
 using PIMC: ChainFirst, ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -13,11 +14,14 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
         @test_throws ArgumentError CheckerboardEx(KernelAbstractions.CPU(); ncells = bad)
     end
     @test_throws ArgumentError CheckerboardEx(HostLoop(); worldline_sweeps = -1)
+    @test_throws ArgumentError CheckerboardEx(HostLoop(); permute_sweeps = -1)
+    @test_throws ArgumentError CheckerboardEx(HostLoop(); permute_slices = -1)
 
     for good in (0, 4, 6, 8, 16)
         @test CheckerboardEx(HostLoop(); ncells = good) isa CheckerboardEx
         @test CheckerboardEx(KernelAbstractions.CPU(); ncells = good) isa CheckerboardEx
     end
+    @test CheckerboardEx(HostLoop(); permute_sweeps = 1, permute_slices = 2) isa CheckerboardEx
 
     ex = CheckerboardEx(KernelAbstractions.CPU())
 
@@ -46,6 +50,9 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
     s_ok = System(NoPotential(), U_c; N = 8, M = 6, β = 1.0, L = 10.0, dim = 2, seed = 5, cache_pairs = false)
     r_ok = Replicas(s_ok, (Displace(0.5), Reshape(2)); count = 1, executor = ex)
     @test_throws ArgumentError thermalise!(r_ok; steps = 2, executor = CheckerboardEx(KernelAbstractions.CPU(); ncells = 10))
+
+    # Explicit permute_slices >= M is rejected
+    @test_throws ArgumentError thermalise!(r_ok; steps = 2, executor = CheckerboardEx(KernelAbstractions.CPU(); permute_sweeps = 1, permute_slices = 6))
 end
 
 @testset "CheckerboardEx HostLoop matches KernelAbstractions.CPU()" begin
@@ -117,6 +124,42 @@ end
     measure!(r_ck, o_ck; steps = 20, every = 2, executor = ka_ex)
     @test isapprox(estimate(o_ch[1]).mean, estimate(o_ck[1]).mean; rtol = 1.0e-12)
     @test check_invariants(r_ck)
+
+    # 5. Bosonic permutations (m = 1 and m = 3) + all 4 parallel observables
+    for pm in (1, 3)
+        h_bos = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 1, permute_slices = pm)
+        k_bos = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 1, permute_slices = pm)
+        U_az2 = PrimitivePairInteraction(AzizPotential(); rmax = 4.5, cutoff = CutoffMode.ShiftedForce)
+        s_bh = System(NoPotential(), U_az2; N = 16, M = 8, β = 0.4, L = 20.0, λ = 6.0596, dim = 3, seed = 110 + pm, cache_pairs = false)
+        s_bk = System(NoPotential(), U_az2; N = 16, M = 8, β = 0.4, L = 20.0, λ = 6.0596, dim = 3, seed = 110 + pm, cache_pairs = false)
+        r_bh = Replicas(s_bh, (Displace(0.4), Reshape(3), Permute(3)); count = 2, executor = h_bos)
+        r_bk = Replicas(s_bk, (Displace(0.4), Reshape(3), Permute(3)); count = 2, executor = k_bos)
+        thermalise!(r_bh; steps = 15, executor = h_bos)
+        thermalise!(r_bk; steps = 15, executor = k_bos)
+        o_bh = (
+            ThermodynamicEnergy(s_bh),
+            CentroidVirialEnergy(s_bh),
+            WindingSuperfluidFraction(s_bh),
+            WindingNumber(s_bh; wmax = 3),
+            PairCorrelation(s_bh; rmax = 8.0, nbins = 20),
+        )
+        o_bk = (
+            ThermodynamicEnergy(s_bk),
+            CentroidVirialEnergy(s_bk),
+            WindingSuperfluidFraction(s_bk),
+            WindingNumber(s_bk; wmax = 3),
+            PairCorrelation(s_bk; rmax = 8.0, nbins = 20),
+        )
+        measure!(r_bh, o_bh; steps = 30, every = 2, executor = h_bos)
+        measure!(r_bk, o_bk; steps = 30, every = 2, executor = k_bos)
+        @test isapprox(estimate(o_bh[1]).mean, estimate(o_bk[1]).mean; rtol = 1.0e-12)
+        @test isapprox(estimate(o_bh[2]).mean, estimate(o_bk[2]).mean; rtol = 1.0e-12)
+        @test isapprox(estimate(o_bh[3]).mean, estimate(o_bk[3]).mean; atol = 1.0e-12, rtol = 1.0e-12)
+        @test isapprox(estimate(o_bh[4]).mean, estimate(o_bk[4]).mean; atol = 1.0e-12, rtol = 1.0e-12)
+        @test isapprox(distribution(o_bh[5]).mean, distribution(o_bk[5]).mean; rtol = 1.0e-12)
+        @test check_invariants(r_bh)
+        @test check_invariants(r_bk)
+    end
 end
 
 @testset "CheckerboardEx exact finite-M stationarity" begin
@@ -190,4 +233,82 @@ end
     ga_cb, ga_ref = distribution(o_acb[2]), distribution(o_aref[2])
     @test count(i -> abs(ga_cb.mean[i] - ga_ref.mean[i]) < 4 * hypot(ga_cb.error[i], ga_ref.error[i]) + 0.05, eachindex(ga_cb.mean)) >= length(ga_cb.mean) - 1
     @test check_invariants(r_acb)
+end
+
+@testset "CheckerboardEx bosonic permutations and superfluidity" begin
+    cpu_ex = ThreadedEx()
+
+    # 1. Cold 2D ideal bosons: exact finite-M energy, CentroidVirialEnergy, WindingSuperfluidFraction,
+    #    WindingNumber, and PermutationCycles against exact analytic free_boson_winding reference.
+    N_id, M_id, β_id, L_id, λ_id = 4, 8, 2.0, 4.0, 0.5
+    bos_ex = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2, permute_slices = 2)
+    s_id = System(NoPotential(), NoInteraction(); N = N_id, M = M_id, β = β_id, L = L_id, λ = λ_id, dim = 2, seed = 401, cache_pairs = false)
+    r_id = Replicas(s_id, (Displace(0.5), Reshape(3), Permute(3)); count = 8, executor = bos_ex)
+    thermalise!(r_id; steps = 400, executor = bos_ex)
+    o_id = (
+        ThermodynamicEnergy(s_id),
+        CentroidVirialEnergy(s_id),
+        WindingSuperfluidFraction(s_id),
+        WindingNumber(s_id; wmax = 3),
+        PermutationCycles(s_id),
+    )
+    measure!(r_id, o_id; steps = 2_000, every = 2, executor = bos_ex)
+    w2_exact, _ = free_boson_winding(β_id, L_id, λ_id, 2, N_id; wmax = 3)
+    rho_s_exact = L_id^2 * w2_exact / (2 * 2 * λ_id * β_id * N_id)
+    @test rho_s_exact > 0.3
+    rs_cb = estimate(o_id[3])
+    w2_cb = estimate(o_id[4])
+    et_cb = estimate(o_id[1])
+    ec_cb = estimate(o_id[2])
+    @test abs(rs_cb.mean - rho_s_exact) < 4 * max(rs_cb.error, replica_error(o_id[3]))
+    @test abs(w2_cb.mean - w2_exact) < 4 * max(w2_cb.error, replica_error(o_id[4]))
+    @test abs(et_cb.mean - ec_cb.mean) < 4 * hypot(max(et_cb.error, replica_error(o_id[1])), max(ec_cb.error, replica_error(o_id[2])))
+    @test estimate(o_id[5]).mean > 0.2
+    @test check_invariants(r_id)
+
+    # 2. Cold 2D interacting bosons (ContactInteraction): energy, winding superfluid fraction,
+    #    exchange fraction, and g(r) vs standard ThreadedEx with Permute.
+    U_2d = ContactInteraction(0.4; rmax = 0.8, ngrid = 20)
+    bos_2d = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2, permute_slices = 1)
+    s_2cb = System(NoPotential(), U_2d; N = 8, M = 8, β = 2.5, L = 4.5, λ = 0.5, dim = 2, seed = 402, cache_pairs = false)
+    s_2rf = System(NoPotential(), U_2d; N = 8, M = 8, β = 2.5, L = 4.5, λ = 0.5, dim = 2, seed = 502, cache_pairs = false)
+    r_2cb = Replicas(s_2cb, (Displace(0.5), Reshape(3), Permute(3)); count = 8, executor = bos_2d)
+    r_2rf = Replicas(s_2rf, (Displace(0.5), Reshape(3), Permute(3)); count = 8, executor = cpu_ex)
+    thermalise!(r_2cb; steps = 400, executor = bos_2d)
+    thermalise!(r_2rf; steps = 8_000, executor = cpu_ex)
+    o_2cb = (ThermodynamicEnergy(s_2cb), WindingSuperfluidFraction(s_2cb), PermutationCycles(s_2cb), PairCorrelation(s_2cb; rmax = 2.2, nbins = 12))
+    o_2rf = (ThermodynamicEnergy(s_2rf), WindingSuperfluidFraction(s_2rf), PermutationCycles(s_2rf), PairCorrelation(s_2rf; rmax = 2.2, nbins = 12))
+    measure!(r_2cb, o_2cb; steps = 1_500, every = 2, executor = bos_2d)
+    measure!(r_2rf, o_2rf; steps = 30_000, every = 20, executor = cpu_ex)
+    e2_cb, e2_rf = estimate(o_2cb[1]), estimate(o_2rf[1])
+    @test abs(e2_cb.mean - e2_rf.mean) < 4 * hypot(max(e2_cb.error, replica_error(o_2cb[1])), max(e2_rf.error, replica_error(o_2rf[1])))
+    rs2_cb, rs2_rf = estimate(o_2cb[2]), estimate(o_2rf[2])
+    @test rs2_rf.mean > 0.1
+    @test abs(rs2_cb.mean - rs2_rf.mean) < 4 * hypot(max(rs2_cb.error, replica_error(o_2cb[2])), max(rs2_rf.error, replica_error(o_2rf[2])))
+    ex2_cb, ex2_rf = estimate(o_2cb[3]), estimate(o_2rf[3])
+    @test ex2_rf.mean > 0.1
+    @test abs(ex2_cb.mean - ex2_rf.mean) < 4 * hypot(max(ex2_cb.error, replica_error(o_2cb[3])), max(ex2_rf.error, replica_error(o_2rf[3])))
+    @test check_invariants(r_2cb)
+
+    # 3. 3D bosonic He-4 (AzizPotential, ShiftedForce): ThermodynamicEnergy, CentroidVirialEnergy,
+    #    WindingSuperfluidFraction, and PairCorrelation vs standard ThreadedEx with Permute.
+    U_he = PrimitivePairInteraction(AzizPotential(); rmax = 4.5, cutoff = CutoffMode.ShiftedForce)
+    bos_3d = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2)
+    s_3cb = System(NoPotential(), U_he; N = 16, M = 8, β = 0.5, L = 19.0, λ = 6.0596, dim = 3, seed = 403, cache_pairs = false)
+    s_3rf = System(NoPotential(), U_he; N = 16, M = 8, β = 0.5, L = 19.0, λ = 6.0596, dim = 3, seed = 503, cache_pairs = false)
+    r_3cb = Replicas(s_3cb, (Displace(0.5), Reshape(4), Permute(4)); count = 8, executor = bos_3d)
+    r_3rf = Replicas(s_3rf, (Displace(0.5), Reshape(4), Permute(4)); count = 8, executor = cpu_ex)
+    thermalise!(r_3cb; steps = 200, executor = bos_3d)
+    thermalise!(r_3rf; steps = 6_000, executor = cpu_ex)
+    o_3cb = (ThermodynamicEnergy(s_3cb), CentroidVirialEnergy(s_3cb), WindingSuperfluidFraction(s_3cb), PairCorrelation(s_3cb; rmax = 8.0, nbins = 16))
+    o_3rf = (ThermodynamicEnergy(s_3rf), CentroidVirialEnergy(s_3rf), WindingSuperfluidFraction(s_3rf), PairCorrelation(s_3rf; rmax = 8.0, nbins = 16))
+    measure!(r_3cb, o_3cb; steps = 800, every = 2, executor = bos_3d)
+    measure!(r_3rf, o_3rf; steps = 20_000, every = 20, executor = cpu_ex)
+    e3t_cb, e3t_rf = estimate(o_3cb[1]), estimate(o_3rf[1])
+    e3c_cb, e3c_rf = estimate(o_3cb[2]), estimate(o_3rf[2])
+    @test abs(e3t_cb.mean - e3t_rf.mean) < 4 * hypot(max(e3t_cb.error, replica_error(o_3cb[1])), max(e3t_rf.error, replica_error(o_3rf[1])))
+    @test abs(e3c_cb.mean - e3c_rf.mean) < 4 * hypot(max(e3c_cb.error, replica_error(o_3cb[2])), max(e3c_rf.error, replica_error(o_3rf[2])))
+    g3_cb, g3_rf = distribution(o_3cb[4]), distribution(o_3rf[4])
+    @test count(i -> abs(g3_cb.mean[i] - g3_rf.mean[i]) < 4 * hypot(g3_cb.error[i], g3_rf.error[i]) + 0.05, eachindex(g3_cb.mean)) >= length(g3_cb.mean) - 1
+    @test check_invariants(r_3cb)
 end
