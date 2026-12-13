@@ -36,6 +36,7 @@ export Replicas, SerialEx, ThreadedEx, MPIEx, KernelEx, replica_error
 export Tempering, swap_rates, round_trips
 export write_state, read_state!, save_state, load_state!, read_observables!, pool_state!, run_checkpointed!
 export next_allocation
+export anneal!, AnnealingResult
 
 # Extension interface for user potentials, interactions and observables, and building blocks.
 public AbstractPotential, AbstractInteraction, AbstractAction, AbstractEnsemble, AbstractMove, AbstractMomenta, BinningAccumulator, RatioAccumulator
@@ -66,5 +67,6 @@ include("tempering.jl")
 include("state_io.jl")
 include("adaptive.jl")
 include("chains.jl")
+include("population_annealing.jl")
 
 end # module

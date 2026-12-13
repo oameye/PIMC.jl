@@ -3268,3 +3268,62 @@ resumed from its counters reproduces an uninterrupted one bit for bit; and the e
 two trapped particles with a harmonic pair interaction from a batch with shared choices
 agrees with the exact finite-M value, as does the batch with choices of its own, and so does
 the energy of three trapped bosons with `Permute` dominating the shared schedule.
+
+## 25. Population annealing
+
+Population annealing evolves an ensemble of R canonical replicas along an inverse-temperature
+schedule β₀, β₁, ..., β_K at fixed bead count M (time step τ_k = β_k / M) to equilibrate
+at β_K and estimate the finite-M partition-function ratio Z_M(β_K) / Z_M(β₀) (ADR 0090).
+
+**Exact finite-M weight ratio.** In the canonical Z sector, the finite-M partition function
+is Z_M(β) = (1/N!) Σ_{π ∈ S_N} ∫ dX W_M(X, π; β), with configuration weight
+
+    ln W_M(X, π; β) = -(dNM/2) ln(4πλτ)
+                      + Σ_{p=1}^N Σ_{j=1}^M ln ρ̃₀(x_{p,j}, x_{succ(p,j)}; τ)
+                      - S_pot(X; τ) + S_pair(X, π; τ),
+
+where ln ρ̃₀ is `torus_log_propagator` (the free propagator on the torus without its
+normalisation factor), S_pot(X; τ) = τ Σ_{p,j} V(x_{p,j}) for `Primitive` (with the
+additional (τ³λ/12) Σ |∇V|² or (τ³λ/12) Σ_j Σ_p |F_{p,j}|² term for `TakahashiImada`),
+and S_pair(X, π; τ) = Σ_j Σ_{p<q} u_pair(p, q, j; τ) is the sum of `pair_action` over all
+distinct pairs.
+
+Between stage k - 1 (τ_{k-1} = β_{k-1}/M) and stage k (τ_k = β_k/M), the importance
+log-weight of replica c is
+
+    ln w_c = ln W_M(X_c, π_c; β_k) - ln W_M(X_c, π_c; β_{k-1})
+           = (dNM/2) ln(τ_{k-1} / τ_k)
+             + Σ_{p,j} [ln ρ̃₀(x_{p,j}, x_{succ(p,j)}; τ_k) - ln ρ̃₀(x_{p,j}, x_{succ(p,j)}; τ_{k-1})]
+             - [S_pot(X_c; τ_k) - S_pot(X_c; τ_{k-1})]
+             + [S_pair(X_c, π_c; τ_k) - S_pair(X_c, π_c; τ_{k-1})].
+
+The normalisation term (dNM/2) ln(τ_{k-1}/τ_k) cancels in expectations at fixed β, but is
+required for the partition-function ratio: under the equilibrium distribution
+P_{k-1}(X, π) = W_M(X, π; β_{k-1}) / Z_M(β_{k-1}),
+
+    E_{k-1}[w] = (1 / Z_M(β_{k-1})) (1/N!) Σ_π ∫ dX W_M(X, π; β_{k-1}) [W_M(X, π; β_k) / W_M(X, π; β_{k-1})]
+               = Z_M(β_k) / Z_M(β_{k-1}).
+
+**Normalisation and free-energy estimator.** With m = max_c ln w_c, the stage normalisation
+is computed stably as
+
+    ln Q_k = m + ln((1/R) Σ_{c=1}^R exp(ln w_c - m)).
+
+The telescoping sum Σ_{k=1}^K ln Q_k estimates ln(Z_M(β_K) / Z_M(β₀)), and
+Δ(βF) = β_K F_M(β_K) - β₀ F_M(β₀) = -ln(Z_M(β_K) / Z_M(β₀)) is estimated by -Σ_{k=1}^K ln Q_k.
+
+**Resampling and family-size diagnostics.** Given normalised weights p_c = exp(ln w_c - m) /
+Σ_a exp(ln w_a - m), systematic resampling draws one U ~ Uniform[0, 1) and selects parent
+`parents[i]` as the smallest c with Σ_{a=1}^c p_a ≥ (U + i - 1)/R for i = 1, ..., R.
+Tracking the ancestor f ∈ 1..R of each replica from stage 0 yields family counts n_f with
+Σ_f n_f = R, the mean-square family size ρ_t = R Σ_f (n_f/R)², and the entropic family
+size ρ_s = R exp(Σ_{f: n_f > 0} (n_f/R) ln(n_f/R)), satisfying 1 ≤ ρ_s ≤ ρ_t ≤ R.
+After resampling, each replica's configuration caches are refreshed for τ_k and equilibrated
+with frozen move sizes (`tune = false`), preserving detailed balance at β_k.
+
+**Validated by** `test/moves/population_annealing.jl`: exact finite-M Δ(βF) and final
+equilibrium energy for 1D and 2D harmonic oscillators and a 2D interacting harmonic boson
+pair against `harmonic_boson_ladder` and `exact_energy_2`; agreement between
+`KernelEx(HostLoop())` and `KernelEx(KernelAbstractions.CPU())`; bit-identical `SerialEx`
+and `ThreadedEx` runs with `TakahashiImada`; family-size bounds and identity schedule;
+`check_invariants` on all replicas; and boundary `ArgumentError` checks.
