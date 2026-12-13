@@ -151,7 +151,9 @@ struct Canonical <: AbstractEnsemble end
 
 The grand-canonical ensemble at chemical potential `μ` (an energy, in the units of the
 potential): the particle number N of the [`System`](@ref) varies, and a configuration of N
-particles carries the weight e^{βμN} on top of that of the canonical ensemble.
+particles carries the weight e^{βμN} on top of that of the canonical ensemble. A
+[`System`](@ref) takes its own copy of `μ`, which only [`tune_chemical_potential!`](@ref)
+changes and [`chemical_potential`](@ref) reads; [`measure!`](@ref) never changes it.
 [`OpenClose`](@ref) samples it by inserting and removing whole worldlines beside opening and
 closing them, so a grand-canonical system is thermalised with it ([`thermalise!`](@ref)
 throws otherwise), and [`AdvanceRecede`](@ref) also grows or shrinks the open worldline by a
@@ -165,15 +167,19 @@ numerator and of their N-dependent denominator, rather than the mean of the per-
 ratios; one built for this ensemble fits only a grand-canonical system, and [`measure!`](@ref)
 throws an `ArgumentError` for one built for the canonical ensemble.
 """
-struct GrandCanonical <: AbstractEnsemble
-    μ::Float64
+struct GrandCanonical{V <: AbstractVector{Float64}} <: AbstractEnsemble
+    μ::V # 1-element vector owned by one System, written by `tune_chemical_potential!` only
     capacity::Int
+    GrandCanonical(μ::V, capacity::Int) where {V <: AbstractVector{Float64}} = new{V}(μ, capacity)
     function GrandCanonical(μ::Real; capacity::Integer)
         isfinite(μ) || throw(ArgumentError("μ must be finite, got $μ"))
         capacity >= 1 || throw(ArgumentError("capacity must be at least one particle, got $capacity"))
-        return new(Float64(μ), Int(capacity))
+        return new{Vector{Float64}}(Float64[Float64(μ)], Int(capacity))
     end
 end
+
+own(e::Canonical) = e
+own(e::GrandCanonical) = GrandCanonical(chemical_potential(e); capacity = e.capacity)
 
 """Number of worldlines the system stores: N itself in the canonical ensemble."""
 stored_particles(::Canonical, N::Int) = N
@@ -451,7 +457,7 @@ function System(
     is_pruned = interacting(U) && isfinite(interaction_range(U))
     rng = Xoshiro(Int128(seed))
     s = System(
-        Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
+        Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, own(ensemble),
         zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), collect(1:n),
         IntegerState(Int(N), sweep_steps(Int(N), beads)), seed_words(Int128(seed)), rng, rng, BinningAccumulator(), Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
@@ -475,6 +481,21 @@ nparticles(s::System) = state_count(s.state)
 
 """Number of worldlines `s` stores, the largest particle number it can hold."""
 capacity(s::System) = size(s.r, 3)
+
+"""
+    chemical_potential(s)
+
+The chemical potential μ of a [`GrandCanonical`](@ref) system `s`, the value its moves use
+now. It changes only in [`tune_chemical_potential!`](@ref). Throws an `ArgumentError` for a
+[`Canonical`](@ref) system, which has none.
+"""
+chemical_potential(s::System) = chemical_potential(s.ensemble)
+# bounds: GrandCanonical stores μ in a 1-element vector fixed by its constructor
+@inline chemical_potential(e::GrandCanonical) = @inbounds e.μ[1]
+chemical_potential(::Canonical) = throw(ArgumentError("a canonical system has no chemical potential"))
+
+# bounds: GrandCanonical stores μ in a 1-element vector fixed by its constructor
+@inline set_chemical_potential!(s::System, μ::Float64) = (@inbounds s.ensemble.μ[1] = μ; nothing)
 
 """Whether the particle number of `s` is fixed: the canonical ensemble."""
 fixed_particle_number(s::System) = s.ensemble isa Canonical
