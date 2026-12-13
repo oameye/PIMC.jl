@@ -283,6 +283,12 @@ function scaled_pair_N2_M10(; seed::Integer = 1234)
     return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PairCorrelation(s; nbins = 16, rmax = 4.0), PermutationCycles(s))
 end
 
+function event_chain_N3_M8(; seed::Integer = 1234)
+    s = System(NoPotential(), HarmonicInteraction(1.0); N = 3, M = 8, β = 1.0, L = 8.0, seed)
+    moves = (EventChainDisplace(1.0), Reshape(4), Permute(4))
+    return s, moves, (ThermodynamicEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+end
+
 # Every interaction the package exports, in each dimension where its pair action takes its own
 # branch: the trim trace prepares one per prepared type and covers it pairwise with the other
 # factors of a system (test/trim/public_calls.jl),
@@ -309,7 +315,7 @@ const WORKLOADS = (;
     defaults_N3_M12, takahashi_lattice_N16_M25, takahashi_worm_contact_N4_M8, takahashi_trap_N2_M8, grand_canonical_N2_M10,
     grand_canonical_lattice_N2_M8, lieb_liniger_N4_M16, tonks_N4_M16, hard_rods_N4_M16, calogero_N4_M16, inverse_square_N3_M8,
     helium_N4_M20, helium_primitive_N64_M50, hard_spheres_N8_M12, ring_lattice_N20_M40, grand_canonical_contact_N4_M10,
-    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8, scaled_pair_N2_M10,
+    takahashi_pair_N3_M8, takahashi_worm_pair_N3_M8, takahashi_grand_canonical_pair_N2_M8, oscillator_N1_M8, scaled_pair_N2_M10, event_chain_N3_M8,
 )
 
 """A workload after `steps` thermalisation steps."""

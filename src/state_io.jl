@@ -17,6 +17,7 @@ const MOVE_OPENCLOSE = UInt8(4)
 const MOVE_ADVANCERECEDE = UInt8(5)
 const MOVE_SWAP = UInt8(6)
 const MOVE_MULTITRY_DISPLACE = UInt8(7)
+const MOVE_EVENT_CHAIN_DISPLACE = UInt8(8)
 
 const ACC_BINNING = UInt8(1)
 const ACC_RATIO = UInt8(2)
@@ -342,6 +343,22 @@ function read_move!(io::IO, m::MultiTryDisplace)
     trials = Int(read_scalar(io, Int64))
     trials == m.trials || throw(ArgumentError("state MultiTryDisplace trials = $trials does not match move trials = $(m.trials)"))
     m.step[] = step
+    return nothing
+end
+
+function write_move(io::IO, m::EventChainDisplace)
+    write_scalar(io, MOVE_EVENT_CHAIN_DISPLACE)
+    write_stats(io, m.stats)
+    write_scalar(io, m.chain_length)
+    return nothing
+end
+
+function read_move!(io::IO, m::EventChainDisplace)
+    tag = read_scalar(io, UInt8)
+    tag == MOVE_EVENT_CHAIN_DISPLACE || throw(ArgumentError("expected EventChainDisplace move (tag $MOVE_EVENT_CHAIN_DISPLACE), got tag $tag"))
+    read_stats!(io, m.stats)
+    chain_length = read_scalar(io, Float64)
+    chain_length == m.chain_length || throw(ArgumentError("state EventChainDisplace chain_length = $chain_length does not match move chain_length = $(m.chain_length)"))
     return nothing
 end
 

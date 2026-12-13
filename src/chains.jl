@@ -210,6 +210,7 @@ function copy_move!(dst::MultiTryDisplace, src::MultiTryDisplace)
     copyto!(dst.stats.counts, src.stats.counts)
     return dst
 end
+copy_move!(dst::EventChainDisplace, src::EventChainDisplace) = (copyto!(dst.stats.counts, src.stats.counts); dst)
 function copy_move!(dst::Reshape, src::Reshape)
     dst.slices[] = src.slices[]
     copyto!(dst.stats.counts, src.stats.counts)
@@ -229,7 +230,7 @@ copy_move!(dst::AdvanceRecede, src::AdvanceRecede) = (copyto!(dst.stats.counts, 
 copy_move!(dst::Swap, src::Swap) = (copyto!(dst.stats.counts, src.stats.counts); dst)
 
 is_batchable_move(m) =
-    m isa Displace || m isa MultiTryDisplace || m isa Reshape || m isa Permute ||
+    m isa Displace || m isa MultiTryDisplace || m isa EventChainDisplace || m isa Reshape || m isa Permute ||
     m isa OpenClose || m isa AdvanceRecede || m isa Swap
 
 is_batchable_observable(o) =
@@ -242,7 +243,7 @@ is_batchable_observable(o) =
 # What a batch holds: canonical or grand-canonical systems, the built-in moves, and batchable observables.
 function check_batchable(r::Replicas, observables::Tuple)
     all(is_batchable_move, first(r.moves)) ||
-        throw(ArgumentError("a batch applies Displace, MultiTryDisplace, Reshape, Permute, OpenClose, AdvanceRecede and Swap only"))
+        throw(ArgumentError("a batch applies Displace, MultiTryDisplace, EventChainDisplace, Reshape, Permute, OpenClose, AdvanceRecede and Swap only"))
     all(is_batchable_observable, observables) ||
         throw(ArgumentError("a batch does not support this observable"))
     return nothing
@@ -316,6 +317,11 @@ batched(m::MultiTryDisplace, layout::ChainLayout, R::Int) =
     MultiTryDisplace(fill(m.step[], R), m.trials, m.weight, batched(m.stats, layout, R))
 @inline chain_move(m::MultiTryDisplace, layout::ChainLayout, c::Int) =
     MultiTryDisplace(chain_view(layout, m.step, c), m.trials, m.weight, chain_view(m.stats, layout, c))
+
+batched(m::EventChainDisplace, layout::ChainLayout, R::Int) =
+    EventChainDisplace(m.chain_length, m.weight, batched(m.stats, layout, R))
+@inline chain_move(m::EventChainDisplace, layout::ChainLayout, c::Int) =
+    EventChainDisplace(m.chain_length, m.weight, chain_view(m.stats, layout, c))
 
 batched(m::Reshape, layout::ChainLayout, R::Int) =
     Reshape(fill(m.slices[], R), m.weight, m.target_low, m.target_high, m.scale, batched(m.stats, layout, R))

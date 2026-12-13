@@ -25,7 +25,7 @@ export NoInteraction, HarmonicInteraction, ContactInteraction, LiebLinigerIntera
 export AzizPotential, HardCorePotential, PairPotentialInteraction, PrimitivePairInteraction, CutoffMode
 export Primitive, TakahashiImada
 export Canonical, GrandCanonical
-export Displace, MultiTryDisplace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
+export Displace, MultiTryDisplace, EventChainDisplace, Reshape, Permute, OpenClose, AdvanceRecede, Swap
 export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, attempts
 export thermalise!, measure!, Until, to_sector!
 export ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, Density, PairDistance, PairCorrelation, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
@@ -60,6 +60,7 @@ include("actions.jl")
 include("system.jl")
 include("pruning.jl")
 include("moves.jl")
+include("event_chain.jl")
 include("observables.jl")
 include("run.jl")
 include("replicas.jl")

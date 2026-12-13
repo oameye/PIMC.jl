@@ -3414,3 +3414,110 @@ and `VirialEnergy`), exact numerical agreement between `HostLoop`, 1-thread `Ker
 workgroup-per-chain `KernelEx` across dense harmonic, pruned `ContactInteraction` + `CellList`,
 `HardCorePotential` (`-Inf` rejection), and `TakahashiImada`, plus `write_state`/`read_state!`
 round-trip and JET inference checks.
+
+
+## 27. Rejection-free lifted event-chain worldline move (`EventChainDisplace`)
+
+`EventChainDisplace(chain_length; weight = 1.0)` implements continuous-time lifted Event-Chain
+Monte Carlo (Michel, Kapfer and Krauth, J. Chem. Phys. 140, 054116 (2014); Krauth, Front.
+Phys. 9, 663457 (2021); ADR 0108) for closed worldline configurations (`Sector.Z`) in a
+translation-invariant periodic box (`NoPotential()`, `Primitive()` action).
+
+### Lifted state space and kinetic invariance
+
+Let the permutation P decompose the N particles into N_c(P) disjoint cycles C_1, ..., C_{N_c}.
+Under `NoPotential()` and `Primitive()`, the target configuration weight in `Sector.Z` is
+
+    π(R, P) ∝ exp(-S_kin(R, P) - Σ_{1 ≤ p < q ≤ N} E_{pq}(R)),
+
+where E_{pq}(R) = -Σ_{j=1}^M u_{pq,j}(R) is the negative pair action summed over all M links
+of the pair (p, q).
+
+Displacing an entire permutation cycle C_a rigidly along a unit axis vector v = σ e_α
+(α ∈ {1, ..., d}, σ ∈ {-1, +1}) by scalar distance s ≥ 0,
+
+    r_{p,j}(s) = wrap(r_{p,j} + s v, L)    for all p ∈ C_a, j ∈ {1, ..., M},
+
+leaves every kinetic link vector (including the slice-M closing link to P(p) ∈ C_a) and every
+intra-cycle separation r_{p,j} - r_{p',j} (p, p' ∈ C_a) strictly invariant. Only inter-cycle
+pair energies E_{C_a, C_b}(s) = Σ_{p ∈ C_a} Σ_{q ∈ C_b} E_{pq}(s) (b ≠ a) vary with s, and
+because each link depends only on relative coordinates r_{p,j} - r_{q,j},
+
+    ∂_{x_{C_a, v}} E_{pq,j} = -∂_{x_{C_b, v}} E_{pq,j},
+
+where ∂_{x_{C, v}} denotes the directional derivative along rigid translation of cycle C by v.
+
+### Exact global balance with uniform cycle lifting
+
+Extend the state space to (R, P, C_a) with active cycle C_a ∈ {C_1, ..., C_{N_c}}, moving at
+unit speed along fixed v and transferring activity to another cycle C_b (b ≠ a) at rate
+λ_{C_a → C_b}(R). Define the lifted stationary distribution to be uniform over the N_c(P)
+cycles:
+
+    π̃(R, P, C_a) = π(R, P) / N_c(P).
+
+The continuous-time continuity (global balance) equation is
+
+    ∂_{x_{C_a, v}} π̃(R, P, C_a) + Σ_{b ≠ a} [ π̃(R, P, C_a) λ_{C_a → C_b}(R) - π̃(R, P, C_b) λ_{C_b → C_a}(R) ] = 0.
+
+Because 1 / N_c(P) is identical for all cycles C_a and C_b of the same permutation P, it
+cancels cleanly, leaving
+
+    -Σ_{b ≠ a} ∂_{x_{C_a, v}} E_{C_a, C_b} + Σ_{b ≠ a} [ λ_{C_a → C_b}(R) - λ_{C_b → C_a}(R) ] = 0.
+
+With the factorised Metropolis rate decomposed per inter-cycle pair and per bead/link factor f,
+
+    λ_{p → q}(R) = Σ_f max(0, ∂_{x_{p, v}} E_{pq,f}(R)),
+    λ_{C_a → C_b}(R) = Σ_{p ∈ C_a} Σ_{q ∈ C_b} λ_{p → q}(R),
+
+the antisymmetry ∂_{x_{q, v}} E_{pq,f} = -∂_{x_{p, v}} E_{pq,f} and the identity
+max(0, y) - max(0, -y) = y yield
+
+    λ_{C_a → C_b}(R) - λ_{C_b → C_a}(R) = Σ_{p ∈ C_a} Σ_{q ∈ C_b} Σ_f ∂_{x_{p, v}} E_{pq,f} = ∂_{x_{C_a, v}} E_{C_a, C_b}
+
+for every pair of distinct cycles (C_a, C_b). Global balance therefore holds identically for any
+permutation cycle structure. Note that selecting the initial particle uniformly among N would
+weight cycle C by |C| / N instead of 1 / N_c, violating the cancellation when |C_a| ≠ |C_b|;
+`EventChainDisplace` therefore enumerates the N_c cycles of `s.next` and draws the starting
+cycle uniformly with probability 1 / N_c. Integrating the lifted Markov semigroup for fixed
+displacement ℓ = `chain_length` and discarding the lifting label preserves the marginal
+distribution π(R, P), and the move is rejection-free (acceptance probability 1).
+
+### Exact event sampling and periodic wrapping
+
+By memorylessness of the inhomogeneous Poisson process of event times along the ray, capping
+each ray segment at s_cap = min(ℓ_rem, L/2) is exact and ensures that each bead's minimum-image
+coordinate x_j(s) = wrap(x_{j,0} + s, L) wraps across ±L/2 at most once. On each non-wrapping
+segment, every factor proposes an independent event distance s_f:
+
+1. **Analytic inversion (`HarmonicInteraction`, `HardRodInteraction`):** E_{pq,f}(s) is
+   quadratic (or a monotone function of a quadratic for 1D hard rods), so drawing
+   ΔE ~ Exp(1) and solving ∫ max(0, E'(s)) ds = ΔE has a closed-form solution.
+2. **Piecewise-monotone inversion (`PrimitivePairInteraction{AzizPotential}`):** The radial
+   potential has a unique minimum r_min ∈ (0, rmax], yielding at most two strictly increasing
+   intervals along each bead's chord (repulsive core x ∈ [-h_min, 0] and attractive tail
+   x ∈ [h_min, h_max]), inverted to machine precision by safeguarded Newton-bisection. For
+   `CutoffMode.Hard`, any upward step discontinuity ΔE_jump > 0 at r = rmax contributes an
+   atomic event probability 1 - exp(-ΔE_jump) (triggering at the boundary if ΔE ≤ ΔE_jump,
+   otherwise subtracting ΔE_jump from the remaining budget).
+3. **Rigorous local-bound Lewis-Shedler thinning (`PairPotentialPropagator`,
+   `ContactPropagator`):** Active links are restricted to the interval intersection where both
+   endpoints lie inside (a, rmax], with exact hard-core collision bounds s_core and exact
+   upward boundary-jump tests at entry and exit. Inside the active interval, exact analytical
+   ray derivatives dE/ds are thinned against provable local upper bounds M_local on
+   [s, s + Δs] derived from directional finite differences of the cubic/bilinear table and
+   exact core-gap bounds on `wall_log_weight` (or 1 + R G for `ContactPropagator`), giving
+   zero discretization error.
+
+When `CellList` is active, partner search sweeps cell slabs along v within the transverse
+interaction tube and stops as soon as the next slab's minimum possible longitudinal approach
+exceeds the current earliest event s*.
+
+**Validated by** `test/moves/event_chain.jl` and `test/quality/inference.jl`: exact finite-M
+stationarity with `EventChainDisplace` dominating the chain against `Displace` on 2D/3D
+hard-core bosons (including superfluid exchange cycles `PermutationCycles` and
+`WindingSuperfluidFraction`, and 3D `CellList` with `cache_pairs = false`), 2D
+`ContactInteraction`, 3D bulk $^4\text{He}$ (`AzizPotential`, `CutoffMode.ShiftedForce`,
+matching both `ThermodynamicEnergy` and `CentroidVirialEnergy`), `HarmonicInteraction`, and
+`HardRodInteraction`, plus `check_invariants`, `state_io` round-trip, `Chains(HostLoop())`,
+and JET inference checks.
