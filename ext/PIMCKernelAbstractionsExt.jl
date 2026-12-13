@@ -2407,27 +2407,261 @@ end
     end
 end
 
+@kernel function cb_permute_color_kernel!(
+        b, cb, col::Int, pm::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, ::Val{D},
+    ) where {D}
+    idx = @index(Global, Linear)
+    ncells_color = cb.ncells_color
+    tmp = idx - 1
+    cell_in_col = tmp % ncells_color + 1
+    c = tmp ÷ ncells_color + 1
+    s = PIMC.chain(b, c)
+    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    # bounds: shifts has size (3, R), c ∈ 1:R
+    @inbounds ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+    PIMC.cb_update_permute_cell!(
+        s, cb.head, cb.next, cb.perm_buf, cb.perm_pot,
+        cell_in_col, c, cx, cy, cz, cb.ncells, pm, ξ1, ξ2, ξ3,
+        cb.r_cut2, (k0, k1), sweep_idx, pass_idx, Val(D),
+    )
+end
+
+@kernel function cb_winding_particle_kernel!(b, cb, N::Int, ::Val{D}) where {D}
+    idx = @index(Global, Linear)
+    tmp = idx - 1
+    p = tmp % N + 1
+    c = tmp ÷ N + 1
+    PIMC.cb_winding_particle!(cb.w_buf, PIMC.chain(b, c), p, c, Val(D))
+end
+
+@kernel function cb_winding_reduce_kernel!(b, cb, observable, N::Int, ::Val{D}, ::Val{W}) where {D, W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    local_s1 = 0.0
+    local_s2 = 0.0
+    local_s3 = 0.0
+    local_reach = 0.0
+    # bounds: p ∈ 1:N, c ∈ 1:R on cb.w_buf
+    @inbounds for p in lane:W:N
+        local_s1 += cb.w_buf[1, p, c]
+        D >= 2 && (local_s2 += cb.w_buf[2, p, c])
+        D == 3 && (local_s3 += cb.w_buf[3, p, c])
+        rk = cb.w_buf[4, p, c]
+        local_reach = ifelse(rk > local_reach, rk, local_reach)
+    end
+    s1 = wg_sum(smem, local_s1, lane, Val(W))
+    s2 = D >= 2 ? wg_sum(smem, local_s2, lane, Val(W)) : 0.0
+    s3 = D == 3 ? wg_sum(smem, local_s3, lane, Val(W)) : 0.0
+    reach = wg_max(smem, local_reach, lane, Val(W))
+    if lane == 1
+        s = PIMC.chain(b, c)
+        o = PIMC.chain_observable(observable, b.layout, c)
+        PIMC.cb_finish_winding!(o, s, s1, s2, s3, reach, Val(D))
+    end
+end
+
+@kernel function cb_cv_unwrap_kernel!(b, cb, observable)
+    c = @index(Global, Linear)
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    # bounds: c ∈ 1:R on cb.cv_kin
+    @inbounds cb.cv_kin[c] = PIMC.centroid_cycle_kinetic!(o, s)
+end
+
+@kernel function cb_cv_cell_kernel!(b, cb, observable, ntotal::Int, M::Int, ::Val{D}, ::Val{W}) where {D, W}
+    idx = @index(Global, Linear)
+    lane = @index(Local, Linear)
+    g_smem = @localmem Float64 (3, W)
+    tmp = idx - 1
+    cell_linear = tmp % ntotal + 1
+    tmp ÷= ntotal
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    nc = cb.ncells
+    k = cell_linear - 1
+    cx = k % nc
+    cy = D >= 2 ? (k ÷ nc) % nc : 0
+    cz = D == 3 ? (k ÷ (nc * nc)) : 0
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    PIMC.cb_cv_cell!(
+        cb.cv_pot, s, o, cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2,
+        view(g_smem, 1:D, lane), Val(D),
+    )
+end
+
+@kernel function cb_cv_reduce_kernel!(b, cb, observable, ntotal::Int, M::Int, ::Val{W}) where {W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    smem = @localmem Float64 (W,)
+    local_pot = 0.0
+    total_items = ntotal * M
+    # bounds: cell ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R on cb.cv_pot
+    @inbounds for idx in lane:W:total_items
+        cell = (idx - 1) % ntotal + 1
+        j = (idx - 1) ÷ ntotal + 1
+        local_pot += cb.cv_pot[cell, j, c]
+    end
+    pot = wg_sum(smem, local_pot, lane, Val(W))
+    if lane == 1
+        s = PIMC.chain(b, c)
+        o = PIMC.chain_observable(observable, b.layout, c)
+        N = PIMC.nparticles(s)
+        @inbounds kin = cb.cv_kin[c] # bounds: c ∈ 1:R
+        push!(o.acc, N == 0 ? 0.0 : kin + pot / M)
+    end
+end
+
+@kernel function cb_gr_tile_kernel!(
+        b, cb, observable, ntotal::Int, M::Int, gr_tiles::Int,
+        k_span::Int, full_box::Bool, ::Val{D}, ::Val{W}, ::Val{B},
+    ) where {D, W, B}
+    gid = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    hist_smem = @localmem Int32 (W, B)
+    tmp = gid - 1
+    tile = tmp % gr_tiles + 1
+    tmp ÷= gr_tiles
+    j = tmp % M + 1
+    c = tmp ÷ M + 1
+    group_slot = (j - 1) * gr_tiles + tile
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    N = PIMC.nparticles(s)
+    nbins = PIMC.npoints(o.profile)
+    Δ = o.rmax / nbins
+    rmax2 = nextfloat(o.rmax * o.rmax)
+    L = s.L
+    nc = cb.ncells
+    dx_lo, dx_hi = full_box ? (0, nc - 1) : (-k_span, k_span)
+    dy_lo, dy_hi = D >= 2 ? (dx_lo, dx_hi) : (0, 0)
+    dz_lo, dz_hi = D == 3 ? (dx_lo, dx_hi) : (0, 0)
+    stride = gr_tiles * W
+    start_cell = (tile - 1) * W + lane
+
+    bin_lo = 1
+    while bin_lo <= nbins
+        bin_hi = min(nbins, bin_lo + B - 1)
+        tile_len = bin_hi - bin_lo + 1
+        # bounds: lane ∈ 1:W, b_idx ∈ 1:tile_len ≤ B on hist_smem
+        @inbounds for b_idx in 1:tile_len
+            hist_smem[lane, b_idx] = Int32(0)
+        end
+        if N >= 2
+            # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R, p, q ∈ 1:N, i - bin_lo + 1 ∈ 1:tile_len
+            @inbounds for cell_linear in start_cell:stride:ntotal
+                p = Int(cb.head[cell_linear, j, c])
+                p == 0 && continue
+                k = cell_linear - 1
+                cx = k % nc
+                cy = D >= 2 ? (k ÷ nc) % nc : 0
+                cz = D == 3 ? (k ÷ (nc * nc)) : 0
+                while p != 0
+                    pj = PIMC.cb_load_vec(s.r, j, p, Val(D))
+                    for dz in dz_lo:dz_hi
+                        nz = D == 3 ? (full_box ? dz : mod(cz + dz, nc)) : 0
+                        for dy in dy_lo:dy_hi
+                            ny = D >= 2 ? (full_box ? dy : mod(cy + dy, nc)) : 0
+                            for dx in dx_lo:dx_hi
+                                nx = full_box ? dx : mod(cx + dx, nc)
+                                nidx = PIMC.cb_linear_cell(nx, ny, nz, nc, Val(D))
+                                q = Int(cb.head[nidx, j, c])
+                                while q != 0
+                                    if q > p
+                                        qj = PIMC.cb_load_vec(s.r, j, q, Val(D))
+                                        rr = PIMC.cb_reg_sqdist(pj, qj, L, Val(D))
+                                        if rr <= rmax2
+                                            i = floor(Int, sqrt(rr) / Δ) + 1
+                                            if bin_lo <= i <= bin_hi
+                                                hist_smem[lane, i - bin_lo + 1] += Int32(1)
+                                            end
+                                        end
+                                    end
+                                    q = Int(cb.next[q, j, c])
+                                end
+                            end
+                        end
+                    end
+                    p = Int(cb.next[p, j, c])
+                end
+            end
+        end
+        @synchronize()
+        # bounds: l ∈ 1:W, b_idx ∈ 1:tile_len ≤ B, bin_lo + b_idx - 1 ∈ 1:nbins
+        @inbounds for b_idx in lane:W:tile_len
+            cnt = Int32(0)
+            for l in 1:W
+                cnt += hist_smem[l, b_idx]
+            end
+            cb.gr_hist[bin_lo + b_idx - 1, group_slot, c] = cnt
+        end
+        @synchronize()
+        bin_lo += B
+    end
+end
+
+@kernel function cb_gr_reduce_kernel!(b, cb, observable, n_groups::Int, ::Val{D}, ::Val{W}) where {D, W}
+    c = @index(Group, Linear)
+    lane = @index(Local, Linear)
+    s = PIMC.chain(b, c)
+    o = PIMC.chain_observable(observable, b.layout, c)
+    N = PIMC.nparticles(s)
+    M = s.M
+    nbins = PIMC.npoints(o.profile)
+    Δ = o.rmax / nbins
+    twoV = 2.0 * s.L^D
+    if N >= 2
+        # bounds: i ∈ 1:nbins, g ∈ 1:n_groups, c ∈ 1:R; lanes own disjoint bins i
+        @inbounds for i in lane:W:nbins
+            cnt = Int64(0)
+            for g in 1:n_groups
+                cnt += Int64(cb.gr_hist[i, g, c])
+            end
+            if cnt != 0
+                PIMC.add_numerator!(o.profile, i, Float64(cnt) * (twoV / PIMC.radial_shell_volume(D, Δ, i)))
+            end
+        end
+    end
+    @synchronize()
+    if lane == 1
+        PIMC.add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
+        PIMC.end_sample!(o.profile)
+    end
+end
+
 @kernel function cb_refresh_system_cells_kernel!(b)
     c = @index(Global, Linear)
     s = PIMC.chain(b, c)
     PIMC.cells_active(s) && PIMC.refresh_bounds_and_cells!(s)
 end
 
-cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Val{D}) where {D} = nothing
-function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int, M::Int, ntotal::Int, ::Val{D}) where {D}
+cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Int, ::Float64, ::Val{D}) where {D} = nothing
+function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int, N::Int, M::Int, ntotal::Int, L::Float64, ::Val{D}) where {D}
     obs = first(observables)
     if obs isa ThermodynamicEnergy
         cb_energy_cell_kernel!(backend)(b_state, cb, ntotal, M, Val(D); ndrange = R * M * ntotal)
         cb_energy_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
+    elseif obs isa WindingSuperfluidFraction{PIMC.GlobalWinding} || obs isa WindingNumber
+        cb_winding_particle_kernel!(backend)(b_state, cb, N, Val(D); ndrange = R * N)
+        cb_winding_reduce_kernel!(backend, 64)(b_state, cb, obs, N, Val(D), Val(64); ndrange = R * 64)
+    elseif obs isa CentroidVirialEnergy
+        cb_cv_unwrap_kernel!(backend)(b_state, cb, obs; ndrange = R)
+        cb_cv_cell_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(D), Val(64); ndrange = R * M * ntotal)
+        cb_cv_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
+    elseif obs isa PairCorrelation
+        gr_tiles = cb.gr_tiles
+        k_span, full_box = PIMC.cb_gr_span(obs.rmax, L, cb.ncells)
+        cb_gr_tile_kernel!(backend, 64)(
+            b_state, cb, obs, ntotal, M, gr_tiles, k_span, full_box, Val(D), Val(64), Val(64);
+            ndrange = R * M * gr_tiles * 64,
+        )
+        cb_gr_reduce_kernel!(backend, 64)(b_state, cb, obs, M * gr_tiles, Val(D), Val(64); ndrange = R * 64)
     else
         observe_kernel!(backend)(b_state, obs; ndrange = R)
     end
-    return cb_launch_observables!(backend, b_state, cb, Base.tail(observables), R, M, ntotal, Val(D))
+    return cb_launch_observables!(backend, b_state, cb, Base.tail(observables), R, N, M, ntotal, L, Val(D))
 end
-
-has_non_energy_observable(::Tuple{}) = false
-has_non_energy_observable(obs::Tuple) =
-    !(first(obs) isa ThermodynamicEnergy) || has_non_energy_observable(Base.tail(obs))
 
 function sweep_checkerboard_backend!(
         executor::CheckerboardEx{<:Backend}, b::Chains, cb::PIMC.CheckerboardState,
@@ -2445,8 +2679,8 @@ function sweep_checkerboard_backend!(
     k0, k1 = PIMC.split64(b.key)
     ngroups = PIMC.cb_slice_group_count(M)
     b_state = PIMC.without_observables(b)
-    need_sys_cells = observe && has_non_energy_observable(b.observables)
-    need_energy = observe && PIMC.has_thermodynamic_energy(b.observables)
+    need_sys_cells = observe && PIMC.has_cb_fallback_observable(b.observables)
+    need_slice_cells_obs = observe && PIMC.needs_cb_slice_cells(b.observables)
 
     draw_shifts! = cb_draw_shifts_kernel!(backend)
     assign_slice! = cb_assign_slice_cells_kernel!(backend)
@@ -2457,6 +2691,7 @@ function sweep_checkerboard_backend!(
     assign_wl! = cb_assign_wl_cells_kernel!(backend)
     link_wl! = cb_link_wl_cells_kernel!(backend)
     wl_color! = cb_wl_color_kernel!(backend)
+    perm_color! = cb_permute_color_kernel!(backend)
     refresh_sys_cells! = cb_refresh_system_cells_kernel!(backend)
 
     for sw in 1:steps
@@ -2495,8 +2730,21 @@ function sweep_checkerboard_backend!(
                 end
             end
         end
+        if executor.permute_sweeps > 0
+            pm = cb.permute_m
+            for ppass in 1:executor.permute_sweeps
+                draw_shifts!(cb.shifts, k0, k1, sw, 1000 + ppass, L; ndrange = R)
+                assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
+                fill!(cb.head, Int32(0))
+                link_slice!(cb, N, M; ndrange = R * M)
+                for ci in 0:(ncolors - 1)
+                    col = rev ? (ncolors - 1 - ci) : ci
+                    perm_color!(b_state, cb, col, pm, k0, k1, sw, ppass, Val(D); ndrange = R * ncells_color)
+                end
+            end
+        end
         if observe && sw % every == 0
-            if executor.worldline_sweeps > 0 && M >= 2 && need_energy
+            if executor.permute_sweeps == 0 && executor.worldline_sweeps > 0 && M >= 2 && need_slice_cells_obs
                 assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
                 fill!(cb.head, Int32(0))
                 link_slice!(cb, N, M; ndrange = R * M)
@@ -2504,7 +2752,7 @@ function sweep_checkerboard_backend!(
             if need_sys_cells
                 refresh_sys_cells!(b_state; ndrange = R)
             end
-            cb_launch_observables!(backend, b_state, cb, b.observables, R, M, ntotal, Val(D))
+            cb_launch_observables!(backend, b_state, cb, b.observables, R, N, M, ntotal, L, Val(D))
         end
     end
     synchronize(backend)
