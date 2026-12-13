@@ -1,2 +1,6 @@
+[default]
+# images embedded in notebooks as base64
+extend-ignore-re = ['"image/png": "[^"]*"']
+
 [files]
-extend-exclude = ["test/golden/", "*.toml"]
+extend-exclude = ["test/golden/", "*.toml", "examples/thesis_data/"]

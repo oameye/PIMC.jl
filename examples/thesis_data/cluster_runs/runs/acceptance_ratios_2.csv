@@ -1,0 +1,4 @@
+moves,seed,move,size,acceptance
+canonical,2,Displace,1.29147,0.526361
+canonical,2,Reshape,99,0.930516
+canonical,2,Permute,25,0.266533

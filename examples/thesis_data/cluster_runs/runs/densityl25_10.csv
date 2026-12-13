@@ -1,0 +1,2 @@
+g,hard_core,beta,M,V0,seed,steps,sites,rings,elsewhere,hole,ring,gap,leakage,exchange,energy_per_atom,energy_per_atom_error,energy_samples,superfluid,superfluid_error,sf_sites,sf_rings,sf_elsewhere,wall
+2.0,false,5.0,40,4.0,2,100000000,0.251402,0.285403,0.463195,0.0153161,0.0651321,0.0526744,0.808732,0.0955791,-0.293869,0.000784394,79347.4,0.0,0.0,0.0,0.0,0.0,1239.78
