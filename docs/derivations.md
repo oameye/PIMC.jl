@@ -3356,3 +3356,61 @@ pair against `harmonic_boson_ladder` and `exact_energy_2`; agreement between
 `KernelEx(HostLoop())` and `KernelEx(KernelAbstractions.CPU())`; bit-identical `SerialEx`
 and `ThreadedEx` runs with `TakahashiImada`; family-size bounds and identity schedule;
 `check_invariants` on all replicas; and boundary `ArgumentError` checks.
+
+## 26. Multi-Try Metropolis (`MultiTryDisplace`)
+
+`MultiTryDisplace(step; trials = K)` extends `Displace` (§4) with the Multi-Try Metropolis
+algorithm of Liu, Liang and Wong (2000) and its parallel formulation of Calderhead (2014).
+
+**Proposal.** Given the current configuration X with target weight π(X):
+1. Pick a particle uniformly, selecting its permutation cycle C with probability |C|/N.
+2. Draw K independent displacements δ₁, …, δ_K uniformly from [-Δ, Δ]^d with Δ ≤ L/2, giving
+   trial configurations Y_k = wrap(X + δ_k) (translating every bead of C by δ_k, leaving all
+   other cycles unchanged). Evaluate the relative weight of each trial:
+
+       w(Y_k) = π(Y_k) / π(X) = exp(Δ ln π(Y_k)),
+
+   where Δ ln π(Y_k) is the exact potential, force (under `TakahashiImada`), and pair-action
+   change of §4, with w(Y_k) = 0 whenever any link hits a hard-core overlap (Δ ln π(Y_k) = -∞).
+   If every w(Y_k) = 0, reject immediately. Otherwise select Y = Y_j with probability
+
+       p_j = w(Y_j) / Σ_{k=1}^K w(Y_k).
+
+   The implementation selects j in a single pass with exact online weighted reservoir sampling
+   using `logaddexp` in log-space.
+3. Draw K - 1 independent reference displacements δ₁*, …, δ_{K-1}* uniformly from [-Δ, Δ]^d
+   around Y, giving X_m* = wrap(Y + δ_m*) for m = 1, …, K - 1, and set X_K* = X (whose
+   relative weight is w(X_K*) = 1, Δ ln π(X_K*) = 0). Evaluate w(X_m*) = exp(Δ ln π(X_m*))
+   relative to X.
+4. Accept Y with probability
+
+       A(X → Y) = min(1, (Σ_{k=1}^K w(Y_k)) / (Σ_{m=1}^K w(X_m*))),
+
+   evaluated in log-space as `metropolis(rng, log Σ_Y - log Σ_X)` without `@fastmath`.
+
+**Detailed balance.** Let T(X, Y) = (2Δ)^{-d} 𝟙(|Y - X|_∞ ≤ Δ) denote the symmetric box
+proposal on cycle C, so T(X, Y) = T(Y, X). Because any of the K trial slots can yield the
+selected state Y, the joint probability density of selecting cycle C, proposing Y = Y_j along
+with auxiliary trials Y_{-j} = {Y_k : k ≠ j} and reference points X_{-K}* = {X_1*, …, X_{K-1}*},
+and accepting Y is
+
+    π(X) · (|C|/N) · K T(X, Y) (∏_{k≠j} T(X, Y_k)) · (π(Y) / Σ_{k=1}^K π(Y_k))
+         · (∏_{m=1}^{K-1} T(Y, X_m*)) · min(1, (Σ_{k=1}^K π(Y_k)) / (Σ_{m=1}^K π(X_m*)))
+
+    = (|C|/N) · K π(X) π(Y) T(X, Y) (∏_{k≠j} T(X, Y_k)) (∏_{m=1}^{K-1} T(Y, X_m*))
+         · min(1 / Σ_{k=1}^K π(Y_k), 1 / Σ_{m=1}^K π(X_m*)),
+
+where the common factor 1/π(X) cancels in both the selection probability and the acceptance
+ratio. Because the cycle structure and |C|/N are unchanged by a rigid translation and
+T(X, Y) = T(Y, X), exchanging (X, Y_{-j}) ↔ (Y, X_{-K}*) leaves this expression strictly
+invariant. Integrating over the auxiliary sets Y_{-j} and X_{-K}* establishes detailed
+balance for the marginal transition kernel in both Z and G sectors and in both `Canonical`
+and `GrandCanonical` ensembles. When Σ_k w(Y_k) = 0, rejection preserves detailed balance
+because the reverse transition from a zero-weight state has π(Y) = 0.
+
+**Validated by** `test/moves/gpu_worm_warp_multitry.jl`: stationarity with `MultiTryDisplace`
+dominating the chain (weight 9) against exact finite-M `exact_energy_2` (`ThermodynamicEnergy`
+and `VirialEnergy`), exact numerical agreement between `HostLoop`, 1-thread `KernelEx`, and
+workgroup-per-chain `KernelEx` across dense harmonic, pruned `ContactInteraction` + `CellList`,
+`HardCorePotential` (`-Inf` rejection), and `TakahashiImada`, plus `write_state`/`read_state!`
+round-trip and JET inference checks.

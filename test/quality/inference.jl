@@ -151,3 +151,27 @@ end
     @test_opt target_modules = (PIMC,) round_trips(tb)
     @test_call target_modules = (PIMC,) round_trips(tb)
 end
+
+@testset "inference: MultiTryDisplace" begin
+    for cache_pairs in (false, true)
+        s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0, cache_pairs)
+        moves = (MultiTryDisplace(1.0; trials = 4), Reshape(4), Permute(4))
+        obs = (ThermodynamicEnergy(s),)
+        @test_opt target_modules = (PIMC,) thermalise!(s, moves; steps = 10)
+        @test_call target_modules = (PIMC,) thermalise!(s, moves; steps = 10)
+        @test_opt target_modules = (PIMC,) measure!(s, moves, obs; steps = 10)
+        @test_call target_modules = (PIMC,) measure!(s, moves, obs; steps = 10)
+        ex = KernelEx(HostLoop())
+        r = Replicas(s, moves; count = 2, executor = ex)
+        @test_opt target_modules = (PIMC,) thermalise!(r; steps = 10, executor = ex)
+        @test_call target_modules = (PIMC,) thermalise!(r; steps = 10, executor = ex)
+        @test_opt target_modules = (PIMC,) measure!(r, obs; steps = 10, executor = ex)
+        @test_call target_modules = (PIMC,) measure!(r, obs; steps = 10, executor = ex)
+        buf = IOBuffer()
+        @test_opt target_modules = (PIMC,) write_state(buf, s, moves, obs)
+        @test_call target_modules = (PIMC,) write_state(buf, s, moves, obs)
+        seekstart(buf)
+        @test_opt target_modules = (PIMC,) read_state!(buf, s, moves, obs)
+        @test_call target_modules = (PIMC,) read_state!(buf, s, moves, obs)
+    end
+end
