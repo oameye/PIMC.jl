@@ -38,7 +38,7 @@ end
 function with_temperature(s::System, β::Float64, τ::Float64)
     return System(
         s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
-        s.r, s.pot, s.radius, s.pairs, s.next, s.prev, s.state, s.seed, s.rng, s.choices, s.work, s.force_cache, s.cells,
+        s.r, s.pot, s.radius, s.pairs, s.next, s.prev, s.state, s.seed, s.rng, s.choices, s.probe, s.work, s.force_cache, s.cells,
     )
 end
 

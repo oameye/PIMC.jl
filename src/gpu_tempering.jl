@@ -68,7 +68,7 @@ function reseeded_at_beta(s::System, β::Float64, seed::Int128)
     copy_s = System(
         s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
         duplicate(s.r), zero(s.pot), duplicate(s.radius), zero(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
-        seed_words(seed), rng, rng, duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
+        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
         CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
     )
     refresh_swapped_caches!(copy_s)

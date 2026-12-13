@@ -196,32 +196,35 @@ end
 # positions and potentials. `gap == 0` is the Z sector. The G sector holds the worms with
 # `gap ≤ limit`, the largest gap of the move that opened the worm, and `limit < M`, so the
 # absent links lie on distinct slices.
-const COUNT, HEAD, SLICE, GAP, LIMIT = 1, 2, 3, 4, 5
-const STATE_ENTRIES = 5
+const COUNT, HEAD, SLICE, GAP, LIMIT, INTERVAL = 1, 2, 3, 4, 5, 6
+const STATE_ENTRIES = 6
 
 # The integer state of a `System` of its own: a mutable struct so its fields have their own
 # alias class and stay in registers across stores to the system's arrays. A chain of a batch
-# holds the same five entries as a view into an integer array.
+# holds the same entries as a view into an integer array.
 mutable struct IntegerState
     count::Int
     head::Int
     slice::Int
     gap::Int
     limit::Int
+    interval::Int
 end
-IntegerState(N::Int) = IntegerState(N, 0, 0, 0, 0)
+IntegerState(N::Int, interval::Int = 1) = IntegerState(N, 0, 0, 0, 0, interval)
 
 @inline state_count(w::IntegerState) = w.count
 @inline state_head(w::IntegerState) = w.head
 @inline state_slice(w::IntegerState) = w.slice
 @inline state_gap(w::IntegerState) = w.gap
 @inline state_limit(w::IntegerState) = w.limit
+@inline state_interval(w::IntegerState) = w.interval
 @inline set_state_count!(w::IntegerState, n::Int) = (w.count = n)
 @inline set_state_head!(w::IntegerState, h::Int) = (w.head = h)
 @inline function set_state_worm!(w::IntegerState, head::Int, slice::Int, gap::Int, limit::Int)
     w.head, w.slice, w.gap, w.limit = head, slice, gap, limit
     return nothing
 end
+@inline set_state_interval!(w::IntegerState, k::Int) = (w.interval = k)
 check_state(::IntegerState) = nothing
 
 # bounds: a state vector has STATE_ENTRIES entries (enforced by check_state and Chains)
@@ -230,12 +233,14 @@ check_state(::IntegerState) = nothing
 @inline state_slice(w::AbstractVector{Int}) = @inbounds w[SLICE]
 @inline state_gap(w::AbstractVector{Int}) = @inbounds w[GAP]
 @inline state_limit(w::AbstractVector{Int}) = @inbounds w[LIMIT]
+@inline state_interval(w::AbstractVector{Int}) = @inbounds w[INTERVAL]
 @inline set_state_count!(w::AbstractVector{Int}, n::Int) = (@inbounds w[COUNT] = n)
 @inline set_state_head!(w::AbstractVector{Int}, h::Int) = (@inbounds w[HEAD] = h)
 @inline function set_state_worm!(w::AbstractVector{Int}, head::Int, slice::Int, gap::Int, limit::Int)
     @inbounds w[HEAD], w[SLICE], w[GAP], w[LIMIT] = head, slice, gap, limit
     return nothing
 end
+@inline set_state_interval!(w::AbstractVector{Int}, k::Int) = (@inbounds w[INTERVAL] = k)
 function check_state(w::AbstractVector{Int})
     length(w) == STATE_ENTRIES || error("the state vector does not hold $STATE_ENTRIES entries")
     return nothing
@@ -244,8 +249,12 @@ end
 function copy_state!(dst, src)
     set_state_count!(dst, state_count(src))
     set_state_worm!(dst, state_head(src), state_slice(src), state_gap(src), state_limit(src))
+    set_state_interval!(dst, state_interval(src))
     return dst
 end
+
+# Sentinel for batched device `System` views that do not own a host thermalisation probe.
+struct NoProbe end
 
 """
     System(potential, interaction = NoInteraction(); N, β, M or τ, L, dim = 2, λ = 0.5,
@@ -298,7 +307,7 @@ O(N M) memory). A new system is in
 struct System{
         P <: AbstractPotential, I <: AbstractInteraction, A <: AbstractAction, E <: AbstractEnsemble,
         F1 <: AbstractVector{Float64}, F2 <: AbstractMatrix{Float64}, F3 <: AbstractArray{Float64, 3},
-        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, W <: Workspace, K <: ForceCache,
+        Z <: AbstractVector{Int}, S, G <: AbstractRNG, H <: AbstractRNG, PR, W <: Workspace, K <: ForceCache,
         CL <: CellList,
     }
     dim::Int
@@ -322,7 +331,7 @@ struct System{
     next::Z          # capacity: the permutation on 1..N
     prev::Z          # capacity: inverse permutation on 1..N (prev[next[p]] == p)
     # STATE_ENTRIES: the particle count, written by insert_worldline! and remove_worldline!
-    # only, and the worm, written by set_worm! only (see COUNT)
+    # only, the worm, written by set_worm! only, and the sampling interval (see COUNT)
     state::S
     seed::NTuple{2, UInt64}
     rng::G
@@ -330,6 +339,7 @@ struct System{
     # which particle of a fixed N. A system of its own draws them from `rng` itself; the chains
     # of a batch share one stream of them, so that they take the same branches side by side.
     choices::H
+    probe::PR        # the energy thermalise! samples to set the interval, emptied on every call
     work::W
     force_cache::K
     cells::CL
@@ -443,7 +453,7 @@ function System(
     s = System(
         Int(dim), beads, Float64(β), step, Float64(L), Float64(λ), potential, U, action, ensemble,
         zeros(dim, beads, n), zeros(beads, n), zeros(n), cached ? zeros(n, n, beads) : zeros(0, 0, 0), collect(1:n), collect(1:n),
-        IntegerState(Int(N)), seed_words(Int128(seed)), rng, rng, Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
+        IntegerState(Int(N), sweep_steps(Int(N), beads)), seed_words(Int128(seed)), rng, rng, BinningAccumulator(), Workspace(Int(dim), beads, n, cached, has_bead_terms(U), coupled_forces(action, U)),
         ForceCache(Int(dim), beads, n, coupled_forces(action, U)),
         CellList(Int(dim), Float64(L), n, is_pruned, interaction_range(U), Float64(λ), Float64(β)),
     )
