@@ -978,9 +978,9 @@ end
                             if w != p && w != q
                                 xw = cb_load_vec(r, j, w, Val(D))
                                 rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
-                                rr_pn = cb_reg_sqdist(xp_new, xw, L, Val(D))
-                                if rr_po <= r_cut2 || rr_pn <= r_cut2
-                                    g_new = bead_term(U, rr_pn)
+                                rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
+                                if rr_po <= r_cut2 || rr_pnew <= r_cut2
+                                    g_new = bead_term(U, rr_pnew)
                                     g_new == Inf && return -Inf
                                     logratio -= τ * (g_new - bead_term(U, rr_po))
                                 end
@@ -1033,10 +1033,10 @@ end
                             if w != p && w != q
                                 xw = cb_load_vec(r, j, w, Val(D))
                                 rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
-                                rr_pn = cb_reg_sqdist(xp_new, xw, L, Val(D))
+                                rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
                                 rr_qo = cb_reg_sqdist(xq_old, xw, L, Val(D))
                                 rr_qn = cb_reg_sqdist(xq_new, xw, L, Val(D))
-                                hit_p = rr_po <= r_cut2 || rr_pn <= r_cut2
+                                hit_p = rr_po <= r_cut2 || rr_pnew <= r_cut2
                                 hit_q = rr_qo <= r_cut2 || rr_qn <= r_cut2
                                 if hit_p || hit_q
                                     w_next = j == M ? s.next[w] : w

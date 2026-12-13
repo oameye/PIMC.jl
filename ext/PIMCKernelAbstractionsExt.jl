@@ -7,7 +7,7 @@ module PIMCKernelAbstractionsExt
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
 using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
-    Compressibility, CondensateFraction, ContactPropagator, Density, Displace, EventChainDisplace, GreensFunction,
+    Compressibility, CondensateFraction, ContactPropagator, Density, DensityITCF, Displace, EventChainDisplace, GreensFunction,
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParticleNumber, PermutationCycles, Permute,
     PrimitivePairInteraction, RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction,
@@ -63,6 +63,15 @@ function Adapt.adapt_structure(to, o::GreensFunction{S}) where {S}
         adapt(to, o.worm), o.τ, o.L, o.volume,
         adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.k),
         adapt(to, o.ends), adapt(to, o.head_waves), adapt(to, o.tail_waves), adapt(to, o.terms),
+        adapt(to, o.profile),
+    )
+end
+
+function Adapt.adapt_structure(to, o::DensityITCF{S}) where {S}
+    return DensityITCF{S}(
+        o.M, o.τ, o.L,
+        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
+        adapt(to, o.waves), adapt(to, o.rho), adapt(to, o.terms),
         adapt(to, o.profile),
     )
 end

@@ -238,7 +238,7 @@ is_batchable_observable(o) =
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
-    o isa RegionDensityMatrix
+    o isa DensityITCF || o isa RegionDensityMatrix
 
 # What a batch holds: canonical or grand-canonical systems, the built-in moves, and batchable observables.
 function check_batchable(r::Replicas, observables::Tuple)
@@ -508,6 +508,26 @@ end
         o.vectors, o.row, o.multiplicity, o.k,
         chain_view(o.ends, layout, c),
         v(o.head_waves), v(o.tail_waves), v(o.terms),
+        chain_view(o.profile, layout, c),
+    )
+end
+
+function batched(o::DensityITCF{S}, layout::ChainLayout, R::Int) where {S}
+    return DensityITCF{S}(
+        o.M, o.τ, o.L,
+        o.vectors, o.row, o.multiplicity, o.q,
+        batched(layout, zero(o.waves), R),
+        batched(layout, zero(o.rho), R),
+        batched(layout, zero(o.terms), R),
+        batched(o.profile, layout, R),
+    )
+end
+@inline function chain_observable(o::DensityITCF{S}, layout::ChainLayout, c::Int) where {S}
+    v = a -> chain_view(layout, a, c)
+    return DensityITCF{S}(
+        o.M, o.τ, o.L,
+        o.vectors, o.row, o.multiplicity, o.q,
+        v(o.waves), v(o.rho), v(o.terms),
         chain_view(o.profile, layout, c),
     )
 end

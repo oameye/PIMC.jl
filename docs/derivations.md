@@ -3859,3 +3859,52 @@ $E(\hat{x}) + E(\hat{y}) + E(\hat{z}) = 0$ to $< 10^{-12}$ and direct spherical-
 finite-$M$ PIMC agreement between `ThermodynamicEnergy` and `CentroidVirialEnergy` (Coulomb) and
 between `canonical_moves` and `worm_moves` (hard-core dipolar); and exact analytic `GrandCanonical`
 occupancy $\langle N \rangle$ and energy $\langle E \rangle$ for $N \in \{0, 1\}$.
+
+---
+
+## 31. Density imaginary-time correlation function (`DensityITCF`)
+
+In a $d$-dimensional periodic box of side $L$ at inverse temperature $\beta = M \tau$, the Fourier density operator at reciprocal-lattice wavevector $\mathbf{q} = \frac{2\pi}{L}\mathbf{n}$ ($\mathbf{n} \in \mathbb{Z}^d$) is
+$$\hat{\rho}_{\mathbf{q}} = \sum_{p=1}^{N} e^{-i \mathbf{q} \cdot \hat{\mathbf{r}}_p}.$$
+The density imaginary-time correlation function (ITCF) is defined as
+$$F(\mathbf{q}, t) = \frac{1}{\langle N \rangle} \left\langle \hat{\rho}_{\mathbf{q}}(t) \, \hat{\rho}_{-\mathbf{q}}(0) \right\rangle, \qquad \hat{\rho}_{\mathbf{q}}(t) = e^{t \hat{H}} \hat{\rho}_{\mathbf{q}} e^{-t \hat{H}}, \qquad t \in [0, \beta].$$
+It is the two-sided Laplace transform of the dynamic structure factor $S(\mathbf{q}, \omega)$:
+$$F(\mathbf{q}, t) = \int_{-\infty}^{\infty} e^{-t \omega} S(\mathbf{q}, \omega)\, d\omega.$$
+
+### Discrete-time estimator, symmetry, and ratio normalisation
+
+Because $\hat{\rho}_{\mathbf{q}}$ is diagonal in the coordinate basis, its expectation value at discrete imaginary-time lags $t = k\tau$ ($k = 0, 1, \dots, M - 1$) is measured directly in the closed ($Z$) sector from the per-slice Fourier density modes
+$$\rho_j(\mathbf{q}) = \sum_{p=1}^{N} e^{-i \mathbf{q} \cdot \mathbf{r}_{p, j}}, \qquad j = 1, \dots, M.$$
+Under `TakahashiImada`, bead coordinates are read at the shifted positions $\tilde{\mathbf{r}}_{p, j} = \mathbf{r}_{p, j} + \frac{\tau^2 \lambda}{6}\nabla V(\mathbf{r}_{p, j})$ via `observed_slice`.
+
+Averaging over all $M$ starting slices $j$ exploits imaginary-time translation invariance:
+$$A_k(\mathbf{q}) = \sum_{j=1}^{M} \operatorname{Re}\!\left[\rho_j(\mathbf{q}) \, \rho^*_{(j + k - 1) \bmod M + 1}(\mathbf{q})\right].$$
+Since $\operatorname{Re}[\rho_j(\mathbf{q}) \rho^*_{j+k}(\mathbf{q})] = \operatorname{Re}[\rho_{j+k}(\mathbf{q}) \rho^*_j(\mathbf{q})]$, substituting $j' = (j + k - 1) \bmod M + 1$ shows that $A_{M - k}(\mathbf{q}) = A_k(\mathbf{q})$ holds identically sample by sample, reflecting $F(\mathbf{q}, \beta - t) = F(\mathbf{q}, t)$. Only the $\lfloor M/2 \rfloor + 1$ non-redundant lags $k = 0, 1, \dots, \lfloor M/2 \rfloor$ are stored.
+
+For `MomentumShells`, $A_k(\mathbf{q})$ is averaged over all equivalent wavevectors in each shell of equal $|\mathbf{n}|$ (dividing by the shell multiplicity); for `MomentumGrid`, each wavevector in the cube $|n_a| \le n_{\max}$ is kept separately. Every point $(i, k)$ shares the single denominator $M N$ in `HistogramAccumulator`:
+$$F(\mathbf{q}_i, k\tau) = \frac{\left\langle \frac{1}{\mathrm{mult}_i} \sum_{\mathbf{q} \in i} A_k(\mathbf{q}) \right\rangle}{\langle M N \rangle}.$$
+In `Canonical` ($N$ fixed) this equals $\frac{1}{N M \cdot \mathrm{mult}_i} \sum_{\mathbf{q} \in i} \langle A_k(\mathbf{q}) \rangle$; in `GrandCanonical` ($N$ fluctuating, including $N = 0$ samples which add zero to both numerator and denominator) it gives the exact grand-canonical ratio $\frac{1}{\langle N \rangle} \langle \hat{\rho}_{\mathbf{q}}(k\tau) \hat{\rho}_{-\mathbf{q}}(0) \rangle$ with batch-means delta-method errors.
+
+### Exact properties
+
+1. **Static structure factor:** At $k = 0$ ($t = 0$), $F(\mathbf{q}, 0) = S(\mathbf{q}) = \frac{1}{\langle N \rangle} \langle |\hat{\rho}_{\mathbf{q}}|^2 \rangle$.
+2. **Zero-momentum mode:** Since $\rho_j(\mathbf{0}) = N$, $F(\mathbf{0}, k\tau) = \langle N^2 \rangle / \langle N \rangle$ independently of $k$ (equal to $N$ in `Canonical`).
+3. **$f$-sum rule:** Differentiating $F(\mathbf{q}, t)$ at $t = 0^+$ yields $-\partial_t F(\mathbf{q}, t)\big|_{t=0^+} = \frac{1}{2\langle N \rangle} \langle [\hat{\rho}_{\mathbf{q}}, [\hat{H}, \hat{\rho}_{-\mathbf{q}}]] \rangle = \lambda q^2$ for any velocity-independent potential. By convexity of $F(\mathbf{q}, t)$, the discrete-time finite-difference slope satisfies $-\frac{F(\mathbf{q}, \tau) - F(\mathbf{q}, 0)}{\tau} \le \lambda q^2$, approaching $\lambda q^2$ as $\tau \to 0$.
+
+### Exact finite-$M$ analytical references on a $d$-torus
+
+Because the free-particle torus propagator $\rho_0(\mathbf{r}, \mathbf{r}'; \tau)$ is exact for any finite Trotter step $\tau = \beta/M$, the discrete-time path integral reproduces the exact continuum ITCF for non-interacting particles at every $M$.
+
+1. **Single free particle / $N$ distinguishable Boltzmannons:** In the plane-wave basis $|\mathbf{k}\rangle$ with $\mathbf{k} = \frac{2\pi}{L}\mathbf{n}$ and $E_{\mathbf{k}} = \lambda |\mathbf{k}|^2$, $\hat{\rho}_{-\mathbf{q}}|\mathbf{k}\rangle = |\mathbf{k} + \mathbf{q}\rangle$. For $s \in [0, \beta_{\mathrm{eff}}]$:
+   $$F_1(\mathbf{q}, s; \beta_{\mathrm{eff}}) = \frac{\sum_{\mathbf{k}} e^{-(\beta_{\mathrm{eff}} - s) E_{\mathbf{k}} - s E_{\mathbf{k} + \mathbf{q}}}}{\sum_{\mathbf{k}} e^{-\beta_{\mathrm{eff}} E_{\mathbf{k}}}} = \prod_{a=1}^{d} \frac{\sum_{n \in \mathbb{Z}} e^{-(\beta_{\mathrm{eff}} - s) \lambda k_n^2 - s \lambda (k_n + q_a)^2}}{\sum_{n \in \mathbb{Z}} e^{-\beta_{\mathrm{eff}} \lambda k_n^2}}, \qquad k_n = \frac{2\pi n}{L}.$$
+   For $N$ distinguishable non-interacting particles, cross terms $p \ne p'$ vanish for $\mathbf{q} \ne \mathbf{0}$ by translation invariance, so $F_{\mathrm{Boltz}}(\mathbf{q} \ne \mathbf{0}, t) = F_1(\mathbf{q}, t; \beta)$ and $F_{\mathrm{Boltz}}(\mathbf{q} \ne \mathbf{0}, 0) = 1$.
+
+2. **Canonical $N$ ideal bosons:** In the permutation-cycle representation, beads on different cycles are independent and contribute zero for $\mathbf{q} \ne \mathbf{0}$. A cycle of length $\ell$ forms a single closed loop of inverse temperature $\ell\beta$ containing $\ell$ particles at imaginary times $r\beta$ ($r = 0, \dots, \ell - 1$). Summing over all $\ell^2$ particle pairs within a cycle of length $\ell$ and weighting by the canonical cycle-length distribution $\langle c_\ell \rangle = \frac{Z_1(\ell\beta) Z_{N-\ell}(\beta)}{\ell Z_N(\beta)}$ (with $Z_N(\beta)$ from Landsberg recursion) gives, for $\mathbf{q} \ne \mathbf{0}$:
+   $$F_N(\mathbf{q}, t) = \frac{1}{N Z_N(\beta)} \sum_{\ell=1}^{N} Z_{N-\ell}(\beta) Z_1(\ell\beta) \sum_{r=0}^{\ell - 1} F_1(\mathbf{q}, r\beta + t; \ell\beta),$$
+   with $F_N(\mathbf{q} \ne \mathbf{0}, 0) = S(\mathbf{q}) > 1$ (bosonic bunching).
+
+3. **Grand-canonical ideal bosons (with capacity $C$):** Weighting canonical sectors by $W_N = e^{\beta \mu N} Z_N(\beta)$ gives
+   $$F_{\mathrm{GC}, C}(\mathbf{q}, t) = \frac{\sum_{N=1}^{C} W_N \, N \, F_N(\mathbf{q}, t)}{\sum_{N=1}^{C} W_N \, N},$$
+   which as $C \to \infty$ (for $\mu < 0$) sums identically to the Fock-space contraction formula $F_{\mathrm{GC}}(\mathbf{q} \ne \mathbf{0}, t) = \frac{1}{\langle N \rangle} \sum_{\mathbf{k}} e^{-t(E_{\mathbf{k} + \mathbf{q}} - E_{\mathbf{k}})} \bar{n}_{\mathbf{k}}(1 + \bar{n}_{\mathbf{k} + \mathbf{q}})$ with $\bar{n}_{\mathbf{k}} = (e^{\beta(E_{\mathbf{k}} - \mu)} - 1)^{-1}$.
+
+**Validated by** `test/observables/density_itcf.jl`: exact finite-$M$ statistical agreement for 1D/2D/3D free Boltzmannons, 1D/2D/3D canonical ideal bosons (`MomentumShells` and `MomentumGrid`), grand-canonical worm ideal bosons, zero-allocation `observe!`, state I/O round-trip, and bit-level (`rtol = 1e-12`) agreement between `HostLoop()` and `KernelEx(CPU())` on interacting 2D `ContactInteraction` bosons.
