@@ -237,7 +237,7 @@ function refresh_swapped_caches!(s::System)
     M = s.M
     for p in 1:n
         for j in 1:M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p))
+            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
         end
         refresh_bounds!(s, p)
     end

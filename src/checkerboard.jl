@@ -615,7 +615,7 @@ end
         end
         if in_cell
             x_new = RegVec3(nx1, nx2, nx3, D)
-            v_new = bead_potential(s, x_new)
+            v_new = bead_potential(s, x_new, j)
             logratio = -τ * (v_new - s.pot[j, p])
             logratio += cb_bead_pair_delta(s, head, next, j, c, p, x_old, x_new, a, b, cx, cy, cz, nc, r_cut2, Val(D))
             acc = logratio >= 0.0
@@ -786,7 +786,7 @@ end
                         D == 3 ? wrap(pj.x3 + δ3, L) : 0.0,
                         D,
                     )
-                    logratio -= τ * (bead_potential(s, pj_new) - s.pot[j, p])
+                    logratio -= τ * (bead_potential(s, pj_new, j) - s.pot[j, p])
                 end
                 logratio += cb_wl_pair_delta(s, wl_head, wl_next, c, p, δ, xc_old, xc_new, cx, cy, cz, nc_wl, r_cut, r_cut2, Val(D))
                 acc = logratio >= 0.0
@@ -805,7 +805,7 @@ end
                             D,
                         )
                         cb_store_vec!(r, j, p, pj_new, Val(D))
-                        s.pot[j, p] = bead_potential(s, pj_new)
+                        s.pot[j, p] = bead_potential(s, pj_new, j)
                     end
                 end
             end
@@ -1149,8 +1149,8 @@ end
                     j = j0 + i
                     xp_new = cb_load_perm_vec(perm_buf, i, cell_in_col, c, Val(D))
                     xq_new = cb_load_perm_vec(perm_buf, m1 + i, cell_in_col, c, Val(D))
-                    vp = bead_potential(s, xp_new)
-                    vq = bead_potential(s, xq_new)
+                    vp = bead_potential(s, xp_new, j)
+                    vq = bead_potential(s, xq_new, j)
                     perm_pot[i, cell_in_col, c] = vp
                     perm_pot[m1 + i, cell_in_col, c] = vq
                     logratio -= τ * ((vp - s.pot[j, p]) + (vq - s.pot[j, q]))
