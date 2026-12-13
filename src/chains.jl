@@ -95,9 +95,10 @@ those given, in the order of the replicas, as for the other executors.
 replicas evenly across those devices on separate tasks, calling `activate(d)` on each task
 before launching its batch, and pools the observables in shard order.
 
-The replicas must hold a canonical system, the canonical moves ([`Displace`](@ref),
-[`Reshape`](@ref) and [`Permute`](@ref)), and Z-sector observables; anything else throws an
-`ArgumentError`. The streams are [`PhiloxStream`](@ref)s, so the results agree with those of
+The replicas may hold a [`Canonical`](@ref) or [`GrandCanonical`](@ref) system, the canonical
+and worm moves ([`Displace`](@ref), [`Reshape`](@ref), [`Permute`](@ref), [`OpenClose`](@ref),
+[`AdvanceRecede`](@ref) and [`Swap`](@ref)), and any built-in observable;
+anything else throws an `ArgumentError`. The streams are [`PhiloxStream`](@ref)s, so the results agree with those of
 the other executors within statistics, not to the bit, and are the same on every backend.
 `layout` and `shared_choices` are as for [`Chains`](@ref).
 """
@@ -152,9 +153,10 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
     work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, pair_cached(s), has_bead_terms(s.interaction), coupled)))
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
+    batched_moves = map(m -> batched(m, layout, R), first(r.moves))
     b = Chains(
         layout, setup, arrays, work, forces, counters, rand(s.rng, UInt64), executor.shared_choices,
-        map(m -> batched(m, layout, R), first(r.moves)), map(o -> batched(o, layout, R), observables),
+        batched_moves, map(o -> batched(o, layout, R, batched_moves), observables),
     )
     for c in 1:R
         copy_configuration!(chain(b, c), r.systems[c])
@@ -195,19 +197,35 @@ function copy_move!(dst::Reshape, src::Reshape)
     return dst
 end
 copy_move!(dst::Permute, src::Permute) = (copyto!(dst.stats.counts, src.stats.counts); dst)
+function copy_move!(dst::OpenClose, src::OpenClose)
+    copyto!(dst.weights, src.weights)
+    copyto!(dst.ledger.tallies, src.ledger.tallies)
+    copyto!(dst.ledger.cycle, src.ledger.cycle)
+    copyto!(dst.ledger.state, src.ledger.state)
+    dst.tuned[] = src.tuned[]
+    copyto!(dst.stats.counts, src.stats.counts)
+    return dst
+end
+copy_move!(dst::AdvanceRecede, src::AdvanceRecede) = (copyto!(dst.stats.counts, src.stats.counts); dst)
+copy_move!(dst::Swap, src::Swap) = (copyto!(dst.stats.counts, src.stats.counts); dst)
+
+is_batchable_move(m) =
+    m isa Displace || m isa Reshape || m isa Permute ||
+    m isa OpenClose || m isa AdvanceRecede || m isa Swap
 
 is_batchable_observable(o) =
     o isa ThermodynamicEnergy || o isa VirialEnergy || o isa CentroidVirialEnergy || o isa Density || o isa PairDistance ||
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
-    o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility
+    o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
+    o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
+    o isa RegionDensityMatrix
 
-# What a batch holds: a canonical system in the Z sector, canonical moves, and Z-sector observables.
+# What a batch holds: canonical or grand-canonical systems, the built-in moves, and batchable observables.
 function check_batchable(r::Replicas, observables::Tuple)
-    first(r.systems).ensemble isa Canonical || throw(ArgumentError("a batch holds canonical systems only"))
-    all(m -> m isa Displace || m isa Reshape || m isa Permute, first(r.moves)) ||
-        throw(ArgumentError("a batch applies Displace, Reshape and Permute only"))
+    all(is_batchable_move, first(r.moves)) ||
+        throw(ArgumentError("a batch applies Displace, Reshape, Permute, OpenClose, AdvanceRecede and Swap only"))
     all(is_batchable_observable, observables) ||
-        throw(ArgumentError("a batch measures Z-sector observables only"))
+        throw(ArgumentError("a batch does not support this observable"))
     return nothing
 end
 
@@ -266,6 +284,35 @@ batched(m::Reshape, layout::ChainLayout, R::Int) = Reshape(fill(m.slices[], R), 
 
 batched(m::Permute, layout::ChainLayout, R::Int) = Permute(m.slices, m.weight, batched(m.stats, layout, R))
 @inline chain_move(m::Permute, layout::ChainLayout, c::Int) = Permute(m.slices, m.weight, chain_view(m.stats, layout, c))
+
+function batched(l::SectorLedger, layout::ChainLayout, R::Int)
+    return SectorLedger(
+        batched(layout, copy(l.tallies), R),
+        batched(layout, copy(l.cycle), R),
+        batched(layout, copy(l.state), R),
+    )
+end
+@inline function chain_view(l::SectorLedger, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return SectorLedger(v(l.tallies), v(l.cycle), v(l.state))
+end
+
+function batched(m::OpenClose, layout::ChainLayout, R::Int)
+    return OpenClose(
+        m.slices, batched(layout, copy(m.weights), R), batched(m.ledger, layout, R),
+        fill(m.tuned[], R), m.weight, batched(m.stats, layout, R),
+    )
+end
+@inline function chain_move(m::OpenClose, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return OpenClose(m.slices, v(m.weights), chain_view(m.ledger, layout, c), v(m.tuned), m.weight, chain_view(m.stats, layout, c))
+end
+
+batched(m::AdvanceRecede, layout::ChainLayout, R::Int) = AdvanceRecede(m.slices, m.weight, batched(m.stats, layout, R))
+@inline chain_move(m::AdvanceRecede, layout::ChainLayout, c::Int) = AdvanceRecede(m.slices, m.weight, chain_view(m.stats, layout, c))
+
+batched(m::Swap, layout::ChainLayout, R::Int) = Swap(m.slices, m.weight, batched(m.stats, layout, R))
+@inline chain_move(m::Swap, layout::ChainLayout, c::Int) = Swap(m.slices, m.weight, chain_view(m.stats, layout, c))
 
 # The accumulator of a chain starts empty, with the levels of the accumulator it is made from.
 function batched(acc::BinningAccumulator, layout::ChainLayout, R::Int)
@@ -371,6 +418,84 @@ batched(o::ParticleNumber, layout::ChainLayout, R::Int) = ParticleNumber(batched
 batched(o::Compressibility, layout::ChainLayout, R::Int) = Compressibility(o.βV, batched(o.moments, layout, R))
 @inline chain_observable(o::Compressibility, layout::ChainLayout, c::Int) = Compressibility(o.βV, chain_view(o.moments, layout, c))
 
+batched(o, layout::ChainLayout, R::Int, ::Tuple) = batched(o, layout, R)
+
+function batched(c::EndCandidates, layout::ChainLayout, R::Int)
+    return EndCandidates(
+        batched(layout, zero(c.heads), R), batched(layout, zero(c.tails), R),
+        batched(layout, zero(c.a), R), batched(layout, zero(c.b), R),
+    )
+end
+@inline function chain_view(e::EndCandidates, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return EndCandidates(v(e.heads), v(e.tails), v(e.a), v(e.b))
+end
+
+batched(o::CondensateFraction, layout::ChainLayout, R::Int, moves::Tuple) =
+    CondensateFraction(worm_move(moves), batched(o.acc, layout, R))
+@inline chain_observable(o::CondensateFraction, layout::ChainLayout, c::Int) =
+    CondensateFraction(chain_move(o.worm, layout, c), chain_view(o.acc, layout, c))
+
+batched(o::OneBodyDensityMatrix, layout::ChainLayout, R::Int, moves::Tuple) =
+    OneBodyDensityMatrix(worm_move(moves), o.dim, o.L, o.rmax, batched(o.ends, layout, R), batched(o.profile, layout, R))
+@inline chain_observable(o::OneBodyDensityMatrix, layout::ChainLayout, c::Int) =
+    OneBodyDensityMatrix(chain_move(o.worm, layout, c), o.dim, o.L, o.rmax, chain_view(o.ends, layout, c), chain_view(o.profile, layout, c))
+
+function batched(o::GreensFunction{S}, layout::ChainLayout, R::Int, moves::Tuple) where {S}
+    return GreensFunction{S}(
+        worm_move(moves), o.τ, o.L, o.volume,
+        o.vectors, o.row, o.multiplicity, o.k,
+        batched(o.ends, layout, R),
+        batched(layout, zero(o.head_waves), R),
+        batched(layout, zero(o.tail_waves), R),
+        batched(layout, zero(o.terms), R),
+        batched(o.profile, layout, R),
+    )
+end
+@inline function chain_observable(o::GreensFunction{S}, layout::ChainLayout, c::Int) where {S}
+    v = a -> chain_view(layout, a, c)
+    return GreensFunction{S}(
+        chain_move(o.worm, layout, c), o.τ, o.L, o.volume,
+        o.vectors, o.row, o.multiplicity, o.k,
+        chain_view(o.ends, layout, c),
+        v(o.head_waves), v(o.tail_waves), v(o.terms),
+        chain_view(o.profile, layout, c),
+    )
+end
+
+batched(r::Cells, ::ChainLayout, ::Int) = r
+@inline chain_view(r::Cells, ::ChainLayout, ::Int) = r
+
+batched(r::AbstractVector{Shell}, ::ChainLayout, ::Int) = r
+@inline chain_view(r::AbstractVector{Shell}, ::ChainLayout, ::Int) = r
+
+function batched(p::PreparedOscillator, layout::ChainLayout, R::Int)
+    return PreparedOscillator(
+        p.basis, p.overlap,
+        batched(layout, zero(p.axis), R),
+        batched(layout, zero(p.values), R),
+        batched(layout, zero(p.head), R),
+        batched(layout, zero(p.tail), R),
+    )
+end
+@inline function chain_view(p::PreparedOscillator, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return PreparedOscillator(p.basis, p.overlap, v(p.axis), v(p.values), v(p.head), v(p.tail))
+end
+
+function batched(o::RegionDensityMatrix, layout::ChainLayout, R::Int, moves::Tuple)
+    return RegionDensityMatrix(
+        worm_move(moves), o.dim, o.L, batched(o.regions, layout, R), o.scale,
+        batched(o.ends, layout, R), batched(o.matrix, layout, R),
+    )
+end
+@inline function chain_observable(o::RegionDensityMatrix, layout::ChainLayout, c::Int)
+    return RegionDensityMatrix(
+        chain_move(o.worm, layout, c), o.dim, o.L, chain_view(o.regions, layout, c), o.scale,
+        chain_view(o.ends, layout, c), chain_view(o.matrix, layout, c),
+    )
+end
+
 # The loop over chains. On `HostLoop` every chain runs its sweep on a thread; a KernelAbstractions
 # backend adds a method for `KernelEx{<:Backend}` (in PIMCKernelAbstractionsExt). Either way the
 # chain is `chain(b, c)` and its sweep is `sweep!`.
@@ -386,12 +511,18 @@ end
 # written back; returns the batch on the host.
 function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::Int, every::Int, tune::Bool)
     check_batchable(r, observables)
+    if tune
+        foreach(resume_all!, r.moves)
+    else
+        foreach(check_tuned_all, r.moves)
+    end
     b = to_device(executor, Chains(r, observables, executor))
     sweep_chains!(executor, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
     h = to_host(executor, b)
     for c in 1:length(r)
         copy_configuration!(r.systems[c], chain(h, c))
         foreach(copy_move!, r.moves[c], chain_moves(h, c))
+        tune && settle_all!(r.moves[c])
     end
     return h
 end

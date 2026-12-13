@@ -1649,11 +1649,11 @@ Candidates of the two ends of an open worm, over which the G-sector estimators a
 (docs/derivations.md §12.7): column 1 of `heads` and `tails` is the stored end, the further
 columns are regrown, and `a` and `b` hold their weights normalised to sum to one.
 """
-struct EndCandidates
-    heads::Matrix{Float64} # dim × (regrowths + 1)
-    tails::Matrix{Float64} # dim × (regrowths + 1)
-    a::Vector{Float64}     # regrowths + 1: weights of the head candidates
-    b::Vector{Float64}     # regrowths + 1: weights of the tail candidates
+struct EndCandidates{F2 <: AbstractArray{Float64}, F1 <: AbstractArray{Float64}}
+    heads::F2 # dim × (regrowths + 1)
+    tails::F2 # dim × (regrowths + 1)
+    a::F1     # regrowths + 1: weights of the head candidates
+    b::F1     # regrowths + 1: weights of the tail candidates
 end
 
 EndCandidates(dim::Int, regrowths::Int) = EndCandidates(zeros(dim, regrowths + 1), zeros(dim, regrowths + 1), ones(regrowths + 1), ones(regrowths + 1))
@@ -1761,20 +1761,38 @@ tuple the estimator is measured with, and `measure!` throws an `ArgumentError` o
 `distribution(G)` returns the momentum axis and the times gτ as its axes, and G(k, gτ) with
 its errors as matrices, one row per shell or grid vector and one column per time.
 """
-struct GreensFunction{S <: AbstractMomenta} <: GSectorEstimator   # S records what the rows of `distribution` are; no field holds it
-    worm::OpenClose
+struct GreensFunction{
+        S <: AbstractMomenta, W <: OpenClose,
+        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
+        E <: EndCandidates, CW <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64}, H <: HistogramAccumulator,
+    } <: GSectorEstimator   # S records what the rows of `distribution` are; no field holds it
+    worm::W
     τ::Float64
     L::Float64
     volume::Float64                 # L^d
-    vectors::Matrix{Int}            # d × vectors: the integer vectors n sampled
-    row::Vector{Int}                # vectors: the row of each, its shell or itself
-    multiplicity::Vector{Int}       # rows: number of vectors in the row
-    k::Vector{Float64}              # the momentum axis: |k| per shell, or the k_a of one grid axis
-    ends::EndCandidates             # candidates of the head and the tail and their weights
-    head_waves::Array{ComplexF64, 3} # (2nmax + 1) × d × candidates buffer: e^{2πi m x_a/L} of the head candidates, m = -nmax..nmax
-    tail_waves::Array{ComplexF64, 3} # the same for the tail candidates
-    terms::Vector{Float64}          # rows buffer: Σ over the row of the regrown cos(k·Δ)
-    profile::OwnHistogramAccumulator   # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
+    vectors::ZM                     # d × vectors: the integer vectors n sampled
+    row::ZV                         # vectors: the row of each, its shell or itself
+    multiplicity::ZV                # rows: number of vectors in the row
+    k::FK                           # the momentum axis: |k| per shell, or the k_a of one grid axis
+    ends::E                         # candidates of the head and the tail and their weights
+    head_waves::CW                  # (2nmax + 1) × d × candidates buffer: e^{2πi m x_a/L} of the head candidates, m = -nmax..nmax
+    tail_waves::CW                  # the same for the tail candidates
+    terms::FT                       # rows buffer: Σ over the row of the regrown cos(k·Δ)
+    profile::H                      # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
+end
+
+function GreensFunction{S}(
+        worm::W, τ::Float64, L::Float64, volume::Float64,
+        vectors::ZM, row::ZV, multiplicity::ZV, k::FK,
+        ends::E, head_waves::CW, tail_waves::CW, terms::FT, profile::H,
+    ) where {
+        S <: AbstractMomenta, W <: OpenClose,
+        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
+        E <: EndCandidates, CW <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64}, H <: HistogramAccumulator,
+    }
+    return GreensFunction{S, W, ZM, ZV, FK, E, CW, FT, H}(
+        worm, τ, L, volume, vectors, row, multiplicity, k, ends, head_waves, tail_waves, terms, profile,
+    )
 end
 
 """
@@ -1896,7 +1914,7 @@ end
 Fill `waves[m + nmax + 1, a, i]` with e^{2πi m x_a/L} for m = -nmax..nmax, the components a of
 the first `n` columns x of `x`, by powers of one complex exponential per component.
 """
-function plane_waves!(waves::Array{ComplexF64, 3}, x::Matrix{Float64}, n::Int, L::Float64)
+function plane_waves!(waves::AbstractArray{ComplexF64, 3}, x::AbstractMatrix{Float64}, n::Int, L::Float64)
     nmax = (size(waves, 1) - 1) ÷ 2
     for i in 1:n, a in axes(x, 1)
         z = cispi(2 * x[a, i] / L)
@@ -1934,7 +1952,15 @@ function distribution(o::GreensFunction)
 end
 
 """Volume of the unit ball in `d` dimensions."""
-unit_ball_volume(d::Int) = d == 0 ? 1.0 : d == 1 ? 2.0 : 2π / d * unit_ball_volume(d - 2)
+function unit_ball_volume(d::Int)
+    v = isodd(d) ? 2.0 : 1.0
+    k = isodd(d) ? 3 : 2
+    while k <= d
+        v *= 2π / k
+        k += 2
+    end
+    return v
+end
 
 """
     OneBodyDensityMatrix(s, moves; nbins = 50, rmax = L / 2, regrowths = 4)
@@ -1980,13 +2006,13 @@ largest ball that the minimum-image cell holds, `nbins` ≥ 1, and `regrowths` �
 must be the tuple the estimator is measured with. `distribution(n)` returns the bin centres
 and n(r) with its error.
 """
-struct OneBodyDensityMatrix <: GSectorEstimator
-    worm::OpenClose
+struct OneBodyDensityMatrix{W <: OpenClose, E <: EndCandidates, H <: HistogramAccumulator} <: GSectorEstimator
+    worm::W
     dim::Int
     L::Float64
     rmax::Float64
-    ends::EndCandidates             # candidates of the head and the tail and their weights
-    profile::OwnHistogramAccumulator   # nbins points: Σ over the candidate pairs (i, j) in the bin of aᵢbⱼ/(C M shell) of the G samples with gap 1, over N of the Z samples
+    ends::E             # candidates of the head and the tail and their weights
+    profile::H          # nbins points: Σ over the candidate pairs (i, j) in the bin of aᵢbⱼ/(C M shell) of the G samples with gap 1, over N of the Z samples
 end
 
 function OneBodyDensityMatrix(s::System, moves::Tuple; nbins::Integer = 50, rmax::Real = s.L / 2, regrowths::Integer = 4)
@@ -2093,10 +2119,20 @@ function end_force_weight(s::System, x::AbstractVector{Float64}, p::Int, j::Int)
 end
 
 """Replace the log weights `w` by the weights normalised to sum to one; the largest is finite."""
-function normalise_log_weights!(w::Vector{Float64})
-    top = maximum(w)
-    w .= exp.(w .- top)
-    w ./= sum(w)
+function normalise_log_weights!(w::AbstractVector{Float64})
+    top = -Inf
+    for i in eachindex(w)
+        w[i] > top && (top = w[i])
+    end
+    total = 0.0
+    for i in eachindex(w)
+        x = exp(w[i] - top)
+        w[i] = x
+        total += x
+    end
+    for i in eachindex(w)
+        w[i] /= total
+    end
     return w
 end
 
@@ -2188,14 +2224,14 @@ dimension of `s`, has rmax ≤ L/2, so that it does not overlap its own image, a
 from the others. `regrowths` must be non-negative. `moves` must be the tuple the estimator is
 measured with. `distribution(ρ)` returns the matrix with its errors.
 """
-struct RegionDensityMatrix{R} <: GSectorEstimator
-    worm::OpenClose
+struct RegionDensityMatrix{R, W <: OpenClose, FS <: AbstractArray{Float64}, E <: EndCandidates, H <: HistogramAccumulator} <: GSectorEstimator
+    worm::W
     dim::Int
     L::Float64
     regions::R                     # Cells, Vector{Shell}, or PreparedOscillator
-    scale::Vector{Float64}         # K: 1/√|A_k|, the normalisation of the indicator functions
-    ends::EndCandidates            # candidates of the head and tail for end regrowth
-    matrix::OwnHistogramAccumulator   # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
+    scale::FS                      # K: 1/√|A_k|, the normalisation of the indicator functions
+    ends::E                        # candidates of the head and tail for end regrowth
+    matrix::H                      # K(K + 1)/2 points, the packed upper triangle, over N of the Z samples
 end
 
 """Default cells per axis of `RegionDensityMatrix`: the most for which K(K + 1)/2 ≤ 10⁴, K = nbins^dim."""
@@ -2225,13 +2261,13 @@ end
 
 # The oscillator basis prepared for one RegionDensityMatrix: the Gram matrix of its functions
 # restricted to the box, and the buffers of their values at the ends.
-struct PreparedOscillator
+struct PreparedOscillator{O <: AbstractArray{Float64}, A <: AbstractArray{Float64}, V <: AbstractArray{Float64}}
     basis::OscillatorBasis
-    overlap::Matrix{Float64}      # K × K: ∫ φ_k φ_l over the box
-    axis::Matrix{Float64}         # (nmax + 1) × 3: the one-dimensional functions at one end
-    values::Vector{Float64}       # K: the basis functions at one end
-    head::Vector{Float64}         # K: Σᵢ aᵢ φ(headᵢ) over the head candidates
-    tail::Vector{Float64}         # K: Σⱼ bⱼ φ(tailⱼ) over the tail candidates
+    overlap::O                    # K × K: ∫ φ_k φ_l over the box
+    axis::A                       # (nmax + 1) × 3: the one-dimensional functions at one end
+    values::V                     # K: the basis functions at one end
+    head::V                       # K: Σᵢ aᵢ φ(headᵢ) over the head candidates
+    tail::V                       # K: Σⱼ bⱼ φ(tailⱼ) over the tail candidates
 end
 
 function PreparedOscillator(basis::OscillatorBasis, s::System)
@@ -2516,9 +2552,9 @@ is the Penrose-Onsager fraction of [`natural_orbital`](@ref) of a
 tuple the estimator is measured with. `estimate(f)` returns the fraction, a ratio of two
 averages over the samples of both sectors, with its autocorrelation-corrected error.
 """
-struct CondensateFraction <: GSectorEstimator
-    worm::OpenClose
-    acc::OwnRatioAccumulator
+struct CondensateFraction{W <: OpenClose, A <: RatioAccumulator} <: GSectorEstimator
+    worm::W
+    acc::A
 end
 
 function CondensateFraction(s::System, moves::Tuple)

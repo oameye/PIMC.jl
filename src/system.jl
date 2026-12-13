@@ -905,7 +905,7 @@ Base.@propagate_inbounds successor(s::System, p::Int, j::Int) = j < s.M ? (p, j 
 
 """The particle whose bead M links to bead 1 of particle `p`."""
 function predecessor(s::System, p::Int)
-    1 <= p <= nparticles(s) || throw(ArgumentError("particle $p has no predecessor"))
+    1 <= p <= nparticles(s) || throw(ArgumentError("particle has no predecessor"))
     return @inbounds s.prev[p] # bounds: checked above, 1:N ⊆ 1:capacity
 end
 
@@ -1309,7 +1309,7 @@ worm and commits the pair action of the new links against the particles it liste
 """
 function insert_worldline!(s::System, walk::AbstractMatrix{Float64}, pot::AbstractVector{Float64}, jt::Int, links::Int)
     p = nparticles(s) + 1
-    p <= capacity(s) || throw(ArgumentError("the system is full: N = $(nparticles(s)) is its capacity"))
+    p <= capacity(s) || throw(ArgumentError("the system is full: N is at its capacity"))
     1 <= links < s.M || throw(ArgumentError("an inserted worldline needs 1 ≤ links < M"))
     checkbounds(walk, 1:s.dim, links + 1)
     checkbounds(pot, links + 1)
@@ -1342,8 +1342,8 @@ been closed with `set_worm!`. The last particle N takes its label (`relabel_last
 present particles stay 1..N - 1. Particle labels carry no weight (docs/derivations.md §12.8).
 """
 function remove_worldline!(s::System, p::Int)
-    1 <= p <= nparticles(s) || throw(ArgumentError("particle $p is not present"))
-    s.next[p] == p || throw(ArgumentError("particle $p is not a worldline of its own"))
+    1 <= p <= nparticles(s) || throw(ArgumentError("particle is not present"))
+    s.next[p] == p || throw(ArgumentError("particle is not a worldline of its own"))
     worm_open(s) && throw(ArgumentError("the worm must be closed before its worldline is removed"))
     relabel_last!(s, p)
     return nothing
@@ -1358,7 +1358,7 @@ follow the beads and the freed column is zeroed. Labels carry no weight (docs/de
 """
 function relabel_last!(s::System, p::Int)
     last = nparticles(s)
-    1 <= p <= last || throw(ArgumentError("particle $p is not present"))
+    1 <= p <= last || throw(ArgumentError("particle is not present"))
     s.next[p] = p   # unlinked: no particle points to p, and p must not be found as a predecessor
     s.prev[p] = p
     if p != last
@@ -1426,8 +1426,8 @@ the new links of `a`: the caller commits the pairs it evaluated for the M new li
 """
 function splice_worldline!(s::System, a::Int, σ::Int, beads::AbstractMatrix{Float64}, pot::AbstractVector{Float64})
     q = nparticles(s) + 1
-    q <= capacity(s) || throw(ArgumentError("the system is full: N = $(nparticles(s)) is its capacity"))
-    1 <= a < q || throw(ArgumentError("particle $a is not present"))
+    q <= capacity(s) || throw(ArgumentError("the system is full: N is at its capacity"))
+    1 <= a < q || throw(ArgumentError("particle is not present"))
     2 <= σ <= s.M + 1 || throw(ArgumentError("a splice starts at a chain position in 2..M + 1"))
     axes(beads) == (1:s.dim, 1:s.M) && axes(pot) == (1:s.M,) || throw(DimensionMismatch("beads must be dim × M and pot of length M"))
     # bounds: a, q ∈ 1:capacity, j ∈ 1:M, columns i ∈ 1:M by the checks above and the System
@@ -1487,10 +1487,10 @@ the beads from slice σ on. Every deleted link must be present; the worm keeps i
 gap.
 """
 function excise_worldline!(s::System, a::Int, σ::Int)
-    1 <= a <= nparticles(s) || throw(ArgumentError("particle $a is not present"))
+    1 <= a <= nparticles(s) || throw(ArgumentError("particle is not present"))
     2 <= σ <= s.M + 1 || throw(ArgumentError("an excision starts at a chain position in 2..M + 1"))
     b = s.next[a]
-    b == a && throw(ArgumentError("particle $a is a worldline of its own, which leaves through remove_worldline!"))
+    b == a && throw(ArgumentError("particle is a worldline of its own, which leaves through remove_worldline!"))
     # bounds: a, b ∈ 1:N, j ∈ σ:M ⊆ 1:M and x ∈ 1:N under the System shape invariant
     @inbounds for j in σ:s.M
         for d in 1:s.dim

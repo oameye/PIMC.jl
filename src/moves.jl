@@ -559,7 +559,7 @@ function attempt!(move::Displace, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
     ncycle = 0
-    p = rand(s.choices, 1:nparticles(s))
+    p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
     while true
         ncycle += 1
         w.cycle[ncycle] = p
@@ -859,9 +859,10 @@ end
 function attempt!(move::Reshape, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to reshape
     rng, w = s.rng, s.work
-    m = rand(s.choices, 2:clamp(move.slices[], 2, s.M - 1))
-    p0 = rand(s.choices, 1:nparticles(s))
-    j0 = rand(s.choices, 1:s.M)
+    choice_rng = fixed_particle_number(s) ? s.choices : s.rng
+    m = rand(choice_rng, 2:clamp(move.slices[], 2, s.M - 1))
+    p0 = rand(choice_rng, 1:nparticles(s))
+    j0 = rand(choice_rng, 1:s.M)
     window_present(s, p0, j0, m) || return false
     old, new = w.old_a, w.bridge_a
     gather_chain!(old, s, p0, j0, m)
@@ -935,8 +936,9 @@ function attempt!(move::Permute, s::System)
     nparticles(s) >= 2 || return false
     rng, w = s.rng, s.work
     m = clamp(move.slices, 2, s.M - 1)
-    n1 = rand(s.choices, 1:nparticles(s))
-    j0 = rand(s.choices, 1:s.M)
+    choice_rng = fixed_particle_number(s) ? s.choices : s.rng
+    n1 = rand(choice_rng, 1:nparticles(s))
+    j0 = rand(choice_rng, 1:s.M)
     jm = j0 + m
     t = m * s.τ
     x1, E1 = view(s.r, :, j0, n1), chain_end(s, n1, jm)
@@ -1044,57 +1046,58 @@ Base.:+(a::SectorTally, b::SectorTally) = SectorTally(
     a.gg + b.gg, a.gz + b.gz, a.zz + b.zz
 )
 
+const TALLY_CURRENT, TALLY_PREVIOUS = 1, 2
+const CYCLE_G, CYCLE_Z = 1, 2
+const LEDGER_WINDOWS, LEDGER_EPOCH_END, LEDGER_WAS_OPEN, LEDGER_BEGUN = 1, 2, 3, 4
+
 # The tuning keeps the tally of the last two epochs, the windows from 2^(j-1) to 2^j and the
 # running one: the transient of the first windows, which a stay in a sector that outlasts the
 # weight carries into the sums, is forgotten once the tuning has run twice as long.
-mutable struct SectorLedger
-    current::SectorTally
-    previous::SectorTally
-    g_now::Float64     # the cycle in progress
-    z_now::Float64
-    windows::Int
-    epoch_end::Int     # window at which `current` becomes `previous`
-    was_open::Bool
-    begun::Bool        # whether the first cycle has started; what precedes it is not a cycle
+struct SectorLedger{T <: AbstractArray{SectorTally}, F <: AbstractArray{Float64}, Z <: AbstractArray{Int}}
+    tallies::T   # 2 entries: TALLY_CURRENT, TALLY_PREVIOUS
+    cycle::F     # 2 entries: CYCLE_G (g_now), CYCLE_Z (z_now)
+    state::Z     # 4 entries: LEDGER_WINDOWS, LEDGER_EPOCH_END, LEDGER_WAS_OPEN, LEDGER_BEGUN
 end
 
 # Windows of the first epoch.
 const SECTOR_EPOCH = 16
 
-SectorLedger() = SectorLedger(SectorTally(), SectorTally(), 0.0, 0.0, 0, SECTOR_EPOCH, false, false)
+SectorLedger() = SectorLedger([SectorTally(), SectorTally()], [0.0, 0.0], [0, SECTOR_EPOCH, 0, 0])
 
-sector_tally(l::SectorLedger) = l.previous + l.current
+sector_tally(l::SectorLedger) = l.tallies[TALLY_PREVIOUS] + l.tallies[TALLY_CURRENT]
 
 function tally!(l::SectorLedger, open::Bool, w::Float64)
-    t = l.current
-    if open && !l.was_open
-        if l.begun
+    t = l.tallies[TALLY_CURRENT]
+    if open && l.state[LEDGER_WAS_OPEN] == 0
+        if l.state[LEDGER_BEGUN] != 0
+            g_now, z_now = l.cycle[CYCLE_G], l.cycle[CYCLE_Z]
             t = SectorTally(
-                t.g, t.z, t.attempts, t.cycles + 1, t.g_cycles + l.g_now, t.z_cycles + l.z_now,
-                t.gg + l.g_now^2, t.gz + l.g_now * l.z_now, t.zz + l.z_now^2
+                t.g, t.z, t.attempts, t.cycles + 1, t.g_cycles + g_now, t.z_cycles + z_now,
+                t.gg + g_now^2, t.gz + g_now * z_now, t.zz + z_now^2
             )
         end
-        l.begun = true
-        l.g_now = 0.0
-        l.z_now = 0.0
+        l.state[LEDGER_BEGUN] = 1
+        l.cycle[CYCLE_G] = 0.0
+        l.cycle[CYCLE_Z] = 0.0
     end
-    l.was_open = open
+    l.state[LEDGER_WAS_OPEN] = open ? 1 : 0
     if open
-        l.g_now += 1 / w
-        l.current = SectorTally(t.g + 1 / w, t.z, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
+        inv_w = 1 / w
+        l.cycle[CYCLE_G] += inv_w
+        l.tallies[TALLY_CURRENT] = SectorTally(t.g + inv_w, t.z, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
     else
-        l.z_now += 1
-        l.current = SectorTally(t.g, t.z + 1, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
+        l.cycle[CYCLE_Z] += 1
+        l.tallies[TALLY_CURRENT] = SectorTally(t.g, t.z + 1, t.attempts + 1, t.cycles, t.g_cycles, t.z_cycles, t.gg, t.gz, t.zz)
     end
     return nothing
 end
 
 function next_window!(l::SectorLedger)
-    l.windows += 1
-    if l.windows == l.epoch_end
-        l.previous = l.current
-        l.current = SectorTally()
-        l.epoch_end *= 2
+    l.state[LEDGER_WINDOWS] += 1
+    if l.state[LEDGER_WINDOWS] == l.state[LEDGER_EPOCH_END]
+        l.tallies[TALLY_PREVIOUS] = l.tallies[TALLY_CURRENT]
+        l.tallies[TALLY_CURRENT] = SectorTally()
+        l.state[LEDGER_EPOCH_END] *= 2
     end
     return nothing
 end
@@ -1152,20 +1155,22 @@ In a confining potential keep m̄ at or below about three quarters of M. A worm 
 of nearly a whole worldline is held by the potential of its few remaining beads only, so it
 spreads far beyond the thermal cloud, where it cannot close.
 """
-mutable struct OpenClose <: AbstractMove
-    const slices::Int
-    sector_weight::Float64
-    estimate::Float64             # the weight of the last tuning window, which `resume!` restores
-    const ledger::SectorLedger
-    tuned::Bool                   # whether the weight had settled when thermalisation last ended
-    const weight::Float64
-    const stats::MoveStats{Vector{Int}}
+struct OpenClose{F <: AbstractArray{Float64}, L <: SectorLedger, B, S <: MoveStats} <: AbstractMove
+    slices::Int
+    weights::F       # 2 entries: OC_WEIGHT (sector_weight), OC_ESTIMATE (weight of last tuning window)
+    ledger::L
+    tuned::B         # a cell holding whether the weight had settled when thermalisation last ended
+    weight::Float64
+    stats::S
 end
+
+const OC_WEIGHT, OC_ESTIMATE = 1, 2
 
 function OpenClose(slices::Integer; sector_weight::Real = 1.0, weight::Real = 1.0)
     slices >= 1 || throw(ArgumentError("a worm gap needs at least one link, got $slices"))
     0 < sector_weight < Inf || throw(ArgumentError("sector_weight must be positive and finite, got $sector_weight"))
-    return OpenClose(Int(slices), Float64(sector_weight), Float64(sector_weight), SectorLedger(), true, selection_weight(weight), MoveStats())
+    w = Float64(sector_weight)
+    return OpenClose(Int(slices), [w, w], SectorLedger(), Ref(true), selection_weight(weight), MoveStats())
 end
 
 move_size(m::OpenClose) = m.slices
@@ -1176,7 +1181,7 @@ is_applicable(::OpenClose, ::Sector.T) = true
 
 Current weight w of the G sector relative to the Z sector (see [`OpenClose`](@ref)).
 """
-sector_weight(m::OpenClose) = m.sector_weight
+sector_weight(m::OpenClose) = m.weights[OC_WEIGHT]
 
 # Tuning pulls the weight into this range, a factor 10^±100.
 const SECTOR_RANGE = 1.0e100
@@ -1215,12 +1220,13 @@ end
 # After every window, the weight of the estimate from the last two epochs.
 function tune!(move::OpenClose, s::System)
     l = move.ledger
-    tally!(l, worm_open(s), move.sector_weight)
+    tally!(l, worm_open(s), move.weights[OC_WEIGHT])
     window_full(move.stats) || return nothing
     window_rate!(move.stats)
     next_window!(l)
-    move.estimate = target_weight(sector_tally(l), move.sector_weight)
-    move.sector_weight = move.estimate
+    est = target_weight(sector_tally(l), move.weights[OC_WEIGHT])
+    move.weights[OC_ESTIMATE] = est
+    move.weights[OC_WEIGHT] = est
     return nothing
 end
 
@@ -1232,7 +1238,7 @@ that was never tuned keeps the weight it was built with and counts as settled.
 """
 function settled(move::OpenClose)
     t = sector_tally(move.ledger)
-    return move.ledger.windows == 0 || (t.cycles >= SECTOR_CYCLES && log_ratio_error(t) <= SECTOR_ERROR)
+    return move.ledger.state[LEDGER_WINDOWS] == 0 || (t.cycles >= SECTOR_CYCLES && log_ratio_error(t) <= SECTOR_ERROR)
 end
 
 """
@@ -1242,25 +1248,25 @@ that has not `settled` stays the current one for `measure!` to refuse.
 """
 function settle!(move::OpenClose)
     # recorded here, where the cycles last changed: `measure!` reads it on every call
-    move.tuned = settled(move)
-    if move.tuned && move.ledger.windows > 0
+    move.tuned[] = settled(move)
+    if move.tuned[] && move.ledger.state[LEDGER_WINDOWS] > 0
         t = sector_tally(move.ledger)
-        move.sector_weight = clamp(G_TARGET / (1 - G_TARGET) * t.z_cycles / t.g_cycles, 1 / SECTOR_RANGE, SECTOR_RANGE)
+        move.weights[OC_WEIGHT] = clamp(G_TARGET / (1 - G_TARGET) * t.z_cycles / t.g_cycles, 1 / SECTOR_RANGE, SECTOR_RANGE)
     end
     return nothing
 end
 
 """Resume tuning: the sector weight is again that of the last tuning window."""
 function resume!(move::OpenClose)
-    move.sector_weight = move.estimate
+    move.weights[OC_WEIGHT] = move.weights[OC_ESTIMATE]
     return nothing
 end
 
 function check_tuned(move::OpenClose)
-    move.tuned && return nothing
+    move.tuned[] && return nothing
     t = sector_tally(move.ledger)
     factor = round(exp(log_ratio_error(t)); sigdigits = 2)
-    estimate = round(move.estimate; sigdigits = 2)
+    estimate = round(move.weights[OC_ESTIMATE]; sigdigits = 2)
     throw(
         ArgumentError(
             "the sector weight of OpenClose has not settled: its tuning completed $(t.cycles) of the $SECTOR_CYCLES cycles between the sectors that it needs, with the weight uncertain by a factor of $factor. Continue with thermalise!, which resumes the tuning, or build OpenClose with a first sector_weight near $estimate, the estimate so far."
@@ -1280,7 +1286,7 @@ not depend on n, and the normalisations of the propagator and of C cancel to (m�
 This is the one expression of C: `log_sector_constant` reads it at g = m̄ and ρ = 1.
 """
 log_close_weight(s::System, move::OpenClose, mbar::Int, g::Int, logρ::Float64) =
-    0.5 * s.dim * log(mbar / g) + logρ - log(move.sector_weight)
+    0.5 * s.dim * log(mbar / g) + logρ - log(move.weights[OC_WEIGHT])
 
 """
 ln C(n) for n stored worldlines, the open one included, from `log_close_weight` at the
@@ -1530,10 +1536,10 @@ the recede only when the cycle spans two particles or more, and the advance not 
 capacity. Together with Insert and Remove of [`OpenClose`](@ref), which act on a worm that is
 a particle of its own, this changes N inside exchange cycles too.
 """
-struct AdvanceRecede <: AbstractMove
+struct AdvanceRecede{S <: MoveStats} <: AbstractMove
     slices::Int
     weight::Float64
-    stats::MoveStats{Vector{Int}}
+    stats::S
 end
 
 function AdvanceRecede(slices::Integer; weight::Real = 1.0)
@@ -1742,10 +1748,10 @@ removed and a free bridge from the head to α is grown in its place; δ becomes 
 acceptance is min(1, Σ/Σ′ · exp(-τ ΔΣV + ΔΣ ln ρ_pair)), with Σ′ = Σₖ ρ₀(δ, α′ₖ; mτ) over k ≠ δ
 in the new configuration. Acts in the G sector only; needs N ≥ 2. Not tuned.
 """
-struct Swap <: AbstractMove
+struct Swap{S <: MoveStats} <: AbstractMove
     slices::Int
     weight::Float64
-    stats::MoveStats{Vector{Int}}
+    stats::S
 end
 
 function Swap(slices::Integer; weight::Real = 1.0)
