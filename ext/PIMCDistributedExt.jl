@@ -1,0 +1,73 @@
+# DistributedEx: each replica of a call goes to a worker process, runs there and comes back
+# (docs/architecture/decisions/0088-distributed-executor.md). Trimming does not cover this
+# module: the calls to workers are dynamic.
+module PIMCDistributedExt
+
+using Distributed: ProcessExitedException, myid, procs, remotecall_fetch
+using PIMC: PIMC, DistributedEx
+
+# The workers of a call, checked where the call enters: at call time all of them unless the
+# executor lists some, none of them the caller itself, and every one with PIMC loaded.
+function call_workers(executor::DistributedEx)
+    available = filter(!=(myid()), procs())
+    pids = isempty(executor.workers) ? available : executor.workers
+    isempty(pids) && throw(ArgumentError("DistributedEx needs worker processes: run `addprocs` first"))
+    allunique(pids) || throw(ArgumentError("the workers of a DistributedEx must be distinct, got $pids"))
+    for pid in pids
+        pid in available || throw(ArgumentError("worker $pid does not exist or is the calling process, the workers are $available"))
+        remotecall_fetch(Base.root_module_exists, pid, Base.PkgId(PIMC)) ||
+            throw(ArgumentError("worker $pid has not loaded PIMC: run `@everywhere using PIMC` before the call"))
+    end
+    return pids
+end
+
+# True when the failure of a call on `pid` is the loss of the worker, not an error of the replica.
+lost(pid::Int, e) = e isa ProcessExitedException || !(pid in procs())
+
+# `f(payload(r)...)` on a worker for every replica `r = 1, ..., count`, the replicas taken in
+# order by whichever worker is free, and the results in the order of the replicas. A worker
+# lost during its call leaves the replica to the others, and the call throws only when no
+# worker is left, or when a replica throws: the first such error is rethrown after the
+# running calls have ended.
+function on_workers(f::F, payload::P, count::Int, pids::Vector{Int}) where {F, P}
+    results = Vector{Any}(undef, count)
+    pending = collect(1:count)
+    errors = Any[]
+    @sync for pid in pids
+        @async while !isempty(pending) && isempty(errors)
+            r = popfirst!(pending)
+            try
+                results[r] = remotecall_fetch(f, pid, payload(r)...)
+            catch e
+                if lost(pid, e)
+                    pushfirst!(pending, r)
+                    break
+                end
+                push!(errors, e)
+            end
+        end
+    end
+    isempty(errors) || throw(first(errors))
+    isempty(pending) || throw(ErrorException("every worker of the DistributedEx exited with $(length(pending)) replicas left to run"))
+    return results
+end
+
+function PIMC.run_thermalise!(r, steps::Int, executor::DistributedEx)
+    pids = call_workers(executor)
+    results = on_workers(PIMC.thermalised, i -> ((r.systems[i], r.moves[i]), steps), length(r), pids)
+    for (i, (s, moves)) in enumerate(results)
+        r.systems[i], r.moves[i] = s, moves
+    end
+    return nothing
+end
+
+function PIMC.run_measure!(r, parts, steps::Int, every::Int, executor::DistributedEx)
+    pids = call_workers(executor)
+    results = on_workers(PIMC.measured, i -> ((r.systems[i], r.moves[i], parts[i]), steps, every), length(r), pids)
+    for (i, (s, moves, part)) in enumerate(results)
+        r.systems[i], r.moves[i], parts[i] = s, moves, part
+    end
+    return nothing
+end
+
+end

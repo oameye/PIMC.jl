@@ -100,9 +100,10 @@ end
 
 """
 Where the replicas of a [`Replicas`](@ref) or [`Tempering`](@ref) run: [`SerialEx`](@ref),
-[`ThreadedEx`](@ref), or [`MPIEx`](@ref). Each replica owns its system, its moves and its
-generator, and the results of [`Replicas`](@ref) are merged in the order of the replicas, so
-every executor gives bit-identical results at any thread or rank count.
+[`ThreadedEx`](@ref), [`DistributedEx`](@ref), or [`MPIEx`](@ref). Each replica owns its
+system, its moves and its generator, and the results of [`Replicas`](@ref) are merged in the
+order of the replicas, so every executor gives bit-identical results at any thread, worker
+or rank count.
 """
 abstract type AbstractExecutor end
 
@@ -121,6 +122,51 @@ with `julia -t T` up to `T` replicas run at once. It gives the same results as
 [`SerialEx`](@ref), to the bit, whatever `T`.
 """
 struct ThreadedEx <: AbstractExecutor end
+
+"""
+    DistributedEx(; workers = Int[])
+
+The executor that runs each replica on a worker process of the standard library `Distributed`,
+which must be loaded (`using Distributed`) for a call to work; the methods are in the
+extension `PIMCDistributedExt`. Without it, a call throws an `ArgumentError`. `workers` lists
+the worker ids to use; the default, an empty list, means every worker at the time of the
+call, so `addprocs` before the call is enough. At least one worker other than the process
+itself is needed.
+
+A call sends each replica, its system and its moves, to a worker, runs it there and brings it
+back, so a worker keeps nothing between calls. A free worker takes the next replica, as in
+`pmap`, so replicas of unequal cost balance. The results are those of [`SerialEx`](@ref), to
+the bit, because the system carries its generator. A worker that exits during a call leaves
+its replica to another worker, which reruns that call from the state the replica was sent in;
+the call throws only when no worker is left. An error in a replica rethrows on the caller as
+a `Distributed.RemoteException`.
+
+Every worker needs PIMC and the types of your own potentials, interactions and observables
+loaded before the call, which `@everywhere` does:
+
+```julia
+using Distributed
+addprocs(4; exeflags = "--project")
+@everywhere using PIMC
+measure!(r, observables; steps = 10^6, executor = DistributedEx())
+```
+
+In a job of an SGE parallel environment, the workers come from the hosts of the job, which
+`PE_HOSTFILE` lists with their slots (host, slots, queue, processors):
+
+```julia
+hosts = [(h, parse(Int, n)) for (h, n) in (split(l)[1:2] for l in eachline(ENV["PE_HOSTFILE"]))]
+addprocs(hosts; exeflags = "--project", dir = pwd())
+```
+
+Every call moves the replica over the network twice, so the call should compute for much
+longer than that takes; for larger runs than one job holds, run independent processes and
+merge their results afterwards.
+"""
+struct DistributedEx <: AbstractExecutor
+    workers::Vector{Int}
+end
+DistributedEx(; workers::AbstractVector{<:Integer} = Int[]) = DistributedEx(Vector{Int}(workers))
 
 """
     MPIEx(comm; local_executor = SerialEx())
@@ -168,9 +214,14 @@ end
 foreach_replica(f::F, executor::MPIEx, count::Int) where {F} =
     foreach_replica(f, executor.local_executor, count)
 
+# A closure over the memory of the caller cannot be sent to a process, so the replicas of a
+# `DistributedEx` are built in sequence on the caller and move to their workers when they run.
+foreach_replica(f::F, ::DistributedEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
+
 # ---------------------------------------------------------------------------------------------
 # Executor dispatch for Replicas. Local executors run in place; `MPIEx` is implemented by
-# `ext/PIMCMPIExt.jl`.
+# `ext/PIMCMPIExt.jl` and `DistributedEx` by `ext/PIMCDistributedExt.jl` (which runs
+# `thermalised` and `measured` on the workers).
 
 function run_thermalise!(r, steps::Int, executor::SerialEx)
     foreach_replica(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor, length(r))
@@ -196,8 +247,21 @@ run_thermalise!(r, steps::Int, executor::AbstractExecutor) = throw(missing_exten
 run_measure!(r, parts, steps::Int, every::Int, executor::AbstractExecutor) = throw(missing_extension(executor))
 
 missing_extension(::MPIEx) = ArgumentError("load MPI (`using MPI`) to use MPIEx")
+missing_extension(::DistributedEx) = ArgumentError("DistributedEx needs the standard library Distributed: run `using Distributed` before the call")
 missing_extension(executor::AbstractExecutor) = MethodError(run_thermalise!, (executor,))
 
+# The calls of one replica on a worker: the replica comes back with what the call did to it.
+# Sent as one tuple, so that the `OpenClose` of a G-sector estimator and the one among the
+# moves stay the same object on the worker.
+function thermalised((s, moves), steps::Int)
+    thermalise!(s, moves; steps)
+    return (s, moves)
+end
+
+function measured((s, moves, part), steps::Int, every::Int)
+    measure!(s, moves, part; steps, every)
+    return (s, moves, part)
+end
 # ---------------------------------------------------------------------------------------------
 # Replicas
 
@@ -216,7 +280,7 @@ The `executor` makes the copies, each by the task that will run it, so that the 
 neighbouring replicas do not share cache lines.
 
 [`thermalise!`](@ref) and [`measure!`](@ref) take a `Replicas` and an executor
-([`SerialEx`](@ref), [`ThreadedEx`](@ref), [`MPIEx`](@ref)); `count` is data, any positive number. Thermalise
+([`SerialEx`](@ref), [`ThreadedEx`](@ref), [`DistributedEx`](@ref), [`MPIEx`](@ref)); `count` is data, any positive number. Thermalise
 the replicas before measuring them: each pays for its own burn-in, which more replicas do not
 shorten.
 """
