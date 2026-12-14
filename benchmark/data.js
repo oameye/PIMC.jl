@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797229196783,
+  "lastUpdate": 1797229561108,
   "repoUrl": "https://github.com/oameye/PIMC.jl",
   "entries": {
     "PIMC.jl benchmarks": [
@@ -97142,6 +97142,760 @@ window.BENCHMARK_DATA = {
             "value": 260219,
             "unit": "ns",
             "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Orjan Ameye",
+            "username": "oameye",
+            "email": "orjan.ameye@hotmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "ef0d6171f5a41c3ccd84e9a1802db36e183a11a0",
+          "message": "Chemical potential from a target particle number (#223) (#233)\n\n* Chemical potential from a target particle number: tune_chemical_potential! (ADR 0082)\n\nGrandCanonical holds its μ in a Ref that each System copies and only\ntune_chemical_potential! writes, between rounds of fixed-μ chains.\n\n* tune_chemical_potential!: every defaults to the sampling interval, as in measure!",
+          "timestamp": "2026-12-13T20:45:47Z",
+          "url": "https://github.com/oameye/PIMC.jl/commit/ef0d6171f5a41c3ccd84e9a1802db36e183a11a0"
+        },
+        "date": 1797229559591,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Efficiency/Steps to target/ring_lattice_N20_M40, worm moves",
+            "value": 18342163,
+            "unit": "steps",
+            "extra": "seeds=2324628,2835546,2660553,2737284,2526696,2940336,1267760,1049360\nerror=2.056142e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/ring_lattice_N20_M40, worm moves",
+            "value": 1849.7754799999998,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/ring_lattice_N20_M40, worm moves",
+            "value": 33.92888336756324,
+            "unit": "s",
+            "extra": "seeds=2324628,2835546,2660553,2737284,2526696,2940336,1267760,1049360\nerror=2.056142e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/contact_N8_M20, worm moves",
+            "value": 8439400,
+            "unit": "steps",
+            "extra": "seeds=1036308,1022700,942976,861280,1524068,1117800,1087401,846867\nerror=604561.0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/contact_N8_M20, worm moves",
+            "value": 1605.0863200000001,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/contact_N8_M20, worm moves",
+            "value": 13.545965489008001,
+            "unit": "s",
+            "extra": "seeds=1036308,1022700,942976,861280,1524068,1117800,1087401,846867\nerror=604561.0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/helium_N4_M20, worm moves",
+            "value": 56370290,
+            "unit": "steps",
+            "extra": "seeds=8082720,5591250,9145760,6168204,7980000,7266735,5908530,6227091\nerror=3.5866631e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/helium_N4_M20, worm moves",
+            "value": 758.6874,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/helium_N4_M20, worm moves",
+            "value": 42.767428757346,
+            "unit": "s",
+            "extra": "seeds=8082720,5591250,9145760,6168204,7980000,7266735,5908530,6227091\nerror=3.5866631e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 2426568,
+            "unit": "steps",
+            "extra": "seeds=225108,331188,267720,481800,418446,193950,268380,239976\nerror=283781.1\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/grand_canonical_contact_N4_M10, worm moves",
+            "value": 1416.2604000000001,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 3.4366521663072,
+            "unit": "s",
+            "extra": "seeds=225108,331188,267720,481800,418446,193950,268380,239976\nerror=283781.1\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/lattice_N16_M100, canonical moves",
+            "value": 8327176,
+            "unit": "steps",
+            "extra": "seeds=1046240,1065750,1062100,1027752,933780,1207440,956934,1027180\nerror=233524.9\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/lattice_N16_M100, canonical moves",
+            "value": 2640.1615,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/lattice_N16_M100, canonical moves",
+            "value": 21.985089478924003,
+            "unit": "s",
+            "extra": "seeds=1046240,1065750,1062100,1027752,933780,1207440,956934,1027180\nerror=233524.9\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/defaults_N3_M12, canonical moves",
+            "value": 2339484,
+            "unit": "steps",
+            "extra": "seeds=301392,298368,272766,284256,282150,305000,251472,344080\nerror=76926.9\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/defaults_N3_M12, canonical moves",
+            "value": 372.42916,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/defaults_N3_M12, canonical moves",
+            "value": 0.87129206095344,
+            "unit": "s",
+            "extra": "seeds=301392,298368,272766,284256,282150,305000,251472,344080\nerror=76926.9\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Steps to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 24102228,
+            "unit": "steps",
+            "extra": "seeds=3548160,2579588,3687264,2449024,2604060,2920632,3133980,3179520\nerror=1.2939735e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time per step/lieb_liniger_N4_M16, canonical moves",
+            "value": 1813.73006,
+            "unit": "ns",
+            "extra": "cpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Efficiency/Time to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 43.71493543657368,
+            "unit": "s",
+            "extra": "seeds=3548160,2579588,3687264,2449024,2604060,2920632,3133980,3179520\nerror=1.2939735e6\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=32",
+            "value": 248.113,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/ContactPropagator",
+            "value": 16.494,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/HarmonicInteraction",
+            "value": 1.842,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/InverseSquarePropagator, d=3, z=100",
+            "value": 5445.484,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator",
+            "value": 45.949,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator, hard core",
+            "value": 57.967,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/ContactPropagator",
+            "value": 14.712,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/HarmonicInteraction",
+            "value": 1.832,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/PairPotentialPropagator",
+            "value": 45.388,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, ring lattice n=25",
+            "value": 28.973,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, three beams (full sum)",
+            "value": 28.192,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, ring lattice n=25",
+            "value": 34.963,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, three beams (full sum)",
+            "value": 31.677,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=0.1, 100 pairs",
+            "value": 7582.956,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=80.0, 100 pairs",
+            "value": 1886.195,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/grand_canonical_N2_M10",
+            "value": 91868,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/helium_N4_M20",
+            "value": 166289,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_N4_M16",
+            "value": 67811,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_contact_N4_M12",
+            "value": 127612,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/contact_N8_M20",
+            "value": 9637683,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/hardcore_N16_M20",
+            "value": 36810481,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/helium_N4_M20",
+            "value": 1944628,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/helium_primitive_N64_M50",
+            "value": 44848181,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/inverse_square_N3_M8",
+            "value": 83017179,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/takahashi_lattice_N16_M25",
+            "value": 4272071,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/takahashi_pair_N3_M8",
+            "value": 761363,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Displace/worm_N4_M16",
+            "value": 310466,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/grand_canonical_N2_M10",
+            "value": 154562,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/helium_N4_M20",
+            "value": 341473,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/helium_primitive_N64_M50",
+            "value": 1455023,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/takahashi_grand_canonical_pair_N2_M8",
+            "value": 291518,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/worm_N4_M16",
+            "value": 142624,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/OpenClose/worm_contact_N4_M12",
+            "value": 257076,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/contact_N8_M20",
+            "value": 1791516,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/helium_N4_M20",
+            "value": 604537,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Permute/pair_N2_M10",
+            "value": 282334,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/contact_N8_M20",
+            "value": 3020670,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/helium_N4_M20",
+            "value": 826560,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/helium_primitive_N64_M50",
+            "value": 3985046,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_lattice_N16_M25",
+            "value": 441182,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_pair_N3_M8",
+            "value": 467922,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Reshape/worm_N4_M16",
+            "value": 330245,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/grand_canonical_N2_M10",
+            "value": 322954,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/helium_N4_M20",
+            "value": 1007040,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/worm_N4_M16",
+            "value": 530185,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Moves/Swap/worm_contact_N4_M12",
+            "value": 502624,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/lattice_N16_M100",
+            "value": 51093.54,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/pair_N2_M10",
+            "value": 371.76,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/takahashi_lattice_N16_M25",
+            "value": 23299.15,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/takahashi_pair_N3_M8",
+            "value": 954.93,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/Compressibility/grand_canonical_N2_M10",
+            "value": 13.92,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/CondensateFraction/worm_free_N4_M8",
+            "value": 45.57,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/Density/lattice_N16_M100",
+            "value": 5706.16,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/Density/takahashi_lattice_N16_M25",
+            "value": 12190.59,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/Density/takahashi_pair_N3_M8",
+            "value": 348.63,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/GreensFunction/worm_N4_M16",
+            "value": 36.05,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/GreensFunction, momentum grid/worm_free_N4_M8",
+            "value": 1218.42,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/OneBodyDensityMatrix/worm_N4_M16",
+            "value": 571.26,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/PairDistance/contact_N8_M20",
+            "value": 2653.67,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ParticleNumber/grand_canonical_N2_M10",
+            "value": 10.01,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
+            "value": 35.86,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix/worm_N4_M16",
+            "value": 529.29,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, cells/worm_free_N4_M8",
+            "value": 375.56,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, oscillator basis/oscillator_N1_M8",
+            "value": 580.67,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/RotationalSuperfluidFraction/pair_N2_M10",
+            "value": 168.65,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
+            "value": 11250.47,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/helium_N4_M20",
+            "value": 1891.74,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/inverse_square_N3_M8",
+            "value": 106415.84,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_lattice_N16_M25",
+            "value": 10148.72,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_pair_N3_M8",
+            "value": 134.31,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/inverse_square_N3_M8",
+            "value": 90.73,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/pair_N2_M10",
+            "value": 78.71,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_pair_N3_M8",
+            "value": 624.63,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_trap_N2_M8",
+            "value": 333.3,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/WindingNumber/free bosons, N=256",
+            "value": 3245362.28,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/lattice_N16_M100",
+            "value": 4412.34,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction, local profile/takahashi_lattice_N16_M25",
+            "value": 15181.78,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Replicas/Threads/pair_N2_M10",
+            "value": 811157,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=1346576\nallocs=737\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=16",
+            "value": 555078,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=256",
+            "value": 2695782,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=16",
+            "value": 1016926,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=256",
+            "value": 49991534,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=64",
+            "value": 6689085,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
+            "value": 10848846,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
+            "value": 1103046,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=32",
+            "value": 22319506,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=8",
+            "value": 2792782,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Setup/Contact propagator table/ngrid=32",
+            "value": 50878520,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=2108128\nallocs=4519\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3",
+            "value": 154983443,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=104255960\nallocs=3835\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3, defaults, rmax=6",
+            "value": 748927092,
+            "unit": "ns",
+            "extra": "gctime=4.02867e6\nmemory=481603456\nallocs=7726\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Setup/Pair potential table/hard core, dim=3",
+            "value": 28145105,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=20890592\nallocs=1878\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Setup/System/defaults_N3_M12",
+            "value": 2664,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=18464\nallocs=148\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/calogero_N4_M16",
+            "value": 1304237,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_rods_N4_M16",
+            "value": 647011,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_spheres_N8_M12",
+            "value": 966674,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hardcore_N16_M20",
+            "value": 9163448,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/helium_primitive_N64_M50",
+            "value": 15445761,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/images_N3_M4",
+            "value": 326560,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/inverse_square_N3_M8",
+            "value": 44750195,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
+            "value": 293150,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_trap_N2_M8",
+            "value": 221101,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V45 96-Core Processor"
           }
         ]
       }
