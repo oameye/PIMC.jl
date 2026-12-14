@@ -12,7 +12,7 @@ exact_lnZ_1(β, M, d) = d * mode_lnz(periodic(M), β / M, 1.0)
 
 # Exact finite-M log partition function for N = 2 bosons in a d-dimensional harmonic trap
 # with pair interaction κ r²/2.
-exact_lnZ_2bosons(β, M, d; κ) = log(harmonic_boson_ladder(β, M, d; κ)[3])
+exact_lnZ_2bosons(β, M, d; κ) = log(pair_ladder(β, M, d, 2; κ)[1][3])
 
 @testset "1D harmonic oscillator: exact finite-M Δ(βF) and final energy" begin
     M, d = 8, 1
@@ -231,13 +231,38 @@ end
     # Open worm (Sector.G) rejected
     sw = System(HarmonicTrap(1.0); N = 1, M = 8, β = 0.5, L = 24.0, dim = 1, seed = 703)
     wm = worm_moves(sw)
+    # Worm moves (OpenClose) rejected even in Sector.Z
+    rw_z = Replicas(sw, wm; count = 2, executor = SerialEx())
+    @test_throws ArgumentError anneal!(rw_z, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
     thermalise!(sw, wm; steps = 500)
     to_sector!(sw, wm, Sector.G)
     rw = Replicas(sw, wm; count = 2, executor = SerialEx())
     @test_throws ArgumentError anneal!(rw, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
 
+    # Chin action rejected
+    s_chin = System(HarmonicTrap(1.0); N = 1, M = 8, β = 0.5, L = 24.0, dim = 1, action = Chin(), seed = 705)
+    r_chin = Replicas(s_chin, (Displace(1.0), Reshape(4)); count = 2, executor = SerialEx())
+    @test_throws ArgumentError anneal!(r_chin, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
+
+    # Unsupported executors rejected
+    @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = MPIEx(nothing))
+    @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = DistributedEx())
+    @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = CheckerboardEx())
+
     # τ-tabulated interaction rejected when τ changes
     sc = System(NoPotential(), ContactInteraction(1.0; rmax = 2.0, ngrid = 20); N = 2, M = 8, β = 0.5, L = 16.0, dim = 2, seed = 704)
     rc = Replicas(sc, (Displace(1.0), Reshape(4)); count = 2, executor = SerialEx())
     @test_throws ArgumentError anneal!(rc, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
+end
+
+@testset "Anisotropic interaction (EwaldDipolar) annealing invariants" begin
+    s = System(
+        NoPotential(), EwaldDipolarInteraction(0.5; axis = (0.0, 0.0, 1.0));
+        N = 2, M = 4, β = 0.4, L = 6.0, dim = 3, seed = 706,
+    )
+    moves = (Displace(0.5), Reshape(2))
+    r = Replicas(s, moves; count = 4, executor = SerialEx())
+    res = anneal!(r, [0.4, 0.6, 0.8]; steps_per_stage = 20, thermalise_initial = 20, executor = SerialEx())
+    @test isfinite(res.log_Z_ratio)
+    @test check_invariants(r)
 end

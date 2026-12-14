@@ -47,7 +47,9 @@ ensemble_μ(e::GrandCanonical) = chemical_potential(e)
 
 present_links(s::System) = nparticles(s) * s.M - worm_gap(s)
 
-same_potential(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.potential == s_b.potential
+same_potential(s_a::System, s_b::System) =
+    s_a.τ == s_b.τ && s_a.potential == s_b.potential && s_a.action == s_b.action &&
+    interaction_self_energy(s_a.interaction) == interaction_self_energy(s_b.interaction)
 same_interaction(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.interaction == s_b.interaction
 same_hamiltonian(s_a::System, s_b::System) = same_potential(s_a, s_b) && same_interaction(s_a, s_b)
 
@@ -109,7 +111,7 @@ function cross_pair_action_sum(s_eval::System, s_cfg::System)
             u = if is_anisotropic(s_eval.interaction)
                 g = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j, p), view(s_cfg.r, :, j, q), s_eval.L)
                 g′ = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j′, p′), view(s_cfg.r, :, j′, q′), s_eval.L)
-                bead_pair_action(s_eval.interaction, g, g′, s_eval.τ)
+                slice_bead_pair_action(s_eval, g, g′, j)
             else
                 rr, rr′, dd = link_geometry(
                     s_eval.interaction,
@@ -117,7 +119,7 @@ function cross_pair_action_sum(s_eval::System, s_cfg::System)
                     view(s_cfg.r, :, j, q), view(s_cfg.r, :, j′, q′),
                     NoShift(), s_eval.L,
                 )
-                pair_action(s_eval.interaction, rr, rr′, dd, s_eval.τ, s_eval.λ)
+                slice_pair_action(s_eval, rr, rr′, dd, j)
             end
             u == -Inf && return -Inf
             total += u
@@ -126,10 +128,12 @@ function cross_pair_action_sum(s_eval::System, s_cfg::System)
     return total
 end
 
-function cached_total_force_sum(s::System)
+function cached_weighted_force_sum(s::System)
     total = 0.0
     for j in 1:s.M
-        total += force_sum(s, j)
+        w = force_weight(s, j)
+        w == 0.0 && continue
+        total += w * force_sum(s, j)
     end
     return total
 end
@@ -181,10 +185,12 @@ function cross_slice_force_sum(s_eval::System, s_cfg::System, j::Int)
     return total
 end
 
-function cross_total_force_sum(s_eval::System, s_cfg::System)
+function cross_weighted_force_sum(s_eval::System, s_cfg::System)
     total = 0.0
     for j in 1:s_cfg.M
-        total += cross_slice_force_sum(s_eval, s_cfg, j)
+        w = force_weight(s_eval, j)
+        w == 0.0 && continue
+        total += w * cross_slice_force_sum(s_eval, s_cfg, j)
     end
     return total
 end
@@ -270,10 +276,10 @@ function log_weight_difference(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
     end
 
     if coupled_forces(s_a)
-        Δ += -force_weight(s_a) * cross_total_force_sum(s_a, s_b) -
-            force_weight(s_b) * cross_total_force_sum(s_b, s_a) +
-            force_weight(s_a) * cached_total_force_sum(s_a) +
-            force_weight(s_b) * cached_total_force_sum(s_b)
+        Δ += -cross_weighted_force_sum(s_a, s_b) -
+            cross_weighted_force_sum(s_b, s_a) +
+            cached_weighted_force_sum(s_a) +
+            cached_weighted_force_sum(s_b)
     end
 
     return Δ
@@ -306,19 +312,19 @@ function half_log_weight_difference(s_eval::System, m_eval::Tuple, s_cfg::System
         Δ += kinetic_log_weight(s_cfg, s_eval.τ) - kinetic_log_weight(s_eval, s_eval.τ)
     end
 
-    if s_eval.τ != s_cfg.τ || s_eval.potential != s_cfg.potential
+    if !same_potential(s_eval, s_cfg)
         Δ += -s_eval.τ * cross_potential_sum(s_eval, s_cfg) + s_eval.τ * cached_potential_sum(s_eval)
     end
 
-    if interacting(s_eval.interaction) && (s_eval.τ != s_cfg.τ || s_eval.interaction != s_cfg.interaction)
+    if interacting(s_eval.interaction) && !same_interaction(s_eval, s_cfg)
         u = cross_pair_action_sum(s_eval, s_cfg)
         u == -Inf && return -Inf
         Δ += u - cached_pair_action_sum(s_eval)
     end
 
     if coupled_forces(s_eval)
-        Δ += -force_weight(s_eval) * cross_total_force_sum(s_eval, s_cfg) +
-            force_weight(s_eval) * cached_total_force_sum(s_eval)
+        Δ += -cross_weighted_force_sum(s_eval, s_cfg) +
+            cached_weighted_force_sum(s_eval)
     end
 
     return Δ
@@ -373,6 +379,14 @@ function refresh_pairs!(s::System)
             s.pairs[p, q, j] = u
         end
     end
+    return nothing
+end
+
+function refresh_all_caches!(s::System)
+    refresh_potential!(s)
+    refresh_bounds_and_cells!(s)
+    refresh_pairs!(s)
+    invalidate_forces!(s)
     return nothing
 end
 

@@ -107,6 +107,11 @@ struct UnknownTemperingObservable end
     @test_throws ArgumentError TemperingBatch(g, (Displace(1.0),), [0.5, 1.0])
     # unsupported (worm) moves
     @test_throws ArgumentError TemperingBatch(s, (Displace(1.0), OpenClose(4)), [0.5, 1.0])
+    # unsupported Chin action
+    s_chin = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, action = Chin(), seed = 47)
+    @test_throws ArgumentError TemperingBatch(s_chin, canonical_moves(s_chin), [0.8, 1.2])
+    # unsupported non-KernelEx executor
+    @test_throws ArgumentError TemperingBatch(s, moves, [0.8, 1.2]; executor = SerialEx())
     # tabulated propagator tied to a single τ
     sc = System(NoPotential(), ContactInteraction(0.5; rmax = 1.0, ngrid = 16); N = 2, M = 6, β = 1.0, L = 4.0, seed = 46)
     @test_throws ArgumentError TemperingBatch(sc, canonical_moves(sc), [0.8, 1.2])
@@ -117,6 +122,19 @@ struct UnknownTemperingObservable end
     @test_throws ArgumentError thermalise!(tb; steps = 10, swap_every = 0, executor = ex)
     @test_throws ArgumentError measure!(tb, [(ThermodynamicEnergy(s),)]; steps = 10, executor = ex)
     @test_throws ArgumentError measure!(tb, [(UnknownTemperingObservable(),), (UnknownTemperingObservable(),)]; steps = 10, executor = ex)
+    @test_throws ArgumentError measure!(tb, [(DensityITCF(chain(tb, 1)),), (DensityITCF(chain(tb, 2)),)]; steps = 10, executor = ex)
     @test_throws ArgumentError measure!(tb, [(ThermodynamicEnergy(s),), (ThermodynamicEnergy(s),)]; steps = 10, every = 0, executor = ex)
     @test_throws ArgumentError measure!(tb, [(ThermodynamicEnergy(s),), (ThermodynamicEnergy(s),)]; steps = 10, swap_every = 0, executor = ex)
+end
+
+@testset "CellList invariants preserved after swaps" begin
+    s = System(NoPotential(), HardRodInteraction(0.1); N = 8, M = 4, β = 0.5, L = 16.0, dim = 1, seed = 48)
+    moves = (Displace(0.5), Reshape(2))
+    ex = KernelEx(HostLoop())
+    tb = TemperingBatch(s, moves, [0.4, 0.6, 0.9]; ladders = 2, executor = ex)
+    thermalise!(tb; steps = 200, swap_every = 10, executor = ex)
+    for c in 1:nchains(tb)
+        @test check_invariants(chain(tb, c))
+    end
+    @test all(>(0.0), swap_rates(tb))
 end
