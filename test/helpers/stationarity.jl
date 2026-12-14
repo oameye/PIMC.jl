@@ -132,4 +132,36 @@ cases = Dict{Type, Function}(
         end
         return
     end,
+    MultiTryDisplace => function ()
+        κ = 2.0
+        s = trap(2; interaction = HarmonicInteraction(κ), seed = 51)
+        E, Ev, G = dominated_run(s, (MultiTryDisplace(1.0; trials = 4, weight = 9), Reshape(5)), (ThermodynamicEnergy(s), VirialEnergy(s), PairDistance(s)))
+        @test agrees(estimate(E), exact_energy_2(β, M, 2; κ, bosons = false))
+        @test agrees(estimate(Ev), exact_energy_2(β, M, 2; κ, bosons = false))
+        @test agrees(estimate(G), exact_pair_r2(β, M, 2; κ, bosons = false))
+        κ3, β3, M3 = 1.0, 2.0, 3
+        s3 = System(HarmonicTrap(1.0), HarmonicInteraction(κ3); N = 3, M = M3, β = β3, L = 200.0, dim = 2, λ = 0.5, seed = 52, initial_extent = 2.0)
+        E3o, G3o, C3o = dominated_run(s3, (MultiTryDisplace(1.0; trials = 4, weight = 9), Permute(2), Reshape(2)), (ThermodynamicEnergy(s3), PairDistance(s3), PermutationCycles(s3)))
+        E3, r2, exchanged = pair_bosons(β3, M3, 2, 3; κ = κ3)
+        @test agrees(estimate(E3o), E3)
+        @test agrees(estimate(G3o), r2)
+        return @test agrees(estimate(C3o), exchanged)
+    end,
+    EventChainDisplace => function ()
+        # Two bosons with NoPotential and HarmonicInteraction(κ) in a large box separate into a
+        # free centre of mass (exact energy d / (2β)) and a relative harmonic mode of mass 1/2
+        # and frequency ω = √(2κ).
+        κ = 2.0
+        τ, ω, d = β / M, sqrt(2κ), 2
+        a = d * mode_lnz(periodic(M), τ, ω)
+        b = d * mode_lnz(antiperiodic(M), τ, ω)
+        p_ex = 1 / (1 + exp(a - b))
+        E_exact = d / (2β) + (1 - p_ex) * d * mode_energy(periodic(M), τ, ω, M) + p_ex * d * mode_energy(antiperiodic(M), τ, ω, M)
+        r2_exact = (1 - p_ex) * d * mode_x2(periodic(M), τ, ω, M, 0.5) + p_ex * d * mode_x2(antiperiodic(M), τ, ω, M, 0.5)
+        s = System(NoPotential(), HarmonicInteraction(κ); N = 2, M, β, L = 200.0, dim = d, λ = 0.5, seed = 53, initial_extent = 2.0)
+        E, G, C = dominated_run(s, (EventChainDisplace(2.0; weight = 9), Permute(5), Reshape(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s)))
+        @test agrees(estimate(E), E_exact)
+        @test agrees(estimate(G), r2_exact)
+        return @test agrees(estimate(C), p_ex)
+    end,
 )

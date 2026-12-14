@@ -46,7 +46,7 @@ gates: ## Print the gate list as a JSON array (the CI matrix reads it)
 trim: ## Record the public calls of test/trim/public_calls.jl and compile them with --trim=safe (TrimTrace)
 	$(JULIA) --project=test -e 'using Pkg; Pkg.instantiate()'
 	$(JULIA) --project=$(TRIMTRACE_ENV) -e 'using Pkg; Pkg.add(name="TrimTrace", version="$(TRIMTRACE_VERSION)"); Pkg.develop(path=".")'
-	$(JULIA) --project=$(TRIMTRACE_ENV) -e 'using TrimTrace, PIMC; \
+	JULIA_CPU_TARGET=generic $(JULIA) --project=$(TRIMTRACE_ENV) -e 'using TrimTrace, PIMC; \
 	    allow = isfile("test/trim-allow.txt") ? "test/trim-allow.txt" : String[]; \
 	    r = record_and_check(PIMC; allow, test_file = "test/trim/public_calls.jl", workdir = mkpath("build/trimtrace")); \
 	    display(r); passed(r) || exit(1)'
