@@ -66,7 +66,7 @@ function exercise(s, moves, observables; steps = 2_000)
         move_size(m), acceptance_rate(m), attempts(m)
         m isa OpenClose && sector_weight(m)
     end
-    nparticles(s), nslices(s), timestep(s), rng_seed(s), sector(s), positions(s), permutation(s), worm_gap(s)
+    nparticles(s), nslices(s), timestep(s), rng_seed(s), sector(s), positions(s), permutation(s), worm_gap(s), sampling_interval(s)
     check_invariants(s)
     for m in moves
         is_applicable(m, Sector.Z), is_applicable(m, Sector.G)
@@ -163,6 +163,44 @@ let
     swap_rates(tb), round_trips(tb)
     estimate(obs[1][1]), replica_error(obs[1][1])
 end
+# Parallel tempering on SerialEx and ThreadedEx, population annealing, and checkerboard execution.
+for executor in (SerialEx(), ThreadedEx())
+    systems = [
+        System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β, L = 16.0, seed = 10 + i, initial_extent = 2.0)
+            for (i, β) in enumerate((0.8, 1.2))
+    ]
+    t = Tempering(systems, (Displace(1.0), Reshape(4), Permute(4)))
+    length(t), eachindex(t), t[1]
+    thermalise!(t; steps = 200, swap_every = 10, executor)
+    obs = [(ThermodynamicEnergy(si),) for si in systems]
+    measure!(t, obs; steps = 200, every = 10, swap_every = 10, executor)
+    swap_rates(t), round_trips(t)
+    estimate(obs[1][1])
+end
+for executor in (SerialEx(), ThreadedEx(), KernelEx(HostLoop()))
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β = 0.5, L = 16.0, seed = 12, initial_extent = 2.0)
+    r = Replicas(s, (Displace(1.0), Reshape(4), Permute(4)); count = 3, executor)
+    anneal!(r, [0.5, 0.8, 1.0]; steps_per_stage = 50, thermalise_initial = 50, executor)
+end
+let
+    s = System(NoPotential(), NoInteraction(); N = 3, M = 8, β = 1.0, L = 8.0, dim = 2, seed = 13)
+    ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 1, permute_slices = 2)
+    r = Replicas(s, (Displace(1.0), Reshape(4), Permute(4)); count = 2, executor = ex)
+    o = (ThermodynamicEnergy(s), WindingNumber(s))
+    thermalise!(r; steps = 40, executor = ex)
+    measure!(r, o; steps = 40, every = 4, executor = ex)
+    estimate(o[1]), replica_error(o[1])
+end
+let
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 14, initial_extent = 2.0)
+    moves = (MultiTryDisplace(1.0; trials = 4), Reshape(4), Permute(4))
+    exercise(s, moves, (ThermodynamicEnergy(s),); steps = 200)
+end
+let
+    s = System(NoPotential(), HarmonicInteraction(0.5); N = 3, M = 8, β = 1.0, L = 8.0, dim = 2, seed = 15)
+    moves = (EventChainDisplace(1.0), Reshape(4), Permute(4))
+    exercise(s, moves, (ThermodynamicEnergy(s), StructureFactor(s; nmax = 2)); steps = 200)
+end
 stream = PhiloxStream(1, 2, Ref(UInt64(0)))
 uniform(stream), normal(stream), rand(stream, UInt64), rand(stream, Bool), rand(stream, 1:5)
 philox4x32((0x00000001, 0x00000002, 0x00000003, 0x00000004), (0x00000005, 0x00000006))
@@ -185,13 +223,14 @@ end
 # shapes run on two systems below and the plain builders on every system of the cover.
 plain_builders(moves) = (
     ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
-    Density, PairDistance, PairCorrelation, DensityITCF, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
+    Density, PairDistance, PairCorrelation, StructureFactor, DensityITCF, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
     s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
 )
 keyword_builders(moves) = (
     s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
     s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
     s -> PairCorrelation(s; nbins = 20), s -> PairCorrelation(s; rmax = 2.0), s -> PairCorrelation(s; nbins = 20, rmax = 2.0),
+    s -> StructureFactor(s; nmax = 2), s -> StructureFactor(s, MomentumGrid(); nmax = 2),
     s -> WindingSuperfluidFraction(s, Cells(8)),
     s -> RotationalSuperfluidFraction(s; nbins = 10), s -> RotationalSuperfluidFraction(s; rmax = 2.0),
     s -> RotationalSuperfluidFraction(s; nbins = 10, rmax = 2.0),
@@ -241,10 +280,13 @@ for (s, moves) in built
 end
 
 # The keyword and argument shapes of the observables, on a canonical and a grand-canonical system.
+# Exercised in two groups so no observable tuple exceeds Julia's 32-element `Base.tail` splat limit.
 for ensemble in (Canonical(), GrandCanonical(0.5; capacity = 4))
     s = cover_system(HarmonicTrap(1.0), HarmonicInteraction(0.5), 2, Primitive(), ensemble)
     moves = worm_moves(s)
-    exercise(s, moves, accepted((plain_builders(moves)..., keyword_builders(moves)...), s); steps = 500)
+    for builders in (plain_builders(moves), keyword_builders(moves))
+        exercise(s, moves, accepted(builders, s); steps = 500)
+    end
 end
 
 # The remaining shapes of the constructors: the time step in place of the bead count, the
@@ -253,7 +295,7 @@ System(HarmonicTrap(1.0); N = 2, β = 1.0, τ = 0.125, L = 16.0, λ = 0.5, dim =
 System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1)
 System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = Canonical())
 System(NoPotential(); N = 0, M = 8, β = 1.0, L = 4.0, dim = 1, ensemble = GrandCanonical(-1; capacity = 3))
-Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), Reshape(4; weight = 2), Reshape(4; target = (0.3, 0.5), scale = 1.25), Permute(4; weight = 2), Permute(4; weight = 2.0)
+Displace(1.0; weight = 2), Displace(1.0; weight = 2.0), MultiTryDisplace(1.0; trials = 4, weight = 2), EventChainDisplace(1.0; weight = 2), Reshape(4; weight = 2), Reshape(4; target = (0.3, 0.5), scale = 1.25), Permute(4; weight = 2), Permute(4; weight = 2.0)
 OpenClose(4), OpenClose(4; sector_weight = 0.3, weight = 2), AdvanceRecede(3; weight = 2), Swap(4; weight = 2)
 ContactInteraction(1.0; rmax = 1.0), ContactInteraction(1.0; rmax = 1.0, rtol = 1.0e-6)
 OpticalLattice(4.0, [2π, 0.0, -2π], [0.0, 2π, 0.0])
@@ -283,11 +325,12 @@ end
 for (specified, dim, U) in specified_cases
     interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
     prepare_interaction(U, dim, COVER_STEP, COVER_λ, 8.0)
-    pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     if PIMC.is_anisotropic(U)
         PIMC.bead_term_vec(U, 0.5, -0.4, 0.6)
         PIMC.has_vector_gradient(U) && PIMC.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6)
         PIMC.interaction_self_energy(U)
+    else
+        pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     end
     if has_virial(U)
         has_pair_action_virial(U) ? pair_action_virial(U, 0.5, 0.6, 0.02, 0.1, 0.5) : pair_virial(U, 0.5)

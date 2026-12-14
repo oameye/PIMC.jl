@@ -36,7 +36,7 @@ jobs:
           last=$(git show origin/gh-pages:benchmark/data.js | grep -o '"id": "[0-9a-f]\{40\}"' | tail -1 | cut -d'"' -f4)
           if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD; then
               # at most the ten oldest: a later run continues from there
-              commits=$(git rev-list --reverse --first-parent "$last..HEAD" -- src benchmark workloads Project.toml | head -10)
+              commits=$(git rev-list --reverse --first-parent "$last..HEAD" -- src ext benchmark workloads Project.toml | head -10)
           else
               commits=$(git rev-parse HEAD)
           fi

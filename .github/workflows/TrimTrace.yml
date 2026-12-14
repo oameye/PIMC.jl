@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/TrimTrace.yml'
       - 'src/**'
+      - 'ext/**'
       - 'test/trim/**'
       - 'test/Project.toml'
       - 'workloads/**'
@@ -19,6 +20,7 @@ on:
     paths:
       - '.github/workflows/TrimTrace.yml'
       - 'src/**'
+      - 'ext/**'
       - 'test/trim/**'
       - 'test/Project.toml'
       - 'workloads/**'
