@@ -104,71 +104,90 @@ end
     s = PIMC.chain(b, c)
     m = 0.0
     # bounds: p ∈ 1:N on s.radius, c ∈ 1:R on cb.max_radius
-    @inbounds for p in 1:N
-        rp = s.radius[p]
-        m = ifelse(rp > m, rp, m)
+    @inbounds begin
+        for p in 1:N
+            rp = s.radius[p]
+            m = ifelse(rp > m, rp, m)
+        end
+        cb.max_radius[c] = m
     end
-    @inbounds cb.max_radius[c] = m
 end
 
-@kernel function cb_assign_wl_cells_kernel!(b, cb, N::Int, nc_wl::Int, ::Val{D}) where {D}
+@kernel function cb_assign_wl_cells_kernel!(b, cb, N::Int, ::Val{D}) where {D}
     idx = @index(Global, Linear)
     tmp = idx - 1
     p = tmp % N + 1
     c = tmp ÷ N + 1
     s = PIMC.chain(b, c)
     L = s.L
-    halfL = 0.5 * L
-    inv_cell = nc_wl / L
-    jc = PIMC.centre_slice(s)
-    # bounds: p ∈ 1:N, c ∈ 1:R, jc ∈ 1:M
-    @inbounds begin
-        cx = PIMC.cb_cell_coord(s.r[1, jc, p], cb.shifts[1, c], halfL, L, inv_cell, nc_wl)
-        cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, jc, p], cb.shifts[2, c], halfL, L, inv_cell, nc_wl) : 0
-        cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, jc, p], cb.shifts[3, c], halfL, L, inv_cell, nc_wl) : 0
-        cb.wl_cell_of[p, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc_wl, Val(D)))
+    @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
+    nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
+    if nc_wl >= 4
+        halfL = 0.5 * L
+        inv_cell = nc_wl / L
+        jc = PIMC.centre_slice(s)
+        # bounds: p ∈ 1:N, c ∈ 1:R, jc ∈ 1:M
+        @inbounds begin
+            cx = PIMC.cb_cell_coord(s.r[1, jc, p], cb.shifts[1, c], halfL, L, inv_cell, nc_wl)
+            cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, jc, p], cb.shifts[2, c], halfL, L, inv_cell, nc_wl) : 0
+            cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, jc, p], cb.shifts[3, c], halfL, L, inv_cell, nc_wl) : 0
+            cb.wl_cell_of[p, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc_wl, Val(D)))
+        end
     end
 end
 
-@kernel function cb_link_wl_cells_kernel!(cb, N::Int, ntotal::Int)
+@kernel function cb_link_wl_cells_kernel!(cb, N::Int, L::Float64, ::Val{D}) where {D}
     c = @index(Global, Linear)
-    # bounds: ntotal <= size(wl_head, 1), p ∈ 1:N, c ∈ 1:R
-    @inbounds begin
-        for i in 1:ntotal
-            cb.wl_head[i, c] = Int32(0)
-        end
-        for p in 1:N
-            cell = Int(cb.wl_cell_of[p, c])
-            cb.wl_next[p, c] = cb.wl_head[cell, c]
-            cb.wl_head[cell, c] = Int32(p)
+    @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
+    nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
+    if nc_wl >= 4
+        ntotal = nc_wl^D
+        # bounds: ntotal <= cb.ncells^D == size(wl_head, 1), p ∈ 1:N, c ∈ 1:R
+        @inbounds begin
+            for i in 1:ntotal
+                cb.wl_head[i, c] = Int32(0)
+            end
+            for p in 1:N
+                cell = Int(cb.wl_cell_of[p, c])
+                cb.wl_next[p, c] = cb.wl_head[cell, c]
+                cb.wl_head[cell, c] = Int32(p)
+            end
         end
     end
 end
 
 @kernel function cb_wl_color_kernel!(
-        b, cb, nc_wl::Int, ncells_wl_col::Int, col::Int,
+        b, cb, col::Int,
         k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, tune::Bool, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     tmp = idx - 1
-    cell_in_col = tmp % ncells_wl_col + 1
-    c = tmp ÷ ncells_wl_col + 1
+    ncells_color = cb.ncells_color
+    cell_in_col = tmp % ncells_color + 1
+    c = tmp ÷ ncells_color + 1
     s = PIMC.chain(b, c)
-    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
-    # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
-    @inbounds begin
-        ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
-        st = cb.step[c]
-    end
-    att, acc = PIMC.cb_update_wl_cell!(
-        s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
-        cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
-    )
-    if tune
-        # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
-        @inbounds begin
-            cb.tune_att[cell_in_col, c] += Int32(att)
-            cb.tune_acc[cell_in_col, c] += Int32(acc)
+    @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
+    nc_wl = PIMC.cb_wl_ncells(s.L, cb.r_cut, max_rad, cb.ncells)
+    if nc_wl >= 4
+        ncells_wl_col = (nc_wl^D) ÷ cb.ncolors
+        if cell_in_col <= ncells_wl_col
+            cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+            # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
+            @inbounds begin
+                ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                st = cb.step[c]
+            end
+            att, acc = PIMC.cb_update_wl_cell!(
+                s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
+                cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
+            )
+            if tune
+                # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
+                @inbounds begin
+                    cb.tune_att[cell_in_col, c] += Int32(att)
+                    cb.tune_acc[cell_in_col, c] += Int32(acc)
+                end
+            end
         end
     end
 end
@@ -648,27 +667,20 @@ function sweep_checkerboard_backend!(
         if executor.worldline_sweeps > 0 && M >= 2
             refresh_radii!(b_state, N; ndrange = R * N)
             max_rad!(b_state, cb, N; ndrange = R)
-            synchronize(backend)
-            max_rad = maximum(adapt(Array, cb.max_radius))
-            nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, nc)
-            if nc_wl >= 4
-                ntotal_wl = nc_wl^D
-                ncells_wl_col = ntotal_wl ÷ ncolors
-                for wpass in 1:executor.worldline_sweeps
-                    draw_shifts!(cb.shifts, k0, k1, sw, wpass, L; ndrange = R)
-                    assign_wl!(b_state, cb, N, nc_wl, Val(D); ndrange = R * N)
-                    link_wl!(cb, N, ntotal_wl; ndrange = R)
-                    for ci in 0:(ncolors - 1)
-                        col = rev ? (ncolors - 1 - ci) : ci
-                        wl_color!(
-                            b_state, cb, nc_wl, ncells_wl_col, col, k0, k1, sw, wpass, tune, Val(D);
-                            ndrange = R * ncells_wl_col,
-                        )
-                    end
+            for wpass in 1:executor.worldline_sweeps
+                draw_shifts!(cb.shifts, k0, k1, sw, wpass, L; ndrange = R)
+                assign_wl!(b_state, cb, N, Val(D); ndrange = R * N)
+                link_wl!(cb, N, L, Val(D); ndrange = R)
+                for ci in 0:(ncolors - 1)
+                    col = rev ? (ncolors - 1 - ci) : ci
+                    wl_color!(
+                        b_state, cb, col, k0, k1, sw, wpass, tune, Val(D);
+                        ndrange = R * ncells_color,
+                    )
                 end
-                if tune
-                    tune_step!(cb, ncells_wl_col, step_min, step_max, Val(64); ndrange = R * 64)
-                end
+            end
+            if tune
+                tune_step!(cb, ncells_color, step_min, step_max, Val(64); ndrange = R * 64)
             end
         end
         if executor.permute_sweeps > 0

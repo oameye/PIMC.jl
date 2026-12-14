@@ -7,20 +7,22 @@ end
 # ---------------------------------------------------------------------------------------------
 
 function launch_moves!(backend, b_state, cumulative, k::Int, tune::Bool, n::Int, W::Int)
+    mtr = has_multitry_move(b_state.moves)
+    ec = has_event_chain_move(b_state.moves)
     if W == 1
         move_kernel!(backend)(b_state, cumulative, k, tune; ndrange = n)
     elseif W == 32
-        move_workgroup_kernel!(backend, 32)(b_state, cumulative, k, tune, Val(32); ndrange = n * 32)
+        move_workgroup_kernel!(backend, 32)(b_state, cumulative, k, tune, Val(32), mtr, ec; ndrange = n * 32)
     elseif W == 16
-        move_workgroup_kernel!(backend, 16)(b_state, cumulative, k, tune, Val(16); ndrange = n * 16)
+        move_workgroup_kernel!(backend, 16)(b_state, cumulative, k, tune, Val(16), mtr, ec; ndrange = n * 16)
     elseif W == 64
-        move_workgroup_kernel!(backend, 64)(b_state, cumulative, k, tune, Val(64); ndrange = n * 64)
+        move_workgroup_kernel!(backend, 64)(b_state, cumulative, k, tune, Val(64), mtr, ec; ndrange = n * 64)
     elseif W == 8
-        move_workgroup_kernel!(backend, 8)(b_state, cumulative, k, tune, Val(8); ndrange = n * 8)
+        move_workgroup_kernel!(backend, 8)(b_state, cumulative, k, tune, Val(8), mtr, ec; ndrange = n * 8)
     elseif W == 4
-        move_workgroup_kernel!(backend, 4)(b_state, cumulative, k, tune, Val(4); ndrange = n * 4)
+        move_workgroup_kernel!(backend, 4)(b_state, cumulative, k, tune, Val(4), mtr, ec; ndrange = n * 4)
     elseif W == 2
-        move_workgroup_kernel!(backend, 2)(b_state, cumulative, k, tune, Val(2); ndrange = n * 2)
+        move_workgroup_kernel!(backend, 2)(b_state, cumulative, k, tune, Val(2), mtr, ec; ndrange = n * 2)
     else
         throw(ArgumentError("unsupported lanes_per_chain = $W; supported values are 1, 2, 4, 8, 16, 32, 64"))
     end

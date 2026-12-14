@@ -107,7 +107,7 @@ end
 @testset "energy of three bosons, Permute with shared choices" begin
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 12, β = 1.0, L = 16.0, seed = 23, initial_extent = 2.0)
     o = run(s, (Displace(1.0), Reshape(4), Permute(4; weight = 10)), 10_000, (40_000,); count = 32)
-    exact = exact_3bosons(1.0, 12, 2; κ = 1.0)[1]
+    exact = pair_bosons(1.0, 12, 2, 3; κ = 1.0)[1]
     e = estimate(o)
     @info "KernelEx, three bosons" exact e replica_error(o)
     @test agrees(e, exact)
@@ -224,4 +224,14 @@ end
     @test_throws ArgumentError measure!(r, (UnknownObservable(),); steps = 10, executor = ex)
     g = System(HarmonicTrap(1.0); N = 1, M = 8, β = 1.0, L = 16.0, ensemble = GrandCanonical(0.0; capacity = 3), seed = 1)
     @test_throws ArgumentError thermalise!(Replicas(g, (Displace(1.0),); count = 2, executor = ex); steps = 10, executor = ex)
+    gw = System(HarmonicTrap(1.0); N = 1, M = 6, β = 1.0, L = 16.0, dim = 2, ensemble = GrandCanonical(0.0; capacity = 4), seed = 15)
+    wm = worm_moves(gw)
+    ka_ex = KernelEx(KernelAbstractions.CPU())
+    rg = Replicas(gw, wm; count = 2, executor = ka_ex)
+    thermalise!(rg; steps = 200, executor = ka_ex)
+    @test_throws ArgumentError measure!(rg, (RegionDensityMatrix(gw, wm, OscillatorBasis(; length = 1.0, nmax = 2)),); steps = 10, every = 5, executor = ka_ex)
+    @test_throws ArgumentError measure!(rg, (RegionDensityMatrix(gw, wm, [Shell([0.0, 0.0]; rmax = 1.0)]),); steps = 10, every = 5, executor = ka_ex)
+    rdm_cells = RegionDensityMatrix(gw, wm, Cells(2))
+    measure!(rg, (rdm_cells,); steps = 20, every = 5, executor = ka_ex)
+    @test sample_count(rdm_cells) >= 0
 end

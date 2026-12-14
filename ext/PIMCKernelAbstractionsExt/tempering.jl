@@ -21,7 +21,6 @@ function PIMC.tempering_loop!(
     n = PIMC.nchains(b)
     b_state = PIMC.without_observables(b)
     move! = move_kernel!(backend)
-    obs! = observe_kernel!(backend)
     swap! = deo_swap_kernel!(backend)
     done = 0
     next_obs = observe ? every : typemax(Int)
@@ -36,7 +35,7 @@ function PIMC.tempering_loop!(
         end
         done = next_stop
         if observe && done == next_obs
-            launch_observables!(obs!, b_state, b.observables, n)
+            launch_observables!(backend, b_state, b.observables, n, 1)
             next_obs += every
         end
         if done == next_swap
