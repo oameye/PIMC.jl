@@ -137,7 +137,9 @@ pair_event_distance(::NoInteraction, ::System, ::Int, ::Int, ::Int, ::Float64, :
 @inline function pair_event_distance(
         U::ScaledInteraction, s::System, p::Int, q::Int, α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ctx::Tuple{Float64, Float64},
     )
-    return pair_event_distance(U.interaction, s, p, q, α, dir, s_max, rng, scale * U.scale, ctx)
+    eff_scale = scale * U.scale
+    eff_scale == 0.0 && return s_max
+    return pair_event_distance(U.interaction, s, p, q, α, dir, s_max, rng, eff_scale, ctx)
 end
 
 # ---------------------------------------------------------------------------------------------

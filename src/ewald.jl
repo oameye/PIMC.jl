@@ -247,11 +247,12 @@ function pair_value_and_gradient_vec(U::EwaldCoulomb, dx::Float64, dy::Float64, 
     return (val, sgn * gx, sgn * gy, sgn * gz)
 end
 
-@inline bead_term(U::EwaldCoulomb, rr) = rr == 0.0 ? Inf : bead_term_vec(U, sqrt(rr), 0.0, 0.0)
-@inline pair_action(U::EwaldCoulomb, rr, rr′, dd, τ, λ) =
-    bead_pair_action(U, bead_term(U, rr), bead_term(U, rr′), τ)
-@inline pair_action_derivative(U::EwaldCoulomb, rr, rr′, dd, τ, λ) =
-    bead_pair_action_derivative(U, bead_term(U, rr), bead_term(U, rr′), τ)
+bead_term(::EwaldCoulomb, rr) =
+    throw(ArgumentError("EwaldCoulomb is anisotropic in a periodic cubic box; use bead_term_vec(U, dx, dy, dz)"))
+pair_action(::EwaldCoulomb, rr, rr′, dd, τ, λ) =
+    throw(ArgumentError("EwaldCoulomb is anisotropic in a periodic cubic box; use bead_term_vec(U, dx, dy, dz)"))
+pair_action_derivative(::EwaldCoulomb, rr, rr′, dd, τ, λ) =
+    throw(ArgumentError("EwaldCoulomb is anisotropic in a periodic cubic box; use bead_term_vec(U, dx, dy, dz)"))
 
 # ---------------------------------------------------------------------------------------------
 # 3D Dipolar Ewald interaction (aligned dipoles, spherical-shell / vacuum boundary conditions)
@@ -539,8 +540,9 @@ function pair_value_and_gradient_vec(U::EwaldDipolar, dx::Float64, dy::Float64, 
     return (val, sgn * gx, sgn * gy, sgn * gz)
 end
 
-@inline bead_term(U::EwaldDipolar, rr) = (rr == 0.0 || rr < U.rcore2) ? Inf : bead_term_vec(U, sqrt(rr), 0.0, 0.0)
-@inline pair_action(U::EwaldDipolar, rr, rr′, dd, τ, λ) =
-    bead_pair_action(U, bead_term(U, rr), bead_term(U, rr′), τ)
-@inline pair_action_derivative(U::EwaldDipolar, rr, rr′, dd, τ, λ) =
-    bead_pair_action_derivative(U, bead_term(U, rr), bead_term(U, rr′), τ)
+bead_term(::EwaldDipolar, rr) =
+    throw(ArgumentError("EwaldDipolar is anisotropic; use bead_term_vec(U, dx, dy, dz)"))
+pair_action(::EwaldDipolar, rr, rr′, dd, τ, λ) =
+    throw(ArgumentError("EwaldDipolar is anisotropic; use bead_term_vec(U, dx, dy, dz)"))
+pair_action_derivative(::EwaldDipolar, rr, rr′, dd, τ, λ) =
+    throw(ArgumentError("EwaldDipolar is anisotropic; use bead_term_vec(U, dx, dy, dz)"))

@@ -17,6 +17,7 @@ using PIMC: HostLoop, check_invariants, observe!, pair_potential, prepare_intera
 const ACTIONS = (
     ("Primitive", Primitive()),
     ("TakahashiImada", TakahashiImada()),
+    ("Chin", Chin()),
 )
 
 const ENSEMBLES = (
@@ -42,6 +43,7 @@ const MATRIX_INTERACTIONS = let
         (name = "EwaldCoulombInteraction", U = EwaldCoulombInteraction(1.0; tol = 1.0e-4), dim = 3, V = NoPotential(), L = 6.0, β = 1.0, λ = 0.5),
         (name = "EwaldDipolarInteraction", U = EwaldDipolarInteraction(0.5; rcore = 0.3, tol = 1.0e-4), dim = 3, V = NoPotential(), L = 6.0, β = 1.0, λ = 0.5),
         (name = "TabulatedPairPotential", U = PrimitivePairInteraction(tab; rmax = 3.0, cutoff = CutoffMode.ShiftedForce), dim = 3, V = NoPotential(), L = 9.0, β = 0.5, λ = 6.0596),
+        (name = "HardCorePotential", U = PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 8, nangle = 4, nsquare = 2), dim = 2, V = NoPotential(), L = 6.0, β = 1.0, λ = 0.5),
     )
 end
 
@@ -92,6 +94,7 @@ function make_observables(s, moves)
         ("Density", () -> Density(s; nbins = 8), o -> distribution(o)),
         ("PairDistance", () -> PairDistance(s; nbins = 8, rmax = 2.0), o -> (estimate(o), distribution(o))),
         ("PairCorrelation", () -> PairCorrelation(s; nbins = 8, rmax = 2.0), o -> distribution(o)),
+        ("StructureFactor", () -> StructureFactor(s; nmax = 1), o -> distribution(o)),
         ("DensityITCF", () -> DensityITCF(s; nmax = 1), o -> distribution(o)),
         ("PermutationCycles", () -> PermutationCycles(s), o -> (estimate(o), distribution(o))),
         ("WindingNumber", () -> WindingNumber(s; wmax = 2), o -> (estimate(o), distribution(o))),
