@@ -11,14 +11,15 @@
 A Julia package for continuous-space path integral Monte Carlo of bosons at finite temperature. PIMC.jl samples the worldlines of interacting particles in imaginary time, following Ceperley (1995) and the worm algorithm of Boninsegni, Prokof'ev and Svistunov (2006), and estimates thermodynamic and structural properties with error bars that account for autocorrelation.
 
 The package provides:
-- Bosons in a periodic box in one, two or three dimensions, with particle exchange sampled through permutation cycles
-- External potentials (harmonic trap, optical lattices from interfering beams) and pair interactions (harmonic, 2D contact with the exact two-body propagator)
-- Canonical moves (`Displace`, `Reshape`, `Permute`) and worm moves (`OpenClose`, `AdvanceRecede`, `Swap`), each with its detailed balance derived in [`docs/derivations.md`](docs/derivations.md)
-- The primitive action and the fourth-order Takahashi-Imada action (`action = TakahashiImada()`), which needs several times fewer beads, with the total force for a pair potential
-- Energy from the thermodynamic and virial estimators, density, pair distance, permutation cycles, the winding number around the periodic box, and the superfluid fraction from the winding in a periodic box and from the response to a rotation in a trap
+- Bosons in a periodic box in one, two or three dimensions, in both the `Canonical` and `GrandCanonical` ensembles, with particle exchange sampled through permutation cycles
+- External potentials (`HarmonicTrap`, `OpticalLattice`, incoherent `StandingWaves`) and pair interactions (`HarmonicInteraction`, 2D `ContactInteraction`, 1D `LiebLinigerInteraction`, `HardRodInteraction`, `InverseSquareInteraction`, `PairPotentialInteraction` by matrix squaring for `AzizPotential`, `HardCorePotential` and `TabulatedPairPotential`, `PrimitivePairInteraction` with `CutoffMode`, and 3D periodic `EwaldCoulombInteraction` / `EwaldDipolarInteraction`)
+- Canonical moves (`Displace`, `MultiTryDisplace`, `EventChainDisplace`, `Reshape`, `Permute`) and worm moves (`OpenClose`, `AdvanceRecede`, `Swap`), each with its detailed or global balance derived in [`docs/derivations.md`](docs/derivations.md)
+- Second-order `Primitive` and fourth-order `TakahashiImada` and `Chin` actions, including total-force pair potentials
+- Estimators for energy (`ThermodynamicEnergy`, `VirialEnergy`, `CentroidVirialEnergy`), density, pair distance and pair correlation $g(r)$, static structure factor $S(q)$, density imaginary-time correlation function $F(q, \tau)$ (`DensityITCF`), single-particle Green's function and density matrices, permutation cycles, winding number, global and local superfluid fractions (`WindingSuperfluidFraction`, `RotationalSuperfluidFraction`), compressibility and 1D `luttinger_parameter`
+- Parallel and HPC execution: seeded `Replicas` on `SerialEx`, `ThreadedEx`, `DistributedEx`, `MPIEx`, GPU `KernelEx` and large-$N$ `CheckerboardEx`; non-reversible `Tempering` and `TemperingBatch`; population annealing (`anneal!`); versioned binary state files (`save_state`, `load_state!`, `pool_state!`, `run_checkpointed!`)
 - A Monte Carlo loop that is statically dispatched, allocation-free and compiles under `juliac --trim=safe`
 - Tests against exact results at a finite number of beads, so sampling bias is detected independently of the Trotter error
-- Extensible for custom potentials, interactions and observables
+- Extensible for custom potentials, pair potentials, interactions and observables
 
 The code started as a master thesis, [arXiv:2406.03959](https://arxiv.org/abs/2406.03959).
 
