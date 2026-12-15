@@ -822,7 +822,7 @@ end
         p′, j′ = successor(s, p, j)
         q′, _ = successor(s, q, j)
         x0_min, rperp0_2 = ray_coords(s.r, j, p, q, α, dir, L, invL, s.dim)
-        x1_min, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        _, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
         R2 = R * R
         (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
 
@@ -1037,7 +1037,7 @@ end
         p′, j′ = successor(s, p, j)
         q′, _ = successor(s, q, j)
         x0_min, rperp0_2 = ray_coords(s.r, j, p, q, α, dir, L, invL, s.dim)
-        x1_min, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        _, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
         R2 = U.grid.rmax2
         (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
 
