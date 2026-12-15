@@ -428,11 +428,12 @@ function batched(o::CentroidVirialEnergy, layout::ChainLayout, R::Int)
         batched(o.acc, layout, R),
         batched(layout, zero(o.visited), R), batched(layout, zero(o.delta), R),
         batched(layout, zero(o.pos), R), batched(layout, zero(o.mean_u), R),
+        o.window,
     )
 end
 @inline function chain_observable(o::CentroidVirialEnergy, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return CentroidVirialEnergy(chain_view(o.acc, layout, c), v(o.visited), v(o.delta), v(o.pos), v(o.mean_u))
+    return CentroidVirialEnergy(chain_view(o.acc, layout, c), v(o.visited), v(o.delta), v(o.pos), v(o.mean_u), o.window)
 end
 
 batched(o::Density, layout::ChainLayout, R::Int) = Density(o.nbins, o.dim, o.L, o.M, batched(o.acc, layout, R))
