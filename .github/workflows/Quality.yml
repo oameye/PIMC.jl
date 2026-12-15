@@ -53,3 +53,14 @@ jobs:
       - uses: julia-actions/cache@v3
       - run: make deps
       - run: make quality/${{ matrix.check }}
+  golden-arm64:
+    name: golden (arm64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - run: make deps
+      - run: make quality/golden
