@@ -32,7 +32,7 @@ function read_out(f, o)
 end
 
 # Every public call on a system with its moves and observables.
-function exercise(s, moves, observables; steps = 2_000)
+function exercise(s, moves, observables; steps = 2_000, until::Bool = false)
     thermalise!(s, moves; steps)
     # a sector weight that has not settled is tuned on until measure! accepts it
     for _ in 1:400
@@ -47,7 +47,7 @@ function exercise(s, moves, observables; steps = 2_000)
     measure!(s, moves, observables; steps, every = 5)
     measure!(s, moves, (); steps = 10)
     # the rule reads the move counters, which exist whatever the samples of the observables
-    measure!(s, moves, observables, Until(o -> attempts(first(moves)) > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
+    until && measure!(s, moves, observables, Until(o -> attempts(first(moves)) > 0; chunk = 100, min_steps = 100); steps = 300, every = 5)
     for o in observables
         sample_count(o)
         observe!(o, s)
@@ -127,9 +127,17 @@ function exercise_state_io(s, moves, observables)
     return nothing
 end
 
-for build in WORKLOADS
-    exercise(build(; seed = 1)...)
-    exercise_replicas(build(; seed = 1)...)
+# Representative workloads for `Until` and `Replicas` (`SerialEx`/`ThreadedEx`), covering every
+# ensemble, action and observable accumulator family without multiplying every workload's
+# `measure!` signature across executors.
+const REPLICA_WORKLOADS = (
+    :pair_N2_M10, :worm_N4_M16, :grand_canonical_N2_M10,
+    :takahashi_worm_pair_N3_M8, :chin_grand_canonical_pair_N2_M8, :ewald_coulomb_N4_M8,
+)
+for (name, build) in pairs(WORKLOADS)
+    rep = name in REPLICA_WORKLOADS
+    exercise(build(; seed = 1)...; until = rep)
+    rep && exercise_replicas(build(; seed = 1)...)
 end
 let (s, moves, observables) = pair_N2_M10(; seed = 1)
     measure!(Replicas(s, moves; count = 2), NamedTuple{(:E, :C)}((observables[1], observables[4])); steps = 100)
@@ -221,6 +229,12 @@ end
 # One builder per observable, and the keyword and argument shapes of the constructors.
 # Observables are specialised on the system, but a keyword is a value of one signature, so the
 # shapes run on two systems below and the plain builders on every system of the cover.
+# Observables whose `observe!` dispatches on the potential, interaction or action of a system;
+# exercised on every system of the pairwise cover, while the full observable set runs on
+# `WORKLOADS` and on the canonical and grand-canonical systems below.
+cover_builders(moves) = (
+    ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PairCorrelation, s -> GreensFunction(s, moves),
+)
 plain_builders(moves) = (
     ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction,
     Density, PairDistance, PairCorrelation, StructureFactor, DensityITCF, ParticleNumber, Compressibility, s -> GreensFunction(s, moves), s -> CondensateFraction(s, moves),
@@ -276,7 +290,7 @@ pairwise_cover((length(potentials), length(prepared_cases), length(actions), len
     return true
 end
 for (s, moves) in built
-    exercise(s, moves, accepted(plain_builders(moves), s); steps = 500)
+    exercise(s, moves, accepted(cover_builders(moves), s); steps = 200)
 end
 
 # The keyword and argument shapes of the observables, on a canonical and a grand-canonical system.

@@ -1289,9 +1289,35 @@ end
 # Evaluate a batch of `B <= W` Multi-Try Metropolis displacements in parallel across `W` lanes.
 # Lanes are partitioned into `B` groups of `g = W ÷ B` lanes; each group evaluates one trial's
 # potential and pair-action change (using `CellList` when active) and reduces into `trial_lw[1:B]`.
+@inline function wg_shifted_pos(
+        r, j::Int, p::Int, from_chosen::Bool,
+        c1::Float64, c2::Float64, c3::Float64,
+        s1::Float64, s2::Float64, s3::Float64,
+        L::Float64, dim::Int,
+    )
+    # bounds: d ∈ 1:dim ≤ 3, j ∈ 1:M, p ∈ 1:N on System arrays
+    @inbounds begin
+        b1 = from_chosen ? PIMC.wrap(r[1, j, p] + c1, L) : r[1, j, p]
+        x1 = PIMC.wrap(b1 + s1, L)
+        x2 = if dim >= 2
+            b2 = from_chosen ? PIMC.wrap(r[2, j, p] + c2, L) : r[2, j, p]
+            PIMC.wrap(b2 + s2, L)
+        else
+            0.0
+        end
+        x3 = if dim >= 3
+            b3 = from_chosen ? PIMC.wrap(r[3, j, p] + c3, L) : r[3, j, p]
+            PIMC.wrap(b3 + s3, L)
+        else
+            0.0
+        end
+    end
+    return PIMC.RegVec3(x1, x2, x3, dim)
+end
+
 function wg_eval_multitry_batch!(
         s, ncycle::Int, B::Int, from_chosen::Bool, c1::Float64, c2::Float64, c3::Float64,
-        δ_chosen::Float64, trial_shifts, δ_max::Float64, trial_lw, smem, lane::Int, ::Val{W},
+        δ_chosen::Float64, trial_shifts, δ_max::Float64, step::Float64, trial_lw, smem, lane::Int, ::Val{W},
     ) where {W}
     w = s.work
     M, L, τ, dim = s.M, s.L, s.τ, s.dim
@@ -1308,7 +1334,6 @@ function wg_eval_multitry_batch!(
     end
     δ_shift = sqrt(s1 * s1 + s2 * s2 + s3 * s3)
     δ_bound_t = from_chosen ? δ_chosen + δ_shift : δ_shift
-    eff_shift = from_chosen ? PIMC.RegVec3(c1 + s1, c2 + s2, c3 + s3, dim) : PIMC.RegVec3(s1, s2, s3, dim)
 
     local_sum = 0.0
     if active
@@ -1319,21 +1344,8 @@ function wg_eval_multitry_batch!(
             j = idx - (c - 1) * M
             p = w.cycle[c]
             PIMC.bead_present(s, p, j) || continue
-            b1 = from_chosen ? PIMC.wrap(s.r[1, j, p] + c1, L) : s.r[1, j, p]
-            x1 = PIMC.wrap(b1 + s1, L)
-            x2 = if dim >= 2
-                b2 = from_chosen ? PIMC.wrap(s.r[2, j, p] + c2, L) : s.r[2, j, p]
-                PIMC.wrap(b2 + s2, L)
-            else
-                0.0
-            end
-            x3 = if dim >= 3
-                b3 = from_chosen ? PIMC.wrap(s.r[3, j, p] + c3, L) : s.r[3, j, p]
-                PIMC.wrap(b3 + s3, L)
-            else
-                0.0
-            end
-            v = PIMC.bead_potential(s, PIMC.RegVec3(x1, x2, x3, dim), j)
+            x = wg_shifted_pos(s.r, j, p, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+            v = PIMC.bead_potential(s, x, j)
             local_sum -= τ * (v - s.pot[j, p])
         end
     end
@@ -1369,16 +1381,50 @@ function wg_eval_multitry_batch!(
                     present || continue
                     p′, j′ = PIMC.successor(s, p, j)
                     q′, _ = PIMC.successor(s, q, j)
-                    a, a′ = view(s.r, :, j, p), view(s.r, :, j′, p′)
+                    a_new = wg_shifted_pos(s.r, j, p, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+                    a′_new = wg_shifted_pos(s.r, j′, p′, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
                     b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                    u = PIMC.pair_link(s, a, a′, b, b′, j, eff_shift)
+                    u = PIMC.pair_link(s, a_new, a′_new, b, b′, j)
                     if u == -Inf
                         local_sum = -Inf
                         break
                     end
-                    u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(s, a, a′, b, b′, j)
+                    u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
                     local_sum += u - u_old
                 end
+            end
+        end
+        if ncycle > 1 && active && local_sum != -Inf
+            ε = PIMC.shift_rounding(s, from_chosen ? 2 * step : step)
+            # bounds: c, e ∈ 1:ncycle ≤ N, j ∈ 1:M on System arrays
+            @inbounds for c in 1:(ncycle - 1)
+                p = w.cycle[c]
+                for e in (c + 1):ncycle
+                    q = w.cycle[e]
+                    PIMC.apart(s, p, q, ε) && continue
+                    for j in sub:g:M
+                        present = !open || (PIMC.link_present(s, p, j) && PIMC.link_present(s, q, j))
+                        present || continue
+                        p′, j′ = PIMC.successor(s, p, j)
+                        q′, _ = PIMC.successor(s, q, j)
+                        a_new = wg_shifted_pos(s.r, j, p, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+                        a′_new = wg_shifted_pos(s.r, j′, p′, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+                        b_new = wg_shifted_pos(s.r, j, q, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+                        b′_new = wg_shifted_pos(s.r, j′, q′, from_chosen, c1, c2, c3, s1, s2, s3, L, dim)
+                        u = PIMC.pair_link(s, a_new, a′_new, b_new, b′_new, j)
+                        if u == -Inf
+                            local_sum = -Inf
+                            break
+                        end
+                        u_old = cached ? s.pairs[q, p, j] : PIMC.pair_link(
+                                s, view(s.r, :, j, p), view(s.r, :, j′, p′),
+                                view(s.r, :, j, q), view(s.r, :, j′, q′), j,
+                            )
+                        local_sum += u - u_old
+                    end
+                    local_sum == -Inf && break
+                end
+                local_sum == -Inf && break
             end
         end
     end
@@ -1469,7 +1515,7 @@ function attempt_wg!(
         @synchronize()
         @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
 
-        wg_eval_multitry_batch!(s, ncycle, B, false, 0.0, 0.0, 0.0, 0.0, trial_shifts, δ_max, trial_lw, smem, lane, Val(W))
+        wg_eval_multitry_batch!(s, ncycle, B, false, 0.0, 0.0, 0.0, 0.0, trial_shifts, δ_max, step, trial_lw, smem, lane, Val(W))
 
         if lane == 1
             @inbounds log_sum_y = fscratch[2] # bounds: fscratch has 4 entries
@@ -1540,7 +1586,7 @@ function attempt_wg!(
         @synchronize()
         @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
 
-        wg_eval_multitry_batch!(s, ncycle, B, true, c1, c2, c3, δ_chosen, trial_shifts, δ_max, trial_lw, smem, lane, Val(W))
+        wg_eval_multitry_batch!(s, ncycle, B, true, c1, c2, c3, δ_chosen, trial_shifts, δ_max, step, trial_lw, smem, lane, Val(W))
 
         if lane == 1
             @inbounds log_sum_x = fscratch[4] # bounds: fscratch has 4 entries

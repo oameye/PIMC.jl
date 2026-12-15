@@ -10,15 +10,24 @@ using PIMC: PIMC, DistributedEx
 # executor lists some, none of them the caller itself, and every one with PIMC loaded.
 function call_workers(executor::DistributedEx)
     available = filter(!=(myid()), procs())
-    pids = isempty(executor.workers) ? available : executor.workers
+    explicit = !isempty(executor.workers)
+    pids = explicit ? executor.workers : available
     isempty(pids) && throw(ArgumentError("DistributedEx needs worker processes: run `addprocs` first"))
     allunique(pids) || throw(ArgumentError("the workers of a DistributedEx must be distinct, got $pids"))
+    live = Int[]
     for pid in pids
         pid in available || throw(ArgumentError("worker $pid does not exist or is the calling process, the workers are $available"))
-        remotecall_fetch(Base.root_module_exists, pid, Base.PkgId(PIMC)) ||
-            throw(ArgumentError("worker $pid has not loaded PIMC: run `@everywhere using PIMC` before the call"))
+        loaded = try
+            remotecall_fetch(Base.root_module_exists, pid, Base.PkgId(PIMC))
+        catch e
+            (!explicit && lost(pid, e)) && continue
+            rethrow()
+        end
+        loaded || throw(ArgumentError("worker $pid has not loaded PIMC: run `@everywhere using PIMC` before the call"))
+        push!(live, pid)
     end
-    return pids
+    isempty(live) && throw(ErrorException("every worker of the DistributedEx exited before the call began"))
+    return live
 end
 
 # True when the failure of a call on `pid` is the loss of the worker, not an error of the replica.

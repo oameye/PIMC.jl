@@ -15,6 +15,9 @@ comm = MPI.COMM_WORLD
 rank = MPI.Comm_rank(comm)
 nprocs = MPI.Comm_size(comm)
 @assert nprocs == 4
+# Every rank checks the gathered observables with `agrees`, so only rank 0 records
+# pulls to avoid four identical entries per test set in `test_recorded_pulls`.
+rank != 0 && delete!(ENV, "PIMC_TEST_PULLS")
 
 function read_out(f, o)
     hasmethod(f, Tuple{typeof(o)}) || return nothing
