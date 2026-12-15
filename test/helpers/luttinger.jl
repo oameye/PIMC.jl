@@ -70,21 +70,21 @@ function gauss_legendre_rule(n::Int)
     return F.values, 2 .* (F.vectors[1, :] .^ 2)
 end
 
-# Solve the Lieb-Liniger Fredholm integral equations at dimensionless parameter λ_ba = c / Q
+# Solve the Lieb-Liniger Fredholm integral equations at dimensionless parameter λ_ll = c / Q
 # by Nyström discretisation on the n-point Gauss-Legendre rule.
-function lieb_liniger_at_lambda(λ_ba::Float64, x::Vector{Float64}, w::Vector{Float64})
+function lieb_liniger_at_lambda(λ_ll::Float64, x::Vector{Float64}, w::Vector{Float64})
     n = length(x)
     A = Matrix{Float64}(I, n, n)
     for j in 1:n, i in 1:n
-        A[i, j] -= (λ_ba / π) * w[j] / (λ_ba^2 + (x[i] - x[j])^2)
+        A[i, j] -= (λ_ll / π) * w[j] / (λ_ll^2 + (x[i] - x[j])^2)
     end
     F = lu(A)
     g = F \ fill(1 / (2π), n)
     Z = F \ ones(n)
-    γ = λ_ba / dot(w, g)
-    e = (γ / λ_ba)^3 * dot(w, (x .^ 2) .* g)
+    γ = λ_ll / dot(w, g)
+    e = (γ / λ_ll)^3 * dot(w, (x .^ 2) .* g)
     # Evaluate Z(1) from the integral equation directly rather than extrapolating the nodes.
-    Z1 = 1.0 + (λ_ba / π) * sum(w[j] * Z[j] / (λ_ba^2 + (1.0 - x[j])^2) for j in 1:n)
+    Z1 = 1.0 + (λ_ll / π) * sum(w[j] * Z[j] / (λ_ll^2 + (1.0 - x[j])^2) for j in 1:n)
     return (; γ, e, K = Z1^2)
 end
 
@@ -117,11 +117,11 @@ function lieb_liniger_bethe(γ_target::Real; n::Int = 64)
             hi = mid
         end
     end
-    λ_ba = sqrt(lo * hi)
-    res = lieb_liniger_at_lambda(λ_ba, x, w)
-    δ = 1.0e-4 * λ_ba
-    rm = lieb_liniger_at_lambda(λ_ba - δ, x, w)
-    rp = lieb_liniger_at_lambda(λ_ba + δ, x, w)
+    λ_ll = sqrt(lo * hi)
+    res = lieb_liniger_at_lambda(λ_ll, x, w)
+    δ = 1.0e-4 * λ_ll
+    rm = lieb_liniger_at_lambda(λ_ll - δ, x, w)
+    rp = lieb_liniger_at_lambda(λ_ll + δ, x, w)
     ep = (rp.e - rm.e) / (rp.γ - rm.γ)
     return (; res.γ, res.e, res.K, μ = 3 * res.e - res.γ * ep)
 end

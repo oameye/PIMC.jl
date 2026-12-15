@@ -48,9 +48,9 @@ end
 # At M = 50 the offset (+0.0065) is about a quarter of the ~0.025 error of the 8 chains below.
 @testset "Lieb-Liniger gas on a ring: K(γ) from the zero modes, γ = 4, M = 50" begin
     γ_target, ρ, λ, L, β, M, capacity, wmax = 4.0, 1.0, 0.5, 6.0, 5.0, 50, 20, 10
-    ba = lieb_liniger_bethe(γ_target)
+    bethe = lieb_liniger_bethe(γ_target)
     g = 2λ * ρ * γ_target
-    μ = λ * ρ^2 * ba.μ
+    μ = λ * ρ^2 * bethe.μ
     rows = replicas(1:8) do seed
         s = System(NoPotential(), LiebLinigerInteraction(g); N = 6, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         n, w = ParticleNumber(s), WindingNumber(s; wmax)
