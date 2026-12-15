@@ -27,7 +27,10 @@ function contact_N8_M20(; seed::Integer = 1234)
     β, M, λ = 2.0, 20, 0.5
     U = ContactInteraction(1.0; rmax = 3.0, ngrid = 32)
     s = System(HarmonicTrap(1.0), U; N = 8, M, β, L = 16.0, λ, seed, initial_extent = 3.0)
-    return s, (Displace(1.0), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, (Displace(1.0), Reshape(5), Permute(5)), (
+            ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), PairDistance(s; rmax = 4.0), PermutationCycles(s),
+            FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+        )
 end
 
 # The largest hard core the contact interaction accepts at this time step (a ≈ √(2λτ)/3), in
@@ -189,7 +192,11 @@ end
 function takahashi_pair_N3_M8(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(4), Permute(4))
-    return s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s))
+    return s, moves, (
+            ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s),
+            FreeEnergyDerivative(s; parameter = Parameter.Potential),
+            ParameterDerivative(s, PairDistance(s; rmax = 4.0); parameter = Parameter.Interaction),
+        )
 end
 
 # The same with the worm moves: beads enter and leave the slices, and with them their forces.
@@ -227,6 +234,8 @@ function grand_canonical_N2_M10(; seed::Integer = 1234)
             ThermodynamicEnergy(s), Density(s; nbins = 16), ParticleNumber(s), Compressibility(s), RotationalSuperfluidFraction(s; rmax = 4.0),
             PairDistance(s; rmax = 4.0), PermutationCycles(s), GreensFunction(s, moves), DensityITCF(s; nmax = 1), OneBodyDensityMatrix(s, moves; nbins = 16),
             RegionDensityMatrix(s, moves, Cells(8)),
+            FreeEnergyDerivative(s; parameter = Parameter.ChemicalPotential),
+            ParameterDerivative(s, ParticleNumber(s); parameter = Parameter.ChemicalPotential),
         )
 end
 
@@ -266,7 +275,11 @@ end
 # reject.
 function lieb_liniger_N4_M16(; seed::Integer = 1234)
     s = System(NoPotential(), LiebLinigerInteraction(4.0); N = 4, M = 16, β = 1.0, L = 6.0, dim = 1, seed)
-    return s, (Displace(0.5), Reshape(5), Permute(5)), (ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s), WindingNumber(s))
+    return s, (Displace(0.5), Reshape(5), Permute(5)), (
+            ThermodynamicEnergy(s), PairDistance(s), PermutationCycles(s), WindingNumber(s),
+            FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+            ParameterDerivative(s, ThermodynamicEnergy(s); parameter = Parameter.Interaction),
+        )
 end
 
 function tonks_N4_M16(; seed::Integer = 1234)

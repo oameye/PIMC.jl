@@ -139,6 +139,53 @@ Default `0.0`.
 """
 interaction_self_energy(::AbstractInteraction) = 0.0
 
+has_parameter_derivative(::AbstractInteraction) = false
+
+"""
+    pair_action_parameter_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
+
+Derivative ∂_θ ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] of [`pair_action`](@ref PIMC.pair_action) with
+respect to the primary coupling parameter θ of `U` (e.g. `κ` for [`HarmonicInteraction`](@ref),
+`g` for [`LiebLinigerInteraction`](@ref), `ln a = -2π/g0` for [`ContactPropagator`](@ref
+PIMC.ContactPropagator), `scale` for [`ScaledInteraction`](@ref)). Implemented together with
+`has_parameter_derivative(U) = true`.
+"""
+pair_action_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = 0.0
+
+"""
+    has_pair_action_mixed_derivative(U::AbstractInteraction) -> Bool
+
+Whether `U` implements [`pair_action_mixed_derivative`](@ref PIMC.pair_action_mixed_derivative),
+enabling [`ParameterDerivative`](@ref) of [`ThermodynamicEnergy`](@ref). Default `false`.
+"""
+has_pair_action_mixed_derivative(::AbstractInteraction) = false
+
+"""
+    pair_action_mixed_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
+
+Mixed derivative ∂_τ ∂_θ [`pair_action`](@ref PIMC.pair_action) of the pair action with
+respect to time step τ and coupling parameter θ, used by [`ParameterDerivative`](@ref) of
+[`ThermodynamicEnergy`](@ref). Implemented together with
+`has_pair_action_mixed_derivative(U) = true`.
+"""
+pair_action_mixed_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = 0.0
+
+"""
+    pair_gradient_parameter_derivative(U::AbstractInteraction, rr) -> Float64
+
+Derivative ∂_θ of [`pair_gradient`](@ref PIMC.pair_gradient)`(U, rr)` for a primitive pair
+potential under [`TakahashiImada`](@ref) or [`Chin`](@ref). Default `0.0`.
+"""
+pair_gradient_parameter_derivative(::AbstractInteraction, rr) = 0.0
+
+"""
+    interaction_self_energy_parameter_derivative(U::AbstractInteraction) -> Float64
+
+Derivative ∂_θ of [`interaction_self_energy`](@ref PIMC.interaction_self_energy)`(U)`.
+Default `0.0`.
+"""
+interaction_self_energy_parameter_derivative(::AbstractInteraction) = 0.0
+
 """
     bead_term(U::AbstractInteraction, rr) -> Float64
 
@@ -533,6 +580,11 @@ pair_gradient(U::HarmonicInteraction, rr) = U.κ
 has_hessian(::HarmonicInteraction) = true
 pair_hessian(U::HarmonicInteraction, rr) = U.κ
 pair_virial(U::HarmonicInteraction, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
+has_parameter_derivative(::HarmonicInteraction) = true
+has_pair_action_mixed_derivative(::HarmonicInteraction) = true
+pair_action_parameter_derivative(::HarmonicInteraction, rr, rr′, dd, τ, λ) = -τ / 4 * (rr + rr′)
+pair_action_mixed_derivative(::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(rr + rr′) / 4
+pair_gradient_parameter_derivative(::HarmonicInteraction, rr) = 1.0
 
 """
     ContactInteraction(g0; rmax, ngrid = 200, rtol = 1e-8)
@@ -645,16 +697,22 @@ that they match.
 """
 struct ContactPropagator{M <: AbstractMatrix{Float64}} <: AbstractInteraction
     grid::PairTableGrid
-    R::M      # T/ρ₀ at |r - r′| = r + r′
-    dRdσ::M   # ∂R/∂σ at fixed r, r′
-    function ContactPropagator(grid::PairTableGrid, R::M, dRdσ::M) where {M <: AbstractMatrix{Float64}}
-        return new{M}(grid, R, dRdσ)
+    R::M         # T/ρ₀ at |r - r′| = r + r′
+    dRdσ::M      # ∂R/∂σ at fixed r, r′
+    dRdlna::M    # ∂R/∂(ln a) at fixed r, r′, σ (2D Tan contact)
+    d2Rdσdlna::M # ∂²R/(∂σ ∂(ln a)) at fixed r, r′
+    function ContactPropagator(grid::PairTableGrid, R::M, dRdσ::M, dRdlna::M, d2Rdσdlna::M) where {M <: AbstractMatrix{Float64}}
+        return new{M}(grid, R, dRdσ, dRdlna, d2Rdσdlna)
     end
-    function ContactPropagator(τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64, R::Matrix{Float64}, dRdσ::Matrix{Float64})
+    function ContactPropagator(
+            τ::Float64, λ::Float64, a::Float64, Δr::Float64, rlast::Float64,
+            R::Matrix{Float64}, dRdσ::Matrix{Float64},
+            dRdlna::Matrix{Float64} = zeros(size(R)), d2Rdσdlna::Matrix{Float64} = zeros(size(R)),
+        )
         n = size(R, 1)
-        n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) ||
+        n >= 2 && size(R) == (n, n) && size(dRdσ) == (n, n) && size(dRdlna) == (n, n) && size(d2Rdσdlna) == (n, n) ||
             throw(ArgumentError("the tables must be square, equal in size and at least 2 × 2"))
-        return new{Matrix{Float64}}(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ)
+        return new{Matrix{Float64}}(PairTableGrid(τ, λ, a, Δr, rlast), R, dRdσ, dRdlna, d2Rdσdlna)
     end
 end
 
@@ -677,17 +735,45 @@ function prepare_interaction(U::ContactInteraction, dim::Int, τ::Float64, λ::F
     rs = range(a, U.rmax; length = U.ngrid)
     R = zeros(U.ngrid, U.ngrid)
     dRdσ = zeros(U.ngrid, U.ngrid)
+    dRdlna = zeros(U.ngrid, U.ngrid)
+    d2Rdσdlna = zeros(U.ngrid, U.ngrid)
     for i in 1:U.ngrid, j in i:U.ngrid
-        R[i, j], dRdσ[i, j] = through_origin_ratio(U.g0, σ, rs[i], rs[j], U.rtol)
-        R[j, i], dRdσ[j, i] = R[i, j], dRdσ[i, j]
+        R[i, j], dRdσ[i, j], dRdlna[i, j], d2Rdσdlna[i, j] = through_origin_ratios(U.g0, σ, rs[i], rs[j], U.rtol)
+        R[j, i], dRdσ[j, i], dRdlna[j, i], d2Rdσdlna[j, i] = R[i, j], dRdσ[i, j], dRdlna[i, j], d2Rdσdlna[i, j]
     end
-    return ContactPropagator(τ, λ, a, step(rs), a + (U.ngrid - 1) * step(rs), R, dRdσ)
+    return ContactPropagator(τ, λ, a, step(rs), a + (U.ngrid - 1) * step(rs), R, dRdσ, dRdlna, d2Rdσdlna)
 end
 
-# R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii. The quadrature resolves T to
-# 10⁻⁴ rtol/(4πσ), so R to 10⁻⁴ rtol exp(s/4σ) with s = (r + r′)²: at most √(10⁻⁴ rtol) for
-# s ≤ smax = 2σ ln(10⁴/rtol). Beyond, R is zero (free), which misses
-# |T| = |R| exp(-s/4σ)/(4πσ) < |R| √(10⁻⁴ rtol)/(4πσ) (derivations §10).
+# Four-component integrand for `quadgk` sharing Bessel evaluations across T, σ ∂T/∂σ,
+# ∂T/∂(ln a), and σ ∂²T/(∂σ ∂(ln a)). Its norm is hypot(T, σdT), identical to abs(ComplexF64),
+# so `quadgk` takes the exact same adaptive subdivisions and leaves R and dRdσ bit-identical.
+struct ContactQuad
+    T::Float64
+    σdT::Float64
+    dTlna::Float64
+    σd2T::Float64
+end
+
+Base.:+(a::ContactQuad, b::ContactQuad) = ContactQuad(a.T + b.T, a.σdT + b.σdT, a.dTlna + b.dTlna, a.σd2T + b.σd2T)
+Base.:-(a::ContactQuad, b::ContactQuad) = ContactQuad(a.T - b.T, a.σdT - b.σdT, a.dTlna - b.dTlna, a.σd2T - b.σd2T)
+Base.:*(c::Real, a::ContactQuad) = ContactQuad(c * a.T, c * a.σdT, c * a.dTlna, c * a.σd2T)
+Base.:*(a::ContactQuad, c::Real) = ContactQuad(a.T * c, a.σdT * c, a.dTlna * c, a.σd2T * c)
+Base.:/(a::ContactQuad, c::Real) = ContactQuad(a.T / c, a.σdT / c, a.dTlna / c, a.σd2T / c)
+Base.zero(::Type{ContactQuad}) = ContactQuad(0.0, 0.0, 0.0, 0.0)
+Base.zero(::ContactQuad) = ContactQuad(0.0, 0.0, 0.0, 0.0)
+contact_quad_norm(a::ContactQuad) = hypot(a.T, a.σdT)
+
+# R = T/ρ₀ at |r - r′| = r + r′ and its σ, ln(a), and mixed derivatives at fixed radii.
+function through_origin_ratios(g0::Float64, σ::Float64, r1::Float64, r2::Float64, rtol::Float64)
+    s = (r1 + r2)^2
+    s <= 2σ * log(1.0e4 / rtol) || return 0.0, 0.0, 0.0, 0.0
+    T, dT, dTlna, d2T = scattering_correction_full(g0, σ, r1, r2, rtol)
+    q = 4π * σ * exp(s / (4σ))   # 1/ρ₀ at |r - r′| = r + r′
+    cσ = 1 / σ - s / (4σ^2)
+    return T * q, dT * q + T * q * cσ, dTlna * q, d2T * q + dTlna * q * cσ
+end
+
+# R = T/ρ₀ at |r - r′| = r + r′ and ∂R/∂σ at fixed radii (used by `negative_weight_fraction`).
 function through_origin_ratio(g0::Float64, σ::Float64, r1::Float64, r2::Float64, rtol::Float64)
     s = (r1 + r2)^2
     s <= 2σ * log(1.0e4 / rtol) || return 0.0, 0.0
@@ -761,6 +847,30 @@ function integrate(f, split::Bool, kstar::Float64, rtol, atol)
     return quadgk(f, 0.0, Inf; rtol, atol)[1]
 end
 
+# T, ∂T/∂σ, ∂T/∂(ln a), and ∂²T/(∂σ ∂(ln a)) from one quadrature pass sharing Bessel calls.
+function scattering_correction_full(g0, σ, r1, r2, rtol)
+    function integrand(k)
+        t = contact_t(k, g0)
+        j1, j2 = besselj0(k * r1), besselj0(k * r2)
+        y1, y2 = bessely0(k * r1), bessely0(k * r2)
+        w = t^2 / (1 + t^2)
+        f = k * exp(-σ * k^2) * (-w * j1 * j2 - t / (1 + t^2) * (j1 * y2 + j2 * y1) + w * y1 * y2) / (2π)
+        # ∂t/∂(ln a) = -(2/π) t² since 1/t = (2/π)(γ + ln(k/2) + ln a)
+        inv1t2 = 1 / (1 + t^2)
+        dt = -(2 / π) * t^2
+        dw = 2t * inv1t2^2 * dt
+        dsc = (1 - t^2) * inv1t2^2 * dt
+        df = k * exp(-σ * k^2) * (-dw * j1 * j2 - dsc * (j1 * y2 + j2 * y1) + dw * y1 * y2) / (2π)
+        return ContactQuad(f, -σ * k^2 * f, df, -σ * k^2 * df)
+    end
+    kstar = 2 * exp(2π / g0 - Base.MathConstants.eulergamma)
+    split = isfinite(kstar) && kstar < 1.0e6
+    atol = rtol * 1.0e-4 / (4π * σ)
+    I = split ? quadgk(integrand, 0.0, kstar, Inf; rtol, atol, norm = contact_quad_norm)[1] :
+        quadgk(integrand, 0.0, Inf; rtol, atol, norm = contact_quad_norm)[1]
+    return I.T, I.σdT / σ, I.dTlna, I.σd2T / σ
+end
+
 function prepare_interaction(U::ContactPropagator, dim::Int, τ::Float64, λ::Float64)
     dim == 2 || throw(ArgumentError("ContactPropagator needs dim = 2, got $dim"))
     check_table_step("ContactPropagator", U.grid, τ, λ)
@@ -771,6 +881,8 @@ is_exact_propagator(::ContactPropagator) = true
 has_virial(::ContactPropagator) = true
 has_pair_action_virial(::ContactPropagator) = true
 has_pair_action_gradients(::ContactPropagator) = true
+has_parameter_derivative(::ContactPropagator) = true
+has_pair_action_mixed_derivative(::ContactPropagator) = true
 interaction_range(U::ContactPropagator) = sqrt(U.grid.rmax2)
 core_radius(U::ContactPropagator) = U.grid.a
 
@@ -885,6 +997,40 @@ function pair_action_virial(U::ContactPropagator, rr, rr′, dd, τ, λ)
     return -du - (A * rr + B * rr′ + C * (rr + rr′ - dd)) / (2 * τ)
 end
 
+function pair_action_parameter_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
+    inside_core(U.grid, rr, rr′) && return 0.0
+    beyond_table(U.grid, rr, rr′) && return 0.0
+    r, r′ = sqrt(rr), sqrt(rr′)
+    σ = U.grid.σ
+    E = exp(-((r + r′)^2 - dd) / (4σ))
+    cell = table_cell(U, r, r′)
+    R = interpolate_table(U.R, cell)
+    F = 1 + R * E
+    F > 0.0 || return 0.0
+    dR = interpolate_table(U.dRdlna, cell)
+    return dR * E / F
+end
+
+function pair_action_mixed_derivative(U::ContactPropagator, rr, rr′, dd, τ, λ)
+    inside_core(U.grid, rr, rr′) && return 0.0
+    beyond_table(U.grid, rr, rr′) && return 0.0
+    r, r′ = sqrt(rr), sqrt(rr′)
+    σ = U.grid.σ
+    gap = (r + r′)^2 - dd
+    E = exp(-gap / (4σ))
+    cell = table_cell(U, r, r′)
+    R = interpolate_table(U.R, cell)
+    F = 1 + R * E
+    F > 0.0 || return 0.0
+    dRσ = interpolate_table(U.dRdσ, cell)
+    dRa = interpolate_table(U.dRdlna, cell)
+    d2R = interpolate_table(U.d2Rdσdlna, cell)
+    Fσ = (dRσ + R * gap / (4σ^2)) * E
+    Fa = dRa * E
+    Faσ = (d2R + dRa * gap / (4σ^2)) * E
+    return 2U.grid.λ * (Faσ * F - Fa * Fσ) / F^2
+end
+
 """
     LiebLinigerInteraction(g)
 
@@ -924,6 +1070,8 @@ end
 
 has_virial(::LiebLinigerInteraction) = true
 has_pair_action_virial(::LiebLinigerInteraction) = true
+has_parameter_derivative(::LiebLinigerInteraction) = true
+has_pair_action_mixed_derivative(::LiebLinigerInteraction) = true
 
 function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::Float64)
     dim == 1 || throw(ArgumentError("LiebLinigerInteraction needs dim = 1, got $dim"))
@@ -1028,6 +1176,39 @@ function pair_action_virial(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
     E = exp(-a)
     F = -expm1(-a) + E * (h + u * q)
     return E * w * (q - 2w * h) / (2τ * F)
+end
+
+# ∂_g ln(ρ/ρ₀) = -(√σ/(4λ)) E (q - 2w h) / F (docs/derivations.md §33).
+function pair_action_parameter_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    s = sqrt(σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
+    w = U.g / (4λ) * s
+    u = (sqrt(rr) + sqrt(rr′)) / (2s)
+    q, h, _ = reflection_terms(w + u)
+    E = exp(-a)
+    F = -expm1(-a) + E * (h + u * q)
+    return -E * s * (q - 2w * h) / (4λ * F)
+end
+
+# ∂_τ ∂_g ln(ρ/ρ₀) from F_κ, F_σ and F_{κσ} using only (q, h, h′) (docs/derivations.md §33).
+function pair_action_mixed_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    s = sqrt(σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
+    w = U.g / (4λ) * s
+    u = (sqrt(rr) + sqrt(rr′)) / (2s)
+    q, h, h′ = reflection_terms(w + u)
+    E = exp(-a)
+    Q, P = w * q, h + u * q
+    F = -expm1(-a) + E * P
+    dP = w / (2σ) * (h′ - 4u * h)
+    Fσ = E * (dP - a / σ * Q)
+    A = q - 2w * h
+    Fκ = -E * s * A
+    dA_dσ = ((u - 2w) * h - w * (w - u) * h′) / σ
+    Fκσ = -E * s * ((a + 0.5) / σ * A + dA_dσ)
+    return 0.5 * (Fκσ * F - Fκ * Fσ) / F^2
 end
 
 """
@@ -1172,6 +1353,9 @@ has_pair_action_gradients(S::ScaledInteraction) = has_pair_action_gradients(S.in
 check_virial_boundary(S::ScaledInteraction) = S.scale == 0.0 ? nothing : check_virial_boundary(S.interaction)
 has_gradient(S::ScaledInteraction) = has_gradient(S.interaction)
 has_hessian(S::ScaledInteraction) = has_hessian(S.interaction)
+has_parameter_derivative(S::ScaledInteraction) = interacting(S.interaction)
+has_pair_action_mixed_derivative(S::ScaledInteraction) = interacting(S.interaction)
+interaction_self_energy_parameter_derivative(S::ScaledInteraction) = interaction_self_energy(S.interaction)
 interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
 potential_range(S::ScaledInteraction) = potential_range(S.interaction)
 core_radius(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : core_radius(S.interaction)
@@ -1246,3 +1430,12 @@ end
     S.scale == 0.0 && return 0.0
     return S.scale * pair_hessian(S.interaction, rr)
 end
+
+@inline pair_action_parameter_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ) =
+    pair_action(S.interaction, rr, rr′, dd, τ, λ)
+
+@inline pair_action_mixed_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ) =
+    pair_action_derivative(S.interaction, rr, rr′, dd, τ, λ)
+
+@inline pair_gradient_parameter_derivative(S::ScaledInteraction, rr) =
+    pair_gradient(S.interaction, rr)
