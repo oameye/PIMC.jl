@@ -606,7 +606,7 @@ end
 
 """Zero displacement, for links whose first particle is not shifted."""
 struct NoShift end
-Base.getindex(::NoShift, ::Int) = 0.0
+Base.getindex(::NoShift, _) = 0.0
 
 """Largest minimum-image distance from `centre` to a column of `points`."""
 function max_distance(points::AbstractMatrix{Float64}, centre::AbstractVector{Float64}, L::Float64)
