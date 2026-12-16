@@ -165,9 +165,8 @@ end
 
 function unpack_config_meta!(s::PathIntegralMonteCarlo.System, buf::Vector{Int})
     cap = length(s.next)
-    PathIntegralMonteCarlo.load_configuration!(
-        s, s.r, buf, buf[cap + 1], buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5];
-        rebuild = false,
+    PathIntegralMonteCarlo.set_topology!(
+        s, buf, buf[cap + 1], buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5],
     )
     return Int8(buf[cap + 6])
 end
@@ -200,7 +199,7 @@ function mpi_swap_round!(
         pair_rng = Xoshiro(PathIntegralMonteCarlo.pair_swap_seed(t.seed, round_num, pair_idx))
         idx == pair_idx && (local_attempts_ref[] += 1)
         if PathIntegralMonteCarlo.metropolis(pair_rng, Δ)
-            PathIntegralMonteCarlo.copy_raw_configuration!(s_self, s_partner)
+            PathIntegralMonteCarlo.copy_configuration!(s_self, s_partner)
             if PathIntegralMonteCarlo.has_worm(m_self)
                 mbar = PathIntegralMonteCarlo.largest_gap(PathIntegralMonteCarlo.worm_move(m_self), s_self)
                 hb, sb, gb = PathIntegralMonteCarlo.worm_state(s_partner)

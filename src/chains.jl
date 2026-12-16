@@ -185,7 +185,7 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
         batched_moves, map(o -> batched(o, layout, R, batched_moves), observables),
     )
     for c in 1:R
-        copy_configuration!(chain(b, c), r.systems[c])
+        copy_system!(chain(b, c), r.systems[c])
         foreach(copy_move!, chain_moves(b, c), r.moves[c])
     end
     return b
@@ -639,7 +639,7 @@ function run_batch!(r::Replicas, observables::Tuple, executor::SingleDeviceKerne
     sweep_chains!(executor, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
     h = to_host(executor, b)
     for c in 1:length(r)
-        copy_configuration!(r.systems[c], chain(h, c))
+        copy_system!(r.systems[c], chain(h, c))
         foreach(copy_move!, r.moves[c], chain_moves(h, c))
         tune && settle_all!(r.moves[c])
     end

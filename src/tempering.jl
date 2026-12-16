@@ -156,25 +156,9 @@ end
 # Configuration exchange and cache refresh.
 
 function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
-    swap_raw_configurations!(s_a, s_b)
-    ha, sa, ga = worm_state(s_a)
-    hb, sb, gb = worm_state(s_b)
-    if has_worm(m_a)
-        mbar_a = largest_gap(worm_move(m_a), s_a)
-        mbar_b = largest_gap(worm_move(m_b), s_b)
-        if gb == 0
-            set_worm!(s_a, 0, 0, 0, 0)
-        else
-            set_worm!(s_a, hb, sb, gb, mbar_a)
-        end
-        if ga == 0
-            set_worm!(s_b, 0, 0, 0, 0)
-        else
-            set_worm!(s_b, ha, sa, ga, mbar_b)
-        end
-    end
-    swap_or_rebuild_caches!(s_a, s_b, same_potential(s_a, s_b), same_interaction(s_a, s_b))
-    return nothing
+    mbar_a = has_worm(m_a) ? largest_gap(worm_move(m_a), s_a) : 0
+    mbar_b = has_worm(m_b) ? largest_gap(worm_move(m_b), s_b) : 0
+    return swap_configurations!(s_a, s_b, mbar_a, mbar_b, same_potential(s_a, s_b), same_interaction(s_a, s_b))
 end
 
 # ---------------------------------------------------------------------------------------------

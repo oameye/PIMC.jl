@@ -215,7 +215,7 @@ function read_system!(io::IO, s::System)
 
     # Commit validated state and recompute all derived caches via system.jl.
     set_rng_state!(s, s0, s1, s2, s3, s4)
-    load_configuration!(s, r_buf, next_buf, N, head, slice, gap, limit; zero_unused = true, load_forces = true)
+    load_configuration!(s, r_buf, next_buf, N, head, slice, gap, limit)
     return s
 end
 

@@ -1905,7 +1905,7 @@ function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
     need_fallback = has_cb_fallback_observable(b.observables)
     for c in 1:R
         s = chain(b, c)
-        need_fallback && cells_active(s) && sync_bounds_and_cells!(s)
+        need_fallback && cells_active(s) && refresh_bounds_and_cells!(s)
         cb_observe_host_tuple!(chain_observables(b, c), s, cb, c, g_buf, Val(D))
     end
     return nothing
@@ -2079,7 +2079,7 @@ function run_checkerboard_batch!(r::Replicas, observables::Tuple, executor::Chec
     for c in 1:length(r)
         dst = r.systems[c]
         src = chain(h, c)
-        copy_raw_configuration!(dst, src)
+        copy_configuration!(dst, src)
         writeback_cb_step!(r.moves[c], cb_out.step[c])
     end
     return h

@@ -226,7 +226,7 @@ function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::Kern
         map(m -> batched(m, layout, R), first(tb.moves)), map(o -> batched(o, layout, R), observables),
     )
     for c in 1:R
-        copy_configuration!(chain(b, c), tb.systems[c])
+        copy_system!(chain(b, c), tb.systems[c])
         foreach(copy_move!, chain_moves(b, c), tb.moves[c])
     end
     return b
@@ -312,7 +312,7 @@ function run_tempering!(
     h = to_host(executor, b)
     ts_host = to_host(executor, ts)
     for c in 1:nchains(tb)
-        copy_configuration!(tb.systems[c], chain(h, c))
+        copy_system!(tb.systems[c], chain(h, c))
         foreach(copy_move!, tb.moves[c], chain_moves(h, c))
     end
     copyto!(tb.swap_counters, ts_host.swap_counters)

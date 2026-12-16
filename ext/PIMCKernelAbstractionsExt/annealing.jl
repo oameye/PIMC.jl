@@ -8,7 +8,7 @@ end
 @kernel function pa_resample_kernel!(b, r_buf, next_buf, parents)
     c = @index(Global, Linear)
     PathIntegralMonteCarlo.copy_chain_positions!(b, r_buf, next_buf, c, parents[c])
-    PathIntegralMonteCarlo.rebuild_caches!(PathIntegralMonteCarlo.chain(b, c))
+    PathIntegralMonteCarlo.refresh_caches!(PathIntegralMonteCarlo.chain(b, c))
 end
 
 

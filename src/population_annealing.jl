@@ -126,7 +126,7 @@ function pa_resample_chains!(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, 
     copyto!(next_buf, b.arrays.next)
     Threads.@threads for c in 1:nchains(b)
         copy_chain_positions!(b, r_buf, next_buf, c, parents[c])
-        rebuild_caches!(chain(b, c))
+        refresh_caches!(chain(b, c))
     end
     return nothing
 end
@@ -211,7 +211,7 @@ function anneal_chains!(
     τ_final = β_final / M
     for c in 1:R
         s_new = with_temperature(r.systems[c], β_final, τ_final)
-        copy_configuration!(s_new, chain(h, c))
+        copy_system!(s_new, chain(h, c))
         r.systems[c] = s_new
         foreach(copy_move!, r.moves[c], chain_moves(h, c))
     end
@@ -255,7 +255,7 @@ function anneal_replicas!(
         foreach_replica(
             c -> begin
                 s_new = with_temperature(r.systems[c], β_new, τ_new)
-                copy_raw_configuration!(s_new, r_buf[parents[c]], next_buf[parents[c]])
+                copy_configuration!(s_new, r_buf[parents[c]], next_buf[parents[c]])
                 r.systems[c] = s_new
             end, executor, R,
         )
