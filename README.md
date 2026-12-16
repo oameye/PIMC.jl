@@ -1,8 +1,8 @@
 # PIMC
 
-[![CI](https://github.com/oameye/PIMC.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/oameye/PIMC.jl/actions/workflows/CI.yml)
-[![Quality](https://github.com/oameye/PIMC.jl/actions/workflows/Quality.yml/badge.svg?branch=main)](https://github.com/oameye/PIMC.jl/actions/workflows/Quality.yml)
-[![Benchmarks](https://github.com/oameye/PIMC.jl/actions/workflows/BenchmarkTracking.yml/badge.svg?branch=main)](https://oameye.github.io/PIMC.jl/benchmark/)
+[![CI](https://github.com/QuantumEngineeredSystems/PIMC.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/QuantumEngineeredSystems/PIMC.jl/actions/workflows/CI.yml)
+[![Quality](https://github.com/QuantumEngineeredSystems/PIMC.jl/actions/workflows/Quality.yml/badge.svg?branch=main)](https://github.com/QuantumEngineeredSystems/PIMC.jl/actions/workflows/Quality.yml)
+[![Benchmarks](https://github.com/QuantumEngineeredSystems/PIMC.jl/actions/workflows/BenchmarkTracking.yml/badge.svg?branch=main)](https://quantumengineeredsystems.github.io/PIMC.jl/benchmark/)
 [![arXiv](https://img.shields.io/badge/arXiv-2406.03959-b31b1b.svg)](https://arxiv.org/abs/2406.03959)
 
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
@@ -27,7 +27,7 @@ The code started as a master thesis, [arXiv:2406.03959](https://arxiv.org/abs/24
 
 PIMC.jl requires Julia 1.13. Install with Julia's package manager:
 ```julia
-pkg> add https://github.com/oameye/PIMC.jl
+pkg> add https://github.com/QuantumEngineeredSystems/PIMC.jl
 ```
 
 ### Usage
@@ -76,7 +76,7 @@ If you use PIMC.jl in your work, please cite the thesis it was written for ([`CI
 
 ## Contributing
 
-Contributions and suggestions are welcome! Please open issues or pull requests on [GitHub](https://github.com/oameye/PIMC.jl).
+Contributions and suggestions are welcome! Please open issues or pull requests on [GitHub](https://github.com/QuantumEngineeredSystems/PIMC.jl).
 
 ## License
 
