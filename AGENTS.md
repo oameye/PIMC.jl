@@ -21,7 +21,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 
 ## Physics rules
 
-- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios. State the acceptance formula next to its implementation, derive it in the derivations document, and test the move's stationarity with the move dominating the chain against an exact finite-M result.
+- Every move satisfies detailed balance including proposal asymmetry and normalisation ratios, or global balance for lifted kernels (such as `EventChainDisplace` and non-reversible DEO `Tempering`). State the acceptance or event formula next to its implementation, derive it in the derivations document, and test the move's stationarity with the move dominating the chain against an exact finite-M result.
 - A truncated, rejected-and-redrawn or otherwise modified proposal needs the matching correction in the acceptance; otherwise reject outright.
 - Adaptive step tuning runs only during thermalisation and is frozen during measurement.
 - Every physics change is tested statistically against an exact finite-M (fixed-Trotter-step) result where one exists, not against the continuum limit.
@@ -58,7 +58,7 @@ Do not over-abstract, move code without value, trade readability for line count,
 - Use `@inbounds` only with a `# bounds:` comment stating why every index is in range. Rest the argument on `eachindex`/`axes`, on shapes fixed by a constructor, or on indices checked at function entry; never on what callers happen to pass. Keep it only where it measurably speeds up a hot loop.
 - Optimise measured end-to-end behaviour (sweeps per second at fixed statistical error), not isolated compiler aesthetics. Measure allocations and type stability; never guess.
 - Hot-path code depends only on Base and standard libraries. Every new dependency justifies itself against binary size, load time and trim compatibility.
-- No printing or logging in package code; it breaks trimming.
+- No printing or logging to global streams in package code; it breaks trimming. State I/O writes only to an `IO` the caller passes.
 - Do not add wrapper layers or macros merely to reduce line count.
 - Comments and docstrings describe current physical or architectural reasons, never development history.
 
