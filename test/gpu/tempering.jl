@@ -107,9 +107,11 @@ struct UnknownTemperingObservable end
     @test_throws ArgumentError TemperingBatch(g, (Displace(1.0),), [0.5, 1.0])
     # unsupported (worm) moves
     @test_throws ArgumentError TemperingBatch(s, (Displace(1.0), OpenClose(4)), [0.5, 1.0])
-    # unsupported Chin action
-    s_chin = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, action = Chin(), seed = 47)
-    @test_throws ArgumentError TemperingBatch(s_chin, canonical_moves(s_chin), [0.8, 1.2])
+    # Chin action is supported
+    s_chin = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 6, β = 0.8, L = 16.0, action = Chin(), seed = 47)
+    tb_chin = TemperingBatch(s_chin, canonical_moves(s_chin), [0.8, 1.2])
+    thermalise!(tb_chin; steps = 20, swap_every = 5, executor = ex)
+    @test all(c -> check_invariants(chain(tb_chin, c)), 1:nchains(tb_chin))
     # tabulated propagator tied to a single τ
     sc = System(NoPotential(), ContactInteraction(0.5; rmax = 1.0, ngrid = 16); N = 2, M = 6, β = 1.0, L = 4.0, seed = 46)
     @test_throws ArgumentError TemperingBatch(sc, canonical_moves(sc), [0.8, 1.2])
