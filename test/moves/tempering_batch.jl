@@ -1,7 +1,7 @@
 # Batched non-reversible parallel tempering (DEO, ADR 0092) on HostLoop: exact finite-M
 # energies at every temperature of a 4-temperature ladder, positive swap rates and round trips,
 # configuration invariants across Primitive, TakahashiImada, and CellList systems, and boundary
-# ArgumentError checks. (KernelAbstractions.CPU() backend parity is in gpu_smoke.jl and test/gpu/tempering.jl.)
+# ArgumentError checks. (KernelAbstractions.CPU() backend parity is in test/gpu/smoke.jl and test/gpu/tempering.jl.)
 using PIMC, Test
 using PIMC: ChainFirst, HostLoop, chain, nchains, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))

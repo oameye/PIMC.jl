@@ -122,3 +122,29 @@ end
     @test estimate(o1[1]).mean ≈ estimate(o2[1]).mean rtol = 1.0e-12
     @test estimate(o1[1]).error ≈ estimate(o2[1]).error rtol = 1.0e-12
 end
+
+@testset "ParameterDerivative and FreeEnergyDerivative: KernelEx(CPU()) matches HostLoop" begin
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 420, initial_extent = 2.0)
+    moves = canonical_moves(s)
+    r_host = Replicas(s, moves; count = 4, executor = KernelEx(HostLoop()))
+    r_cpu = Replicas(s, moves; count = 4, executor = KernelEx(KernelAbstractions.CPU()))
+    thermalise!(r_host; steps = 2_000, executor = KernelEx(HostLoop()))
+    thermalise!(r_cpu; steps = 2_000, executor = KernelEx(KernelAbstractions.CPU()))
+    obs_host = (
+        FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+        ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
+        ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
+    )
+    obs_cpu = (
+        FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+        ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
+        ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
+    )
+    measure!(r_host, obs_host; steps = 8_000, every = 10, executor = KernelEx(HostLoop()))
+    measure!(r_cpu, obs_cpu; steps = 8_000, every = 10, executor = KernelEx(KernelAbstractions.CPU()))
+    for i in 1:3
+        @test isapprox(estimate(obs_host[i]).mean, estimate(obs_cpu[i]).mean; rtol = 1.0e-12)
+        @test isapprox(estimate(obs_host[i]).error, estimate(obs_cpu[i]).error; rtol = 1.0e-12)
+        @test sample_count(obs_host[i]) == sample_count(obs_cpu[i]) == 3_200
+    end
+end

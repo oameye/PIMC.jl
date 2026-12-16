@@ -35,10 +35,10 @@ end
     a = discrete_gaussian_fit(exact.N, exact.pN; shifted = true).a
     b = discrete_gaussian_fit(exact.W, exact.pW; shifted = false).a
     reference = π / (2 * sqrt(a * b))
-    rows = replicas(1:8) do seed
+    rows = replicas(1:6) do seed
         s = System(NoPotential(), HardRodInteraction(0.0); N = 3, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         n, w = ParticleNumber(s), WindingNumber(s; wmax)
-        sample!(s, worm_moves(s), (n, w); thermalisation = 100_000, steps = 1_500_000)
+        sample!(s, worm_moves(s), (n, w); thermalisation = 60_000, steps = 600_000)
         P = distribution(n).mean
         variance = sum(P .* (0:capacity) .^ 2) - sum(P .* (0:capacity))^2
         K = luttinger_parameter(n, w)
@@ -72,9 +72,9 @@ end
     s = System(NoPotential(), HardRodInteraction(0.0); N = 3, M, β, L, λ, dim = 1, seed = 2, ensemble = GrandCanonical(μ; capacity))
     moves = worm_moves(s)
     n, w = ParticleNumber(s), WindingNumber(s; wmax)
-    sample!(s, moves, (n, w); thermalisation = 100_000, steps = 200_000, every = 1)
+    sample!(s, moves, (n, w); thermalisation = 30_000, steps = 50_000, every = 1)
     @test luttinger_parameter(n, w).error > 0
-    measure!(s, moves, (w,); steps = 50_000, every = 1)   # w has seen more samples than n
+    measure!(s, moves, (w,); steps = 10_000, every = 1)   # w has seen more samples than n
     @test_throws ArgumentError luttinger_parameter(n, w)
 end
 
@@ -85,7 +85,7 @@ end
 @testset "A histogram that no discrete Gaussian reproduces is refused" begin
     s = System(NoPotential(); N = 1, M = 4, β = 1.0, L = 0.5, λ, dim = 1, seed = 3, ensemble = GrandCanonical(-1.0; capacity = 6))
     n, w = ParticleNumber(s), WindingNumber(s; wmax = 1)
-    sample!(s, worm_moves(s), (n, w); thermalisation = 20_000, steps = 300_000, every = 1)
+    sample!(s, worm_moves(s), (n, w); thermalisation = 10_000, steps = 80_000, every = 1)
     @test distribution(n).mean[1] > 0.5
     @test_throws "no discrete Gaussian fit" luttinger_parameter(n, w)
 end

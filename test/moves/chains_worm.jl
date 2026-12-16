@@ -1,6 +1,6 @@
 # Worm moves, GrandCanonical, and G-sector observables on KernelEx(HostLoop()):
 # exact finite-M statistics, sector-weight tuning, and invariant checks after write-back.
-# (KernelAbstractions.CPU() backend parity is in gpu_smoke.jl and test/gpu/worm.jl.)
+# (KernelAbstractions.CPU() backend parity is in test/gpu/smoke.jl and test/gpu/worm.jl.)
 using PIMC, Test
 using PIMC: ChainFirst, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))

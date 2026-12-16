@@ -5,7 +5,7 @@
 #   3. (observable, action, ensemble, interaction) construct + observe!/measure! + readout across all 17 observables
 #   4. (executor, cache_pairs) across SerialEx, ThreadedEx, KernelEx(HostLoop()),
 #      CheckerboardEx(HostLoop()), Tempering, TemperingBatch, and anneal!
-#      (KernelAbstractions.CPU() backend parity is tested in moves/gpu_smoke.jl and test/gpu/.)
+#      (KernelAbstractions.CPU() backend parity is tested in test/gpu/.)
 #
 # Every cell must either succeed cleanly with valid invariants or throw ArgumentError at the
 # API boundary. MethodError, BoundsError, UndefVarError, InexactError, or invariant failures
@@ -74,40 +74,44 @@ function classify(f)
     end
 end
 
-function make_moves()
+function make_canonical_bundle()
+    return (Displace(0.5), MultiTryDisplace(0.5; trials = 3), Reshape(3), Permute(3))
+end
+
+function make_worm_bundle()
+    return (OpenClose(3; sector_weight = 0.8), AdvanceRecede(2), Swap(3))
+end
+
+function make_gc_bundle()
     return (
-        ("Displace", () -> Displace(0.5)),
-        ("MultiTryDisplace", () -> MultiTryDisplace(0.5; trials = 3)),
-        ("EventChainDisplace", () -> EventChainDisplace(0.5)),
-        ("Reshape", () -> Reshape(3)),
-        ("Permute", () -> Permute(3)),
-        ("OpenClose", () -> OpenClose(3; sector_weight = 0.5)),
-        ("AdvanceRecede", () -> AdvanceRecede(2)),
-        ("Swap", () -> Swap(3)),
+        Displace(0.5), MultiTryDisplace(0.5; trials = 3), Reshape(3), Permute(3),
+        OpenClose(3; sector_weight = 0.8), AdvanceRecede(2), Swap(3),
     )
 end
 
-function make_observables(s, moves)
-    return (
-        ("ThermodynamicEnergy", () -> ThermodynamicEnergy(s), o -> estimate(o)),
-        ("VirialEnergy", () -> VirialEnergy(s), o -> estimate(o)),
-        ("CentroidVirialEnergy", () -> CentroidVirialEnergy(s), o -> estimate(o)),
-        ("Density", () -> Density(s; nbins = 8), o -> distribution(o)),
-        ("PairDistance", () -> PairDistance(s; nbins = 8, rmax = 2.0), o -> (estimate(o), distribution(o))),
-        ("PairCorrelation", () -> PairCorrelation(s; nbins = 8, rmax = 2.0), o -> distribution(o)),
-        ("StructureFactor", () -> StructureFactor(s; nmax = 1), o -> distribution(o)),
-        ("DensityITCF", () -> DensityITCF(s; nmax = 1), o -> distribution(o)),
-        ("PermutationCycles", () -> PermutationCycles(s), o -> (estimate(o), distribution(o))),
-        ("WindingNumber", () -> WindingNumber(s; wmax = 2), o -> (estimate(o), distribution(o))),
-        ("WindingSuperfluidFraction", () -> WindingSuperfluidFraction(s), o -> estimate(o)),
-        ("RotationalSuperfluidFraction", () -> RotationalSuperfluidFraction(s; rmax = 2.0), o -> (estimate(o), distribution(o))),
-        ("ParticleNumber", () -> ParticleNumber(s), o -> (estimate(o), distribution(o))),
-        ("Compressibility", () -> Compressibility(s), o -> estimate(o)),
-        ("GreensFunction", () -> GreensFunction(s, moves; nmax = 1), o -> distribution(o)),
-        ("OneBodyDensityMatrix", () -> OneBodyDensityMatrix(s, moves; nbins = 8, rmax = 2.0), o -> distribution(o)),
-        ("CondensateFraction", () -> CondensateFraction(s, moves), o -> estimate(o)),
-        ("RegionDensityMatrix", () -> RegionDensityMatrix(s, moves, Cells(4)), o -> distribution(o)),
-    )
+function exercise_observable_obj(s, o)
+    observe!(o, s)
+    if hasmethod(estimate, Tuple{typeof(o)})
+        r = classify(() -> estimate(o))
+        r === :ok || r === :argerr || throw(r)
+    end
+    if hasmethod(distribution, Tuple{typeof(o)})
+        r = classify(() -> distribution(o))
+        r === :ok || r === :argerr || throw(r)
+    end
+    return nothing
+end
+
+function check_observable_cell(oname, make_obs, s, aname, ename, sname)
+    res = classify() do
+        o = make_obs()
+        exercise_observable_obj(s, o)
+    end
+    if res !== :ok && res !== :argerr
+        @error "Unexpected error in observable cell" observable = oname action = aname ensemble = ename interaction = sname exception = res
+    end
+    @test res === :ok || res === :argerr
+    return nothing
 end
 
 # Prepare each interaction once at its matrix time step to avoid rebuilding pair tables across
@@ -135,7 +139,6 @@ const PREPARED_INTERACTIONS = Dict(
 end
 
 @testset "2. (move, action, ensemble, interaction)" begin
-    moves_spec = make_moves()
     for spec in MATRIX_INTERACTIONS
         Up = PREPARED_INTERACTIONS[spec.name]
         ae_pairs = spec.name in FULL_AXES_INTERACTIONS ?
@@ -145,27 +148,47 @@ end
             base_ok = classify(() -> build_system(spec, Up, action, ensemble; seed = 23))
             base_ok === :ok || continue
             cp_list = spec.name in BOTH_CACHE_INTERACTIONS ? (true, false) : (true,)
-            for cache_pairs in cp_list, (mname, mk_move) in moves_spec
-                res = classify() do
-                    s = build_system(spec, Up, action, ensemble; cache_pairs, seed = 23)
-                    m = mk_move()
-                    thermalise!(s, (m,); steps = 20)
-                    @assert check_invariants(s) "invariants failed after $mname"
+            is_gc = ensemble isa GrandCanonical
+            for cache_pairs in cp_list
+                # Exercise compatible moves together in one thermalise! specialization per bundle;
+                # if a bundle throws ArgumentError, fall back to individual moves so no unexpected
+                # error can hide behind another move's boundary rejection.
+                bundle_specs = is_gc ?
+                    (
+                        ("gc_all", make_gc_bundle, 40),
+                        ("EventChainDisplace", () -> (EventChainDisplace(0.5), OpenClose(3; sector_weight = 0.8)), 20),
+                        ("canonical_no_oc", make_canonical_bundle, 10),
+                    ) :
+                    (
+                        ("canonical_bundle", make_canonical_bundle, 40),
+                        ("EventChainDisplace", () -> (EventChainDisplace(0.5),), 20),
+                        ("worm_bundle", make_worm_bundle, 30),
+                    )
+                for (bname, mk_bundle, steps) in bundle_specs
+                    res = classify() do
+                        s = build_system(spec, Up, action, ensemble; cache_pairs, seed = 23)
+                        thermalise!(s, mk_bundle(); steps)
+                        @assert check_invariants(s) "invariants failed after $bname"
+                    end
+                    if res !== :ok && res !== :argerr
+                        @error "Unexpected error in move bundle" bundle = bname action = aname ensemble = ename interaction = spec.name cache_pairs exception = res
+                    end
+                    @test res === :ok || res === :argerr
+                    if res === :argerr && bname != "canonical_no_oc" && bname != "EventChainDisplace"
+                        for m in collect(Any, mk_bundle())
+                            ires = classify() do
+                                s = build_system(spec, Up, action, ensemble; cache_pairs, seed = 23)
+                                thermalise!(s, (m,); steps = 10)
+                                @assert check_invariants(s) "invariants failed after $(typeof(m))"
+                            end
+                            if ires !== :ok && ires !== :argerr
+                                @error "Unexpected error in move cell" move = typeof(m) action = aname ensemble = ename interaction = spec.name cache_pairs exception = ires
+                            end
+                            @test ires === :ok || ires === :argerr
+                        end
+                    end
                 end
-                if res !== :ok && res !== :argerr
-                    @error "Unexpected error in move cell" move = mname action = aname ensemble = ename interaction = spec.name cache_pairs exception = res
-                end
-                @test res === :ok || res === :argerr
             end
-            wres = classify() do
-                s = build_system(spec, Up, action, ensemble; cache_pairs = false, seed = 29)
-                thermalise!(s, (OpenClose(3; sector_weight = 0.8), AdvanceRecede(2), Swap(3)); steps = 20)
-                @assert check_invariants(s) "invariants failed after worm moves"
-            end
-            if wres !== :ok && wres !== :argerr
-                @error "Unexpected error in worm move combination" action = aname ensemble = ename interaction = spec.name exception = wres
-            end
-            @test wres === :ok || wres === :argerr
         end
     end
 end
@@ -183,11 +206,11 @@ end
             end
             base_ok === :ok || continue
 
-            oc = OpenClose(3; sector_weight = 0.8)
-            moves = (Displace(0.5), Reshape(3), oc)
+            # Reuse move-bundle tuple types compiled in Section 2 to avoid redundant sweep! compiles.
+            moves = ensemble isa GrandCanonical ? make_gc_bundle() : make_worm_bundle()
             mtry = classify(() -> thermalise!(s, moves; steps = 10))
             if mtry === :argerr
-                moves = (Displace(0.5), Reshape(3))
+                moves = make_canonical_bundle()
                 thermalise!(s, moves; steps = 10)
             elseif mtry !== :ok
                 @error "Unexpected error in pre-observation thermalise!" action = aname ensemble = ename interaction = spec.name exception = mtry
@@ -196,7 +219,7 @@ end
             end
 
             # Exercise measure! once per system on ThermodynamicEnergy, then exercise
-            # construct + observe! + readout for every observable without recompiling sweep! 17 times.
+            # construct + observe! + readout for every observable without recompiling sweep! 18 times.
             e_obs = ThermodynamicEnergy(s)
             mres = classify() do
                 measure!(s, moves, (e_obs,); steps = 10, every = 2)
@@ -207,18 +230,24 @@ end
             end
             @test mres === :ok || mres === :argerr
 
-            for (oname, mk_obs, readout) in make_observables(s, moves)
-                res = classify() do
-                    o = mk_obs()
-                    observe!(o, s)
-                    rres = classify(() -> readout(o))
-                    rres === :ok || rres === :argerr || throw(rres)
-                end
-                if res !== :ok && res !== :argerr
-                    @error "Unexpected error in observable cell" observable = oname action = aname ensemble = ename interaction = spec.name exception = res
-                end
-                @test res === :ok || res === :argerr
-            end
+            check_observable_cell("ThermodynamicEnergy", () -> ThermodynamicEnergy(s), s, aname, ename, spec.name)
+            check_observable_cell("VirialEnergy", () -> VirialEnergy(s), s, aname, ename, spec.name)
+            check_observable_cell("CentroidVirialEnergy", () -> CentroidVirialEnergy(s), s, aname, ename, spec.name)
+            check_observable_cell("Density", () -> Density(s; nbins = 8), s, aname, ename, spec.name)
+            check_observable_cell("PairDistance", () -> PairDistance(s; nbins = 8, rmax = 2.0), s, aname, ename, spec.name)
+            check_observable_cell("PairCorrelation", () -> PairCorrelation(s; nbins = 8, rmax = 2.0), s, aname, ename, spec.name)
+            check_observable_cell("StructureFactor", () -> StructureFactor(s; nmax = 1), s, aname, ename, spec.name)
+            check_observable_cell("DensityITCF", () -> DensityITCF(s; nmax = 1), s, aname, ename, spec.name)
+            check_observable_cell("PermutationCycles", () -> PermutationCycles(s), s, aname, ename, spec.name)
+            check_observable_cell("WindingNumber", () -> WindingNumber(s; wmax = 2), s, aname, ename, spec.name)
+            check_observable_cell("WindingSuperfluidFraction", () -> WindingSuperfluidFraction(s), s, aname, ename, spec.name)
+            check_observable_cell("RotationalSuperfluidFraction", () -> RotationalSuperfluidFraction(s; rmax = 2.0), s, aname, ename, spec.name)
+            check_observable_cell("ParticleNumber", () -> ParticleNumber(s), s, aname, ename, spec.name)
+            check_observable_cell("Compressibility", () -> Compressibility(s), s, aname, ename, spec.name)
+            check_observable_cell("GreensFunction", () -> GreensFunction(s, moves; nmax = 1), s, aname, ename, spec.name)
+            check_observable_cell("OneBodyDensityMatrix", () -> OneBodyDensityMatrix(s, moves; nbins = 8, rmax = 2.0), s, aname, ename, spec.name)
+            check_observable_cell("CondensateFraction", () -> CondensateFraction(s, moves), s, aname, ename, spec.name)
+            check_observable_cell("RegionDensityMatrix", () -> RegionDensityMatrix(s, moves, Cells(4)), s, aname, ename, spec.name)
         end
     end
 end

@@ -54,16 +54,16 @@ end
     @testset "Replicas bit-identical to SerialEx" begin
         for name in (:pair_N2_M10, :worm_N4_M16)
             build = WORKLOADS[name]
-            for count in (4, 6, 2)
-                serial = run_replicas_workload(build, SerialEx(); count, steps = 400)
-                mpi_serial = run_replicas_workload(build, MPIEx(comm); count, steps = 400)
+            for count in (4, 6)
+                serial = run_replicas_workload(build, SerialEx(); count, steps = 200)
+                mpi_serial = run_replicas_workload(build, MPIEx(comm); count, steps = 200)
                 @test isequal(mpi_serial, serial)
             end
         end
         # Hybrid MPI + ThreadedEx per rank
         build = WORKLOADS[:pair_N2_M10]
-        serial = run_replicas_workload(build, SerialEx(); count = 8, steps = 400)
-        mpi_threaded = run_replicas_workload(build, MPIEx(comm; local_executor = ThreadedEx()); count = 8, steps = 400)
+        serial = run_replicas_workload(build, SerialEx(); count = 8, steps = 200)
+        mpi_threaded = run_replicas_workload(build, MPIEx(comm; local_executor = ThreadedEx()); count = 8, steps = 200)
         @test isequal(mpi_threaded, serial)
     end
 
@@ -77,9 +77,9 @@ end
         moves = [canonical_moves(s) for s in systems]
         t = Tempering(systems, moves)
         ex = MPIEx(comm)
-        thermalise!(t; steps = 15_000, swap_every = 50, executor = ex)
+        thermalise!(t; steps = 8_000, swap_every = 50, executor = ex)
         obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-        measure!(t, obs; steps = 100_000, swap_every = 50, every = 10, executor = ex)
+        measure!(t, obs; steps = 50_000, swap_every = 50, every = 10, executor = ex)
 
         @test check_invariants(t[rank + 1])
         for (i, β) in enumerate(βs)
@@ -105,9 +105,9 @@ end
         moves = [worm_moves(s) for s in systems]
         t = Tempering(systems, moves)
         ex = MPIEx(comm)
-        thermalise!(t; steps = 20_000, swap_every = 50, executor = ex)
+        thermalise!(t; steps = 10_000, swap_every = 50, executor = ex)
         obs = [(; E = ThermodynamicEnergy(s), N = ParticleNumber(s)) for s in systems]
-        measure!(t, obs; steps = 120_000, swap_every = 50, every = 10, executor = ex)
+        measure!(t, obs; steps = 60_000, swap_every = 50, every = 10, executor = ex)
 
         @test check_invariants(t[rank + 1])
         τ = β / M

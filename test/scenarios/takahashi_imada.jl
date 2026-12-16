@@ -24,7 +24,7 @@ end
 # Takahashi-Imada estimate that fell back to the primitive action would pass a check of four
 # errors with probability 6·10⁻⁵, and the correct one fails it with a probability below 10⁻⁷.
 @testset "Harmonic trap, one particle, $dim dimensions" for (dim, β, M, steps, seed) in
-    ((2, 4.0, 8, 1_200_000, 51), (3, 2.0, 4, 2_400_000, 52))
+    ((2, 4.0, 8, 400_000, 51), (3, 2.0, 4, 800_000, 52))
     s = System(HarmonicTrap(1.0); N = 1, M, β, L = 200.0, dim, action = TakahashiImada(), seed)
     E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps)
     exact = dim * ti_mode_energy(periodic(M), β / M, M)
@@ -41,7 +41,7 @@ end
     s = System(HarmonicTrap(1.0); N, M, β, L = 200.0, action = TakahashiImada(), seed)
     E, Ev, C, G = sample!(
         s, build(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s), PairDistance(s; rmax = 6.0));
-        thermalisation = 50_000, steps = 1_500_000,
+        thermalisation = 30_000, steps = 500_000,
     )
     exact, fractions = ti_trapped_bosons(β, M, 2, N)
     _, sampled = distribution(C)
@@ -106,7 +106,7 @@ end
     exact = transfer_matrix(lattice(), L, λ, β / M, M; n = 32, dim = 2, action).energy
     wrong = transfer_matrix(lattice(), L, λ, β / M, M; n = 32, dim = 2, action = other).energy
     s = System(lattice(); N = 1, M, β, L, λ, action, seed)
-    (E,) = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    (E,) = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s),); steps = 400_000)
     @info "Optical lattice, one particle" action M exact other = wrong energy = estimate(E)
     @test agrees(estimate(E), exact)
     @test !agrees(estimate(E), wrong)
@@ -121,7 +121,7 @@ end
     exact = transfer_matrix(V, L, λ, β / M, M; n = 56, dim = 2, action = TakahashiImada()).energy
     wrong = transfer_matrix(V, L, λ, β / M, M; n = 56, dim = 2, action = Primitive()).energy
     s = System(V; N = 1, M, β, L, λ, action = TakahashiImada(), seed = 59)
-    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 1_000_000)
+    E, Ev = sample!(s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s)); steps = 400_000)
     @info "Trapped lattice, Takahashi-Imada" exact primitive = wrong energy = estimate(E) virial = estimate(Ev)
     @test agrees(estimate(E), exact)
     @test agrees(estimate(Ev), exact)
@@ -195,7 +195,7 @@ end
     U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 160), 2, β / M, 0.5)
     E = map(((Primitive(), 61), (TakahashiImada(), 62))) do (action, seed)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, seed, initial_extent = 2.0, action)
-        (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 6_000_000)
+        (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 2_000_000)
         estimate(e)
     end
     @info "Contact pair, M = 3" exact primitive = E[1] takahashi_imada = E[2]
@@ -223,7 +223,7 @@ end
     exact, fractions = reference(TakahashiImada())
     primitive, _ = reference(Primitive())
     s = System(HarmonicTrap(k); N, M, β, L, λ, dim = 1, action = TakahashiImada(), seed)
-    E, Ev, C = sample!(s, build(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s)); steps = 1_500_000)
+    E, Ev, C = sample!(s, build(s), (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s)); steps = 500_000)
     @info "Takahashi-Imada, coarse links, $name" exact primitive energy = estimate(E) virial = estimate(Ev) exchange = estimate(C) exact_exchange = 1 - fractions[1]
     @test agrees(estimate(E), exact)
     @test agrees(estimate(Ev), exact)

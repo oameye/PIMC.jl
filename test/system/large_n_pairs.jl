@@ -123,18 +123,15 @@ end
     end
 
     # 3D: L = 24, N = 128, β = 0.5, rmax = 0.8 so ncells = 8 and 4 * (2k + 1)^3 <= ncells^3 (cell list active in 3D).
-    @testset "3D canonical and worm (cache_pairs = false)" begin
+    # Worm moves with the cell list are covered in 1D and 2D above.
+    @testset "3D canonical (cache_pairs = false)" begin
         U3 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)
-        for mk_moves in (
-                () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4)),
-                () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(5; sector_weight = 0.4), AdvanceRecede(2)),
-            )
-            s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
-            s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
-            r_cell = run_chain(s_cell, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
-            r_brute = run_chain(s_brute, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
-            @test r_cell == r_brute
-        end
+        mk_moves = () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))
+        s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
+        s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
+        r_cell = run_chain(s_cell, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
+        r_brute = run_chain(s_brute, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
+        @test r_cell == r_brute
     end
 end
 

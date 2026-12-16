@@ -2,7 +2,7 @@
 # exact finite-M free-energy difference Δ(βF) = -ln(Z_M(β_f)/Z_M(β_0)) and final equilibrium
 # energy on a 2D harmonic oscillator and a 2D interacting harmonic boson pair, SerialEx/ThreadedEx
 # parity, family-size diagnostics, invariants, and boundary validation.
-# (KernelAbstractions.CPU() parity is in moves/gpu_smoke.jl and test/gpu/extras.jl.)
+# (KernelAbstractions.CPU() parity is in test/gpu/smoke.jl and test/gpu/extras.jl.)
 using PIMC, Test
 using PIMC: HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
