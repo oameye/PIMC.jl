@@ -87,8 +87,6 @@ function build_system(params::AbstractDict, seed::Int128)
     L = Float64(params[:L])
     dim = Int(get(params, :dim, 2))
     λ = Float64(get(params, :λ, 0.5))
-    M = Int(get(params, :M, 0))
-    τ = Float64(get(params, :τ, 0.0))
 
     V = build_potential(params)
     U = build_interaction(params)
@@ -99,8 +97,8 @@ function build_system(params::AbstractDict, seed::Int128)
         :N => N, :β => β, :L => L, :dim => dim, :λ => λ,
         :action => action, :ensemble => ensemble, :seed => seed,
     ]
-    M > 0 && push!(kwargs, :M => M)
-    τ > 0 && push!(kwargs, :τ => τ)
+    haskey(params, :M) && push!(kwargs, :M => Int(params[:M]))
+    haskey(params, :τ) && push!(kwargs, :τ => Float64(params[:τ]))
     haskey(params, :initial_extent) && push!(kwargs, :initial_extent => Float64(params[:initial_extent]))
     haskey(params, :cache_pairs) && push!(kwargs, :cache_pairs => Bool(params[:cache_pairs]))
     return System(V, U; kwargs...)

@@ -170,9 +170,11 @@ end
         P_jk = row["exchange_fraction"]
 
         @test agrees((E.val, E.err), E_exact)
-        @test agrees((E_per.val, E_per.err), E_exact / 2)
+        @test isapprox(E_per.val, E.val / 2; rtol = 1.0e-12)
+        @test isapprox(E_per.err, E.err / 2; rtol = 1.0e-12)
         @test agrees((P.val, P.err), P_exact)
-        @test agrees((P_jk.val, P_jk.err), P_exact)
+        @test isapprox(P_jk.val, P.val; rtol = 1.0e-12)
+        @test isapprox(P_jk.err, P.err; rtol = 1.0e-12)
     end
 end
 
