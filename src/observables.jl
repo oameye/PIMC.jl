@@ -2155,16 +2155,21 @@ function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVecto
     for _ in 1:500
         modelled = T' * w
         grad = data - modelled
-        if maximum(abs, grad) < 1.0e-8
+        gmax = maximum(abs, grad)
+        if gmax < 1.0e-8
             converged = true
             break
         end
         step = (T' * (w .* T) - modelled * modelled') \ grad
         α, moved = 1.0, false
+        # Near the maximum Δℓ = O(‖grad‖²) can fall below floating-point rounding of ℓ while
+        # grad is still above 1e-8; accept a step that stays on the flat top and lowers grad.
+        ℓtol = 1.0e-12 * max(1.0, abs(ℓ))
         while α > 1.0e-12
             trial = x + α * step
+            trial == x && break
             wt, ℓt = discrete_gaussian_model(T, q, trial)
-            if ℓt >= ℓ
+            if ℓt > ℓ || (ℓt >= ℓ - ℓtol && maximum(abs, data - T' * wt) < gmax)
                 x, w, ℓ, moved = trial, wt, ℓt, true
                 break
             end
@@ -2172,7 +2177,7 @@ function fit_discrete_gaussian(axis::AbstractVector{<:Integer}, p::AbstractVecto
         end
         # a step that no longer raises the log-likelihood in floating point has reached its resolution
         if !moved
-            converged = maximum(abs, grad) < 1.0e-6
+            converged = gmax < 1.0e-6
             break
         end
     end
