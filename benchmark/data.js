@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797405850040,
+  "lastUpdate": 1797406333933,
   "repoUrl": "https://github.com/oameye/PIMC.jl",
   "entries": {
     "PIMC.jl benchmarks": [
@@ -109416,6 +109416,778 @@ window.BENCHMARK_DATA = {
             "value": 359359,
             "unit": "ns",
             "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Orjan Ameye",
+            "username": "oameye",
+            "email": "orjan.ameye@hotmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "24b22b319ba521d929282a16a77857659708701e",
+          "message": "Validate luttinger_parameter on 1D Lieb-Liniger gas against Bethe ansatz (#229) (#290)\n\n* Validate luttinger_parameter on Lieb-Liniger gas against Bethe ansatz (#229)\n\n- Add Gauss-Legendre Nyström Bethe-ansatz solver `lieb_liniger_bethe(γ)` in\n  `test/helpers/luttinger.jl`, verified against thermodynamic compressibility\n  and the Tonks-Girardeau / Bogoliubov limits.\n- Add `test/scenarios/luttinger_lieb_liniger.jl` validating `luttinger_parameter`\n  on `LiebLinigerInteraction` at γ = 4, L = 6, β = 5, M = 50 (K = 1.9067),\n  backed by cluster τ-convergence runs at γ = 1, 2, 4.\n- Fix a floating-point backtracking stall in `fit_discrete_gaussian`\n  (`src/observables.jl`) exposed by the cluster runs: when `grad` is near 1e-8,\n  `Δℓ = O(‖grad‖²)` can fall below Float64 rounding of `ℓ`, causing backtracking\n  to shrink `α` until `x + α * step == x` and spin for 500 iterations. Break on\n  `trial == x` and accept steps on the flat top (`ℓt >= ℓ - 1e-12 * max(1, |ℓ|)`)\n  that strictly decrease `maximum(abs, grad)`.\n\n* Rename λ_ba/ba identifiers to λ_ll/bethe for typos check\n\n* Rename K_BA/μ_BA comments to K_Bethe/μ_Bethe for typos check",
+          "timestamp": "2026-12-16T07:15:25Z",
+          "url": "https://github.com/oameye/PIMC.jl/commit/24b22b319ba521d929282a16a77857659708701e"
+        },
+        "date": 1797406332125,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Efficiency/Steps to target/ring_lattice_N20_M40, worm moves",
+            "value": 18342163,
+            "unit": "steps",
+            "extra": "seeds=2324628,2835546,2660553,2737284,2526696,2940336,1267760,1049360\nerror=2.056142e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/ring_lattice_N20_M40, worm moves",
+            "value": 2682.6737200000002,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/ring_lattice_N20_M40, worm moves",
+            "value": 49.206038648056364,
+            "unit": "s",
+            "extra": "seeds=2324628,2835546,2660553,2737284,2526696,2940336,1267760,1049360\nerror=2.056142e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/contact_N8_M20, worm moves",
+            "value": 8439400,
+            "unit": "steps",
+            "extra": "seeds=1036308,1022700,942976,861280,1524068,1117800,1087401,846867\nerror=604561.0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/contact_N8_M20, worm moves",
+            "value": 2328.03734,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/contact_N8_M20, worm moves",
+            "value": 19.647238327196,
+            "unit": "s",
+            "extra": "seeds=1036308,1022700,942976,861280,1524068,1117800,1087401,846867\nerror=604561.0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/helium_N4_M20, worm moves",
+            "value": 56370290,
+            "unit": "steps",
+            "extra": "seeds=8082720,5591250,9145760,6168204,7980000,7266735,5908530,6227091\nerror=3.5866631e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/helium_N4_M20, worm moves",
+            "value": 1193.9411599999999,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/helium_N4_M20, worm moves",
+            "value": 67.3028094321364,
+            "unit": "s",
+            "extra": "seeds=8082720,5591250,9145760,6168204,7980000,7266735,5908530,6227091\nerror=3.5866631e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 2426568,
+            "unit": "steps",
+            "extra": "seeds=225108,331188,267720,481800,418446,193950,268380,239976\nerror=283781.1\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/grand_canonical_contact_N4_M10, worm moves",
+            "value": 2062.62182,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/grand_canonical_contact_N4_M10, worm moves",
+            "value": 5.00509210451376,
+            "unit": "s",
+            "extra": "seeds=225108,331188,267720,481800,418446,193950,268380,239976\nerror=283781.1\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/lattice_N16_M100, canonical moves",
+            "value": 8327176,
+            "unit": "steps",
+            "extra": "seeds=1046240,1065750,1062100,1027752,933780,1207440,956934,1027180\nerror=233524.9\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/lattice_N16_M100, canonical moves",
+            "value": 3954.00288,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/lattice_N16_M100, canonical moves",
+            "value": 32.92567788626688,
+            "unit": "s",
+            "extra": "seeds=1046240,1065750,1062100,1027752,933780,1207440,956934,1027180\nerror=233524.9\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/defaults_N3_M12, canonical moves",
+            "value": 2339484,
+            "unit": "steps",
+            "extra": "seeds=301392,298368,272766,284256,282150,305000,251472,344080\nerror=76926.9\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/defaults_N3_M12, canonical moves",
+            "value": 561.36602,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/defaults_N3_M12, canonical moves",
+            "value": 1.31330682193368,
+            "unit": "s",
+            "extra": "seeds=301392,298368,272766,284256,282150,305000,251472,344080\nerror=76926.9\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Steps to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 24102228,
+            "unit": "steps",
+            "extra": "seeds=3548160,2579588,3687264,2449024,2604060,2920632,3133980,3179520\nerror=1.2939735e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time per step/lieb_liniger_N4_M16, canonical moves",
+            "value": 2506.1533200000003,
+            "unit": "ns",
+            "extra": "cpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Efficiency/Time to target/lieb_liniger_N4_M16, canonical moves",
+            "value": 60.40387872159697,
+            "unit": "s",
+            "extra": "seeds=3548160,2579588,3687264,2449024,2604060,2920632,3133980,3179520\nerror=1.2939735e6\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/levy_bridge!/points=32",
+            "value": 388.084,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action/ContactPropagator",
+            "value": 26.625,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action/HarmonicInteraction",
+            "value": 3.238,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action/InverseSquarePropagator, d=3, z=100",
+            "value": 7844.524,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator",
+            "value": 71.369,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action/PairPotentialPropagator, hard core",
+            "value": 87.115,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/ContactPropagator",
+            "value": 24.239,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/HarmonicInteraction",
+            "value": 3.237,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/pair_action_derivative/PairPotentialPropagator",
+            "value": 72.16,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, ring lattice n=25",
+            "value": 34.597,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential/OpticalLattice, three beams (full sum)",
+            "value": 42.014,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential/StandingWaves, eightfold",
+            "value": 30.123,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, ring lattice n=25",
+            "value": 52.235,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/OpticalLattice, three beams (full sum)",
+            "value": 51.083,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/potential_and_gradient!/StandingWaves, eightfold",
+            "value": 53.598,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=0.1, 100 pairs",
+            "value": 11702.537,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Kernels/torus_log_propagator/cL²=80.0, 100 pairs",
+            "value": 2568.105,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/AdvanceRecede/grand_canonical_N2_M10",
+            "value": 143102,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/AdvanceRecede/helium_N4_M20",
+            "value": 241495,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_N4_M16",
+            "value": 101559,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/AdvanceRecede/worm_contact_N4_M12",
+            "value": 185893,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/contact_N8_M20",
+            "value": 14139357,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/hardcore_N16_M20",
+            "value": 51638303,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/helium_N4_M20",
+            "value": 2674312,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/helium_primitive_N64_M50",
+            "value": 52989434,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/inverse_square_N3_M8",
+            "value": 112944277,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/takahashi_lattice_N16_M25",
+            "value": 7138209,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/takahashi_pair_N3_M8",
+            "value": 1121922,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Displace/worm_N4_M16",
+            "value": 453139,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/grand_canonical_N2_M10",
+            "value": 241800,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/helium_N4_M20",
+            "value": 534457,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/helium_primitive_N64_M50",
+            "value": 2689127,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/takahashi_grand_canonical_pair_N2_M8",
+            "value": 435296,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/worm_N4_M16",
+            "value": 221897,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/OpenClose/worm_contact_N4_M12",
+            "value": 410178,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Permute/contact_N8_M20",
+            "value": 2731035,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Permute/helium_N4_M20",
+            "value": 961284,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Permute/pair_N2_M10",
+            "value": 431306,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/contact_N8_M20",
+            "value": 4388428,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/helium_N4_M20",
+            "value": 1288625,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/helium_primitive_N64_M50",
+            "value": 6996571,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_lattice_N16_M25",
+            "value": 744726,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/takahashi_pair_N3_M8",
+            "value": 741998,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Reshape/worm_N4_M16",
+            "value": 526188,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Swap/grand_canonical_N2_M10",
+            "value": 469846,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Swap/helium_N4_M20",
+            "value": 1455934,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Swap/worm_N4_M16",
+            "value": 756012,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Moves/Swap/worm_contact_N4_M12",
+            "value": 706079,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/lattice_N16_M100",
+            "value": 74205.06,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/pair_N2_M10",
+            "value": 524.37,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/takahashi_lattice_N16_M25",
+            "value": 32996,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/CentroidVirialEnergy/takahashi_pair_N3_M8",
+            "value": 1522.73,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/Compressibility/grand_canonical_N2_M10",
+            "value": 18.58,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/CondensateFraction/worm_free_N4_M8",
+            "value": 71.84,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/Density/lattice_N16_M100",
+            "value": 8778.74,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/Density/takahashi_lattice_N16_M25",
+            "value": 17913.68,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/Density/takahashi_pair_N3_M8",
+            "value": 507.93,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/GreensFunction/worm_N4_M16",
+            "value": 52.85,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/GreensFunction, momentum grid/worm_free_N4_M8",
+            "value": 1924.07,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/OneBodyDensityMatrix/worm_N4_M16",
+            "value": 824.16,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/PairDistance/contact_N8_M20",
+            "value": 3660.91,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ParticleNumber/grand_canonical_N2_M10",
+            "value": 13.77,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/PermutationCycles/lattice_N16_M100",
+            "value": 57.61,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix/worm_N4_M16",
+            "value": 841.76,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, cells/worm_free_N4_M8",
+            "value": 516.96,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/RegionDensityMatrix, oscillator basis/oscillator_N1_M8",
+            "value": 847.57,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/RotationalSuperfluidFraction/pair_N2_M10",
+            "value": 240.49,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/StructureFactor/free_N4_M16",
+            "value": 14042.01,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/contact_N8_M20",
+            "value": 18138.77,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/helium_N4_M20",
+            "value": 2970.68,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/inverse_square_N3_M8",
+            "value": 154301.11,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_lattice_N16_M25",
+            "value": 14936.55,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/ThermodynamicEnergy/takahashi_pair_N3_M8",
+            "value": 220.06,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/VirialEnergy/inverse_square_N3_M8",
+            "value": 170.73,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/VirialEnergy/pair_N2_M10",
+            "value": 144.8,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_pair_N3_M8",
+            "value": 1053.27,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/VirialEnergy/takahashi_trap_N2_M8",
+            "value": 525.95,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/WindingNumber/free bosons, N=256",
+            "value": 14483533.74,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction/lattice_N16_M100",
+            "value": 5636.34,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Observables/WindingSuperfluidFraction, local profile/takahashi_lattice_N16_M25",
+            "value": 22581.7,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Replicas/Threads/pair_N2_M10",
+            "value": 1516020,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=1346576\nallocs=737\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=16",
+            "value": 856405,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Beads, sweep/M=256",
+            "value": 4327463,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=16",
+            "value": 1578093,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=256",
+            "value": 72397425,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles at fixed density, contact box/N=64",
+            "value": 8785906,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=32",
+            "value": 17672850,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction/N=8",
+            "value": 1755427,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=32",
+            "value": 38633655,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Scaling/Particles, HarmonicInteraction, TakahashiImada/N=8",
+            "value": 4513036,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Setup/Contact propagator table/ngrid=32",
+            "value": 79848065,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=2108128\nallocs=4519\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3",
+            "value": 276177176,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=104255960\nallocs=3835\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Setup/Pair potential table/dim=3, defaults, rmax=6",
+            "value": 1310318084,
+            "unit": "ns",
+            "extra": "gctime=6.873773e6\nmemory=481603456\nallocs=7726\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Setup/Pair potential table/hard core, dim=3",
+            "value": 47360208,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=20890592\nallocs=1878\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Setup/System/defaults_N3_M12",
+            "value": 3641,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=18464\nallocs=148\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/calogero_N4_M16",
+            "value": 1985584,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_rods_N4_M16",
+            "value": 928979,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hard_spheres_N8_M12",
+            "value": 1541264,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/hardcore_N16_M20",
+            "value": 13969352,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/helium_primitive_N64_M50",
+            "value": 20275806,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/images_N3_M4",
+            "value": 508446,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/inverse_square_N3_M8",
+            "value": 63212707,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/pair_N2_M10",
+            "value": 448511,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Sweeps/Moves and observables/takahashi_trap_N2_M8",
+            "value": 342286,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=INTEL(R) XEON(R) PLATINUM 8573C"
           }
         ]
       }
