@@ -16,5 +16,5 @@ excluded = include_gpu ? ("helpers/", "quality/", "trim/") : ("helpers/", "quali
 filter!(((name, _),) -> !any(dir -> startswith(name, dir), excluded), testsuite)
 
 pull_records = mktempdir()
-runtests(PIMC, ARGS; testsuite, env = ["PIMC_TEST_PULLS" => pull_records])
+runtests(PIMC, ARGS; testsuite, exeflags = ["-O1"], env = ["PIMC_TEST_PULLS" => pull_records])
 test_recorded_pulls(pull_records)

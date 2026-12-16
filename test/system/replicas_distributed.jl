@@ -34,7 +34,7 @@ end
 end
 
 @testset "Workers" begin
-    pids = addprocs(2; exeflags = ["--project=$(Base.active_project())", "-t1"])
+    pids = addprocs(2; exeflags = ["--project=$(Base.active_project())", "-t1", "-O1"])
     try
         # workers without PIMC are refused at the call
         s, moves, observables = WORKLOADS[:pair_N2_M10](; seed = 1)
