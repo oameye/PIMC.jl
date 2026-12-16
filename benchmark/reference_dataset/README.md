@@ -16,7 +16,7 @@ followed by a header row:
 | `system` | System family (`ideal_harmonic_trap`, `interacting_harmonic_trap`, `grand_canonical_harmonic_trap`, `periodic_ideal_bosons`, `standing_waves_1d`, `takahashi_imada_harmonic_pair`, `chin_harmonic_pair`, `lieb_liniger_ring`, `lieb_liniger_trap`, `hard_rods_ring`, `inverse_square_trap`, `contact_2d_trap`) |
 | `dim` | Spatial dimension $d$ |
 | `ensemble` | `canonical` or `grand_canonical` |
-| `action` | `primitive`, `takahashi_imada`, `chin`, `pair_product`, or `continuum` |
+| `action` | `primitive`, `takahashi_imada`, `chin`, `pair_product`, or `continuum` (continuum Bethe-ansatz or Busch exact limits, always paired with `M = 0`) |
 | `potential` | External potential specification |
 | `interaction` | Pair interaction specification |
 | `N` | Particle number (`0` in grand canonical, where `capacity` is in `params`) |
@@ -25,7 +25,7 @@ followed by a header row:
 | `L` | Periodic box length (`0.0` for unbounded traps) |
 | `lambda` | Kinetic scale $\lambda = \hbar^2 / (2m)$ |
 | `params` | Comma-separated model parameters (`omega`, `kappa`, `mu`, `capacity`, `alpha`, `g`, `a`, etc.) |
-| `observable` | Observable name (`energy`, `exchange_fraction`, `pair_r2`, `particle_number`, `particle_variance`, `compressibility`, `superfluid_fraction`, `rotational_superfluid_fraction`) |
+| `observable` | Observable name (`energy`, `exchange_fraction`, `pair_r2`, `free_energy_derivative`, `greens_function_k0`, `greens_function_k1`, `particle_number`, `particle_variance`, `compressibility`, `superfluid_fraction`, `rotational_superfluid_fraction`) |
 | `exact` | Exact finite-$M$ value (`Float64`) |
 | `precision` | Reference numerical precision bound |
 | `helper` | Authoritative generator function(s) in `test/helpers/` |

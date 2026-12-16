@@ -11,6 +11,13 @@ include(joinpath(@__DIR__, "..", "..", "test", "helpers", "contact.jl"))
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "lieb_liniger.jl"))
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "hard_rods.jl"))
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "inverse_square.jl"))
+include(joinpath(@__DIR__, "..", "..", "test", "helpers", "worm_references.jl"))
+
+function richardson_derivative(f, x::Float64, h::Float64)
+    d1 = (f(x + h) - f(x - h)) / (2h)
+    d2 = (f(x + h / 2) - f(x - h / 2)) / h
+    return (4 * d2 - d1) / 3
+end
 
 const SCHEMA_VERSION = 1
 
@@ -56,6 +63,7 @@ function build_dataset()
         tag = "harmonic_pair_$(dim)d_N$(N)_M$(M)_k$(κ)"
         add!("$(tag)_energy", "interacting_harmonic_trap", dim, "canonical", "primitive", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "energy", E, "1e-14", "pair_bosons")
         add!("$(tag)_r2", "interacting_harmonic_trap", dim, "canonical", "primitive", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "pair_r2", r2, "1e-14", "pair_bosons")
+        add!("$(tag)_dF_dkappa", "interacting_harmonic_trap", dim, "canonical", "primitive", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "free_energy_derivative", 0.25 * N * (N - 1) * r2, "1e-14", "pair_bosons")
         add!("$(tag)_exchange", "interacting_harmonic_trap", dim, "canonical", "primitive", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "exchange_fraction", exch, "1e-14", "pair_bosons")
         if dim == 2 && N == 2
             rhos, _, _ = trapped_pair_rotation(β, M, κ)
@@ -91,6 +99,9 @@ function build_dataset()
         add!("$(tag)_energy", "periodic_ideal_bosons", dim, "canonical", "primitive", "NoPotential", "NoInteraction", N, M, β, L, 0.5, "periodic=true", "energy", E, "1e-14", "free_bosons")
         add!("$(tag)_exchange", "periodic_ideal_bosons", dim, "canonical", "primitive", "NoPotential", "NoInteraction", N, M, β, L, 0.5, "periodic=true", "exchange_fraction", 1 - fracs[1], "1e-14", "free_bosons")
         add!("$(tag)_rhos", "periodic_ideal_bosons", dim, "canonical", "primitive", "NoPotential", "NoInteraction", N, M, β, L, 0.5, "periodic=true", "superfluid_fraction", rhos, "1e-14", "free_boson_winding")
+        G = free_greens_function(β, M, L, 0.5, dim, N; mbar = 4, nmax = 1)
+        add!("$(tag)_G_k0", "periodic_ideal_bosons", dim, "canonical", "primitive", "NoPotential", "NoInteraction", N, M, β, L, 0.5, "periodic=true,mbar=4", "greens_function_k0", G[1, 1], "1e-14", "free_greens_function")
+        add!("$(tag)_G_k1_g1", "periodic_ideal_bosons", dim, "canonical", "primitive", "NoPotential", "NoInteraction", N, M, β, L, 0.5, "periodic=true,mbar=4,gap=1", "greens_function_k1", G[2, 1], "1e-14", "free_greens_function")
     end
     let dim = 3, M = 24, β = 2.0, L = 3.0, μ = -0.1, cap = 60
         Z, El = ideal_boson_ladder(k -> free_cycle(k, β, L, 0.5).z^dim, k -> dim * free_cycle(k, β, L, 0.5).energy, cap)
@@ -116,6 +127,8 @@ function build_dataset()
         tag = "ti_harmonic_pair_2d_N$(N)_M$(M)_k$(κ)"
         add!("$(tag)_energy", "takahashi_imada_harmonic_pair", 2, "canonical", "takahashi_imada", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "energy", E, "1e-14", "ti_pair_bosons")
         add!("$(tag)_exchange", "takahashi_imada_harmonic_pair", 2, "canonical", "takahashi_imada", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "exchange_fraction", 1 - fracs[1], "1e-14", "ti_pair_bosons")
+        dF_ti = richardson_derivative(k -> -log(ti_pair_ladder(β, M, 2, N; κ = k)[1][N + 1]) / β, κ, 1.0e-4)
+        add!("$(tag)_dF_dkappa", "takahashi_imada_harmonic_pair", 2, "canonical", "takahashi_imada", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "free_energy_derivative", dF_ti, "1e-11", "ti_pair_ladder")
         if N == 2
             r2 = ti_pair_r2(β, M, 2; κ, bosons = true)
             add!("$(tag)_r2", "takahashi_imada_harmonic_pair", 2, "canonical", "takahashi_imada", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,kappa=$κ", "pair_r2", r2, "1e-14", "ti_pair_r2")
@@ -128,16 +141,20 @@ function build_dataset()
         tag = "chin_harmonic_pair_2d_N$(N)_M$(M)_a$(α)_k$(κ)"
         add!("$(tag)_energy", "chin_harmonic_pair", 2, "canonical", "chin", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,alpha=$α,kappa=$κ", "energy", E, "1e-14", "chin_pair_bosons")
         add!("$(tag)_exchange", "chin_harmonic_pair", 2, "canonical", "chin", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,alpha=$α,kappa=$κ", "exchange_fraction", 1 - fracs[1], "1e-14", "chin_pair_bosons")
+        dF_chin = richardson_derivative(k -> -log(chin_pair_ladder(β, M, 2, N, α; κ = k)[1][N + 1]) / β, κ, 1.0e-4)
+        add!("$(tag)_dF_dkappa", "chin_harmonic_pair", 2, "canonical", "chin", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,alpha=$α,kappa=$κ", "free_energy_derivative", dF_chin, "1e-11", "chin_pair_ladder")
         if N == 2
             r2 = chin_pair_r2(β, M, 2, α; κ, bosons = true)
             add!("$(tag)_r2", "chin_harmonic_pair", 2, "canonical", "chin", "HarmonicTrap(1.0)", "HarmonicInteraction($κ)", N, M, β, 0.0, 0.5, "omega=1.0,alpha=$α,kappa=$κ", "pair_r2", r2, "1e-14", "chin_pair_r2")
         end
     end
 
-    # 8. 1D Lieb-Liniger pair (ring exact + trapped finite-M)
+    # 8. 1D Lieb-Liniger pair (ring continuum Bethe ansatz + trapped finite-M)
     for (g, β, L) in ((1.0, 2.0, 4.0), (4.0, 2.0, 4.0))
         E = ring_pair(g, β, L; λ = 0.5).energy
-        add!("ll_ring_N2_g$(g)_L$(L)_energy", "lieb_liniger_ring", 1, "canonical", "pair_product", "NoPotential", "LiebLinigerInteraction($g)", 2, 16, β, L, 0.5, "g=$g", "energy", E, "1e-10", "ring_pair")
+        dF_dg = richardson_derivative(gv -> -log(ring_pair(gv, β, L; λ = 0.5).Z) / β, g, 1.0e-4)
+        add!("ll_ring_N2_g$(g)_L$(L)_energy", "lieb_liniger_ring", 1, "canonical", "continuum", "NoPotential", "LiebLinigerInteraction($g)", 2, 0, β, L, 0.5, "g=$g", "energy", E, "1e-10", "ring_pair")
+        add!("ll_ring_N2_g$(g)_L$(L)_dF_dg", "lieb_liniger_ring", 1, "canonical", "continuum", "NoPotential", "LiebLinigerInteraction($g)", 2, 0, β, L, 0.5, "g=$g", "free_energy_derivative", dF_dg, "1e-9", "ring_pair")
     end
     for (g, M, β) in ((2.0, 8, 1.0), (5.0, 8, 1.0))
         res = trapped_pair(g, β, M; n = 161, X = 6.0, bosons = true)
@@ -146,17 +163,17 @@ function build_dataset()
         add!("$(tag)_exchange", "lieb_liniger_trap", 1, "canonical", "pair_product", "HarmonicTrap(1.0)", "LiebLinigerInteraction($g)", 2, M, β, 0.0, 0.5, "omega=1.0,g=$g", "exchange_fraction", res.exchange, "1e-8", "trapped_pair")
     end
 
-    # 9. 1D hard rods (ring + trap)
+    # 9. 1D hard rods on a ring (continuum Bethe ansatz, M = 0)
     for (a, β, L) in ((0.2, 2.0, 4.0), (0.4, 2.0, 4.0))
         E = hard_rod_pair(a, β, L; λ = 0.5).energy
         exch = hard_rod_pair_exchange(a, β, L; λ = 0.5)
         tag = "hard_rod_ring_N2_a$(a)_L$(L)"
-        add!("$(tag)_energy", "hard_rods_ring", 1, "canonical", "pair_product", "NoPotential", "HardRodInteraction($a)", 2, 16, β, L, 0.5, "a=$a", "energy", E, "1e-10", "hard_rod_pair")
-        add!("$(tag)_exchange", "hard_rods_ring", 1, "canonical", "pair_product", "NoPotential", "HardRodInteraction($a)", 2, 16, β, L, 0.5, "a=$a", "exchange_fraction", exch, "1e-10", "hard_rod_pair_exchange")
+        add!("$(tag)_energy", "hard_rods_ring", 1, "canonical", "continuum", "NoPotential", "HardRodInteraction($a)", 2, 0, β, L, 0.5, "a=$a", "energy", E, "1e-10", "hard_rod_pair")
+        add!("$(tag)_exchange", "hard_rods_ring", 1, "canonical", "continuum", "NoPotential", "HardRodInteraction($a)", 2, 0, β, L, 0.5, "a=$a", "exchange_fraction", exch, "1e-10", "hard_rod_pair_exchange")
     end
     let N = 4, a = 0.2, β = 2.0, L = 6.0
         E = hard_rod_ring_energy(N, a, β, L; λ = 0.5, window = 30)
-        add!("hard_rod_ring_N4_a0.2_L6_energy", "hard_rods_ring", 1, "canonical", "pair_product", "NoPotential", "HardRodInteraction($a)", N, 16, β, L, 0.5, "a=$a", "energy", E, "1e-10", "hard_rod_ring_energy")
+        add!("hard_rod_ring_N4_a0.2_L6_energy", "hard_rods_ring", 1, "canonical", "continuum", "NoPotential", "HardRodInteraction($a)", N, 0, β, L, 0.5, "a=$a", "energy", E, "1e-10", "hard_rod_ring_energy")
     end
 
     # 10. Inverse-square (Calogero) pair in a harmonic trap (1D/2D/3D)
@@ -171,9 +188,12 @@ function build_dataset()
     for (g0, β) in ((0.5, 1.0), (1.5, 1.5))
         E = exact_contact_energy(β, g0; bosons = true)
         exch = exact_contact_exchange(β, g0)
+        lna = -2π / g0
+        dF_dlna = richardson_derivative(la -> -log(contact_relative_sums(β, -2π / la)[1]) / β, lna, 1.0e-4)
         tag = "contact_trap_2d_N2_g$(g0)_b$(β)"
         add!("$(tag)_energy", "contact_2d_trap", 2, "canonical", "continuum", "HarmonicTrap(1.0)", "ContactInteraction($g0)", 2, 0, β, 0.0, 0.5, "omega=1.0,g0=$g0", "energy", E, "1e-8", "exact_contact_energy")
         add!("$(tag)_exchange", "contact_2d_trap", 2, "canonical", "continuum", "HarmonicTrap(1.0)", "ContactInteraction($g0)", 2, 0, β, 0.0, 0.5, "omega=1.0,g0=$g0", "exchange_fraction", exch, "1e-8", "exact_contact_exchange")
+        add!("$(tag)_dF_dlna", "contact_2d_trap", 2, "canonical", "continuum", "HarmonicTrap(1.0)", "ContactInteraction($g0)", 2, 0, β, 0.0, 0.5, "omega=1.0,g0=$g0", "free_energy_derivative", dF_dlna, "1e-8", "contact_relative_sums")
     end
 
     return entries
