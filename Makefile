@@ -21,7 +21,7 @@ TRIMTRACE_VERSION ?= 1
 TRIMTRACE_ENV ?= build/trimtrace-env
 JULIAC_VERSION ?= 0.3
 
-.PHONY: test test-serial quality gates trim trim-exe benchmark format deps update help
+.PHONY: test test-serial test-gpu quality gates trim trim-exe benchmark format deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ test: ## Run the ordinary suite in parallel (log: test-run.log)
 
 test-serial: ## Run the ordinary suite on one worker, for debugging
 	set -o pipefail; $(JULIA) --project=test test/runtests.jl --jobs=1 2>&1 | tee $(TEST_LOG)
+
+test-gpu: ## Run the exhaustive GPU-kernel suite on one worker (opt-in, slow on PoCL)
+	set -o pipefail; POCL_MAX_PTHREAD_COUNT=1 PIMC_GPU_TESTS=1 $(JULIA) --project=test test/runtests.jl --jobs=1 gpu 2>&1 | tee $(TEST_LOG)
 
 # One gate: `make quality/jet`. CI runs each gate this way.
 quality/%:

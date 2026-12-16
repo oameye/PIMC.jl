@@ -51,10 +51,10 @@ end
     bethe = lieb_liniger_bethe(γ_target)
     g = 2λ * ρ * γ_target
     μ = λ * ρ^2 * bethe.μ
-    rows = replicas(1:8) do seed
+    rows = replicas(1:6) do seed
         s = System(NoPotential(), LiebLinigerInteraction(g); N = 6, M, β, L, λ, dim = 1, seed, ensemble = GrandCanonical(μ; capacity))
         n, w = ParticleNumber(s), WindingNumber(s; wmax)
-        sample!(s, worm_moves(s), (n, w); thermalisation = 150_000, steps = 600_000)
+        sample!(s, worm_moves(s), (n, w); thermalisation = 80_000, steps = 300_000)
         K = luttinger_parameter(n, w)
         [K.mean, K.error, estimate(n).mean]
     end

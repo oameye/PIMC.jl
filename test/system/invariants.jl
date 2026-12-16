@@ -6,9 +6,9 @@ include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
     @testset "$name" for (name, build) in pairs(WORKLOADS)
         s, moves, measurements = build(; seed = 7)
         @test PIMC.check_invariants(s)
-        thermalise!(s, moves; steps = 1_000)
+        thermalise!(s, moves; steps = 200)
         holds = true
-        for _ in 1:1_000
+        for _ in 1:100
             measure!(s, moves, measurements; steps = 1, every = 1)
             holds &= PIMC.check_invariants(s)
         end

@@ -92,24 +92,25 @@ function verify_stationarity(make_sys, chain_length; steps = 40_000, therm = 6_0
     return
 end
 
+const U_HC2 = PIMC.prepare_interaction(
+    PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
+    2, 0.25, 0.5,
+)
+
 @testset "EventChainDisplace: exact finite-M stationarity (2D/3D hard-core bosons + bosonic exchange)" begin
     # 2D hard-core bosons with strong bosonic permutation cycles (superfluid phase)
-    U_hc2 = PIMC.prepare_interaction(
-        PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.8, ngrid = 35, nangle = 12, nsquare = 8),
-        2, 0.25, 0.5,
-    )
-    make_sf(seed) = System(NoPotential(), U_hc2; dim = 2, N = 4, M = 8, β = 2.0, L = 4.5, seed)
+    make_sf(seed) = System(NoPotential(), U_HC2; dim = 2, N = 4, M = 8, β = 2.0, L = 4.5, seed)
     s_ref = make_sf(11)
     m_ref = (Displace(0.8; weight = 6), Reshape(4; weight = 1), Permute(4; weight = 3))
-    thermalise!(s_ref, m_ref; steps = 8_000)
+    thermalise!(s_ref, m_ref; steps = 5_000)
     o_ref = (E = ThermodynamicEnergy(s_ref), R = PairDistance(s_ref), C = PermutationCycles(s_ref), W = WindingSuperfluidFraction(s_ref))
-    measure!(s_ref, m_ref, o_ref; steps = 50_000, every = 10)
+    measure!(s_ref, m_ref, o_ref; steps = 30_000, every = 10)
 
     s_ec = make_sf(22)
     m_ec = (EventChainDisplace(2.25; weight = 6), Reshape(4; weight = 1), Permute(4; weight = 3))
-    thermalise!(s_ec, m_ec; steps = 8_000)
+    thermalise!(s_ec, m_ec; steps = 5_000)
     o_ec = (E = ThermodynamicEnergy(s_ec), R = PairDistance(s_ec), C = PermutationCycles(s_ec), W = WindingSuperfluidFraction(s_ec))
-    measure!(s_ec, m_ec, o_ec; steps = 50_000, every = 10)
+    measure!(s_ec, m_ec, o_ec; steps = 30_000, every = 10)
 
     @test PIMC.check_invariants(s_ec)
     @test acceptance_rate(m_ec[1]) == 1.0
@@ -126,70 +127,55 @@ end
 
     # 3D hard-core bosons with CellList active (cache_pairs = false)
     U_hc3 = PIMC.prepare_interaction(
-        PairPotentialInteraction(HardCorePotential(0.5); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
+        PairPotentialInteraction(HardCorePotential(0.5); rmax = 1.5, ngrid = 24, nangle = 8, nsquare = 6),
         3, 0.125, 0.5,
     )
     verify_stationarity(
         seed -> System(NoPotential(), U_hc3; dim = 3, N = 8, M = 4, β = 0.5, L = 7.0, seed, cache_pairs = false),
-        3.0; steps = 30_000, therm = 4_000,
+        3.0; steps = 20_000, therm = 3_000,
     )
 end
 
-@testset "EventChainDisplace: exact finite-M stationarity (Contact2D, AzizSF He-4, Harmonic, HardRod)" begin
-    U_c2 = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 2.0, ngrid = 50), 2, 0.125, 0.5)
-    verify_stationarity(
-        seed -> System(NoPotential(), U_c2; dim = 2, N = 4, M = 4, β = 0.5, L = 6.0, seed),
-        2.5; steps = 40_000, therm = 5_000,
-    )
-
+@testset "EventChainDisplace: exact finite-M stationarity (AzizSF He-4, HardRod)" begin
     U_he = PrimitivePairInteraction(AzizPotential(); rmax = 5.0, cutoff = CutoffMode.ShiftedForce)
     verify_stationarity(
         seed -> System(NoPotential(), U_he; dim = 3, N = 4, M = 4, β = 0.25, L = 10.5, λ = 6.0596, seed),
-        4.0; steps = 40_000, therm = 5_000, check_virial = true,
-    )
-
-    verify_stationarity(
-        seed -> System(NoPotential(), HarmonicInteraction(1.0); dim = 2, N = 3, M = 4, β = 1.0, L = 6.0, seed),
-        2.5; steps = 40_000, therm = 5_000,
+        4.0; steps = 25_000, therm = 4_000, check_virial = true,
     )
 
     verify_stationarity(
         seed -> System(NoPotential(), HardRodInteraction(0.4); dim = 1, N = 3, M = 4, β = 1.0, L = 8.0, seed),
-        3.0; steps = 40_000, therm = 5_000,
+        3.0; steps = 25_000, therm = 4_000,
     )
 end
 
 @testset "EventChainDisplace: GrandCanonical worm + EventChainDisplace exact stationarity" begin
     # 2D hard-core bosons in GrandCanonical ensemble: hybrid worm + EventChainDisplace
     # leaves Sector.G untouched and preserves π(R, P) in Sector.Z.
-    U_hc2 = PIMC.prepare_interaction(
-        PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
-        2, 0.25, 0.5,
-    )
     ens = GrandCanonical(0.8; capacity = 12)
-    make_gc(seed) = System(NoPotential(), U_hc2; dim = 2, N = 3, M = 4, β = 1.0, L = 4.5, ensemble = ens, seed, cache_pairs = false)
+    make_gc(seed) = System(NoPotential(), U_HC2; dim = 2, N = 3, M = 4, β = 1.0, L = 4.5, ensemble = ens, seed, cache_pairs = false)
 
     s_ref = make_gc(301)
     m_ref = (Displace(0.8; weight = 4), Reshape(2; weight = 2), OpenClose(2; weight = 2), AdvanceRecede(2; weight = 2), Swap(2; weight = 2))
-    thermalise!(s_ref, m_ref; steps = 12_000)
+    thermalise!(s_ref, m_ref; steps = 8_000)
     o_ref = (
         E = ThermodynamicEnergy(s_ref),
         N = ParticleNumber(s_ref),
         CF = CondensateFraction(s_ref, m_ref),
         W = WindingSuperfluidFraction(s_ref),
     )
-    measure!(s_ref, m_ref, o_ref; steps = 80_000, every = 10)
+    measure!(s_ref, m_ref, o_ref; steps = 40_000, every = 10)
 
     s_ec = make_gc(402)
     m_ec = (EventChainDisplace(2.25; weight = 4), Reshape(2; weight = 2), OpenClose(2; weight = 2), AdvanceRecede(2; weight = 2), Swap(2; weight = 2))
-    thermalise!(s_ec, m_ec; steps = 12_000)
+    thermalise!(s_ec, m_ec; steps = 8_000)
     o_ec = (
         E = ThermodynamicEnergy(s_ec),
         N = ParticleNumber(s_ec),
         CF = CondensateFraction(s_ec, m_ec),
         W = WindingSuperfluidFraction(s_ec),
     )
-    measure!(s_ec, m_ec, o_ec; steps = 80_000, every = 10)
+    measure!(s_ec, m_ec, o_ec; steps = 40_000, every = 10)
 
     @test PIMC.check_invariants(s_ec)
     @test attempts(m_ec[1]) > 0

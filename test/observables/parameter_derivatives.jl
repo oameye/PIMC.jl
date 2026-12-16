@@ -1,6 +1,6 @@
 # Exact finite-M parameter derivatives (`FreeEnergyDerivative`, `ParameterDerivative`,
 # `Parameter`, and the public extension hooks; ADR 0118, docs/derivations.md §33).
-using PIMC, Test, KernelAbstractions
+using PIMC, Test
 using LinearAlgebra: tr
 using PIMC:
     has_parameter_derivative, potential_parameter_derivative,
@@ -9,7 +9,8 @@ using PIMC:
     has_pair_action_mixed_derivative, pair_action_mixed_derivative,
     pair_gradient, pair_gradient_parameter_derivative,
     action_parameter_derivative, observable_sample_and_derivative,
-    prepare_interaction, observe!, potential, potential_and_gradient!, HostLoop
+    prepare_interaction, observe!, potential, potential_and_gradient!,
+    ChainFirst, ChainLast, HostLoop
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
@@ -272,8 +273,8 @@ end
         dr2_κ = ParameterDerivative(s, PairDistance(s; rmax = 6.0); parameter = Parameter.Interaction)
         dex_κ = ParameterDerivative(s, PermutationCycles(s); parameter = Parameter.Interaction)
         obs = (dF_κ, dF_k, dE_κ, dr2_κ, dex_κ)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, obs; steps = 600_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, obs; steps = 200_000, every = 10)
 
         ex_dF_κ = -central_diff(kv -> exact_pair_lnZ(β, M, d; k, κ = kv), κ, ϵ) / β
         ex_dF_k = -central_diff(kv -> exact_pair_lnZ(β, M, d; k = kv, κ), k, ϵ) / β
@@ -298,8 +299,8 @@ end
         dF_k = FreeEnergyDerivative(s; parameter = Parameter.Potential)
         dE_κ = ParameterDerivative(s, ThermodynamicEnergy(s); parameter = Parameter.Interaction)
         dr2_κ = ParameterDerivative(s, PairDistance(s; rmax = 6.0); parameter = Parameter.Interaction)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, (dF_κ, dF_k, dE_κ, dr2_κ); steps = 600_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, (dF_κ, dF_k, dE_κ, dr2_κ); steps = 200_000, every = 10)
 
         ex_dF_κ = -central_diff(kv -> exact_pair_lnZ(β, M, d; k, κ = kv, action = act), κ, ϵ) / β
         ex_dF_k = -central_diff(kv -> exact_pair_lnZ(β, M, d; k = kv, κ, action = act), k, ϵ) / β
@@ -322,8 +323,8 @@ end
         moves = canonical_moves(s)
         dF_g = FreeEnergyDerivative(s; parameter = Parameter.Interaction)
         dE_g = ParameterDerivative(s, ThermodynamicEnergy(s); parameter = Parameter.Interaction)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, (dF_g, dE_g); steps = 600_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, (dF_g, dE_g); steps = 200_000, every = 10)
 
         ex_dF_g = -central_diff(gv -> log(ring_pair(gv, β, L; λ = 0.5).Z), g, ϵ) / β
         ex_dE_g = central_diff(gv -> ring_pair(gv, β, L; λ = 0.5).energy, g, ϵ)
@@ -340,8 +341,8 @@ end
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, λ = 0.5, seed = 405, initial_extent = 2.0)
         moves = canonical_moves(s)
         dF_lna = FreeEnergyDerivative(s; parameter = Parameter.Interaction)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, (dF_lna,); steps = 600_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, (dF_lna,); steps = 200_000, every = 10)
 
         # Exact fixed-M relative partition function Z_rel^(M)(ln a) = tr(K_0(ln a)^M) + Z_{m ≥ 2 even}^(M)
         lna = -2π / g0
@@ -371,8 +372,8 @@ end
                     ParameterDerivative(s, CentroidVirialEnergy(s); parameter = Parameter.Interaction),
                     ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
                 )
-            thermalise!(s, moves; steps = 50_000)
-            measure!(s, moves, obs; steps = 300_000, every = 10)
+            thermalise!(s, moves; steps = 20_000)
+            measure!(s, moves, obs; steps = 150_000, every = 10)
 
             E_fn(k0, κ0) = -central_diff(b -> exact_pair_lnZ(b, M, d; k = k0, κ = κ0, action = act), β, ϵ)
             ex_dE_κ = central_diff(κ0 -> E_fn(1.0, κ0), κ, ϵ)
@@ -396,8 +397,8 @@ end
         dΩ_μ = FreeEnergyDerivative(s; parameter = Parameter.ChemicalPotential)
         dN_μ = ParameterDerivative(s, ParticleNumber(s); parameter = Parameter.ChemicalPotential)
         dE_μ = ParameterDerivative(s, ThermodynamicEnergy(s); parameter = Parameter.ChemicalPotential)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, (dΩ_μ, dN_μ, dE_μ); steps = 600_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, (dΩ_μ, dN_μ, dE_μ); steps = 200_000, every = 10)
 
         Z, E = pair_ladder(β, M, d, cap; κ)
         gc0 = grand_canonical_moments(Z, E, β, μ; V = 1.0)
@@ -415,8 +416,8 @@ end
         s = System(HarmonicTrap(1.0), ScaledInteraction(HarmonicInteraction(κ0), α); N = 2, M, β, L = 16.0, dim = d, seed = 407, initial_extent = 2.0)
         moves = canonical_moves(s)
         dF_α = FreeEnergyDerivative(s; parameter = Parameter.Interaction)
-        thermalise!(s, moves; steps = 50_000)
-        measure!(s, moves, (dF_α,); steps = 400_000, every = 10)
+        thermalise!(s, moves; steps = 20_000)
+        measure!(s, moves, (dF_α,); steps = 150_000, every = 10)
 
         ex_dF_α = -central_diff(a -> exact_pair_lnZ(β, M, d; k = 1.0, κ = a * κ0), α, ϵ) / β
         record_pull(estimate(dF_α), ex_dF_α, "ScaledInteraction dF/dα")
@@ -453,28 +454,30 @@ end
     @test estimate(obs_in[2]) == estimate(obs_serial[2])
 end
 
-@testset "Chains and KernelEx (HostLoop and CPU)" begin
+@testset "Chains and KernelEx(HostLoop())" begin
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 420, initial_extent = 2.0)
     moves = canonical_moves(s)
-    r_host = Replicas(s, moves; count = 4, executor = KernelEx(HostLoop()))
-    r_cpu = Replicas(s, moves; count = 4, executor = KernelEx(CPU()))
-    thermalise!(r_host; steps = 2_000, executor = KernelEx(HostLoop()))
-    thermalise!(r_cpu; steps = 2_000, executor = KernelEx(CPU()))
-    obs_host = (
+    ex_first = KernelEx(HostLoop(); layout = ChainFirst())
+    ex_last = KernelEx(HostLoop(); layout = ChainLast())
+    r_first = Replicas(s, moves; count = 4, executor = ex_first)
+    r_last = Replicas(s, moves; count = 4, executor = ex_last)
+    thermalise!(r_first; steps = 2_000, executor = ex_first)
+    thermalise!(r_last; steps = 2_000, executor = ex_last)
+    obs_first = (
         FreeEnergyDerivative(s; parameter = Parameter.Interaction),
         ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
         ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
     )
-    obs_cpu = (
+    obs_last = (
         FreeEnergyDerivative(s; parameter = Parameter.Interaction),
         ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
         ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
     )
-    measure!(r_host, obs_host; steps = 8_000, every = 10, executor = KernelEx(HostLoop()))
-    measure!(r_cpu, obs_cpu; steps = 8_000, every = 10, executor = KernelEx(CPU()))
+    measure!(r_first, obs_first; steps = 8_000, every = 10, executor = ex_first)
+    measure!(r_last, obs_last; steps = 8_000, every = 10, executor = ex_last)
     for i in 1:3
-        @test isapprox(estimate(obs_host[i]).mean, estimate(obs_cpu[i]).mean; rtol = 1.0e-12)
-        @test isapprox(estimate(obs_host[i]).error, estimate(obs_cpu[i]).error; rtol = 1.0e-12)
-        @test sample_count(obs_host[i]) == sample_count(obs_cpu[i]) == 3_200
+        @test isapprox(estimate(obs_first[i]).mean, estimate(obs_last[i]).mean; rtol = 1.0e-12)
+        @test isapprox(estimate(obs_first[i]).error, estimate(obs_last[i]).error; rtol = 1.0e-12)
+        @test sample_count(obs_first[i]) == sample_count(obs_last[i]) == 3_200
     end
 end

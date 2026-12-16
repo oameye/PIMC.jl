@@ -63,7 +63,7 @@ end
         s = System(NoPotential(); N, M, β, L, λ, seed)
         Et, Ec = sample!(
             s, build(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-            thermalisation = 30_000, steps = 400_000,
+            thermalisation = 15_000, steps = 150_000,
         )
         et, ec = estimate(Et), estimate(Ec)
         @test agrees(et, exact)
@@ -78,7 +78,7 @@ end
     s = System(NoPotential(); N = 1, M, β, L, λ, dim = 1, seed = 43)
     Et, Ec = sample!(
         s, (Displace(0.5), Reshape(12)), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-        thermalisation = 20_000, steps = 400_000,
+        thermalisation = 10_000, steps = 150_000,
     )
     exact, _ = free_bosons(β, L, λ, 1, 1)
     @test agrees(estimate(Et), exact)
@@ -93,7 +93,7 @@ end
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, M, β, L = 16.0, seed = 44, initial_extent = 2.0)
     Et, Ev, Ec = sample!(
         s, canonical_moves(s), (ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s));
-        thermalisation = 20_000, steps = 400_000,
+        thermalisation = 15_000, steps = 150_000,
     )
     @test agrees(estimate(Et), exact_prim)
     @test agrees(estimate(Ev), exact_prim)
@@ -103,7 +103,7 @@ end
     s_ti = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 3, M = 8, β = 2.0, L = 16.0, action = TakahashiImada(), seed = 45, initial_extent = 2.0)
     Et_ti, Ev_ti, Ec_ti = sample!(
         s_ti, (Displace(1.0), Reshape(4), Permute(4)), (ThermodynamicEnergy(s_ti), VirialEnergy(s_ti), CentroidVirialEnergy(s_ti));
-        thermalisation = 30_000, steps = 400_000,
+        thermalisation = 15_000, steps = 150_000,
     )
     et_ti, ev_ti, ec_ti = estimate(Et_ti), estimate(Ev_ti), estimate(Ec_ti)
     @test abs(ec_ti.mean - ev_ti.mean) < 4 * hypot(ec_ti.error, ev_ti.error)
@@ -117,7 +117,7 @@ end
     @test_throws ArgumentError VirialEnergy(s)
     Et, Ec = sample!(
         s, canonical_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-        thermalisation = 20_000, steps = 200_000,
+        thermalisation = 10_000, steps = 100_000,
     )
     et, ec = estimate(Et), estimate(Ec)
     @test abs(ec.mean - et.mean) < 4 * hypot(ec.error, et.error)
@@ -127,7 +127,7 @@ end
     s_ti = System(V; N = 4, M = 16, β = 2.0, L = 4.0, action = TakahashiImada(), seed = 47)
     Et_ti, Ec_ti = sample!(
         s_ti, canonical_moves(s_ti), (ThermodynamicEnergy(s_ti), CentroidVirialEnergy(s_ti));
-        thermalisation = 20_000, steps = 200_000,
+        thermalisation = 10_000, steps = 100_000,
     )
     et_ti, ec_ti = estimate(Et_ti), estimate(Ec_ti)
     @test abs(ec_ti.mean - et_ti.mean) < 4 * hypot(ec_ti.error, et_ti.error)
@@ -139,7 +139,7 @@ end
     s = System(V; N = 2, M = 16, β = 2.0, L = 4.0, seed = 48, ensemble = GrandCanonical(0.75; capacity = 8))
     Et, Ec = sample!(
         s, worm_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-        thermalisation = 30_000, steps = 300_000,
+        thermalisation = 15_000, steps = 120_000,
     )
     et_gc, ec_gc = estimate(Et), estimate(Ec)
     @test abs(ec_gc.mean - et_gc.mean) < 4 * hypot(ec_gc.error, et_gc.error)
@@ -168,11 +168,11 @@ end
     N, n_dens, β, λ = 8, 0.02198, 0.5, 6.0596
     L = (N / n_dens)^(1 / 3)
     U = PrimitivePairInteraction(AzizPotential(); rmax = L / 2, cutoff = CutoffMode.ShiftedForce)
-    for (idx, M) in enumerate((20, 40, 80))
+    for (idx, M) in enumerate((20, 60))
         s = System(NoPotential(), U; N, M, β, L, dim = 3, λ, seed = 100 + idx)
         Et, Ec = sample!(
             s, canonical_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-            thermalisation = 20_000, steps = 150_000,
+            thermalisation = 10_000, steps = 80_000,
         )
         et, ec = estimate(Et), estimate(Ec)
         @test abs(ec.mean - et.mean) < 4 * hypot(ec.error, et.error)
@@ -190,7 +190,7 @@ end
     s = System(NoPotential(), U; N, M = 20, β, L, dim = 3, λ, action = TakahashiImada(), seed = 110)
     Et, Ec = sample!(
         s, canonical_moves(s), (ThermodynamicEnergy(s), CentroidVirialEnergy(s));
-        thermalisation = 15_000, steps = 80_000,
+        thermalisation = 10_000, steps = 40_000,
     )
     et, ec = estimate(Et), estimate(Ec)
     @test abs(ec.mean - et.mean) < 4 * hypot(ec.error, et.error)

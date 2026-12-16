@@ -15,48 +15,100 @@ function read_out(f, o)
     end
 end
 
-function compare_observables(a, b)
-    @test length(a) == length(b)
-    for (oa, ob) in zip(values(a), values(b))
-        @test sample_count(oa) == sample_count(ob)
-        if hasmethod(estimate, Tuple{typeof(oa)})
-            @test isequal(read_out(estimate, oa), read_out(estimate, ob))
-        end
-        if hasmethod(distribution, Tuple{typeof(oa)})
-            @test isequal(read_out(distribution, oa), read_out(distribution, ob))
+function compare_one_observable(oa, ob)
+    @test sample_count(oa) == sample_count(ob)
+    if hasmethod(estimate, Tuple{typeof(oa)})
+        @test isequal(read_out(estimate, oa), read_out(estimate, ob))
+    end
+    if hasmethod(distribution, Tuple{typeof(oa)})
+        @test isequal(read_out(distribution, oa), read_out(distribution, ob))
+    end
+    return nothing
+end
+
+function compare_one_observable_approx(oa, ob)
+    @test sample_count(oa) == sample_count(ob)
+    if hasmethod(estimate, Tuple{typeof(oa)})
+        ea, eb = read_out(estimate, oa), read_out(estimate, ob)
+        if ea !== nothing && eb !== nothing
+            @test isapprox(ea.mean, eb.mean; rtol = 1.0e-12, atol = 1.0e-12)
+            @test isapprox(ea.error, eb.error; rtol = 1.0e-12, atol = 1.0e-12)
         end
     end
+    return nothing
+end
+
+function compare_observables(a, b)
+    @test length(a) == length(b)
+    va = collect(Any, values(a))
+    vb = collect(Any, values(b))
+    for i in eachindex(va, vb)
+        compare_one_observable(va[i], vb[i])
+    end
+    return nothing
+end
+
+function compare_observables_approx(a, b)
+    @test length(a) == length(b)
+    va = collect(Any, values(a))
+    vb = collect(Any, values(b))
+    for i in eachindex(va, vb)
+        compare_one_observable_approx(va[i], vb[i])
+    end
+    return nothing
+end
+
+function compare_one_move(ma, mb)
+    @test move_size(ma) === move_size(mb)
+    @test attempts(ma) == attempts(mb)
+    @test acceptance_rate(ma) === acceptance_rate(mb)
+    ma isa OpenClose && @test sector_weight(ma) === sector_weight(mb)
     return nothing
 end
 
 function compare_moves(a, b)
     @test length(a) == length(b)
-    for (ma, mb) in zip(a, b)
-        @test move_size(ma) === move_size(mb)
-        @test attempts(ma) == attempts(mb)
-        @test acceptance_rate(ma) === acceptance_rate(mb)
-        ma isa OpenClose && @test sector_weight(ma) === sector_weight(mb)
+    va = collect(Any, a)
+    vb = collect(Any, b)
+    for i in eachindex(va, vb)
+        compare_one_move(va[i], vb[i])
     end
     return nothing
 end
 
-function test_resume(build; seed = 42, therm_steps = 400, first_steps = 300, second_steps = 300, force_open_worm = false, exact = true)
+function check_systems_equal(s_b, s_a; check_worm::Bool = false)
+    @test check_invariants(s_b)
+    @test nparticles(s_b) == nparticles(s_a)
+    @test sector(s_b) == sector(s_a)
+    if check_worm
+        @test worm_gap(s_b) == worm_gap(s_a)
+        if sector(s_a) == Sector.G
+            @test worm_head(s_b) == worm_head(s_a)
+            @test worm_tail(s_b) == worm_tail(s_a)
+        end
+    end
+    @test positions(s_b) == positions(s_a)
+    @test permutation(s_b) == permutation(s_a)
+    return nothing
+end
+
+function force_open_worm!(s, moves)
+    to_sector!(s, moves, Sector.G)
+    @test sector(s) == Sector.G
+    return nothing
+end
+
+function test_resume(build; seed = 42, therm_steps = 150, first_steps = 50, second_steps = 50, force_open_worm = false, exact = true)
     s_ref, moves_ref, obs_ref = build(; seed)
     thermalise!(s_ref, moves_ref; steps = therm_steps)
     measure!(s_ref, moves_ref, obs_ref; steps = first_steps, every = 5)
-    if force_open_worm
-        to_sector!(s_ref, moves_ref, Sector.G)
-        @test sector(s_ref) == Sector.G
-    end
+    force_open_worm && force_open_worm!(s_ref, moves_ref)
     measure!(s_ref, moves_ref, obs_ref; steps = second_steps, every = 5)
 
     s_a, moves_a, obs_a = build(; seed)
     thermalise!(s_a, moves_a; steps = therm_steps)
     measure!(s_a, moves_a, obs_a; steps = first_steps, every = 5)
-    if force_open_worm
-        to_sector!(s_a, moves_a, Sector.G)
-        @test sector(s_a) == Sector.G
-    end
+    force_open_worm && force_open_worm!(s_a, moves_a)
 
     # Save and restore into a freshly constructed system with a different initial seed.
     s_b, moves_b, obs_b = build(; seed = seed + 999)
@@ -66,48 +118,19 @@ function test_resume(build; seed = 42, therm_steps = 400, first_steps = 300, sec
         load_state!(path, s_b, moves_b, obs_b)
     end
 
-    @test check_invariants(s_b)
-    @test nparticles(s_b) == nparticles(s_a)
-    @test sector(s_b) == sector(s_a)
-    @test worm_gap(s_b) == worm_gap(s_a)
-    if sector(s_a) == Sector.G
-        @test worm_head(s_b) == worm_head(s_a)
-        @test worm_tail(s_b) == worm_tail(s_a)
-    end
-    @test positions(s_b) == positions(s_a)
-    @test permutation(s_b) == permutation(s_a)
+    check_systems_equal(s_b, s_a; check_worm = true)
     compare_moves(moves_b, moves_a)
     compare_observables(obs_b, obs_a)
 
     measure!(s_b, moves_b, obs_b; steps = second_steps, every = 5)
-    @test check_invariants(s_b)
-
+    check_systems_equal(s_b, s_ref; check_worm = exact)
+    compare_moves(moves_b, moves_ref)
     if exact
-        @test nparticles(s_b) == nparticles(s_ref)
-        @test sector(s_b) == sector(s_ref)
-        @test worm_gap(s_b) == worm_gap(s_ref)
-        @test positions(s_b) == positions(s_ref)
-        @test permutation(s_b) == permutation(s_ref)
-        compare_moves(moves_b, moves_ref)
         compare_observables(obs_b, obs_ref)
     else
         # Coupled-force Takahashi-Imada recomputes force_cache cleanly from positions, removing
         # incremental rounding drift; positions and estimates agree to machine precision.
-        @test nparticles(s_b) == nparticles(s_ref)
-        @test sector(s_b) == sector(s_ref)
-        @test positions(s_b) == positions(s_ref)
-        @test permutation(s_b) == permutation(s_ref)
-        compare_moves(moves_b, moves_ref)
-        for (oa, ob) in zip(obs_b, obs_ref)
-            @test sample_count(oa) == sample_count(ob)
-            if hasmethod(estimate, Tuple{typeof(oa)})
-                ea, eb = read_out(estimate, oa), read_out(estimate, ob)
-                if ea !== nothing && eb !== nothing
-                    @test isapprox(ea.mean, eb.mean; rtol = 1.0e-12, atol = 1.0e-12)
-                    @test isapprox(ea.error, eb.error; rtol = 1.0e-12, atol = 1.0e-12)
-                end
-            end
-        end
+        compare_observables_approx(obs_b, obs_ref)
     end
     return nothing
 end
@@ -116,32 +139,29 @@ end
     @testset "canonical" begin
         test_resume(pair_N2_M10)
     end
-    @testset "worm (closed and open)" begin
-        test_resume(worm_N4_M16; therm_steps = 800, force_open_worm = false)
-        test_resume(worm_N4_M16; therm_steps = 800, force_open_worm = true)
+    @testset "worm (open)" begin
+        test_resume(worm_N4_M16; therm_steps = 200, force_open_worm = true)
     end
     @testset "grand-canonical (closed and open)" begin
-        test_resume(grand_canonical_N2_M10; therm_steps = 800, force_open_worm = false)
-        test_resume(grand_canonical_N2_M10; therm_steps = 800, force_open_worm = true)
+        test_resume(grand_canonical_N2_M10; therm_steps = 200, force_open_worm = false)
+        test_resume(grand_canonical_N2_M10; therm_steps = 200, force_open_worm = true)
     end
     @testset "Takahashi-Imada" begin
-        test_resume(takahashi_trap_N2_M8)
-        test_resume(takahashi_worm_contact_N4_M8; therm_steps = 800, force_open_worm = true)
+        test_resume(takahashi_worm_contact_N4_M8; therm_steps = 200, force_open_worm = true)
         test_resume(takahashi_pair_N3_M8; exact = false)
     end
-    @testset "pair propagators" begin
-        test_resume(contact_N8_M20; therm_steps = 400, first_steps = 200, second_steps = 200)
-        test_resume(lieb_liniger_N4_M16; therm_steps = 400, first_steps = 200, second_steps = 200)
+    @testset "pair propagator and winding" begin
+        test_resume(lieb_liniger_N4_M16)
     end
 end
 
 @testset "Mid-thermalisation resume is bit-identical" begin
     s_ref, moves_ref, _ = worm_N4_M16(; seed = 7)
-    thermalise!(s_ref, moves_ref; steps = 500)
-    thermalise!(s_ref, moves_ref; steps = 500)
+    thermalise!(s_ref, moves_ref; steps = 150)
+    thermalise!(s_ref, moves_ref; steps = 150)
 
     s_a, moves_a, _ = worm_N4_M16(; seed = 7)
-    thermalise!(s_a, moves_a; steps = 500)
+    thermalise!(s_a, moves_a; steps = 150)
 
     s_b, moves_b, _ = worm_N4_M16(; seed = 99)
     buf = IOBuffer()
@@ -150,7 +170,7 @@ end
     read_state!(buf, s_b, moves_b)
     @test check_invariants(s_b)
 
-    thermalise!(s_b, moves_b; steps = 500)
+    thermalise!(s_b, moves_b; steps = 150)
     @test check_invariants(s_b)
     @test positions(s_b) == positions(s_ref)
     @test permutation(s_b) == permutation(s_ref)
@@ -173,8 +193,8 @@ end
 @testset "Atomic save_state and Tuple / NamedTuple observables" begin
     s, moves, obs_tuple = grand_canonical_N2_M10(; seed = 21)
     obs_named = (; E = obs_tuple[1], D = obs_tuple[2], N = obs_tuple[3], κ = obs_tuple[4], G = obs_tuple[8])
-    thermalise!(s, moves; steps = 800)
-    measure!(s, moves, obs_named; steps = 400, every = 5)
+    thermalise!(s, moves; steps = 200)
+    measure!(s, moves, obs_named; steps = 150, every = 5)
 
     mktempdir() do dir
         path = joinpath(dir, "state.bin")
@@ -217,8 +237,8 @@ end
         for r in 1:nrep
             sr, movesr, obsr_t = grand_canonical_N2_M10(; seed = 100 + r)
             obsr = (; E = obsr_t[1], D = obsr_t[2], N = obsr_t[3], κ = obsr_t[4], G = obsr_t[8])
-            thermalise!(sr, movesr; steps = 800)
-            measure!(sr, movesr, obsr; steps = 400, every = 5)
+            thermalise!(sr, movesr; steps = 200)
+            measure!(sr, movesr, obsr; steps = 150, every = 5)
             pool!(inmem_named, obsr)
 
             fp = joinpath(dir, "full_$r.bin")

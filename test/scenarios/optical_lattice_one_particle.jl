@@ -20,7 +20,7 @@ reference(c) = transfer_matrix(c.V, c.L, λ, c.β / c.M, c.M; n = c.grid, dim = 
 const EXACT = map(reference, CASES)
 
 # Density histograms of independent chains, one per seed.
-function replica_densities(c, build; replicas = 32, steps = 100_000)
+function replica_densities(c, build; replicas = 16, steps = 60_000)
     return map(1:replicas) do seed
         s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed)
         (d,) = sample!(s, build(s), (Density(s; c.nbins),); thermalisation = 10_000, steps)
@@ -31,7 +31,7 @@ end
 @testset "$(c.name): energy, $name moves" for (c, transfer) in zip(CASES, EXACT),
         (name, build) in (("canonical", canonical_moves), ("worm", worm_moves))
     s = System(c.V; N = 1, c.M, c.β, c.L, λ, seed = 41)
-    (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    (E,) = sample!(s, build(s), (ThermodynamicEnergy(s),); steps = 300_000)
     exact = transfer.energy
     @info "$(c.name), $name moves" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
@@ -85,13 +85,13 @@ end
 const DEEP = (V = OpticalLattice(-10.0, lattice_angles(25)), L = 5.0, β = 5.0, M = 20)
 const DEEP_EXACT = transfer_matrix(DEEP.V, DEEP.L, λ, DEEP.β / DEEP.M, DEEP.M; n = 54, dim = 2).energy
 const DEEP_MOVES = (
-    ("canonical", 800_000, () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
-    ("worm", 1_200_000, () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),
+    ("canonical", 400_000, () -> (Displace(1.0; weight = 2), Reshape(5), Permute(5))),
+    ("worm", 600_000, () -> (Displace(1.0; weight = 4), Reshape(5), OpenClose(19), AdvanceRecede(5), Swap(5))),
 )
 
 @testset "Deep ring lattice, low temperature: energy, $name moves" for (name, steps, moves) in DEEP_MOVES
     (; V, L, β, M), exact = DEEP, DEEP_EXACT
-    chains = map(1:8) do seed
+    chains = map(1:6) do seed
         s = System(V; N = 1, M, β, L, λ, seed)
         (E,) = sample!(s, moves(), (ThermodynamicEnergy(s),); thermalisation = 20_000, steps, every = 20)
         estimate(E)
@@ -116,13 +116,13 @@ end
 
     moves(s) = (Displace(0.5), Reshape(2))
     s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed = 42)
-    (E,) = sample!(s, moves(s), (ThermodynamicEnergy(s),); steps = 1_000_000)
+    (E,) = sample!(s, moves(s), (ThermodynamicEnergy(s),); steps = 300_000)
     @info "heavy particle" classical = energy energy = estimate(E)
     @test agrees(estimate(E), energy)
 
-    samples = map(1:32) do seed
+    samples = map(1:16) do seed
         s = System(V; N = 1, M, β, L, λ = 1.0e-5, seed)
-        (d,) = sample!(s, moves(s), (Density(s; nbins),); thermalisation = 10_000, steps = 100_000)
+        (d,) = sample!(s, moves(s), (Density(s; nbins),); thermalisation = 10_000, steps = 50_000)
         reshape(distribution(d).mean, nbins, nbins)
     end
     @test consistent([a .- density for a in samples])

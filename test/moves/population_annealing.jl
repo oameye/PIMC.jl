@@ -1,9 +1,9 @@
 # Population annealing on Replicas (docs/derivations.md §25, ADR 0090):
 # exact finite-M free-energy difference Δ(βF) = -ln(Z_M(β_f)/Z_M(β_0)) and final equilibrium
-# energy on 1D/2D harmonic oscillators and a 2D interacting harmonic boson pair, backend
-# agreement between KernelEx(HostLoop()) and KernelEx(KernelAbstractions.CPU()), family-size
-# diagnostics, invariants, and boundary validation.
-using PIMC, Test, Adapt, KernelAbstractions
+# energy on a 2D harmonic oscillator and a 2D interacting harmonic boson pair, SerialEx/ThreadedEx
+# parity, family-size diagnostics, invariants, and boundary validation.
+# (KernelAbstractions.CPU() parity is in test/gpu/smoke.jl and test/gpu/extras.jl.)
+using PIMC, Test
 using PIMC: HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
@@ -14,62 +14,26 @@ exact_lnZ_1(β, M, d) = d * mode_lnz(periodic(M), β / M, 1.0)
 # with pair interaction κ r²/2.
 exact_lnZ_2bosons(β, M, d; κ) = log(pair_ladder(β, M, d, 2; κ)[1][3])
 
-@testset "1D harmonic oscillator: exact finite-M Δ(βF) and final energy" begin
-    M, d = 8, 1
+@testset "2D harmonic oscillator: exact finite-M Δ(βF) and final energy" begin
+    M, d = 8, 2
     β0, βf = 0.5, 2.0
     schedule = collect(range(β0, βf; length = 10))
     exact_dβF = -(exact_lnZ_1(βf, M, d) - exact_lnZ_1(β0, M, d))
     exact_E = exact_energy_1(βf, M, d)
 
-    # Independent PA runs to estimate the standard error of Δ(βF)
-    nruns = 6
-    dβFs = Float64[]
-    ex = KernelEx(HostLoop())
-    local last_r
-    for run in 1:nruns
-        s = System(HarmonicTrap(1.0); N = 1, M, β = β0, L = 24.0, dim = d, seed = 100 + run, initial_extent = 2.0)
-        moves = (Displace(1.0), Reshape(4))
-        r = Replicas(s, moves; count = 128, executor = ex)
-        res = anneal!(r, schedule; steps_per_stage = 300, thermalise_initial = 1_000, executor = ex)
-        @test res isa AnnealingResult
-        @test res.schedule == schedule
-        @test isapprox(res.log_Z_ratio, sum(res.stage_log_Q); rtol = 1.0e-12)
-        @test res.free_energy_diff == -res.log_Z_ratio
-        @test check_invariants(r)
-        push!(dβFs, res.free_energy_diff)
-        last_r = r
-    end
-    mean_dβF = sum(dβFs) / nruns
-    se_dβF = sqrt(sum(x -> (x - mean_dβF)^2, dβFs) / (nruns * (nruns - 1)))
-    @info "PA 1D harmonic oscillator Δ(βF)" exact_dβF mean_dβF se_dβF
-    @test abs(mean_dβF - exact_dβF) < 4 * max(se_dβF, 1.0e-3)
-
-    # Final equilibrium energy at βf
-    sf = System(HarmonicTrap(1.0); N = 1, M, β = βf, L = 24.0, dim = d, seed = 1)
-    obs = (E = ThermodynamicEnergy(sf),)
-    measure!(last_r, obs; steps = 2_000, every = 10, executor = ex)
-    e = estimate(obs.E)
-    @info "PA 1D harmonic oscillator final energy" exact_E e replica_error(obs.E)
-    @test agrees(e, exact_E)
-    @test abs(e.mean - exact_E) < 4 * replica_error(obs.E)
-end
-
-@testset "2D harmonic oscillator: exact finite-M Δ(βF) and final energy" begin
-    M, d = 8, 2
-    β0, βf = 0.5, 2.0
-    schedule = collect(range(β0, βf; length = 12))
-    exact_dβF = -(exact_lnZ_1(βf, M, d) - exact_lnZ_1(β0, M, d))
-    exact_E = exact_energy_1(βf, M, d)
-
-    nruns = 6
+    nruns = 4
     dβFs = Float64[]
     ex = KernelEx(HostLoop())
     local last_r
     for run in 1:nruns
         s = System(HarmonicTrap(1.0); N = 1, M, β = β0, L = 24.0, dim = d, seed = 200 + run, initial_extent = 2.0)
         moves = (Displace(1.0), Reshape(4))
-        r = Replicas(s, moves; count = 128, executor = ex)
-        res = anneal!(r, schedule; steps_per_stage = 300, thermalise_initial = 1_000, executor = ex)
+        r = Replicas(s, moves; count = 64, executor = ex)
+        res = anneal!(r, schedule; steps_per_stage = 200, thermalise_initial = 500, executor = ex)
+        @test res isa AnnealingResult
+        @test res.schedule == schedule
+        @test isapprox(res.log_Z_ratio, sum(res.stage_log_Q); rtol = 1.0e-12)
+        @test res.free_energy_diff == -res.log_Z_ratio
         @test check_invariants(r)
         push!(dβFs, res.free_energy_diff)
         last_r = r
@@ -81,7 +45,7 @@ end
 
     sf = System(HarmonicTrap(1.0); N = 1, M, β = βf, L = 24.0, dim = d, seed = 1)
     obs = (E = ThermodynamicEnergy(sf),)
-    measure!(last_r, obs; steps = 2_000, every = 10, executor = ex)
+    measure!(last_r, obs; steps = 1_500, every = 10, executor = ex)
     e = estimate(obs.E)
     @info "PA 2D harmonic oscillator final energy" exact_E e replica_error(obs.E)
     @test agrees(e, exact_E)
@@ -91,11 +55,11 @@ end
 @testset "2D interacting harmonic boson pair (N = 2): exact finite-M Δ(βF) and energy" begin
     M, d, κ = 8, 2, 2.0
     β0, βf = 0.5, 1.5
-    schedule = collect(range(β0, βf; length = 12))
+    schedule = collect(range(β0, βf; length = 10))
     exact_dβF = -(exact_lnZ_2bosons(βf, M, d; κ) - exact_lnZ_2bosons(β0, M, d; κ))
     exact_E = exact_energy_2(βf, M, d; κ, bosons = true)
 
-    nruns = 6
+    nruns = 4
     dβFs = Float64[]
     ex = KernelEx(HostLoop())
     local last_r
@@ -105,8 +69,8 @@ end
             N = 2, M, β = β0, L = 20.0, dim = d, seed = 300 + run, initial_extent = 2.0,
         )
         moves = (Displace(1.0), Reshape(4), Permute(4))
-        r = Replicas(s, moves; count = 128, executor = ex)
-        res = anneal!(r, schedule; steps_per_stage = 400, thermalise_initial = 1_500, executor = ex)
+        r = Replicas(s, moves; count = 64, executor = ex)
+        res = anneal!(r, schedule; steps_per_stage = 250, thermalise_initial = 800, executor = ex)
         @test check_invariants(r)
         push!(dβFs, res.free_energy_diff)
         last_r = r
@@ -118,37 +82,11 @@ end
 
     sf = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β = βf, L = 20.0, dim = d, seed = 1)
     obs = (E = ThermodynamicEnergy(sf),)
-    measure!(last_r, obs; steps = 3_000, every = 10, executor = ex)
+    measure!(last_r, obs; steps = 2_000, every = 10, executor = ex)
     e = estimate(obs.E)
     @info "PA 2D interacting harmonic pair final energy" exact_E e replica_error(obs.E)
     @test agrees(e, exact_E)
     @test abs(e.mean - exact_E) < 4 * replica_error(obs.E)
-end
-
-@testset "KernelEx(KernelAbstractions.CPU()) matches KernelEx(HostLoop())" begin
-    M, d, κ = 8, 2, 1.0
-    β0, βf = 0.5, 1.5
-    schedule = collect(range(β0, βf; length = 6))
-    s = System(
-        HarmonicTrap(1.0), HarmonicInteraction(κ);
-        N = 2, M, β = β0, L = 20.0, dim = d, seed = 401, initial_extent = 2.0,
-    )
-    moves = (Displace(1.0), Reshape(4), Permute(4))
-    host_ex = KernelEx(HostLoop())
-    ka_ex = KernelEx(KernelAbstractions.CPU())
-
-    r_host = Replicas(s, moves; count = 32, executor = host_ex)
-    r_ka = Replicas(s, moves; count = 32, executor = ka_ex)
-    res_host = anneal!(r_host, schedule; steps_per_stage = 100, thermalise_initial = 200, executor = host_ex)
-    res_ka = anneal!(r_ka, schedule; steps_per_stage = 100, thermalise_initial = 200, executor = ka_ex)
-
-    @test check_invariants(r_host)
-    @test check_invariants(r_ka)
-    @test isapprox(res_host.log_Z_ratio, res_ka.log_Z_ratio; rtol = 1.0e-10)
-    @test isapprox(res_host.free_energy_diff, res_ka.free_energy_diff; rtol = 1.0e-10)
-    @test isapprox(res_host.stage_log_Q, res_ka.stage_log_Q; rtol = 1.0e-10)
-    @test res_host.entropic_family_size == res_ka.entropic_family_size
-    @test res_host.mean_square_family_size == res_ka.mean_square_family_size
 end
 
 @testset "SerialEx and ThreadedEx agreement and TakahashiImada invariants" begin

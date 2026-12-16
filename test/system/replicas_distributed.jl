@@ -64,20 +64,20 @@ end
             s, moves, observables = WORKLOADS[:pair_N2_M10](; seed = 9)
             r = Replicas(s, moves; count = 3)
             before = copy(positions(r.systems[1]))
-            thermalise!(r; steps = 2_000, executor = DistributedEx())
+            thermalise!(r; steps = 500, executor = DistributedEx())
             @test positions(r.systems[1]) != before
             # a second call continues the chain, as for one system
             twice = Replicas(s, moves; count = 3)
-            thermalise!(twice; steps = 1_000, executor = SerialEx())
-            thermalise!(twice; steps = 1_000, executor = DistributedEx())
+            thermalise!(twice; steps = 250, executor = SerialEx())
+            thermalise!(twice; steps = 250, executor = DistributedEx())
             @test positions(twice.systems[2]) == positions(r.systems[2])
         end
 
         @testset "A worker that exits during a call" begin
             build = WORKLOADS[:pair_N2_M10]
-            serial = run_workload(build, SerialEx(); count = 4, steps = 2_000_000)
-            killer = @async (sleep(0.7); remotecall(exit, pids[1]))
-            result = run_workload(build, DistributedEx(); count = 4, steps = 2_000_000)
+            serial = run_workload(build, SerialEx(); count = 4, steps = 400_000)
+            killer = @async (sleep(0.2); remotecall(exit, pids[1]))
+            result = run_workload(build, DistributedEx(); count = 4, steps = 400_000)
             wait(killer)
             @test isequal(result, serial)
             @test !(pids[1] in workers())

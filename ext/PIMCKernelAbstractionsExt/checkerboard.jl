@@ -717,12 +717,7 @@ function PIMC.sweep_checkerboard!(
         steps::Int, every::Int, tune::Bool, observe::Bool,
     )
     D = b.setup.dim
-    if D == 2
-        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(2))
-    elseif D == 3
-        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(3))
-    else
-        sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(1))
-    end
+    dim = D == 2 ? 2 : D == 3 ? 3 : 1
+    sweep_checkerboard_backend!(executor, b, cb, steps, every, tune, observe, Val(dim))
     return nothing
 end

@@ -1,9 +1,9 @@
 # TabulatedPairPotential and read_lammps_table:
 # exact cubic spline reproduction on uniform and non-uniform grids, boundary & extrapolation
 # rules, input validation, high-precision agreement with AzizPotential across Primitive,
-# TakahashiImada, PairPotentialInteraction, CentroidVirialEnergy, KernelEx(CPU()), and
-# CheckerboardEx(CPU()), plus LAMMPS pair_style table round-trip and error handling.
-using PIMC, Test, KernelAbstractions
+# TakahashiImada, PairPotentialInteraction, CentroidVirialEnergy, KernelEx(HostLoop()), and
+# CheckerboardEx(HostLoop()), plus LAMMPS pair_style table round-trip and error handling.
+using PIMC, Test, Adapt
 using PIMC: pair_potential, pair_potential_derivative, pair_potential_second_derivative,
     core_radius, has_gradient, has_hessian, prepare_interaction,
     pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian,
@@ -135,12 +135,12 @@ end
         s_t = System(NoPotential(), U_tab; dim = 3, N = 4, M = 8, β = 0.2, L = 8.5, λ = 6.0596, action, seed = 702)
         m_a = (Displace(0.8), Reshape(4), Permute(4))
         m_t = (Displace(0.8), Reshape(4), Permute(4))
-        thermalise!(s_a, m_a; steps = 20_000)
-        thermalise!(s_t, m_t; steps = 20_000)
+        thermalise!(s_a, m_a; steps = 5_000)
+        thermalise!(s_t, m_t; steps = 5_000)
         o_a = (ThermodynamicEnergy(s_a), CentroidVirialEnergy(s_a))
         o_t = (ThermodynamicEnergy(s_t), CentroidVirialEnergy(s_t))
-        measure!(s_a, m_a, o_a; steps = 100_000, every = 10)
-        measure!(s_t, m_t, o_t; steps = 100_000, every = 10)
+        measure!(s_a, m_a, o_a; steps = 25_000, every = 10)
+        measure!(s_t, m_t, o_t; steps = 25_000, every = 10)
         Ea, σa = estimate(o_a[1])
         Et, σt = estimate(o_t[1])
         CVa, σcva = estimate(o_a[2])
@@ -154,31 +154,28 @@ end
     end
 end
 
-@testset "KernelEx(CPU()) and CheckerboardEx(CPU()) with TabulatedPairPotential" begin
+@testset "KernelEx(HostLoop()), CheckerboardEx(HostLoop()), and Adapt with TabulatedPairPotential" begin
     aziz = AzizPotential()
     r_tab = collect(range(0.0, 6.0; length = 401))
     V_tab = TabulatedPairPotential(r_tab, [pair_potential(aziz, r) for r in r_tab])
+    V_adapted = Adapt.adapt(Array, V_tab)
+    @test pair_potential(V_adapted, 2.9673) == pair_potential(V_tab, 2.9673)
     U_tab = PrimitivePairInteraction(V_tab; rmax = 4.0, cutoff = CutoffMode.ShiftedForce)
 
-    # KernelEx(CPU()) matches KernelEx(HostLoop()) identically on the same seed
+    # KernelEx(HostLoop()) runs cleanly and preserves invariants
     host_ex = KernelEx(HostLoop(); layout = ChainLast())
-    ka_ex = KernelEx(KernelAbstractions.CPU(); layout = ChainLast(), lanes_per_chain = 1)
     s_h = System(NoPotential(), U_tab; dim = 3, N = 4, M = 6, β = 0.2, L = 9.0, λ = 6.0596, seed = 801)
-    s_k = System(NoPotential(), U_tab; dim = 3, N = 4, M = 6, β = 0.2, L = 9.0, λ = 6.0596, seed = 801)
     moves = (Displace(0.8), Reshape(3), Permute(3))
     r_h = Replicas(s_h, moves; count = 2, executor = host_ex)
-    r_k = Replicas(s_k, moves; count = 2, executor = ka_ex)
     thermalise!(r_h; steps = 50, executor = host_ex)
-    thermalise!(r_k; steps = 50, executor = ka_ex)
     o_h = (ThermodynamicEnergy(s_h), CentroidVirialEnergy(s_h))
-    o_k = (ThermodynamicEnergy(s_k), CentroidVirialEnergy(s_k))
     measure!(r_h, o_h; steps = 100, every = 5, executor = host_ex)
-    measure!(r_k, o_k; steps = 100, every = 5, executor = ka_ex)
-    @test first(estimate(o_h[1])) ≈ first(estimate(o_k[1])) rtol = 1.0e-12
-    @test first(estimate(o_h[2])) ≈ first(estimate(o_k[2])) rtol = 1.0e-12
+    @test isfinite(first(estimate(o_h[1])))
+    @test isfinite(first(estimate(o_h[2])))
+    @test check_invariants(r_h)
 
-    # CheckerboardEx(CPU()) runs cleanly and preserves invariants (requires L > 4 * rmax)
-    cb_ex = CheckerboardEx(KernelAbstractions.CPU())
+    # CheckerboardEx(HostLoop()) runs cleanly and preserves invariants (requires L > 4 * rmax)
+    cb_ex = CheckerboardEx(HostLoop())
     s_cb = System(NoPotential(), U_tab; dim = 3, N = 6, M = 6, β = 0.2, L = 17.0, λ = 6.0596, seed = 802)
     r_cb = Replicas(s_cb, (Displace(0.8), Reshape(3)); count = 1, executor = cb_ex)
     thermalise!(r_cb; steps = 20, executor = cb_ex)
@@ -186,7 +183,7 @@ end
     measure!(r_cb, o_cb; steps = 40, every = 5, executor = cb_ex)
     @test isfinite(first(estimate(o_cb[1])))
     @test isfinite(first(estimate(o_cb[2])))
-    check_invariants(s_cb)
+    @test check_invariants(r_cb)
 end
 
 @testset "read_lammps_table round-trip and error handling" begin

@@ -1903,24 +1903,8 @@ end
     end
 end
 
-function launch_observable!(backend, b_state, obs::ThermodynamicEnergy, n::Int, W::Int)
-    if W == 1
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    elseif W == 32
-        observe_energy_workgroup_kernel!(backend, 32)(b_state, obs, Val(32); ndrange = n * 32)
-    elseif W == 16
-        observe_energy_workgroup_kernel!(backend, 16)(b_state, obs, Val(16); ndrange = n * 16)
-    elseif W == 64
-        observe_energy_workgroup_kernel!(backend, 64)(b_state, obs, Val(64); ndrange = n * 64)
-    elseif W == 8
-        observe_energy_workgroup_kernel!(backend, 8)(b_state, obs, Val(8); ndrange = n * 8)
-    elseif W == 4
-        observe_energy_workgroup_kernel!(backend, 4)(b_state, obs, Val(4); ndrange = n * 4)
-    elseif W == 2
-        observe_energy_workgroup_kernel!(backend, 2)(b_state, obs, Val(2); ndrange = n * 2)
-    else
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    end
+function launch_wg_observable!(backend, b_state, obs::ThermodynamicEnergy, n::Int, ::Val{W}) where {W}
+    observe_energy_workgroup_kernel!(backend, W)(b_state, obs, Val(W); ndrange = n * W)
     return nothing
 end
 
@@ -2040,24 +2024,8 @@ end
     end
 end
 
-function launch_observable!(backend, b_state, obs::CentroidVirialEnergy, n::Int, W::Int)
-    if W == 1
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    elseif W == 32
-        observe_centroid_virial_workgroup_kernel!(backend, 32)(b_state, obs, Val(32); ndrange = n * 32)
-    elseif W == 16
-        observe_centroid_virial_workgroup_kernel!(backend, 16)(b_state, obs, Val(16); ndrange = n * 16)
-    elseif W == 64
-        observe_centroid_virial_workgroup_kernel!(backend, 64)(b_state, obs, Val(64); ndrange = n * 64)
-    elseif W == 8
-        observe_centroid_virial_workgroup_kernel!(backend, 8)(b_state, obs, Val(8); ndrange = n * 8)
-    elseif W == 4
-        observe_centroid_virial_workgroup_kernel!(backend, 4)(b_state, obs, Val(4); ndrange = n * 4)
-    elseif W == 2
-        observe_centroid_virial_workgroup_kernel!(backend, 2)(b_state, obs, Val(2); ndrange = n * 2)
-    else
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    end
+function launch_wg_observable!(backend, b_state, obs::CentroidVirialEnergy, n::Int, ::Val{W}) where {W}
+    observe_centroid_virial_workgroup_kernel!(backend, W)(b_state, obs, Val(W); ndrange = n * W)
     return nothing
 end
 
@@ -2189,24 +2157,8 @@ end
     end
 end
 
-function launch_observable!(backend, b_state, obs::PairCorrelation, n::Int, W::Int)
-    if W == 1
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    elseif W == 32
-        observe_pair_correlation_workgroup_kernel!(backend, 32)(b_state, obs, Val(32), Val(128); ndrange = n * 32)
-    elseif W == 16
-        observe_pair_correlation_workgroup_kernel!(backend, 16)(b_state, obs, Val(16), Val(256); ndrange = n * 16)
-    elseif W == 64
-        observe_pair_correlation_workgroup_kernel!(backend, 64)(b_state, obs, Val(64), Val(64); ndrange = n * 64)
-    elseif W == 8
-        observe_pair_correlation_workgroup_kernel!(backend, 8)(b_state, obs, Val(8), Val(512); ndrange = n * 8)
-    elseif W == 4
-        observe_pair_correlation_workgroup_kernel!(backend, 4)(b_state, obs, Val(4), Val(1024); ndrange = n * 4)
-    elseif W == 2
-        observe_pair_correlation_workgroup_kernel!(backend, 2)(b_state, obs, Val(2), Val(2048); ndrange = n * 2)
-    else
-        observe_kernel!(backend)(b_state, obs; ndrange = n)
-    end
+function launch_wg_observable!(backend, b_state, obs::PairCorrelation, n::Int, ::Val{W}) where {W}
+    observe_pair_correlation_workgroup_kernel!(backend, W)(b_state, obs, Val(W), Val(4096 ÷ W); ndrange = n * W)
     return nothing
 end
-launch_observable!(backend, b_state, obs, n::Int, ::Int) = (observe_kernel!(backend)(b_state, obs; ndrange = n); nothing)
+launch_wg_observable!(backend, b_state, obs, n::Int, ::Val{W}) where {W} = (observe_kernel!(backend)(b_state, obs; ndrange = n); nothing)

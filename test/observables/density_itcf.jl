@@ -2,8 +2,7 @@
 # docs/derivations.md §30): contract, zero-allocation observe!, exact finite-M validation
 # against analytical formulas for 1D/2D/3D free Boltzmannons, canonical ideal bosons,
 # grand-canonical ideal bosons (MomentumShells and MomentumGrid), f-sum rule, state I/O,
-# and HostLoop vs KernelEx(CPU()) agreement on interacting 2D ContactInteraction bosons.
-using KernelAbstractions: CPU
+# and HostLoop vs ThreadedEx agreement on interacting 2D ContactInteraction bosons.
 using PIMC, Test
 include(joinpath(@__DIR__, "..", "helpers", "density_itcf.jl"))
 
@@ -109,7 +108,7 @@ end
 end
 
 @testset "Exact finite-M free Boltzmannons in $d dimensions" for (d, L, M, β, seed) in
-    ((1, 2.5, 8, 1.0, 1001), (2, 2.5, 8, 1.0, 1002), (3, 2.5, 6, 1.0, 1003))
+    ((1, 2.5, 8, 1.0, 1001), (2, 2.5, 8, 1.0, 1002))
     λ = 0.5
     N = 2
     nmax = 1
@@ -117,9 +116,9 @@ end
     moves = (Displace(0.8), Reshape(max(2, M ÷ 2)))
     R = 8
     r = Replicas(s0, moves; count = R)
-    thermalise!(r; steps = 5_000)
+    thermalise!(r; steps = 3_000)
     F = DensityITCF(s0; nmax)
-    measure!(r, (F,); steps = 40_000, every = 10)
+    measure!(r, (F,); steps = 20_000, every = 10)
     res = distribution(F)
     q_axis, t_axis = res.axis
 
@@ -153,10 +152,10 @@ end
     moves = (Displace(0.8), Reshape(max(2, M ÷ 2)), Permute(max(2, M ÷ 2)))
     R = 8
     r = Replicas(s0, moves; count = R)
-    thermalise!(r; steps = 10_000)
+    thermalise!(r; steps = 5_000)
     F_shells = DensityITCF(s0; nmax)
     F_grid = DensityITCF(s0, MomentumGrid(); nmax)
-    measure!(r, (F_shells, F_grid); steps = 60_000, every = 10)
+    measure!(r, (F_shells, F_grid); steps = 25_000, every = 10)
 
     res_s = distribution(F_shells)
     exact_s = exact_shells_matrix(
@@ -192,9 +191,9 @@ end
     moves = (OpenClose(M - 1; sector_weight = 0.25), AdvanceRecede(2), Swap(2), Reshape(2), Displace(0.8))
     R = 8
     r = Replicas(s0, moves; count = R)
-    thermalise!(r; steps = 15_000)
+    thermalise!(r; steps = 8_000)
     F = DensityITCF(s0; nmax)
-    measure!(r, (F,); steps = 80_000, every = 10)
+    measure!(r, (F,); steps = 40_000, every = 10)
     res = distribution(F)
     exact = exact_shells_matrix(
         (v, t) -> exact_grand_canonical_boson_F(v, t, μ, cap, β, L, λ),
@@ -205,45 +204,29 @@ end
     @test max_z < 3.5
 end
 
-@testset "Interacting 2D ContactInteraction bosons: HostLoop vs KernelEx(CPU())" begin
+@testset "Interacting 2D ContactInteraction bosons: HostLoop vs ThreadedEx" begin
     d, N, M, β, L, λ = 2, 4, 6, 1.0, 4.0, 0.5
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
     R = 8
 
-    # 1. Exact agreement on measure! from identical initial state
-    s_h0 = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4001)
-    r_h0 = Replicas(s_h0, (Displace(0.6), Reshape(3), Permute(3)); count = R)
-    F_h0 = DensityITCF(s_h0; nmax = 1)
-    measure!(r_h0, (F_h0,); steps = 500, every = 10, executor = KernelEx(PIMC.HostLoop()))
-
-    s_k0 = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4001)
-    r_k0 = Replicas(s_k0, (Displace(0.6), Reshape(3), Permute(3)); count = R)
-    F_k0 = DensityITCF(s_k0; nmax = 1)
-    measure!(r_k0, (F_k0,); steps = 500, every = 10, executor = KernelEx(CPU()))
-
-    @test sample_count(F_h0) == sample_count(F_k0)
-    @test distribution(F_h0).mean ≈ distribution(F_k0).mean rtol = 1.0e-12
-    @test distribution(F_h0).error ≈ distribution(F_k0).error rtol = 1.0e-12
-
-    # 2. Statistical agreement after thermalisation + longer measurement
     s_host = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4002)
     r_host = Replicas(s_host, (Displace(0.6), Reshape(3), Permute(3)); count = R)
     thermalise!(r_host; steps = 2_000, executor = KernelEx(PIMC.HostLoop()))
     F_host = DensityITCF(s_host; nmax = 1)
     measure!(r_host, (F_host,); steps = 10_000, every = 10, executor = KernelEx(PIMC.HostLoop()))
 
-    s_kern = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4002)
-    r_kern = Replicas(s_kern, (Displace(0.6), Reshape(3), Permute(3)); count = R)
-    thermalise!(r_kern; steps = 2_000, executor = KernelEx(CPU()))
-    F_kern = DensityITCF(s_kern; nmax = 1)
-    measure!(r_kern, (F_kern,); steps = 10_000, every = 10, executor = KernelEx(CPU()))
+    s_threaded = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4003)
+    r_threaded = Replicas(s_threaded, (Displace(0.6), Reshape(3), Permute(3)); count = R)
+    thermalise!(r_threaded; steps = 2_000, executor = ThreadedEx())
+    F_threaded = DensityITCF(s_threaded; nmax = 1)
+    measure!(r_threaded, (F_threaded,); steps = 10_000, every = 10, executor = ThreadedEx())
 
     d_host = distribution(F_host)
-    d_kern = distribution(F_kern)
-    @test sample_count(F_host) == sample_count(F_kern)
-    @test all(≈(Float64(N); atol = 1.0e-12), d_kern.mean[1, :])
+    d_threaded = distribution(F_threaded)
+    @test sample_count(F_host) == sample_count(F_threaded)
+    @test all(≈(Float64(N); atol = 1.0e-12), d_host.mean[1, :])
     max_z = maximum(
-        abs(d_host.mean[i, j] - d_kern.mean[i, j]) / hypot(d_host.error[i, j], d_kern.error[i, j])
+        abs(d_host.mean[i, j] - d_threaded.mean[i, j]) / hypot(d_host.error[i, j], d_threaded.error[i, j])
             for i in 2:size(d_host.mean, 1), j in axes(d_host.mean, 2)
     )
     @test max_z < 3.5

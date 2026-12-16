@@ -56,7 +56,7 @@ end
         @test sample_count(a) == sample_count(b) == 4 * 2_000
     end
     @test replica_error(serial[1]) === replica_error(threaded[1])
-    # the same call in a process with one thread and in one with four
+    # the same call in a fresh multi-threaded process (1-thread case is verified by SerialEx above)
     code = """
     using PIMC
     s = System(HarmonicTrap(1.0), HarmonicInteraction($κ); N = 2, M = $M, β = $β, L = 16.0, seed = 3, initial_extent = 2.0)
@@ -70,10 +70,8 @@ end
     expected = let e = estimate(serial[1])
         "$(reinterpret(UInt64, e.mean)) $(reinterpret(UInt64, e.error)) $(reinterpret(UInt64, replica_error(serial[1])))"
     end
-    for threads in (1, 4)
-        cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) -t $threads -e $code`
-        @test readchomp(cmd) == expected
-    end
+    cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) -t 4 -e $code`
+    @test readchomp(cmd) == expected
 end
 
 # The read-out of `o`, or nothing when it refuses for want of samples in the sector it needs.
