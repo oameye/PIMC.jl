@@ -9,7 +9,7 @@
 # dimensions and 0.075 in one, against errors near 0.01. The grids are converged: the
 # energies on 36 points per coordinate lie within 10⁻⁸ of those on 45 in two dimensions, and
 # on 60 points within 10⁻¹¹ of those on 90 in one.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))

@@ -1,7 +1,7 @@
 # The action of a system: construction, what each action accepts, and the positions at which
 # the observables of the Takahashi-Imada action read the beads.
-using PIMC, Test
-using PIMC: observe!, check_invariants
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!, check_invariants
 
 trap(; N = 2, action = Primitive(), kwargs...) =
     System(HarmonicTrap(1.0); N, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action, kwargs...)
@@ -13,33 +13,33 @@ trap(; N = 2, action = Primitive(), kwargs...) =
     U = ContactInteraction(1.0; rmax = 1.5, ngrid = 16)
     c = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action = TakahashiImada())
     @test check_invariants(c)
-    @test PIMC.is_exact_propagator(PIMC.prepare_interaction(U, 2, 0.25, 0.5)) && PIMC.is_exact_propagator(NoInteraction())
-    @test !PIMC.is_exact_propagator(HarmonicInteraction(1.0))
-    @test PIMC.has_gradient(HarmonicInteraction(1.0)) && !PIMC.has_gradient(U)
+    @test PathIntegralMonteCarlo.is_exact_propagator(PathIntegralMonteCarlo.prepare_interaction(U, 2, 0.25, 0.5)) && PathIntegralMonteCarlo.is_exact_propagator(NoInteraction())
+    @test !PathIntegralMonteCarlo.is_exact_propagator(HarmonicInteraction(1.0))
+    @test PathIntegralMonteCarlo.has_gradient(HarmonicInteraction(1.0)) && !PathIntegralMonteCarlo.has_gradient(U)
     h = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 2.0, L = 12.0, seed = 1, action = TakahashiImada())
     @test h isa System{HarmonicTrap, HarmonicInteraction, TakahashiImada}
     @test ThermodynamicEnergy(h) isa ThermodynamicEnergy
     # the virial estimator needs the Hessian of the pair potential as well as that of the trap
-    @test PIMC.has_hessian(HarmonicInteraction(1.0)) && !PIMC.has_hessian(U)
+    @test PathIntegralMonteCarlo.has_hessian(HarmonicInteraction(1.0)) && !PathIntegralMonteCarlo.has_hessian(U)
     @test VirialEnergy(h) isa VirialEnergy
 end
 
 # A pair potential in the primitive approximation that a user writes through the interaction
 # interface, without declaring anything about the action.
-struct UserPair <: PIMC.AbstractInteraction
+struct UserPair <: PathIntegralMonteCarlo.AbstractInteraction
     κ::Float64
 end
-PIMC.pair_action(U::UserPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
-PIMC.pair_action_derivative(U::UserPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
+PathIntegralMonteCarlo.pair_action(U::UserPair, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
+PathIntegralMonteCarlo.pair_action_derivative(U::UserPair, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
 
 # The same pair potential with its gradient, U′(r)/r = κ.
-struct UserPairGradient <: PIMC.AbstractInteraction
+struct UserPairGradient <: PathIntegralMonteCarlo.AbstractInteraction
     κ::Float64
 end
-PIMC.pair_action(U::UserPairGradient, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
-PIMC.pair_action_derivative(U::UserPairGradient, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
-PIMC.has_gradient(::UserPairGradient) = true
-PIMC.pair_gradient(U::UserPairGradient, rr) = U.κ
+PathIntegralMonteCarlo.pair_action(U::UserPairGradient, rr, rr′, dd, τ, λ) = -τ / 2 * (U.κ / 2) * (rr + rr′)
+PathIntegralMonteCarlo.pair_action_derivative(U::UserPairGradient, rr, rr′, dd, τ, λ) = -(U.κ / 2) * (rr + rr′) / 2
+PathIntegralMonteCarlo.has_gradient(::UserPairGradient) = true
+PathIntegralMonteCarlo.pair_gradient(U::UserPairGradient, rr) = U.κ
 
 @testset "A user interaction is refused unless it declares an exact pair propagator or its gradient" begin
     build(U, action; seed = 1) = System(HarmonicTrap(1.0), U; N = 3, M = 8, β = 2.0, L = 12.0, seed, initial_extent = 2.0, action)
@@ -58,18 +58,18 @@ PIMC.pair_gradient(U::UserPairGradient, rr) = U.κ
 end
 
 # A confining user potential with the value and the virial only, then with the gradient.
-struct Bowl <: PIMC.AbstractPotential end
-PIMC.potential(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
-PIMC.virial(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x)
-PIMC.is_confining(::Bowl) = true
-PIMC.cloud_size(::Bowl, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
-struct GradientBowl <: PIMC.AbstractPotential end
-PIMC.potential(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
-PIMC.virial(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x)
-PIMC.is_confining(::GradientBowl) = true
-PIMC.cloud_size(::GradientBowl, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
-PIMC.has_gradient(::GradientBowl) = true
-PIMC.potential_and_gradient!(g::AbstractVector{Float64}, ::GradientBowl, x::AbstractVector{Float64}) = (g .= x; sum(abs2, x) / 2)
+struct Bowl <: PathIntegralMonteCarlo.AbstractPotential end
+PathIntegralMonteCarlo.potential(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
+PathIntegralMonteCarlo.virial(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x)
+PathIntegralMonteCarlo.is_confining(::Bowl) = true
+PathIntegralMonteCarlo.cloud_size(::Bowl, λ::Float64, β::Float64) = PathIntegralMonteCarlo.cloud_size(HarmonicTrap(1.0), λ, β)
+struct GradientBowl <: PathIntegralMonteCarlo.AbstractPotential end
+PathIntegralMonteCarlo.potential(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2
+PathIntegralMonteCarlo.virial(::GradientBowl, x::AbstractVector{Float64}) = sum(abs2, x)
+PathIntegralMonteCarlo.is_confining(::GradientBowl) = true
+PathIntegralMonteCarlo.cloud_size(::GradientBowl, λ::Float64, β::Float64) = PathIntegralMonteCarlo.cloud_size(HarmonicTrap(1.0), λ, β)
+PathIntegralMonteCarlo.has_gradient(::GradientBowl) = true
+PathIntegralMonteCarlo.potential_and_gradient!(g::AbstractVector{Float64}, ::GradientBowl, x::AbstractVector{Float64}) = (g .= x; sum(abs2, x) / 2)
 
 @testset "A potential without the derivatives the action needs is refused at construction" begin
     build(V, action) = System(V; N = 1, M = 8, β = 2.0, L = 12.0, seed = 1, initial_extent = 2.0, action)

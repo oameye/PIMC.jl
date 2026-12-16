@@ -1,8 +1,8 @@
 # The tabulated contact pair propagator against references computed outside the package: the
 # scattering correction by an independent quadrature, and the s-wave levels of the trapped
 # pair (Busch et al.) through the transfer matrix of the relative coordinate at finite τ.
-using PIMC, Test
-using PIMC: pair_action, prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pair_action, prepare_interaction
 using LinearAlgebra: Symmetric, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 

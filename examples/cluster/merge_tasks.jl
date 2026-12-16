@@ -7,7 +7,7 @@
 # Usage:
 #   julia --project=examples examples/cluster/merge_tasks.jl [outdir]
 
-using PIMC
+using PathIntegralMonteCarlo
 
 function task_files(outdir::AbstractString)
     entries = Tuple{Int, String}[]

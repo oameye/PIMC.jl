@@ -42,11 +42,11 @@ function virial end
     potential_and_gradient!(g::AbstractVector{Float64}, V::AbstractPotential, x::AbstractVector{Float64}) -> Float64
 
 Write the gradient ∇V(x) at one bead to `g`, which has the length of `x`, and return the
-value V(x), equal to [`potential`](@ref PIMC.potential)`(V, x)` bit for bit. The two share
+value V(x), equal to [`potential`](@ref PathIntegralMonteCarlo.potential)`(V, x)` bit for bit. The two share
 their work (for [`OpticalLattice`](@ref) the phases of the beams), so a bead under the
 [`TakahashiImada`](@ref) action costs one evaluation. That action and its estimators call
 it; a potential used only with the [`Primitive`](@ref) action need not implement it. A
-potential that implements it declares [`has_gradient`](@ref PIMC.has_gradient).
+potential that implements it declares [`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient).
 """
 function potential_and_gradient! end
 
@@ -56,14 +56,14 @@ function potential_and_gradient! end
 Write the Hessian ∂²V/∂xₐ∂x_b at one bead to `H`, a square matrix of the length of `x`, and
 return `H`. Used by [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action; other
 uses need not implement it. A potential that implements it declares
-[`has_hessian`](@ref PIMC.has_hessian).
+[`has_hessian`](@ref PathIntegralMonteCarlo.has_hessian).
 """
 function hessian! end
 
 """
     has_gradient(V::AbstractPotential) -> Bool
 
-Whether `V` implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!). A
+Whether `V` implements [`potential_and_gradient!`](@ref PathIntegralMonteCarlo.potential_and_gradient!). A
 [`System`](@ref) with the [`TakahashiImada`](@ref) action throws an `ArgumentError` at
 construction for a potential without it. Default `false`.
 """
@@ -72,7 +72,7 @@ has_gradient(::AbstractPotential) = false
 """
     has_hessian(V::AbstractPotential) -> Bool
 
-Whether `V` implements [`hessian!`](@ref PIMC.hessian!). [`VirialEnergy`](@ref) under the
+Whether `V` implements [`hessian!`](@ref PathIntegralMonteCarlo.hessian!). [`VirialEnergy`](@ref) under the
 [`TakahashiImada`](@ref) action throws an `ArgumentError` at construction for a potential
 without it. Default `false`.
 """
@@ -261,14 +261,14 @@ V(x) = depth · |Σⱼ exp(i kⱼ·x)|² / n². A negative `depth` attracts atom
 The same pattern from the wave vectors (kx[j], ky[j]) of the beams; the vectors are copied.
 
 `V` repeats along a box axis only when the components of the wave-vector differences along it
-are commensurate; [`periods`](@ref PIMC.periods) reports the periods, √n along both axes for
+are commensurate; [`periods`](@ref PathIntegralMonteCarlo.periods) reports the periods, √n along both axes for
 `lattice_angles(n)` at `scale = 1` (5 for n = 25, √65 for n = 65). A beam set without a
 period along an axis, such as five beams at 72°, fits no periodic box.
 
 When every beam has a partner whose wave vector is its negative to within rounding (eight
 units in the last place of |k|), the partner is taken as exactly opposite and the pattern is
 evaluated as (2 Σ cos(kⱼ·x))² over one beam of each pair, which is what
-[`is_inversion_symmetric`](@ref PIMC.is_inversion_symmetric) reports. Every lattice of
+[`is_inversion_symmetric`](@ref PathIntegralMonteCarlo.is_inversion_symmetric) reports. Every lattice of
 [`lattice_angles`](@ref) is of this kind. Any other beam set is summed in full.
 """
 struct OpticalLattice{V <: AbstractVector{Float64}} <: AbstractPotential
@@ -517,7 +517,7 @@ The two-dimensional set of one wave per angle `a`, each of amplitude `depth`, wi
 every `spacing` along its wave vector. The eightfold quasicrystal of Gautier, Yao and
 Sanchez-Palencia, PRL 126, 110401 (2021), is `StandingWaves(V₀, (0:3) .* (π / 4))`.
 
-[`periods`](@ref PIMC.periods) reports the periods along the box axes: the eightfold
+[`periods`](@ref PathIntegralMonteCarlo.periods) reports the periods along the box axes: the eightfold
 quasicrystal has none, so it fits no periodic box. Its rational approximant replaces the
 component 1/√2 of the diagonal waves by p/q, which fits a box of side q·spacing (12/17,
 29/41) and breaks the eightfold symmetry by |p√2/q - 1|:

@@ -1,8 +1,8 @@
 # Chains side by side (docs/derivations.md §24, ADR 0087): the counter-based streams, the executor
 # KernelEx on the host loop, independence of the storage layout, resumption, and the energy of a
 # batch against the exact finite-M value with shared and with own choices.
-using PIMC, Test, Random
-using PIMC: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
+using PathIntegralMonteCarlo, Test, Random
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Philox4x32-10 known-answer vectors of Random123" begin
@@ -133,7 +133,7 @@ end
     end
 end
 
-struct UnknownMove <: PIMC.AbstractMove
+struct UnknownMove <: PathIntegralMonteCarlo.AbstractMove
     weight::Float64
 end
 struct UnknownObservable end

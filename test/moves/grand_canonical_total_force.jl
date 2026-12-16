@@ -6,7 +6,7 @@
 # (`ti_pair_ladder`), cut off at the capacity like the sampled ensemble. The time step is
 # large, so that the force term is of the order of the potential term and a move that left
 # it out would show.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
@@ -38,5 +38,5 @@ const SETS = (
     @test agrees(estimate(Ev), exact.energy)
     @test agrees(estimate(C), exact.compressibility)
     @test !agrees(estimate(N), primitive.N)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end

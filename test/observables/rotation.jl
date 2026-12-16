@@ -1,19 +1,19 @@
 # The area estimator of the superfluid fraction as a function of the configuration: which
 # systems it accepts and how its local profile adds up. Its value is compared with the exact
 # rotating trap in test/scenarios/harmonic_trap_rotation.jl.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
-struct AnisotropicTrap <: PIMC.AbstractPotential end
-PIMC.potential(::AnisotropicTrap, x::AbstractVector{Float64}) = x[1]^2 + 0.5x[2]^2
-PIMC.virial(::AnisotropicTrap, x::AbstractVector{Float64}) = 2x[1]^2 + x[2]^2
-PIMC.is_confining(::AnisotropicTrap) = true
-PIMC.cloud_size(::AnisotropicTrap, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
+struct AnisotropicTrap <: PathIntegralMonteCarlo.AbstractPotential end
+PathIntegralMonteCarlo.potential(::AnisotropicTrap, x::AbstractVector{Float64}) = x[1]^2 + 0.5x[2]^2
+PathIntegralMonteCarlo.virial(::AnisotropicTrap, x::AbstractVector{Float64}) = 2x[1]^2 + x[2]^2
+PathIntegralMonteCarlo.is_confining(::AnisotropicTrap) = true
+PathIntegralMonteCarlo.cloud_size(::AnisotropicTrap, λ::Float64, β::Float64) = PathIntegralMonteCarlo.cloud_size(HarmonicTrap(1.0), λ, β)
 
-struct OffCenterTrap <: PIMC.AbstractPotential end
-PIMC.potential(::OffCenterTrap, x::AbstractVector{Float64}) = 0.5 * ((x[1] - 0.2)^2 + x[2]^2)
-PIMC.virial(::OffCenterTrap, x::AbstractVector{Float64}) = x[1] * (x[1] - 0.2) + x[2]^2
-PIMC.is_confining(::OffCenterTrap) = true
-PIMC.cloud_size(::OffCenterTrap, λ::Float64, β::Float64) = PIMC.cloud_size(HarmonicTrap(1.0), λ, β)
+struct OffCenterTrap <: PathIntegralMonteCarlo.AbstractPotential end
+PathIntegralMonteCarlo.potential(::OffCenterTrap, x::AbstractVector{Float64}) = 0.5 * ((x[1] - 0.2)^2 + x[2]^2)
+PathIntegralMonteCarlo.virial(::OffCenterTrap, x::AbstractVector{Float64}) = x[1] * (x[1] - 0.2) + x[2]^2
+PathIntegralMonteCarlo.is_confining(::OffCenterTrap) = true
+PathIntegralMonteCarlo.cloud_size(::OffCenterTrap, λ::Float64, β::Float64) = PathIntegralMonteCarlo.cloud_size(HarmonicTrap(1.0), λ, β)
 
 trap(; N = 3, dim = 2, seed = 6) = System(HarmonicTrap(1.0); N, M = 12, β = 2.0, L = 40.0, dim, seed)
 

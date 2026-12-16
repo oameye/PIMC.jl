@@ -2,8 +2,8 @@
 # energies at every temperature of a 4-temperature ladder, positive swap rates and round trips,
 # configuration invariants across Primitive, TakahashiImada, and CellList systems, and boundary
 # ArgumentError checks. (KernelAbstractions.CPU() backend parity is in test/gpu/smoke.jl and test/gpu/tempering.jl.)
-using PIMC, Test
-using PIMC: ChainFirst, HostLoop, chain, nchains, check_invariants
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: ChainFirst, HostLoop, chain, nchains, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "4-temperature harmonic-pair ladder matches exact finite-M energies" begin

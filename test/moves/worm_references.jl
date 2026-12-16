@@ -2,7 +2,7 @@
 # (docs/derivations.md §12.5, §12.6): the transfer matrix on a ring against the Gaussian
 # chains of the unbounded trap and against the closed forms of free particles, its grid
 # convergence on the rings of the tests, and the head-to-tail reference against its limits.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 

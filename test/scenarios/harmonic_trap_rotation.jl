@@ -1,7 +1,7 @@
 # The non-classical rotational inertia of ideal bosons in a harmonic trap against its exact
 # finite-M value (docs/derivations.md §15): one particle, whose fraction is positive without
 # exchange, and three bosons in two and three dimensions with the canonical and worm moves.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

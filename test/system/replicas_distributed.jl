@@ -1,7 +1,7 @@
 # DistributedEx: replicas on worker processes give the results of SerialEx to the bit, whatever
 # the number of workers, also when a worker exits during a call; and a call checks its
 # workers where it enters.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using Distributed: Distributed, addprocs, rmprocs, nprocs, workers, remotecall_fetch, remotecall, @everywhere
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -40,7 +40,7 @@ end
         s, moves, observables = WORKLOADS[:pair_N2_M10](; seed = 1)
         r = Replicas(s, moves; count = 2)
         @test_throws ArgumentError thermalise!(r; steps = 10, executor = DistributedEx())
-        @everywhere using PIMC
+        @everywhere using PathIntegralMonteCarlo
 
         @testset "Arguments are checked where they enter" begin
             @test_throws ArgumentError thermalise!(r; steps = -1, executor = DistributedEx())

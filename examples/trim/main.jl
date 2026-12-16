@@ -3,7 +3,7 @@
 # virial energies and exits with status 1 unless both lie within 4σ of the exact
 # finite-M value of the primitive action.
 # Build and run: make trim-exe
-using PIMC
+using PathIntegralMonteCarlo
 
 const EXACT = 4.024946382350162   # test/helpers/references.jl: exact_energy_2bosons(1.0, 10, 2)
 

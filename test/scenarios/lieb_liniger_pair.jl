@@ -2,7 +2,7 @@
 # against the exact finite-M result of the sampled weight. The virial estimator uses the
 # endpoint derivative of each exact pair link; the reference takes the energy as a difference
 # of ln Z in τ, independently of `pair_action_derivative` and `pair_action_virial`.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))

@@ -14,7 +14,7 @@ annealing workflows are provided by [`Tempering`](@ref), [`TemperingBatch`](@ref
 [`anneal!`](@ref). Observables accumulate samples, and [`estimate`](@ref) and
 [`distribution`](@ref) read them with autocorrelation-corrected errors.
 """
-module PIMC
+module PathIntegralMonteCarlo
 
 using EnumX: @enumx
 using LinearAlgebra: I, Symmetric, eigen, eigvals

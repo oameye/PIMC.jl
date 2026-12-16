@@ -1,4 +1,4 @@
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 @testset "Move and driver arguments are validated" begin
     @test_throws ArgumentError Displace(0.0)
@@ -15,8 +15,8 @@ using PIMC, Test
     @test_throws ArgumentError measure!(s, (), (); steps = 10)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = Inf, L = 12.0)
     @test_throws ArgumentError System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = Inf)
-    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 2, -0.1, 0.5)
-    @test_throws ArgumentError PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 3, 0.1, 0.5)
+    @test_throws ArgumentError PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 2, -0.1, 0.5)
+    @test_throws ArgumentError PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.0; rmax = 1.0), 3, 0.1, 0.5)
     @test_throws ArgumentError ContactInteraction(1.0; rmax = 1.0, rtol = -1.0)
     @test_throws ArgumentError HarmonicTrap(NaN)
     @test_throws ArgumentError HarmonicInteraction(NaN)
@@ -56,5 +56,5 @@ end
     @test move_size(canonical_moves(small)[2]) == 2
     thermalise!(small, canonical_moves(small); steps = 100)
     thermalise!(s, worm_moves(s); steps = 2_000)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end

@@ -3,7 +3,7 @@
 # small τ only the trap's primitive-action error remains, far below the statistical error.
 # The coupling keeps a/ℓ ≪ 1 and a/√(2λτ) ≪ 1, where the negative part of the upper-branch
 # propagator is a negligible fraction of its scattering correction (docs/derivations.md §10).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
 

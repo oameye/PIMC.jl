@@ -6,7 +6,7 @@ module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
-using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
     Compressibility, CondensateFraction, ContactPropagator, Density, DensityITCF, Displace, EventChainDisplace, FreeEnergyDerivative, GrandCanonical, GreensFunction,
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParameterDerivative, ParticleNumber, PermutationCycles, Permute,
@@ -16,9 +16,9 @@ using PIMC: PIMC, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chain
 
 Adapt.@adapt_structure Chains
 Adapt.@adapt_structure GrandCanonical
-Adapt.@adapt_structure PIMC.CheckerboardState
-Adapt.@adapt_structure PIMC.TemperingState
-Adapt.@adapt_structure PIMC.CellList
+Adapt.@adapt_structure PathIntegralMonteCarlo.CheckerboardState
+Adapt.@adapt_structure PathIntegralMonteCarlo.TemperingState
+Adapt.@adapt_structure PathIntegralMonteCarlo.CellList
 Adapt.@adapt_structure OpticalLattice
 Adapt.@adapt_structure StandingWaves
 Adapt.@adapt_structure ContactPropagator
@@ -26,10 +26,10 @@ Adapt.@adapt_structure PairPotentialPropagator
 Adapt.@adapt_structure ScaledInteraction
 Adapt.@adapt_structure TabulatedPairPotential
 Adapt.@adapt_structure PrimitivePairInteraction
-Adapt.@adapt_structure PIMC.EwaldCoulomb
-Adapt.@adapt_structure PIMC.EwaldDipolar
-Adapt.@adapt_structure PIMC.MoveStats
-Adapt.@adapt_structure PIMC.SectorLedger
+Adapt.@adapt_structure PathIntegralMonteCarlo.EwaldCoulomb
+Adapt.@adapt_structure PathIntegralMonteCarlo.EwaldDipolar
+Adapt.@adapt_structure PathIntegralMonteCarlo.MoveStats
+Adapt.@adapt_structure PathIntegralMonteCarlo.SectorLedger
 Adapt.@adapt_structure Displace
 Adapt.@adapt_structure MultiTryDisplace
 Adapt.@adapt_structure EventChainDisplace
@@ -41,7 +41,7 @@ Adapt.@adapt_structure Swap
 Adapt.@adapt_structure BinningAccumulator
 Adapt.@adapt_structure RatioAccumulator
 Adapt.@adapt_structure HistogramAccumulator
-Adapt.@adapt_structure PIMC.EndCandidates
+Adapt.@adapt_structure PathIntegralMonteCarlo.EndCandidates
 Adapt.@adapt_structure ThermodynamicEnergy
 Adapt.@adapt_structure VirialEnergy
 Adapt.@adapt_structure CentroidVirialEnergy
@@ -59,7 +59,7 @@ Adapt.@adapt_structure FreeEnergyDerivative
 Adapt.@adapt_structure ParameterDerivative
 Adapt.@adapt_structure CondensateFraction
 Adapt.@adapt_structure OneBodyDensityMatrix
-Adapt.@adapt_structure PIMC.PreparedOscillator
+Adapt.@adapt_structure PathIntegralMonteCarlo.PreparedOscillator
 Adapt.@adapt_structure RegionDensityMatrix
 
 function Adapt.adapt_structure(to, o::GreensFunction{S}) where {S}

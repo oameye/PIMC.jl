@@ -2,7 +2,7 @@
 # bosons (`region_matrix_reference` in worm_references.jl), for
 # test/observables/region_density_matrix_cells.jl and region_density_matrix_shells.jl. Uses
 # references.jl and worm_references.jl, which the including file loads.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: Symmetric, eigvals
 
 """The upper triangle of the symmetric matrix `A` in column-major order."""

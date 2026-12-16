@@ -9,7 +9,7 @@
 # the profile weights the particle numbers by P(N), with their weight and density summed
 # (`grand_canonical_winding_profile`). The lattice is a test-local potential built
 # through the documented `AbstractPotential` interface.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
@@ -22,7 +22,7 @@ const CASES = (
     (N = 1, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8)), steps = 60_000),
     (N = 3, M = 16, lattice = CosineLattice(8.0, 1.0), moves = (Displace(0.5), Reshape(8), Permute(8)), steps = 60_000),
 )
-exact(c; n = 64) = winding_profile(x -> PIMC.potential(c.lattice, [x]), L, λ, β, c.M, c.N, NBINS; n)
+exact(c; n = 64) = winding_profile(x -> PathIntegralMonteCarlo.potential(c.lattice, [x]), L, λ, β, c.M, c.N, NBINS; n)
 
 @testset "The reference: free limit, grid convergence and a profile that varies" begin
     for N in 1:3, M in (4, 16)
@@ -88,7 +88,7 @@ end
 # the per-sample average, which the sampled profile must refuse. At μ = -5.2 every
 # population of N = 0..3 is at least 0.14.
 const GRAND = (M = 16, β = 0.5, μ = -5.2, capacity = 3, lattice = CosineLattice(8.0, 1.0))
-lattice(x) = PIMC.potential(GRAND.lattice, [x])
+lattice(x) = PathIntegralMonteCarlo.potential(GRAND.lattice, [x])
 exact_grand_canonical(V, capacity; n = 64) =
     grand_canonical_winding_profile(V, L, λ, GRAND.β, GRAND.M, GRAND.μ, capacity, NBINS; n)
 exact_canonical(N) = winding_profile(lattice, L, λ, GRAND.β, GRAND.M, N, NBINS; n = 64)

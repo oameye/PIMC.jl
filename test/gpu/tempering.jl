@@ -2,8 +2,8 @@
 # energies at every temperature of a 4-temperature ladder, KernelAbstractions CPU (PoCL/SPIR-V)
 # agreement with HostLoop, positive swap rates and round trips, configuration invariants across
 # Primitive and TakahashiImada actions, and boundary ArgumentError checks.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, ChainLast, HostLoop, chain, nchains, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, chain, nchains, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "4-temperature harmonic-pair ladder matches exact finite-M energies" begin

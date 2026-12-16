@@ -2,7 +2,7 @@
 # cycle-length fractions from the recursion over cycle partition functions. The default move
 # sets are used, the canonical one for N = 3 and the worm one for N = 4, so this also checks
 # that they sample the right distribution.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

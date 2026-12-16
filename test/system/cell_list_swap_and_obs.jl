@@ -1,5 +1,5 @@
-using PIMC, Test
-import PIMC: pair_action, pair_action_derivative, pair_virial, pair_action_virial,
+using PathIntegralMonteCarlo, Test
+import PathIntegralMonteCarlo: pair_action, pair_action_derivative, pair_virial, pair_action_virial,
     pair_gradient, pair_hessian, interaction_range, potential_range,
     is_exact_propagator, core_radius, has_virial, has_pair_action_virial,
     has_gradient, has_hessian
@@ -8,7 +8,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # Zero-valued interaction with a finite interaction_range, enabling the linked cell list on
 # ideal bosons whose exact finite-M energy and cycle-length fractions are known analytically.
-struct ZeroRangeInteraction <: PIMC.AbstractInteraction
+struct ZeroRangeInteraction <: PathIntegralMonteCarlo.AbstractInteraction
     rmax::Float64
 end
 pair_action(::ZeroRangeInteraction, rr, rr′, dd, τ, λ) = 0.0
@@ -21,7 +21,7 @@ has_virial(::ZeroRangeInteraction) = true
 # Smooth compactly supported pair potential U(r) = g (1 - r²/rc²)³ for r < rc, 0 otherwise,
 # with exact gradient, virial, and Hessian for testing CellList-accelerated VirialEnergy
 # (including Takahashi-Imada slice_force_scaling).
-struct CompactBumpInteraction <: PIMC.AbstractInteraction
+struct CompactBumpInteraction <: PathIntegralMonteCarlo.AbstractInteraction
     g::Float64
     rc::Float64
 end
@@ -63,7 +63,7 @@ end
 
 # Wrapper that disables interaction_range pruning and the linked cell list while keeping
 # identical pair actions, derivatives, virials, gradients, and Hessians.
-struct UnprunedInteraction{I <: PIMC.AbstractInteraction} <: PIMC.AbstractInteraction
+struct UnprunedInteraction{I <: PathIntegralMonteCarlo.AbstractInteraction} <: PathIntegralMonteCarlo.AbstractInteraction
     U::I
 end
 pair_action(w::UnprunedInteraction, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
@@ -98,13 +98,13 @@ has_hessian(w::UnprunedInteraction) = has_hessian(w.U)
             Swap(m_swap; weight = 80.0),
         )
         thermalise!(s, moves; steps = 60_000)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
 
         energy = ThermodynamicEnergy(s)
         virial = VirialEnergy(s)
         cycles = PermutationCycles(s)
         measure!(s, moves, (energy, virial, cycles); steps = 400_000, every = 10)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
 
         # Swap dominates the G-sector move attempts and has non-trivial acceptance.
         sw = moves[5]
@@ -124,7 +124,7 @@ has_hessian(w::UnprunedInteraction) = has_hessian(w.U)
     end
 
     @testset "Grand-canonical worm with CellList Swap preserves all invariants" begin
-        U = PIMC.prepare_interaction(ContactInteraction(1.5; rmax = 1.0, ngrid = 24), 2, 1.0 / 12, 0.5)
+        U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.5; rmax = 1.0, ngrid = 24), 2, 1.0 / 12, 0.5)
         s = System(
             NoPotential(), U; N = 48, M = 12, β = 1.0, L = 36.0, dim = 2, λ = 0.5, seed = 710,
             ensemble = GrandCanonical(0.2; capacity = 96), cache_pairs = false,
@@ -137,10 +137,10 @@ has_hessian(w::UnprunedInteraction) = has_hessian(w.U)
             Swap(2; weight = 40.0),
         )
         thermalise!(s, moves; steps = 10_000)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
         energy = ThermodynamicEnergy(s)
         measure!(s, moves, (energy,); steps = 10_000, every = 20)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
         @test attempts(moves[5]) > 1_000
     end
 end
@@ -148,9 +148,9 @@ end
 @testset "CellList-accelerated observables match O(N^2) brute force" begin
     @testset "ThermodynamicEnergy bit-identical in 1D, 2D, and 3D" begin
         cases = (
-            (1, 32, 10, 1.0, 40.0, PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 0.1, 0.5)),
-            (2, 64, 10, 1.0, 30.0, PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)),
-            (3, 128, 8, 0.5, 24.0, PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)),
+            (1, 32, 10, 1.0, 40.0, PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 0.1, 0.5)),
+            (2, 64, 10, 1.0, 30.0, PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(2.0; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)),
+            (3, 128, 8, 0.5, 24.0, PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)),
         )
         for (dim, N, M, β, L, U) in cases
             s_cell = System(NoPotential(), U; N, M, β, L, dim, λ = 0.5, seed = 800 + dim, cache_pairs = false)
@@ -158,8 +158,8 @@ end
             e_cell = ThermodynamicEnergy(s_cell)
             e_brute = ThermodynamicEnergy(s_brute)
             for _ in 1:2
-                PIMC.observe!(e_cell, s_cell)
-                PIMC.observe!(e_brute, s_brute)
+                PathIntegralMonteCarlo.observe!(e_cell, s_cell)
+                PathIntegralMonteCarlo.observe!(e_brute, s_brute)
             end
             @test first(estimate(e_cell)) === first(estimate(e_brute))
         end
@@ -179,8 +179,8 @@ end
             v_cell = VirialEnergy(s_cell)
             v_brute = VirialEnergy(s_brute)
             for _ in 1:2
-                PIMC.observe!(v_cell, s_cell)
-                PIMC.observe!(v_brute, s_brute)
+                PathIntegralMonteCarlo.observe!(v_cell, s_cell)
+                PathIntegralMonteCarlo.observe!(v_brute, s_brute)
             end
             @test isapprox(first(estimate(v_cell)), first(estimate(v_brute)); rtol = 1.0e-13, atol = 1.0e-13)
         end
@@ -198,8 +198,8 @@ end
         v_cell = VirialEnergy(s_cell)
         v_brute = VirialEnergy(s_brute)
         for _ in 1:2
-            PIMC.observe!(v_cell, s_cell)
-            PIMC.observe!(v_brute, s_brute)
+            PathIntegralMonteCarlo.observe!(v_cell, s_cell)
+            PathIntegralMonteCarlo.observe!(v_brute, s_brute)
         end
         @test isapprox(first(estimate(v_cell)), first(estimate(v_brute)); rtol = 1.0e-13, atol = 1.0e-13)
     end
@@ -213,10 +213,10 @@ end
     )
     energy = ThermodynamicEnergy(s)
     virial = VirialEnergy(s)
-    PIMC.observe!(energy, s)
-    PIMC.observe!(virial, s)
-    @test (@allocated PIMC.observe!(energy, s)) == 0
-    @test (@allocated PIMC.observe!(virial, s)) == 0
+    PathIntegralMonteCarlo.observe!(energy, s)
+    PathIntegralMonteCarlo.observe!(virial, s)
+    @test (@allocated PathIntegralMonteCarlo.observe!(energy, s)) == 0
+    @test (@allocated PathIntegralMonteCarlo.observe!(virial, s)) == 0
 
     moves = (
         Displace(0.8; weight = 1.0),

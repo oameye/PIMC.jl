@@ -15,7 +15,7 @@ plateau value once blocks are longer than the autocorrelation time. The levels a
 arrays: one accumulator of a [`Chains`](@ref) batch holds them for every chain, with a chain
 index, and the accumulator of one chain is a view into them.
 
-An accumulator that has pooled others ([`pool!`](@ref PIMC.pool!)) is read, not pushed to.
+An accumulator that has pooled others ([`pool!`](@ref PathIntegralMonteCarlo.pool!)) is read, not pushed to.
 """
 struct BinningAccumulator{V <: AbstractArray{Float64}, W <: AbstractArray{Int}}
     deviations::V
@@ -151,7 +151,7 @@ end
     replica_error(observable) -> Float64
 
 Standard error of the mean from the spread of the means of the pooled replicas
-([`pool!`](@ref PIMC.pool!)): √(s²/R) with s² the unbiased variance of the R means. It rests
+([`pool!`](@ref PathIntegralMonteCarlo.pool!)): √(s²/R) with s² the unbiased variance of the R means. It rests
 on nothing but the independence of the replicas, whose samples are equally many, not on a
 model of the autocorrelation within one. For an observable it is the error of the scalar
 that [`estimate`](@ref) returns. It agrees with the blocked error of the pool when the
@@ -329,9 +329,9 @@ const MAX_POINTS = 10^6
 
 Batch-means analysis of a histogram or profile whose `npoints` points are ratios of two
 averages, ⟨aᵢ⟩/⟨bᵢ⟩, sampled together. Each sample adds to the numerators aᵢ of its points
-([`add_numerator!`](@ref PIMC.add_numerator!)) and to the denominators
-([`add_denominator!`](@ref PIMC.add_denominator!)), and ends with
-[`end_sample!`](@ref PIMC.end_sample!). With `denominators = 1` every point shares one
+([`add_numerator!`](@ref PathIntegralMonteCarlo.add_numerator!)) and to the denominators
+([`add_denominator!`](@ref PathIntegralMonteCarlo.add_denominator!)), and ends with
+[`end_sample!`](@ref PathIntegralMonteCarlo.end_sample!). With `denominators = 1` every point shares one
 denominator, such as the number of samples or of closed configurations; with
 `denominators = npoints` point i has its own, such as the density of the bin of a local
 fraction. Throws an `ArgumentError` for any other count, and for more than 10⁶ points.
@@ -389,8 +389,8 @@ end
 """
     end_sample!(acc::HistogramAccumulator)
 
-Close the current sample: what [`add_numerator!`](@ref PIMC.add_numerator!) and
-[`add_denominator!`](@ref PIMC.add_denominator!) added since the last call is one sample. A
+Close the current sample: what [`add_numerator!`](@ref PathIntegralMonteCarlo.add_numerator!) and
+[`add_denominator!`](@ref PathIntegralMonteCarlo.add_denominator!) added since the last call is one sample. A
 sample may add nothing, and then counts with zero numerators and denominators.
 """
 function end_sample!(acc::HistogramAccumulator)

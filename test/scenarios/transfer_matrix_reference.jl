@@ -1,7 +1,7 @@
 # The transfer-matrix reference of test/helpers/transfer_matrix.jl, checked without sampling:
 # against the closed forms it must reproduce, for convergence in the grid, and in the
 # classical limit.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 
@@ -41,8 +41,8 @@ end
     )
     V = OpticalLattice(-6.0, lattice_angles(n))
     β, M, λ = 1.0, 8, 1 / π^2
-    coarse = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = coarse_grid, dim = 2)
-    fine = transfer_matrix(x -> PIMC.potential(V, x), L, λ, β / M, M; n = fine_grid, dim = 2)
+    coarse = transfer_matrix(x -> PathIntegralMonteCarlo.potential(V, x), L, λ, β / M, M; n = coarse_grid, dim = 2)
+    fine = transfer_matrix(x -> PathIntegralMonteCarlo.potential(V, x), L, λ, β / M, M; n = fine_grid, dim = 2)
     @test coarse.energy ≈ fine.energy atol = tolerance
     @test bin_average(coarse.density, nbins) ≈ bin_average(fine.density, nbins) atol = 1.0e-5
 end

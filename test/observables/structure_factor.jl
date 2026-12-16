@@ -4,7 +4,7 @@
 # transfer matrix gives; ideal bosons, canonical and grand-canonical, whose free links are
 # exact at any M; and a pair of hard points, whose exact pair propagator makes the slice
 # distribution that of the continuum. Each reference is independent of the package.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
@@ -49,7 +49,7 @@ end
     S = StructureFactor(s; nmax)
     thermalise!(s, moves; steps = 20_000)
     measure!(s, moves, (S,); steps = 1_000_000, every = 5)
-    r = transfer_matrix(x -> PIMC.potential(CosineLattice(depth, period), x), L, λ, β / M, M; n = 120, dim = 1)
+    r = transfer_matrix(x -> PathIntegralMonteCarlo.potential(CosineLattice(depth, period), x), L, λ, β / M, M; n = 120, dim = 1)
     mode(j) = abs(sum(r.density .* cis.(2π * j * r.axis / L)) * step(r.axis))
     exact_connected = [1 - mode(j)^2 for j in 0:nmax]
     d = distribution(S)

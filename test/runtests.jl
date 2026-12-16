@@ -7,7 +7,7 @@
 # the pulls of all files are tested together once the files have passed
 # (docs/architecture/decisions/0036-combined-pull-test.md).
 using ParallelTestRunner
-using PIMC
+using PathIntegralMonteCarlo
 include(joinpath(@__DIR__, "helpers", "calibration.jl"))
 
 testsuite = find_tests(@__DIR__)
@@ -16,5 +16,5 @@ excluded = include_gpu ? ("helpers/", "quality/", "trim/") : ("helpers/", "quali
 filter!(((name, _),) -> !any(dir -> startswith(name, dir), excluded), testsuite)
 
 pull_records = mktempdir()
-runtests(PIMC, ARGS; testsuite, exeflags = ["-O1"], env = ["PIMC_TEST_PULLS" => pull_records])
+runtests(PathIntegralMonteCarlo, ARGS; testsuite, exeflags = ["-O1"], env = ["PIMC_TEST_PULLS" => pull_records])
 test_recorded_pulls(pull_records)

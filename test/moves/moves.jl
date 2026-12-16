@@ -1,5 +1,5 @@
-using PIMC, Test
-using PIMC: check_invariants
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: check_invariants
 
 @testset "Every move runs and keeps beads in the box" begin
     s = System(OpticalLattice(4.0, lattice_angles(1)); N = 4, M = 20, β = 1.0, L = 4.0, seed = 1)

@@ -1,9 +1,9 @@
 [deps]
 Carlo = "780c37f4-4e5a-43de-9e79-65c261e525a4"
-PIMC = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
+PathIntegralMonteCarlo = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
 
 [sources]
-PIMC = {path = "../.."}
+PathIntegralMonteCarlo = {path = "../.."}
 
 [compat]
 Carlo = "0.3"

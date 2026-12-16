@@ -2,7 +2,7 @@
 # off at the capacity follows from the canonical partition functions (helpers/references.jl)
 # at every M. From a wrong start the tuned μ gives the target ⟨N⟩ within its statistical error,
 # and the start does not.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 const β, M, d, λ, capacity, L = 1.0, 8, 1, 0.5, 8, 3.0

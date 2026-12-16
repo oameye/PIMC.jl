@@ -7,7 +7,7 @@
 #
 # On the free ring Close is bounded (§12.5), so the spread of independent replicas is an
 # error bar.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 

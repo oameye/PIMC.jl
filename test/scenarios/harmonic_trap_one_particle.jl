@@ -1,6 +1,6 @@
 # One particle in a harmonic trap in one, two and three dimensions against the exact
 # finite-M primitive-action energy.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

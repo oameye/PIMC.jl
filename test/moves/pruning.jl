@@ -1,16 +1,16 @@
-using PIMC, Test
-import PIMC: pair_action, pair_action_derivative
+using PathIntegralMonteCarlo, Test
+import PathIntegralMonteCarlo: pair_action, pair_action_derivative
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # The contact interaction with its finite range, forwarded through a user-defined type that
 # keeps the default infinite range, so no particle pair is ever skipped: every move lists
 # every particle as near and evaluates, reads and stores the pair action of all of them.
-struct Unpruned <: PIMC.AbstractInteraction
-    U::PIMC.ContactPropagator
+struct Unpruned <: PathIntegralMonteCarlo.AbstractInteraction
+    U::PathIntegralMonteCarlo.ContactPropagator
 end
 pair_action(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
 pair_action_derivative(w::Unpruned, rr, rr′, dd, τ, λ) = pair_action_derivative(w.U, rr, rr′, dd, τ, λ)
-PIMC.is_exact_propagator(w::Unpruned) = PIMC.is_exact_propagator(w.U)
+PathIntegralMonteCarlo.is_exact_propagator(w::Unpruned) = PathIntegralMonteCarlo.is_exact_propagator(w.U)
 
 canonical_moves() = (Displace(1.0), Reshape(6), Permute(6))
 worm_moves() = (Displace(1.0), Reshape(6), OpenClose(8), AdvanceRecede(4), Swap(6))
@@ -33,7 +33,7 @@ function chain(build, U, moves; seed, steps)
     thermalise!(s, moves; steps = steps ÷ 4)
     for _ in 1:(steps ÷ 100)
         measure!(s, moves, (energy,); steps = 100, every = 1)
-        PIMC.check_invariants(s)
+        PathIntegralMonteCarlo.check_invariants(s)
     end
     return (;
         positions = copy(positions(s)), permutation = collect(permutation(s)), N = nparticles(s),
@@ -41,7 +41,7 @@ function chain(build, U, moves; seed, steps)
     )
 end
 
-U = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.6, ngrid = 24), 2, 2.0 / 16, 0.5)
+U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(2.0; rmax = 0.6, ngrid = 24), 2, 2.0 / 16, 0.5)
 
 # X = (r1 + r2)/sqrt(2) and Y = (r1 - r2)/sqrt(2) separate the harmonic and free actions;
 # exchange sends Y to -Y. The box suppresses image and trap-boundary corrections below the
@@ -49,7 +49,7 @@ U = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.6, ngrid = 24), 2,
 function trapped_contact_pair_partition(U, g0, k, β, M, λ; nr, nangle, extent)
     τ = β / M
     rmin = exp(-2π / g0) / sqrt(2)
-    rcut = PIMC.interaction_range(U) / sqrt(2)
+    rcut = PathIntegralMonteCarlo.interaction_range(U) / sqrt(2)
     ncore = round(Int, nr * (rcut - rmin) / (extent - rmin))
     ntail = nr - ncore
     dr_core, dr_tail = (rcut - rmin) / ncore, (extent - rcut) / ntail
@@ -68,7 +68,7 @@ function trapped_contact_pair_partition(U, g0, k, β, M, λ; nr, nangle, extent)
         x, y = points[i]
         x′, y′ = points[j]
         dx, dy = x′ - x, y′ - y
-        u = PIMC.pair_action(U, radii2[i], radii2[j], 2(dx^2 + dy^2), τ, λ)
+        u = PathIntegralMonteCarlo.pair_action(U, radii2[i], radii2[j], 2(dx^2 + dy^2), τ, λ)
         T[i, j] = sqrt(weights[i] * weights[j]) * exp(
             -τ * (potential[i] + potential[j]) / 2 - (dx^2 + dy^2) / (4λ * τ) + u,
         ) / (4π * λ * τ)
@@ -87,7 +87,7 @@ end
     (name, build, steps) in (("trap", trap, 1_500), ("box", box, 1_500)),
         moves in (canonical_moves, worm_moves)
 
-    @test PIMC.interaction_range(U) ≈ 0.6
+    @test PathIntegralMonteCarlo.interaction_range(U) ≈ 0.6
     pruned, unpruned = chain(build, U, moves(); seed = 11, steps), chain(build, Unpruned(U), moves(); seed = 11, steps)
     @test pruned == unpruned
     @test all(>(0), pruned.rates)   # every move, the worm moves included, was accepted
@@ -106,7 +106,7 @@ end
     β, M, L, λ, μ, k = 3.0, 3, 12.0, 0.5, 1.5, 1.0
     τ = β / M
     g0 = 4.0
-    U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 1.5, ngrid = 48), 2, τ, λ)
+    U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(g0; rmax = 1.5, ngrid = 48), 2, τ, λ)
     z2_coarse = trapped_contact_pair_partition(U, g0, k, β, M, λ; nr = 40, nangle = 16, extent = 4.0)
     z2_fine = trapped_contact_pair_partition(U, g0, k, β, M, λ; nr = 48, nangle = 16, extent = 4.0)
     @test isapprox(z2_fine, z2_coarse; rtol = 0.02)
@@ -128,7 +128,7 @@ end
     measure!(s, moves, (number,); steps = 500_000, every = 10)
     probabilities = distribution(number)
 
-    @test PIMC.interaction_range(U) ≈ 1.5
+    @test PathIntegralMonteCarlo.interaction_range(U) ≈ 1.5
     @test agrees(estimate(number), exact_N)
     @test agrees((probabilities.mean[3], probabilities.error[3]), exact[3])
 end
@@ -146,7 +146,7 @@ end
         thermalise!(s, moves; steps = 1_000)
         for _ in 1:15
             measure!(s, moves, (cycles,); steps = 100, every = 1)
-            PIMC.check_invariants(s)
+            PathIntegralMonteCarlo.check_invariants(s)
         end
         lengths, fractions = distribution(cycles)
         return (; positions = copy(positions(s)), permutation = collect(permutation(s)), long = sum(fractions[4:end]))

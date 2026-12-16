@@ -2,14 +2,14 @@
 # (ContactPropagator and PairPotentialPropagator): finite-difference gradient accuracy,
 # outer boundary smoothness checks, exact finite-M agreement with ThermodynamicEnergy,
 # and variance reduction.
-using PIMC, Test
-using PIMC: AbstractPairPotential, pair_potential, prepare_interaction, pair_action,
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: AbstractPairPotential, pair_potential, prepare_interaction, pair_action,
     pair_action_derivative, pair_action_virial, pair_action_gradients,
     has_virial, has_pair_action_virial, has_pair_action_gradients
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
 struct NoGradPairPropPotential <: AbstractPairPotential end
-PIMC.pair_potential(::NoGradPairPropPotential, r::Float64) = exp(-r^2)
+PathIntegralMonteCarlo.pair_potential(::NoGradPairPropPotential, r::Float64) = exp(-r^2)
 
 function check_fd_gradients(U, r_vec, rp_vec, τ, λ; tol = 1.0e-6)
     dim = length(r_vec)

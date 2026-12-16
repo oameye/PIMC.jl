@@ -2,8 +2,8 @@
 # verifies HostLoop vs KernelAbstractions.CPU() agreement on HarmonicTrap/HarmonicInteraction,
 # OpticalLattice + ContactInteraction + winding observables, PairPotentialInteraction (HardCore),
 # and RegionDensityMatrix restrictions on GPU backends.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, HostLoop
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, HostLoop
 
 @testset "KernelAbstractions extension matches HostLoop across observables and models" begin
     s = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, M = 10, β = 1.0, L = 16.0, seed = 11, initial_extent = 2.0)

@@ -10,7 +10,7 @@
 # test/moves/worm_normalisation.jl, on which Close is bounded (§12.5), so the replica spread
 # is an error bar. The references do not depend on the sector weight, so the move sets of
 # worm_moves are thermalised (which tunes the weight) and then frozen by measure!.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 

@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC
+using PathIntegralMonteCarlo
 
 # Replicas / Threads / <workload>: 1000 steps of the full move set with its measurements on
 # every replica, one replica per thread on `ThreadedEx`, merged. The time is that of the

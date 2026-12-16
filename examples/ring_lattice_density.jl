@@ -18,7 +18,7 @@
 # τ, and `ContactInteraction` rejects it. The moves are the worm set: at V₀ = 10 the canonical
 # moves leave atoms on the rings for longer than 10⁸ steps, and their chains disagree with each
 # other and with the worm chains, which agree with canonical chains at V₀ = 4 and 6.
-using PIMC
+using PathIntegralMonteCarlo
 using Plots: heatmap, plot, savefig
 
 """Box side and particle number of the commensurate box at the thesis density, per norm."""

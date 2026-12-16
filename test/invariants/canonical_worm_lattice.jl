@@ -5,8 +5,8 @@
 # integer side holds whole unit cells; at this depth and temperature the thermal wavelength
 # √(2λβ) is close to the distance 1/√2 between neighbouring wells, and four in ten
 # particles take part in exchange.
-using PIMC, Test
-using PIMC: prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: prepare_interaction
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 const N, M, β, L, λ = 4, 16, 2.0, 2.0, 1 / π^2

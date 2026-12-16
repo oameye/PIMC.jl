@@ -1,10 +1,10 @@
 # ---------------------------------------------------------------------------------------------
 # Checkerboard spatial domain decomposition kernels (CheckerboardEx).
 
-PIMC.to_device(executor::CheckerboardEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
-PIMC.to_host(::CheckerboardEx{<:Backend}, b::Chains) = adapt(Array, b)
-PIMC.to_device(executor::CheckerboardEx{<:Backend}, cb::PIMC.CheckerboardState) = adapt(executor.backend, cb)
-PIMC.to_host(::CheckerboardEx{<:Backend}, cb::PIMC.CheckerboardState) = adapt(Array, cb)
+PathIntegralMonteCarlo.to_device(executor::CheckerboardEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
+PathIntegralMonteCarlo.to_host(::CheckerboardEx{<:Backend}, b::Chains) = adapt(Array, b)
+PathIntegralMonteCarlo.to_device(executor::CheckerboardEx{<:Backend}, cb::PathIntegralMonteCarlo.CheckerboardState) = adapt(executor.backend, cb)
+PathIntegralMonteCarlo.to_host(::CheckerboardEx{<:Backend}, cb::PathIntegralMonteCarlo.CheckerboardState) = adapt(Array, cb)
 
 @kernel function cb_draw_shifts_kernel!(shifts, k0::UInt32, k1::UInt32, sweep_idx::Int, pass_tag::Int, L::Float64)
     c = @index(Global, Linear)
@@ -12,9 +12,9 @@ PIMC.to_host(::CheckerboardEx{<:Backend}, cb::PIMC.CheckerboardState) = adapt(Ar
     c1 = UInt32(pass_tag)
     c2 = UInt32(sweep_idx)
     c3 = UInt32(c) | (UInt32(2) << 28)
-    u1, ctr = PIMC.cb_philox_uniform(key, c1, c2, c3, UInt32(0))
-    u2, ctr = PIMC.cb_philox_uniform(key, c1, c2, c3, ctr)
-    u3, _ = PIMC.cb_philox_uniform(key, c1, c2, c3, ctr)
+    u1, ctr = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, UInt32(0))
+    u2, ctr = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, ctr)
+    u3, _ = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, ctr)
     # bounds: shifts has size (3, R) and c ∈ 1:R
     @inbounds begin
         shifts[1, c] = u1 * L
@@ -30,17 +30,17 @@ end
     tmp ÷= N
     j = tmp % M + 1
     c = tmp ÷ M + 1
-    s = PIMC.chain(b, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
     L = s.L
     halfL = 0.5 * L
     nc = cb.ncells
     inv_cell = nc / L
     # bounds: p ∈ 1:N, j ∈ 1:M, c ∈ 1:R on CheckerboardState and System.r
     @inbounds begin
-        cx = PIMC.cb_cell_coord(s.r[1, j, p], cb.shifts[1, c], halfL, L, inv_cell, nc)
-        cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, j, p], cb.shifts[2, c], halfL, L, inv_cell, nc) : 0
-        cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, j, p], cb.shifts[3, c], halfL, L, inv_cell, nc) : 0
-        cb.cell_of[p, j, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc, Val(D)))
+        cx = PathIntegralMonteCarlo.cb_cell_coord(s.r[1, j, p], cb.shifts[1, c], halfL, L, inv_cell, nc)
+        cy = D >= 2 ? PathIntegralMonteCarlo.cb_cell_coord(s.r[2, j, p], cb.shifts[2, c], halfL, L, inv_cell, nc) : 0
+        cz = D == 3 ? PathIntegralMonteCarlo.cb_cell_coord(s.r[3, j, p], cb.shifts[3, c], halfL, L, inv_cell, nc) : 0
+        cb.cell_of[p, j, c] = Int32(PathIntegralMonteCarlo.cb_linear_cell(cx, cy, cz, nc, Val(D)))
     end
 end
 
@@ -67,15 +67,15 @@ end
     tmp ÷= ncells_color
     k_slice = tmp % glen + 1
     c = tmp ÷ glen + 1
-    s = PIMC.chain(b, c)
-    j = PIMC.cb_slice_in_group(s.M, g, k_slice)
-    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    s = PathIntegralMonteCarlo.chain(b, c)
+    j = PathIntegralMonteCarlo.cb_slice_in_group(s.M, g, k_slice)
+    cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
     # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
     @inbounds begin
         ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
         st = cb.step[c]
     end
-    att, acc = PIMC.cb_update_bead_cell!(
+    att, acc = PathIntegralMonteCarlo.cb_update_bead_cell!(
         s, cb.head, cb.next, j, c, cx, cy, cz, cb.ncells, ξ1, ξ2, ξ3,
         cb.r_cut2, (k0, k1), sweep_idx, st, Val(D),
     )
@@ -93,15 +93,15 @@ end
     tmp = idx - 1
     p = tmp % N + 1
     c = tmp ÷ N + 1
-    s = PIMC.chain(b, c)
-    jc = PIMC.centre_slice(s)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    jc = PathIntegralMonteCarlo.centre_slice(s)
     # bounds: p ∈ 1:N on s.radius and s.r
-    @inbounds s.radius[p] = PIMC.max_distance(view(s.r, :, :, p), view(s.r, :, jc, p), s.L)
+    @inbounds s.radius[p] = PathIntegralMonteCarlo.max_distance(view(s.r, :, :, p), view(s.r, :, jc, p), s.L)
 end
 
 @kernel function cb_max_radius_kernel!(b, cb, N::Int)
     c = @index(Global, Linear)
-    s = PIMC.chain(b, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
     m = 0.0
     # bounds: p ∈ 1:N on s.radius, c ∈ 1:R on cb.max_radius
     @inbounds begin
@@ -118,20 +118,20 @@ end
     tmp = idx - 1
     p = tmp % N + 1
     c = tmp ÷ N + 1
-    s = PIMC.chain(b, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
     L = s.L
     @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
-    nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
+    nc_wl = PathIntegralMonteCarlo.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
     if nc_wl >= 4
         halfL = 0.5 * L
         inv_cell = nc_wl / L
-        jc = PIMC.centre_slice(s)
+        jc = PathIntegralMonteCarlo.centre_slice(s)
         # bounds: p ∈ 1:N, c ∈ 1:R, jc ∈ 1:M
         @inbounds begin
-            cx = PIMC.cb_cell_coord(s.r[1, jc, p], cb.shifts[1, c], halfL, L, inv_cell, nc_wl)
-            cy = D >= 2 ? PIMC.cb_cell_coord(s.r[2, jc, p], cb.shifts[2, c], halfL, L, inv_cell, nc_wl) : 0
-            cz = D == 3 ? PIMC.cb_cell_coord(s.r[3, jc, p], cb.shifts[3, c], halfL, L, inv_cell, nc_wl) : 0
-            cb.wl_cell_of[p, c] = Int32(PIMC.cb_linear_cell(cx, cy, cz, nc_wl, Val(D)))
+            cx = PathIntegralMonteCarlo.cb_cell_coord(s.r[1, jc, p], cb.shifts[1, c], halfL, L, inv_cell, nc_wl)
+            cy = D >= 2 ? PathIntegralMonteCarlo.cb_cell_coord(s.r[2, jc, p], cb.shifts[2, c], halfL, L, inv_cell, nc_wl) : 0
+            cz = D == 3 ? PathIntegralMonteCarlo.cb_cell_coord(s.r[3, jc, p], cb.shifts[3, c], halfL, L, inv_cell, nc_wl) : 0
+            cb.wl_cell_of[p, c] = Int32(PathIntegralMonteCarlo.cb_linear_cell(cx, cy, cz, nc_wl, Val(D)))
         end
     end
 end
@@ -139,7 +139,7 @@ end
 @kernel function cb_link_wl_cells_kernel!(cb, N::Int, L::Float64, ::Val{D}) where {D}
     c = @index(Global, Linear)
     @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
-    nc_wl = PIMC.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
+    nc_wl = PathIntegralMonteCarlo.cb_wl_ncells(L, cb.r_cut, max_rad, cb.ncells)
     if nc_wl >= 4
         ntotal = nc_wl^D
         # bounds: ntotal <= cb.ncells^D == size(wl_head, 1), p ∈ 1:N, c ∈ 1:R
@@ -165,19 +165,19 @@ end
     ncells_color = cb.ncells_color
     cell_in_col = tmp % ncells_color + 1
     c = tmp ÷ ncells_color + 1
-    s = PIMC.chain(b, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
     @inbounds max_rad = cb.max_radius[c] # bounds: c ∈ 1:R on cb.max_radius
-    nc_wl = PIMC.cb_wl_ncells(s.L, cb.r_cut, max_rad, cb.ncells)
+    nc_wl = PathIntegralMonteCarlo.cb_wl_ncells(s.L, cb.r_cut, max_rad, cb.ncells)
     if nc_wl >= 4
         ncells_wl_col = (nc_wl^D) ÷ cb.ncolors
         if cell_in_col <= ncells_wl_col
-            cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+            cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
             # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
             @inbounds begin
                 ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
                 st = cb.step[c]
             end
-            att, acc = PIMC.cb_update_wl_cell!(
+            att, acc = PathIntegralMonteCarlo.cb_update_wl_cell!(
                 s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
                 cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
             )
@@ -212,8 +212,8 @@ end
         @inbounds begin
             total_att = cb.wl_attempted[c] + att
             total_acc = cb.wl_accepted[c] + acc
-            if total_att >= PIMC.CB_TUNE_WINDOW
-                cb.step[c] = PIMC.cb_tune_step(cb.step[c], total_att, total_acc, step_min, step_max)
+            if total_att >= PathIntegralMonteCarlo.CB_TUNE_WINDOW
+                cb.step[c] = PathIntegralMonteCarlo.cb_tune_step(cb.step[c], total_att, total_acc, step_min, step_max)
                 cb.wl_attempted[c] = 0
                 cb.wl_accepted[c] = 0
             else
@@ -236,9 +236,9 @@ end
     cx = k % nc
     cy = D >= 2 ? (k ÷ nc) % nc : 0
     cz = D == 3 ? (k ÷ (nc * nc)) : 0
-    PIMC.cb_energy_cell!(
+    PathIntegralMonteCarlo.cb_energy_cell!(
         cb.e_kin, cb.e_pot, cb.e_pair, cb.e_reach,
-        PIMC.chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, Val(D),
+        PathIntegralMonteCarlo.chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, Val(D),
     )
 end
 
@@ -266,10 +266,10 @@ end
     pair = wg_sum(smem, local_pair, lane, Val(W))
     reach = wg_max(smem, local_reach, lane, Val(W))
     if lane == 1
-        s = PIMC.chain(b, c)
-        o = PIMC.chain_observable(observable, b.layout, c)
-        PIMC.images_vanish(reach, s.L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = PIMC.link_image_sums(s)[1])
-        E = s.dim * PIMC.nparticles(s) / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
+        s = PathIntegralMonteCarlo.chain(b, c)
+        o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+        PathIntegralMonteCarlo.images_vanish(reach, s.L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = PathIntegralMonteCarlo.link_image_sums(s)[1])
+        E = s.dim * PathIntegralMonteCarlo.nparticles(s) / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
         push!(o.acc, E)
     end
 end
@@ -282,11 +282,11 @@ end
     tmp = idx - 1
     cell_in_col = tmp % ncells_color + 1
     c = tmp ÷ ncells_color + 1
-    s = PIMC.chain(b, c)
-    cx, cy, cz = PIMC.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    s = PathIntegralMonteCarlo.chain(b, c)
+    cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
     # bounds: shifts has size (3, R), c ∈ 1:R
     @inbounds ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
-    PIMC.cb_update_permute_cell!(
+    PathIntegralMonteCarlo.cb_update_permute_cell!(
         s, cb.head, cb.next, cb.perm_buf, cb.perm_pot,
         cell_in_col, c, cx, cy, cz, cb.ncells, pm, ξ1, ξ2, ξ3,
         cb.r_cut2, (k0, k1), sweep_idx, pass_idx, Val(D),
@@ -298,7 +298,7 @@ end
     tmp = idx - 1
     p = tmp % N + 1
     c = tmp ÷ N + 1
-    PIMC.cb_winding_particle!(cb.w_buf, PIMC.chain(b, c), p, c, Val(D))
+    PathIntegralMonteCarlo.cb_winding_particle!(cb.w_buf, PathIntegralMonteCarlo.chain(b, c), p, c, Val(D))
 end
 
 @kernel function cb_winding_reduce_kernel!(b, cb, observable, N::Int, ::Val{D}, ::Val{W}) where {D, W}
@@ -322,18 +322,18 @@ end
     s3 = D == 3 ? wg_sum(smem, local_s3, lane, Val(W)) : 0.0
     reach = wg_max(smem, local_reach, lane, Val(W))
     if lane == 1
-        s = PIMC.chain(b, c)
-        o = PIMC.chain_observable(observable, b.layout, c)
-        PIMC.cb_finish_winding!(o, s, s1, s2, s3, reach, Val(D))
+        s = PathIntegralMonteCarlo.chain(b, c)
+        o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+        PathIntegralMonteCarlo.cb_finish_winding!(o, s, s1, s2, s3, reach, Val(D))
     end
 end
 
 @kernel function cb_cv_unwrap_kernel!(b, cb, observable)
     c = @index(Global, Linear)
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     # bounds: c ∈ 1:R on cb.cv_kin
-    @inbounds cb.cv_kin[c] = PIMC.centroid_cycle_kinetic!(o, s)
+    @inbounds cb.cv_kin[c] = PathIntegralMonteCarlo.centroid_cycle_kinetic!(o, s)
 end
 
 @kernel function cb_cv_cell_kernel!(b, cb, observable, ntotal::Int, M::Int, ::Val{D}, ::Val{W}) where {D, W}
@@ -350,9 +350,9 @@ end
     cx = k % nc
     cy = D >= 2 ? (k ÷ nc) % nc : 0
     cz = D == 3 ? (k ÷ (nc * nc)) : 0
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
-    PIMC.cb_cv_cell!(
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+    PathIntegralMonteCarlo.cb_cv_cell!(
         cb.cv_pot, s, o, cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2,
         view(g_smem, 1:D, lane), Val(D),
     )
@@ -372,9 +372,9 @@ end
     end
     pot = wg_sum(smem, local_pot, lane, Val(W))
     if lane == 1
-        s = PIMC.chain(b, c)
-        o = PIMC.chain_observable(observable, b.layout, c)
-        N = PIMC.nparticles(s)
+        s = PathIntegralMonteCarlo.chain(b, c)
+        o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+        N = PathIntegralMonteCarlo.nparticles(s)
         @inbounds kin = cb.cv_kin[c] # bounds: c ∈ 1:R
         push!(o.acc, N == 0 ? 0.0 : kin + pot / M)
     end
@@ -393,10 +393,10 @@ end
     j = tmp % M + 1
     c = tmp ÷ M + 1
     group_slot = (j - 1) * gr_tiles + tile
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
-    N = PIMC.nparticles(s)
-    nbins = PIMC.npoints(o.profile)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+    N = PathIntegralMonteCarlo.nparticles(s)
+    nbins = PathIntegralMonteCarlo.npoints(o.profile)
     Δ = o.rmax / nbins
     rmax2 = nextfloat(o.rmax * o.rmax)
     L = s.L
@@ -425,19 +425,19 @@ end
                 cy = D >= 2 ? (k ÷ nc) % nc : 0
                 cz = D == 3 ? (k ÷ (nc * nc)) : 0
                 while p != 0
-                    pj = PIMC.cb_load_vec(s.r, j, p, Val(D))
+                    pj = PathIntegralMonteCarlo.cb_load_vec(s.r, j, p, Val(D))
                     for dz in dz_lo:dz_hi
                         nz = D == 3 ? (full_box ? dz : mod(cz + dz, nc)) : 0
                         for dy in dy_lo:dy_hi
                             ny = D >= 2 ? (full_box ? dy : mod(cy + dy, nc)) : 0
                             for dx in dx_lo:dx_hi
                                 nx = full_box ? dx : mod(cx + dx, nc)
-                                nidx = PIMC.cb_linear_cell(nx, ny, nz, nc, Val(D))
+                                nidx = PathIntegralMonteCarlo.cb_linear_cell(nx, ny, nz, nc, Val(D))
                                 q = Int(cb.head[nidx, j, c])
                                 while q != 0
                                     if q > p
-                                        qj = PIMC.cb_load_vec(s.r, j, q, Val(D))
-                                        rr = PIMC.cb_reg_sqdist(pj, qj, L, Val(D))
+                                        qj = PathIntegralMonteCarlo.cb_load_vec(s.r, j, q, Val(D))
+                                        rr = PathIntegralMonteCarlo.cb_reg_sqdist(pj, qj, L, Val(D))
                                         if rr <= rmax2
                                             i = floor(Int, sqrt(rr) / Δ) + 1
                                             if bin_lo <= i <= bin_hi
@@ -471,11 +471,11 @@ end
 @kernel function cb_gr_reduce_kernel!(b, cb, observable, n_groups::Int, ::Val{D}, ::Val{W}) where {D, W}
     c = @index(Group, Linear)
     lane = @index(Local, Linear)
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
-    N = PIMC.nparticles(s)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+    N = PathIntegralMonteCarlo.nparticles(s)
     M = s.M
-    nbins = PIMC.npoints(o.profile)
+    nbins = PathIntegralMonteCarlo.npoints(o.profile)
     Δ = o.rmax / nbins
     twoV = 2.0 * s.L^D
     if N >= 2
@@ -486,14 +486,14 @@ end
                 cnt += Int64(cb.gr_hist[i, g, c])
             end
             if cnt != 0
-                PIMC.add_numerator!(o.profile, i, Float64(cnt) * (twoV / PIMC.radial_shell_volume(D, Δ, i)))
+                PathIntegralMonteCarlo.add_numerator!(o.profile, i, Float64(cnt) * (twoV / PathIntegralMonteCarlo.radial_shell_volume(D, Δ, i)))
             end
         end
     end
     @synchronize()
     if lane == 1
-        PIMC.add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
-        PIMC.end_sample!(o.profile)
+        PathIntegralMonteCarlo.add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
+        PathIntegralMonteCarlo.end_sample!(o.profile)
     end
 end
 
@@ -508,8 +508,8 @@ end
     tmp ÷= V
     j = tmp % M + 1
     c = tmp ÷ M + 1
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     invL = 1.0 / o.L
     # bounds: vectors is D × V, r is D × M × N, rho is V × M
     @inbounds begin
@@ -519,7 +519,7 @@ end
         re_acc = 0.0
         im_acc = 0.0
         for p in lane:W:N
-            z = cispi(-2.0 * PIMC.cb_itcf_phase(s.r, j, p, n1, n2, n3, Val(D)) * invL)
+            z = cispi(-2.0 * PathIntegralMonteCarlo.cb_itcf_phase(s.r, j, p, n1, n2, n3, Val(D)) * invL)
             re_acc += real(z)
             im_acc += imag(z)
         end
@@ -540,7 +540,7 @@ end
     tmp = gid - 1
     k = tmp % lags
     c = tmp ÷ lags + 1
-    o = PIMC.chain_observable(observable, b.layout, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     rho = o.rho
     row = o.row
     mult = o.multiplicity
@@ -558,24 +558,24 @@ end
         acc = wg_sum(smem, local_acc, lane, Val(W))
         if lane == 1
             i = row[v]
-            PIMC.add_numerator!(o.profile, offset + i, acc / mult[i])
+            PathIntegralMonteCarlo.add_numerator!(o.profile, offset + i, acc / mult[i])
         end
     end
 end
 
 @kernel function cb_itcf_finish_kernel!(b, observable, N::Int)
     c = @index(Global, Linear)
-    o = PIMC.chain_observable(observable, b.layout, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     if N > 0
-        PIMC.add_denominator!(o.profile, 1, Float64(o.M * N))
+        PathIntegralMonteCarlo.add_denominator!(o.profile, 1, Float64(o.M * N))
     end
-    PIMC.end_sample!(o.profile)
+    PathIntegralMonteCarlo.end_sample!(o.profile)
 end
 
 @kernel function cb_refresh_system_cells_kernel!(b)
     c = @index(Global, Linear)
-    s = PIMC.chain(b, c)
-    PIMC.cells_active(s) && PIMC.refresh_bounds_and_cells!(s)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    PathIntegralMonteCarlo.cells_active(s) && PathIntegralMonteCarlo.refresh_bounds_and_cells!(s)
 end
 
 cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Int, ::Float64, ::Val{D}) where {D} = nothing
@@ -584,7 +584,7 @@ function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int
     if obs isa ThermodynamicEnergy
         cb_energy_cell_kernel!(backend)(b_state, cb, ntotal, M, Val(D); ndrange = R * M * ntotal)
         cb_energy_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
-    elseif obs isa WindingSuperfluidFraction{PIMC.GlobalWinding} || obs isa WindingNumber
+    elseif obs isa WindingSuperfluidFraction{PathIntegralMonteCarlo.GlobalWinding} || obs isa WindingNumber
         cb_winding_particle_kernel!(backend)(b_state, cb, N, Val(D); ndrange = R * N)
         cb_winding_reduce_kernel!(backend, 64)(b_state, cb, obs, N, Val(D), Val(64); ndrange = R * 64)
     elseif obs isa CentroidVirialEnergy
@@ -593,7 +593,7 @@ function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int
         cb_cv_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
     elseif obs isa PairCorrelation
         gr_tiles = cb.gr_tiles
-        k_span, full_box = PIMC.cb_gr_span(obs.rmax, L, cb.ncells)
+        k_span, full_box = PathIntegralMonteCarlo.cb_gr_span(obs.rmax, L, cb.ncells)
         cb_gr_tile_kernel!(backend, 64)(
             b_state, cb, obs, ntotal, M, gr_tiles, k_span, full_box, Val(D), Val(64), Val(64);
             ndrange = R * M * gr_tiles * 64,
@@ -615,11 +615,11 @@ function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int
 end
 
 function sweep_checkerboard_backend!(
-        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PIMC.CheckerboardState,
+        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PathIntegralMonteCarlo.CheckerboardState,
         steps::Int, every::Int, tune::Bool, observe::Bool, ::Val{D},
     ) where {D}
     backend = executor.backend
-    R = PIMC.nchains(b)
+    R = PathIntegralMonteCarlo.nchains(b)
     M = b.setup.M
     L = b.setup.L
     N = size(cb.next, 1)
@@ -627,11 +627,11 @@ function sweep_checkerboard_backend!(
     ntotal = nc^D
     ncolors = cb.ncolors
     ncells_color = cb.ncells_color
-    k0, k1 = PIMC.split64(b.key)
-    ngroups = PIMC.cb_slice_group_count(M)
-    b_state = PIMC.without_observables(b)
-    need_sys_cells = observe && PIMC.has_cb_fallback_observable(b.observables)
-    need_slice_cells_obs = observe && PIMC.needs_cb_slice_cells(b.observables)
+    k0, k1 = PathIntegralMonteCarlo.split64(b.key)
+    ngroups = PathIntegralMonteCarlo.cb_slice_group_count(M)
+    b_state = PathIntegralMonteCarlo.without_observables(b)
+    need_sys_cells = observe && PathIntegralMonteCarlo.has_cb_fallback_observable(b.observables)
+    need_slice_cells_obs = observe && PathIntegralMonteCarlo.needs_cb_slice_cells(b.observables)
 
     draw_shifts! = cb_draw_shifts_kernel!(backend)
     assign_slice! = cb_assign_slice_cells_kernel!(backend)
@@ -655,7 +655,7 @@ function sweep_checkerboard_backend!(
         link_slice!(cb, N, M; ndrange = R * M)
         rev = iseven(sw)
         for g in 1:ngroups
-            glen = PIMC.cb_slice_group_len(M, g)
+            glen = PathIntegralMonteCarlo.cb_slice_group_len(M, g)
             for ci in 0:(ncolors - 1)
                 col = rev ? (ncolors - 1 - ci) : ci
                 bead_color!(b_state, cb, g, glen, col, k0, k1, sw, tune, Val(D); ndrange = R * glen * ncells_color)
@@ -712,8 +712,8 @@ function sweep_checkerboard_backend!(
     return nothing
 end
 
-function PIMC.sweep_checkerboard!(
-        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PIMC.CheckerboardState,
+function PathIntegralMonteCarlo.sweep_checkerboard!(
+        executor::CheckerboardEx{<:Backend}, b::Chains, cb::PathIntegralMonteCarlo.CheckerboardState,
         steps::Int, every::Int, tune::Bool, observe::Bool,
     )
     D = b.setup.dim

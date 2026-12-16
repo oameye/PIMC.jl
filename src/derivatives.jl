@@ -6,7 +6,7 @@
 
 Model parameter with respect to which [`FreeEnergyDerivative`](@ref),
 [`ParameterDerivative`](@ref) and [`action_parameter_derivative`](@ref
-PIMC.action_parameter_derivative) differentiate at fixed bead count `M`:
+PathIntegralMonteCarlo.action_parameter_derivative) differentiate at fixed bead count `M`:
 
 - `Parameter.Interaction`: the primary coupling parameter of the system's pair interaction
   (`κ` for [`HarmonicInteraction`](@ref), `g` for [`LiebLinigerInteraction`](@ref),
@@ -354,7 +354,7 @@ Exact finite-`M` derivative of the free energy F = -(1/β) ln Z (or grand potent
 
     ∂F/∂θ = (1/β) ⟨∂_θ S⟩,
 
-with ∂_θ S = [`action_parameter_derivative`](@ref PIMC.action_parameter_derivative)`(s, parameter)`.
+with ∂_θ S = [`action_parameter_derivative`](@ref PathIntegralMonteCarlo.action_parameter_derivative)`(s, parameter)`.
 
 Notable physical cases:
 - `LiebLinigerInteraction(g)` with `Parameter.Interaction`: ∂F/∂g, proportional to the
@@ -414,7 +414,7 @@ function observable_sample_and_derivative end
     has_observable_derivative(obs) -> Bool
 
 Whether `obs` implements [`observable_sample_and_derivative`](@ref
-PIMC.observable_sample_and_derivative) for use with [`ParameterDerivative`](@ref). Default
+PathIntegralMonteCarlo.observable_sample_and_derivative) for use with [`ParameterDerivative`](@ref). Default
 `false`.
 """
 has_observable_derivative(::Any) = false
@@ -451,7 +451,7 @@ check_observable_derivative_support(::RotationalSuperfluidFraction, s::System, p
     throw(ArgumentError("ParameterDerivative of RotationalSuperfluidFraction under Chin is supported only for Parameter.ChemicalPotential"))
 check_observable_derivative_support(obs, ::System, ::Parameter.T) =
     has_observable_derivative(obs) ||
-    throw(ArgumentError("ParameterDerivative does not support observable $(typeof(obs)); implement PIMC.has_observable_derivative and PIMC.observable_sample_and_derivative"))
+    throw(ArgumentError("ParameterDerivative does not support observable $(typeof(obs)); implement PathIntegralMonteCarlo.has_observable_derivative and PathIntegralMonteCarlo.observable_sample_and_derivative"))
 
 function observable_sample_and_derivative(::ThermodynamicEnergy, s::System, parameter::Parameter.T)
     return (thermodynamic_energy(s), 1.0, thermodynamic_energy_parameter_derivative(s, parameter), 0.0)

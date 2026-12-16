@@ -22,17 +22,17 @@ struct Primitive <: AbstractAction end
 
 The Takahashi-Imada action: every bead carries exp(-τW(x)) with the effective potential
 W = V + (τ²λ/12)|∇V|², which makes the partition function correct to order τ⁴. The
-potential implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!) and
-declares [`has_gradient`](@ref PIMC.has_gradient).
+potential implements [`potential_and_gradient!`](@ref PathIntegralMonteCarlo.potential_and_gradient!) and
+declares [`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient).
 
 Fourth order holds for estimators derived from the partition function:
 [`ThermodynamicEnergy`](@ref), [`PermutationCycles`](@ref), and [`Density`](@ref) and
 [`PairDistance`](@ref), which read every bead at x + (τ²λ/6)∇V(x), and
-[`VirialEnergy`](@ref), which needs [`hessian!`](@ref PIMC.hessian!) and
-[`has_hessian`](@ref PIMC.has_hessian).
+[`VirialEnergy`](@ref), which needs [`hessian!`](@ref PathIntegralMonteCarlo.hessian!) and
+[`has_hessian`](@ref PathIntegralMonteCarlo.has_hessian).
 
 With an interaction given as a pair propagator ([`ContactInteraction`](@ref), declared by
-[`is_exact_propagator`](@ref PIMC.is_exact_propagator)) only the external potential is
+[`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)) only the external potential is
 corrected, and that is the whole correction: the pair term commutes with V, so the
 commutator behind W involves the kinetic term alone, and for two particles the result is
 fourth order. For three or more particles the pair-product approximation keeps an error of
@@ -42,8 +42,8 @@ With a pair potential in the primitive approximation ([`HarmonicInteraction`](@r
 gradient is that of the total potential energy: every time slice carries
 exp(-τ (τ²λ/12) Σ_p |F_p|²) with the total force F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q), the
 energy estimator takes (τ²λ/4) Σ_p |F_p|², and the position observables read the beads at
-x_p + (τ²λ/6) F_p. The interaction implements [`pair_gradient`](@ref PIMC.pair_gradient)
-and declares [`has_gradient`](@ref PIMC.has_gradient). The force on one particle depends on
+x_p + (τ²λ/6) F_p. The interaction implements [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient)
+and declares [`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient). The force on one particle depends on
 every other particle of its slice, so a move evaluates the term for each slice it changes at
 a cost of N² pair gradients, against N pair actions for a link. [`VirialEnergy`](@ref) is
 not defined for this combination.
@@ -65,18 +65,18 @@ kinds of slice; every α is fourth order. Unlike [`TakahashiImada`](@ref), the f
 equals exp(-2τH) per pair of slices to order τ⁵ as an operator, so it is fourth order for the
 density matrix and not for the trace alone (docs/derivations.md §23).
 
-The potential implements [`potential_and_gradient!`](@ref PIMC.potential_and_gradient!) and
-declares [`has_gradient`](@ref PIMC.has_gradient). With an exact pair propagator
-([`is_exact_propagator`](@ref PIMC.is_exact_propagator)), only the external potential is
+The potential implements [`potential_and_gradient!`](@ref PathIntegralMonteCarlo.potential_and_gradient!) and
+declares [`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient). With an exact pair propagator
+([`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)), only the external potential is
 corrected, as for [`TakahashiImada`](@ref). With a pair potential in the primitive
 approximation ([`HarmonicInteraction`](@ref)), slice `j` carries
 c_j (Σ_p V(x_p) + Σ_{p<q} U(x_p - x_q)) + d_j τ²λ Σ_p |F_p|² with the total force
 F_p = ∇V(x_p) + Σ_{q≠p} ∇U(x_p - x_q); the interaction implements
-[`pair_gradient`](@ref PIMC.pair_gradient) and declares [`has_gradient`](@ref PIMC.has_gradient).
+[`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient) and declares [`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient).
 
 All moves (canonical, worm and grand-canonical) and all observables are defined under `Chin`.
-[`VirialEnergy`](@ref) needs [`hessian!`](@ref PIMC.hessian!) (and
-[`pair_hessian`](@ref PIMC.pair_hessian) for a primitive pair potential). Position
+[`VirialEnergy`](@ref) needs [`hessian!`](@ref PathIntegralMonteCarlo.hessian!) (and
+[`pair_hessian`](@ref PathIntegralMonteCarlo.pair_hessian) for a primitive pair potential). Position
 observables ([`Density`](@ref), [`PairDistance`](@ref), [`RotationalSuperfluidFraction`](@ref),
 [`StructureFactor`](@ref) and the local profile of [`WindingSuperfluidFraction`](@ref)) weight
 slice `j` by c_j and read every bead at x_p + (2 d_j / c_j) τ²λ F_p.
@@ -103,13 +103,13 @@ interaction `U`, the bead count `M` and the ensemble. Called by the [`System`](@
 check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction, ::Int, _) = nothing
 function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int, _)
     iseven(M) || throw(ArgumentError("Chin alternates its slices and needs an even bead count M, got $M"))
-    has_gradient(V) || throw(ArgumentError("Chin needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
-    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator) or a pair potential with its gradient (PIMC.pair_gradient and PIMC.has_gradient(U) = true)"))
+    has_gradient(V) || throw(ArgumentError("Chin needs the gradient of the potential: implement PathIntegralMonteCarlo.potential_and_gradient! and declare PathIntegralMonteCarlo.has_gradient(V) = true"))
+    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PathIntegralMonteCarlo.is_exact_propagator) or a pair potential with its gradient (PathIntegralMonteCarlo.pair_gradient and PathIntegralMonteCarlo.has_gradient(U) = true)"))
     return nothing
 end
 function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction, ::Int, _)
-    has_gradient(V) || throw(ArgumentError("TakahashiImada needs the gradient of the potential: implement PIMC.potential_and_gradient! and declare PIMC.has_gradient(V) = true"))
-    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("TakahashiImada needs an interaction whose pair action is the exact two-body propagator (PIMC.is_exact_propagator) or a pair potential with its gradient (PIMC.pair_gradient and PIMC.has_gradient(U) = true)"))
+    has_gradient(V) || throw(ArgumentError("TakahashiImada needs the gradient of the potential: implement PathIntegralMonteCarlo.potential_and_gradient! and declare PathIntegralMonteCarlo.has_gradient(V) = true"))
+    is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("TakahashiImada needs an interaction whose pair action is the exact two-body propagator (PathIntegralMonteCarlo.is_exact_propagator) or a pair potential with its gradient (PathIntegralMonteCarlo.pair_gradient and PathIntegralMonteCarlo.has_gradient(U) = true)"))
     return nothing
 end
 
@@ -130,12 +130,12 @@ potential `V` and the interaction `U`. Called by the [`VirialEnergy`](@ref) cons
 """
 check_virial(::Primitive, ::AbstractPotential, ::AbstractInteraction) = nothing
 function check_virial(action::Chin, V::AbstractPotential, U::AbstractInteraction)
-    has_hessian(V) || throw(ArgumentError("the virial estimator under Chin needs the Hessian of the potential: implement PIMC.hessian! and declare PIMC.has_hessian(V) = true"))
-    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under Chin with a pair potential needs its Hessian: implement PIMC.pair_hessian and declare PIMC.has_hessian(U) = true"))
+    has_hessian(V) || throw(ArgumentError("the virial estimator under Chin needs the Hessian of the potential: implement PathIntegralMonteCarlo.hessian! and declare PathIntegralMonteCarlo.has_hessian(V) = true"))
+    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under Chin with a pair potential needs its Hessian: implement PathIntegralMonteCarlo.pair_hessian and declare PathIntegralMonteCarlo.has_hessian(U) = true"))
     return nothing
 end
 function check_virial(action::TakahashiImada, V::AbstractPotential, U::AbstractInteraction)
-    has_hessian(V) || throw(ArgumentError("the virial estimator under TakahashiImada needs the Hessian of the potential: implement PIMC.hessian! and declare PIMC.has_hessian(V) = true"))
-    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under TakahashiImada with a pair potential needs its Hessian: implement PIMC.pair_hessian and declare PIMC.has_hessian(U) = true"))
+    has_hessian(V) || throw(ArgumentError("the virial estimator under TakahashiImada needs the Hessian of the potential: implement PathIntegralMonteCarlo.hessian! and declare PathIntegralMonteCarlo.has_hessian(V) = true"))
+    coupled_forces(action, U) && !has_hessian(U) && throw(ArgumentError("the virial estimator under TakahashiImada with a pair potential needs its Hessian: implement PathIntegralMonteCarlo.pair_hessian and declare PathIntegralMonteCarlo.has_hessian(U) = true"))
     return nothing
 end

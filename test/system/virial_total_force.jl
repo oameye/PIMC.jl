@@ -4,21 +4,21 @@
 # cannot tell pair_hessian from pair_gradient. Here U = a r⁴/4, with U′/r = a r² and U″ = 3 a r²,
 # and the expected term is built from the squared total force alone: its scaling derivative
 # is taken by finite differences, and does not use the algebra of docs/derivations.md §17.
-using PIMC, Test
-using PIMC: observe!
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!
 
-struct Quartic <: PIMC.AbstractInteraction
+struct Quartic <: PathIntegralMonteCarlo.AbstractInteraction
     a::Float64
 end
 quartic(rr, a) = a * rr^2 / 4
-PIMC.pair_action(U::Quartic, rr, rr′, dd, τ, λ) = -τ / 2 * (quartic(rr, U.a) + quartic(rr′, U.a))
-PIMC.pair_action_derivative(U::Quartic, rr, rr′, dd, τ, λ) = -(quartic(rr, U.a) + quartic(rr′, U.a)) / 2
-PIMC.has_gradient(::Quartic) = true
-PIMC.pair_gradient(U::Quartic, rr) = U.a * rr
-PIMC.has_hessian(::Quartic) = true
-PIMC.pair_hessian(U::Quartic, rr) = 3U.a * rr
-PIMC.has_virial(::Quartic) = true
-PIMC.pair_virial(U::Quartic, rr) = 3U.a * rr^2 / 4   # U + r U′/2
+PathIntegralMonteCarlo.pair_action(U::Quartic, rr, rr′, dd, τ, λ) = -τ / 2 * (quartic(rr, U.a) + quartic(rr′, U.a))
+PathIntegralMonteCarlo.pair_action_derivative(U::Quartic, rr, rr′, dd, τ, λ) = -(quartic(rr, U.a) + quartic(rr′, U.a)) / 2
+PathIntegralMonteCarlo.has_gradient(::Quartic) = true
+PathIntegralMonteCarlo.pair_gradient(U::Quartic, rr) = U.a * rr
+PathIntegralMonteCarlo.has_hessian(::Quartic) = true
+PathIntegralMonteCarlo.pair_hessian(U::Quartic, rr) = 3U.a * rr
+PathIntegralMonteCarlo.has_virial(::Quartic) = true
+PathIntegralMonteCarlo.pair_virial(U::Quartic, rr) = 3U.a * rr^2 / 4   # U + r U′/2
 
 @testset "Virial energy, force term with a quartic pair potential, dim = $dim" for dim in 1:3
     a, N, M, β, λ = 0.6, 3, 6, 2.0, 0.5

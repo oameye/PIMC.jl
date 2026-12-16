@@ -3,8 +3,8 @@
 # chain visits must stay ≤ 0, as for a repulsive interaction. Before the contact table divided
 # out the free Gaussian exactly (docs/derivations.md §10), this chain met links with
 # pair action up to +27, where the quadrature error of T was multiplied by exp(dd/4σ).
-using PIMC, Test
-using PIMC: pair_action, prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pair_action, prepare_interaction
 
 min_image(x, L) = x - L * round(x / L)
 

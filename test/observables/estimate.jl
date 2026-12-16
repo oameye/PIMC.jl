@@ -1,9 +1,9 @@
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using Random: Xoshiro, randn
 
 @testset "Binning accumulator" begin
     rng = Xoshiro(1)
-    acc = PIMC.BinningAccumulator()
+    acc = PathIntegralMonteCarlo.BinningAccumulator()
     for _ in 1:100_000
         push!(acc, 2.0 + randn(rng))
     end
@@ -14,7 +14,7 @@ using Random: Xoshiro, randn
 
     # AR(1) series with correlation ϕ: the blocked error exceeds the naive one by √((1+ϕ)/(1-ϕ))
     ϕ = 0.9
-    acc = PIMC.BinningAccumulator()
+    acc = PathIntegralMonteCarlo.BinningAccumulator()
     x = 0.0
     for _ in 1:400_000
         x = ϕ * x + randn(rng)
@@ -27,7 +27,7 @@ using Random: Xoshiro, randn
 end
 
 @testset "Few samples report at least the naive error" begin
-    acc = PIMC.BinningAccumulator()
+    acc = PathIntegralMonteCarlo.BinningAccumulator()
     for x in (1.0, 3.0, 2.0, 5.0, 4.0)
         push!(acc, x)
     end
@@ -40,7 +40,7 @@ end
 # A series that never changed carries no information about its error: error and effective
 # sample size are both zero, also when rounding of a sum of squares would leave a remainder.
 @testset "A constant series has no effective samples" for x in (0.0, 2 / 3, -1.7)
-    acc = PIMC.BinningAccumulator()
+    acc = PathIntegralMonteCarlo.BinningAccumulator()
     foreach(_ -> push!(acc, x), 1:3000)
     e = estimate(acc)
     @test e.mean ≈ x atol = 1.0e-13
@@ -52,7 +52,7 @@ end
 # that is a/b itself, so mean, error and effective sample size are those of a over b.
 @testset "Ratio accumulator with a constant denominator" begin
     rng = Xoshiro(3)
-    ratio, numerator = PIMC.RatioAccumulator(), PIMC.BinningAccumulator()
+    ratio, numerator = PathIntegralMonteCarlo.RatioAccumulator(), PathIntegralMonteCarlo.BinningAccumulator()
     x = 0.0
     for _ in 1:100_000
         x = 0.8 * x + randn(rng)
@@ -70,7 +70,7 @@ end
 # independent, so nearly every sample counts, and the error is the delta-method one.
 @testset "Ratio accumulator of uncorrelated series" begin
     rng = Xoshiro(4)
-    acc = PIMC.RatioAccumulator()
+    acc = PathIntegralMonteCarlo.RatioAccumulator()
     n = 100_000
     for _ in 1:n
         push!(acc, 1.0 + 0.5 * randn(rng), 2.0 + 0.3 * randn(rng))

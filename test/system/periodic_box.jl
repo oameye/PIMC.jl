@@ -1,9 +1,9 @@
 # Wrapping into the periodic box [-L/2, L/2). `levy_bridge!` wraps every column of the bridge
 # it is given, and the first column is not moved before that, so a two-column bridge returns
 # the wrapped image of each coordinate of its first column.
-using PIMC, Random, Test
+using PathIntegralMonteCarlo, Random, Test
 
-wrapped(x::Vector{Float64}, L::Float64) = PIMC.levy_bridge!(Xoshiro(1), hcat(x, zeros(length(x))), L, 0.1, 0.5)[:, 1]
+wrapped(x::Vector{Float64}, L::Float64) = PathIntegralMonteCarlo.levy_bridge!(Xoshiro(1), hcat(x, zeros(length(x))), L, 0.1, 0.5)[:, 1]
 
 # Every float within `n` units in the last place of x.
 function neighbours(x::Float64, n::Int)

@@ -2,7 +2,7 @@
 # BigFloat: over the whole minimum-image cell, from a box many link lengths wide, where the
 # other images are skipped, to one that a link crosses many times over, and across the
 # crossover where they start to be evaluated (§3 of the derivations).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 setprecision(BigFloat, 256)
 
@@ -31,7 +31,7 @@ relative_error(got, exact) = Float64(abs(got - exact) / max(1, abs(exact)))
     c = a / L^2
     t = 1 / (4λ * c)
     worst = maximum(differences(c)) do Δ
-        relative_error(PIMC.torus_log_propagator([Δ], [0.0], L, λ, t), exact_log_image_sum(Δ, L, c))
+        relative_error(PathIntegralMonteCarlo.torus_log_propagator([Δ], [0.0], L, λ, t), exact_log_image_sum(Δ, L, c))
     end
     @test worst <= 8eps()
 end
@@ -46,7 +46,7 @@ end
         x = [Δ + 3L, Δs[mod1(7i, length(Δs))], Δs[mod1(13i + 5, length(Δs))] - L]
         y = [0.0, 0.0, 0.0]
         exact = sum(exact_log_image_sum(x[d], L, c) for d in 1:3)
-        worst = max(worst, relative_error(PIMC.torus_log_propagator(x, y, L, λ, t), exact))
+        worst = max(worst, relative_error(PathIntegralMonteCarlo.torus_log_propagator(x, y, L, λ, t), exact))
     end
     @test worst <= 16eps()
 end
@@ -76,7 +76,7 @@ end
             c = 1 / (4λ * t)
             for Δ in range(-L / 2, L / 2; length = 41)
                 exact = exact_log_image_sum(Δ, L, c)
-                worst = max(worst, relative_error(PIMC.torus_log_propagator([Δ], [0.0], L, λ, t), exact))
+                worst = max(worst, relative_error(PathIntegralMonteCarlo.torus_log_propagator([Δ], [0.0], L, λ, t), exact))
             end
         end
     end

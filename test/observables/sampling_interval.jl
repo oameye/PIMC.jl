@@ -1,6 +1,6 @@
 # The default spacing of the samples of `measure!`: `sampling_interval(s)`, which
 # `thermalise!` sets from the autocorrelation time of the energy (ADR 0079).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 @testset "measure! samples every sampling_interval(s) steps by default" begin
     s = System(HarmonicTrap(1.0); N = 2, M = 16, β = 2.0, L = 50.0, dim = 2, seed = 1, initial_extent = 2.0)

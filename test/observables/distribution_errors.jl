@@ -7,8 +7,8 @@
 # accumulator is tested on correlated series with exact bin probabilities, the observables on
 # chains with exact finite-M references. Errors that ignore the autocorrelation are too small,
 # and the same test rejects them.
-using PIMC, Test
-using PIMC: HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, observe!
 using LinearAlgebra: diag
 using Random: Xoshiro, randn
 using SpecialFunctions: erf
@@ -224,7 +224,7 @@ mutable struct NaiveBin
     squares::Float64
 end
 NaiveBin(bin, nbins, L) = NaiveBin(bin, nbins, L, 0, 0.0, 0.0)
-function PIMC.observe!(o::NaiveBin, s::System)
+function PathIntegralMonteCarlo.observe!(o::NaiveBin, s::System)
     Δ = o.L / o.nbins
     x = positions(s)
     beads = count(v -> clamp(floor(Int, (v + o.L / 2) / Δ), 0, o.nbins - 1) + 1 == o.bin, view(x, 1, :, :))

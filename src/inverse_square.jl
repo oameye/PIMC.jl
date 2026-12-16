@@ -8,7 +8,7 @@ dimensionless coupling is γ = g/(2λ), which is g m/ħ² for λ = ħ²/(2m). In
 is the Calogero interaction with g = 2λ α(α - 1), α > 1: two particles in a trap of
 frequency ω have the relative levels ω(2n + α + 1/2), those of two free fermions (α = 1)
 shifted by ω(α - 1). A [`System`](@ref) prepares it for its dimension
-([`InverseSquarePropagator`](@ref PIMC.InverseSquarePropagator)).
+([`InverseSquarePropagator`](@ref PathIntegralMonteCarlo.InverseSquarePropagator)).
 
 With σ = 2λτ, z = |r||r′|/(2σ) and c = r̂·r̂′ for a link of the relative coordinate from r
 to r′, each partial wave ℓ of the relative propagator is the free one with its Bessel order
@@ -23,7 +23,7 @@ Chebyshev and Legendre polynomials T_m and P_ℓ:
 
 The sums run until the remaining partial waves are below 10⁻¹⁷ of the summed magnitudes,
 about 9√z terms for large z, or until they underflow. Ĩ_ν is computed from Base alone, to
-5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀ ([`scaled_besseli`](@ref PIMC.scaled_besseli)). The
+5·10⁻¹⁵ of the scale 1/√(2πz) of Ĩ₀ ([`scaled_besseli`](@ref PathIntegralMonteCarlo.scaled_besseli)). The
 propagator vanishes at contact in every dimension, so the pair action is `-Inf` there.
 
 Where c < 0 the sums alternate and lose relative accuracy as e^{z(1 - c)}, which never
@@ -32,7 +32,7 @@ exceeds exp(|r - r′|²/(4σ)): the propagator is off by at most about 10⁻¹�
 kept there; the τ-derivative is that of the action so evaluated.
 
 In a periodic box a pair link is read against the nearest image of contact
-([`link_geometry`](@ref PIMC.link_geometry)), and the other images of the 1/r² tail are not
+([`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry)), and the other images of the 1/r² tail are not
 summed: the interaction is g/r² of the minimum-image separation, not its periodic sum (in
 one dimension that sum is the Sutherland potential). [`System`](@ref) requires L ≥ 8√σ of
 a pair propagator. The interaction has no finite range, so pairs are not pruned. Its pair
@@ -51,7 +51,7 @@ end
     InverseSquarePropagator
 
 The exact pair propagator of an [`InverseSquareInteraction`](@ref) in `dim` = 1, 2 or 3
-dimensions, built by [`prepare_interaction`](@ref PIMC.prepare_interaction). The time step
+dimensions, built by [`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction). The time step
 and λ enter through the arguments of the pair action, so one prepared value serves every
 system of its dimension.
 """
@@ -143,7 +143,7 @@ scaled_besseli(ν::Float64, z::Float64) = first(scaled_besseli_slope(ν, z))
 """
     scaled_besseli_slope(ν, z) -> (Ĩ, slope)
 
-Ĩ = e⁻ᶻ I_ν(z), equal to [`scaled_besseli`](@ref PIMC.scaled_besseli)`(ν, z)`, and its slope
+Ĩ = e⁻ᶻ I_ν(z), equal to [`scaled_besseli`](@ref PathIntegralMonteCarlo.scaled_besseli)`(ν, z)`, and its slope
 z d/dz[√z Ĩ]/√z = (1/2 + ν - z) Ĩ_ν(z) + z Ĩ_{ν+1}(z), for ν ≥ 0 and z > 0, from Base alone:
 with φ = √(2πz) Ĩ, the pair (φ, z φ′) is √(2πz) times it. Where Debye's and Hankel's
 expansions apply (ν ≥ 15 or z > 40) the slope is their term-by-term derivative, since the

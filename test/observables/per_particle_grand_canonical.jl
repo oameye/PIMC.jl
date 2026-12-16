@@ -6,7 +6,7 @@
 # n = 0..capacity particles with P(n) ∝ e^{βμn} Z_n, cut off at the capacity like the sampled
 # ensemble. The average of the per-sample ratios, Σₙ P(n) aₙ/bₙ over the samples with bₙ > 0,
 # differs from each reference by many errors; the tests show that they resolve it.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 

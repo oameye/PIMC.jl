@@ -1,8 +1,8 @@
 # The winding observable as a function of a configuration: where it vanishes, which moves
 # keep it, and how it is read. The exact distributions are compared in
 # test/scenarios/free_bosons_periodic.jl.
-using PIMC, Test
-using PIMC: observe!
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!
 using Random: Xoshiro
 
 function exact_image_probabilities(Δ, L, c)
@@ -82,7 +82,7 @@ end
     values = zeros(samples)
     for i in eachindex(values)
         bridge[1, 1], bridge[1, 3] = 0.0, Δ
-        PIMC.levy_bridge!(rng, bridge, L, τ, λ)
+        PathIntegralMonteCarlo.levy_bridge!(rng, bridge, L, τ, λ)
         values[i] = cos(k * bridge[1, 2])
     end
     error = sqrt((exact_second - exact_mean^2) / samples)

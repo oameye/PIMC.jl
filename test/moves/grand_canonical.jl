@@ -2,7 +2,7 @@
 # particle number and the arrays that follow it, the observables of the particle number and
 # the ensemble they need, and the consistency of every cache while OpenClose inserts and
 # removes worldlines.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 gc_system(N, capacity; μ = 0.0, kwargs...) =
     System(HarmonicTrap(1.0); N, M = 8, β = 1.0, L = 10.0, dim = 1, seed = 1, ensemble = GrandCanonical(μ; capacity), kwargs...)
@@ -19,7 +19,7 @@ gc_system(N, capacity; μ = 0.0, kwargs...) =
     @test nparticles(s) == 0
     @test size(positions(s)) == (1, 8, 0)
     @test isempty(permutation(s))
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     s = gc_system(3, 4)
     @test nparticles(s) == 3 && size(positions(s)) == (1, 8, 3) && sort(permutation(s)) == 1:3
 end
@@ -74,7 +74,7 @@ contact = ContactInteraction(1.0; rmax = 1.5, ngrid = 32)
             @test 0 <= N <= capacity
             @test size(positions(s)) == (2, 8, N)
             @test sort(permutation(s)) == 1:N
-            @test PIMC.check_invariants(s)
+            @test PathIntegralMonteCarlo.check_invariants(s)
         end
         N, P = distribution(n)
         visited .|= P .> 0
@@ -106,7 +106,7 @@ end
             changes += 1
             before == sector(s) == Sector.G && (open_changes += 1)
         end
-        consistent &= PIMC.check_invariants(s)
+        consistent &= PathIntegralMonteCarlo.check_invariants(s)
     end
     @test consistent
     @test length(seen) >= 3

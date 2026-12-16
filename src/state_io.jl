@@ -801,7 +801,7 @@ write_state(io::IO, observables::NamedTuple) = write_state(io, values(observable
 Restore a versioned binary checkpoint from `io` into `s`, `moves` and/or `observables` (a
 `Tuple` or `NamedTuple`). Validates the format header, system dimensions, ensemble,
 parameters, move types and accumulator shapes, throwing an `ArgumentError` on any mismatch or
-truncation, and recomputes all derived caches of `s` so [`PIMC.check_invariants`](@ref)
+truncation, and recomputes all derived caches of `s` so [`PathIntegralMonteCarlo.check_invariants`](@ref)
 passes. Returns `nothing`.
 """
 function read_state!(io::IO, s::System)
@@ -868,7 +868,7 @@ read_observables!(io::IO, observables::NamedTuple) = read_observables!(io, value
     pool_state!(observables, path::AbstractString)
 
 Read the observables section from a saved state stream or file and pool its accumulators into
-`observables` (a `Tuple` or `NamedTuple`) via [`PIMC.pool!`](@ref), preserving blocked errors
+`observables` (a `Tuple` or `NamedTuple`) via [`PathIntegralMonteCarlo.pool!`](@ref), preserving blocked errors
 and between-replica moments for [`replica_error`](@ref). Skips any system or moves sections
 in the file, so independent cluster tasks can be merged offline without constructing a
 [`System`](@ref) or moves for each file. Returns `observables`.

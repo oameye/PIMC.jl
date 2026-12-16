@@ -6,7 +6,7 @@ Isotropic pair potential V(r) of two particles at separation r, from which
 [`PrimitivePairInteraction`](@ref) builds a primitive pair action. A subtype implements
 
 - `pair_potential(V, r::Float64) -> Float64`: the value V(r), finite for every
-  r > [`core_radius`](@ref PIMC.core_radius)`(V)`;
+  r > [`core_radius`](@ref PathIntegralMonteCarlo.core_radius)`(V)`;
 - optionally `core_radius(V) -> Float64`: a radius a > 0 below which V is infinite (a hard
   core), so that the pair propagator vanishes whenever one end of a link lies inside it
   (default `0.0`, no hard core);
@@ -159,7 +159,7 @@ end
 
 A hard core: V(r) = ∞ for r < a and 0 beyond, with a > 0 the closest distance of two
 particles. That one number is the radius of the core of their relative coordinate
-([`core_radius`](@ref PIMC.core_radius)) and the diameter of each particle. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
+([`core_radius`](@ref PathIntegralMonteCarlo.core_radius)) and the diameter of each particle. With [`PairPotentialInteraction`](@ref) it gives hard spheres of diameter a in
 three dimensions, whose s-wave scattering length is a, hard disks in two and hard rods of
 length a in one (where [`HardRodInteraction`](@ref) has the exact closed form). A link with
 an end beyond `rmax` is free, which for a core leaves out the reflection of links that reach
@@ -547,7 +547,7 @@ the pair-product approximation with the pair propagator of V computed by matrix 
 (Storer, J. Math. Phys. 9, 964 (1968); Klemm and Storer, Aust. J. Phys. 26, 43 (1973);
 Ceperley, Rev. Mod. Phys. 67, 279 (1995)). A [`System`](@ref) of dimension 1, 2 or 3
 tabulates the pair action u = ln(ρ/ρ₀) of the relative coordinate for its own time step τ
-and kinetic scale λ when it is built ([`PairPotentialPropagator`](@ref PIMC.PairPotentialPropagator)).
+and kinetic scale λ when it is built ([`PairPotentialPropagator`](@ref PathIntegralMonteCarlo.PairPotentialPropagator)).
 
 In two and three dimensions the propagator is expanded in partial waves (cosines of the
 angle in two, Legendre polynomials in three); in one it is squared on the line, or on the
@@ -569,7 +569,7 @@ negligible; tail corrections are not applied. Links with an end inside a hard co
 zero weight. A link whose weight ρ/ρ₀ is below e⁻²⁵ (a deep overlap of a soft core) reads
 u = -25 and ∂u/∂τ = 0.
 
-It prepares into an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)),
+It prepares into an exact propagator ([`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)),
 so a [`System`](@ref) requires a box of side L ≥ 8√σ with σ = 2λτ, and in one dimension with a
 core of radius a also a free length L - 2a ≥ 8√σ beside it, as for hard rods of length a.
 """
@@ -598,7 +598,7 @@ function PairPotentialInteraction(
     v_rmax, dv_rmax = 0.0, 0.0
     if cutoff == CutoffMode.ShiftedForce
         has_gradient(V) || throw(
-            ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PIMC.pair_potential_derivative and declare PIMC.has_gradient(V) = true"),
+            ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PathIntegralMonteCarlo.pair_potential_derivative and declare PathIntegralMonteCarlo.has_gradient(V) = true"),
         )
         v_rmax = pair_potential(V, rmax_f)
         dv_rmax = pair_potential_derivative(V, rmax_f)
@@ -625,11 +625,11 @@ With `cutoff = CutoffMode.Hard` (the default), U(r) = V(r) for r ≤ rmax and 0 
 `cutoff = CutoffMode.ShiftedForce`, U(r) = V(r) - V(rmax) - (r - rmax) V′(rmax) for r < rmax
 and 0 beyond, which is C¹ across `rmax` and enables [`VirialEnergy`](@ref),
 [`CentroidVirialEnergy`](@ref) and [`TakahashiImada`](@ref) when `V` implements
-[`pair_potential_derivative`](@ref PIMC.pair_potential_derivative) (and
-[`pair_potential_second_derivative`](@ref PIMC.pair_potential_second_derivative) for
+[`pair_potential_derivative`](@ref PathIntegralMonteCarlo.pair_potential_derivative) (and
+[`pair_potential_second_derivative`](@ref PathIntegralMonteCarlo.pair_potential_second_derivative) for
 `TakahashiImada` virials). V(rmax) and V′(rmax) are precomputed at construction.
 
-It declares bead terms ([`has_bead_terms`](@ref PIMC.has_bead_terms)), so the moves evaluate
+It declares bead terms ([`has_bead_terms`](@ref PathIntegralMonteCarlo.has_bead_terms)), so the moves evaluate
 U once per pair of beads rather than once for each of the two links that share it.
 """
 struct PrimitivePairInteraction{P <: AbstractPairPotential} <: AbstractInteraction
@@ -647,7 +647,7 @@ struct PrimitivePairInteraction{P <: AbstractPairPotential} <: AbstractInteracti
         0 < rmax < Inf || throw(ArgumentError("the cutoff rmax must be positive and finite, got $rmax"))
         if cutoff == CutoffMode.ShiftedForce
             has_gradient(V) || throw(
-                ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PIMC.pair_potential_derivative and declare PIMC.has_gradient(V) = true"),
+                ArgumentError("CutoffMode.ShiftedForce needs the radial derivative of the pair potential: implement PathIntegralMonteCarlo.pair_potential_derivative and declare PathIntegralMonteCarlo.has_gradient(V) = true"),
             )
             v_rmax = pair_potential(V, rmax)
             dv_rmax = pair_potential_derivative(V, rmax)
@@ -722,7 +722,7 @@ end
     PairPotentialPropagator
 
 The pair action of a [`PairPotentialInteraction`](@ref) tabulated for one dimension, time
-step τ and kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare_interaction).
+step τ and kinetic scale λ, built by [`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction).
 Prepare it once to share the table between systems with the same dimension, τ and λ;
 preparing it again checks that they match.
 """

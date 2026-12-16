@@ -3,8 +3,8 @@
 # deterministic reproducibility and invariants on workgroup-per-chain (lanes_per_chain = 4),
 # and exact finite-M stationarity on 2D hard disks, 2D ContactInteraction + CellList,
 # 3D liquid He-4 (AzizPotential, ShiftedForce), and GrandCanonical worm + EventChainDisplace.
-using PIMC, Test, KernelAbstractions
-using PIMC: ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, KernelAbstractions
+using PathIntegralMonteCarlo: ChainLast, HostLoop, check_invariants
 
 @testset "EventChainDisplace on KernelEx: HostLoop vs 1t exact agreement" begin
     host_ex = KernelEx(HostLoop(); layout = ChainLast())
@@ -55,7 +55,7 @@ end
     ka4_ex = KernelEx(KernelAbstractions.CPU(); layout = ChainLast(), lanes_per_chain = 4)
 
     # 1. 2D hard disks: HostLoop vs 4w stationarity + determinism
-    U_hc2 = PIMC.prepare_interaction(
+    U_hc2 = PathIntegralMonteCarlo.prepare_interaction(
         PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
         2, 0.25, 0.5,
     )
@@ -83,7 +83,7 @@ end
     end
 
     # 2. 2D ContactInteraction + active CellList: HostLoop vs 4w stationarity
-    U_c2 = PIMC.prepare_interaction(ContactInteraction(1.5; rmax = 1.2, ngrid = 24), 2, 0.25, 0.5)
+    U_c2 = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.5; rmax = 1.2, ngrid = 24), 2, 0.25, 0.5)
     s_c1 = System(NoPotential(), U_c2; dim = 2, N = 10, M = 4, β = 1.0, L = 12.0, seed = 607, cache_pairs = false)
     s_cw = System(NoPotential(), U_c2; dim = 2, N = 10, M = 4, β = 1.0, L = 12.0, seed = 608, cache_pairs = false)
     r_c1 = Replicas(s_c1, (EventChainDisplace(3.0; weight = 6), Reshape(2; weight = 2), Permute(2; weight = 2)); count = 8, executor = host_ex)

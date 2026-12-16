@@ -1,7 +1,7 @@
 # MultiTryDisplace construction, state_io round-trip, and exact finite-M stationarity
 # on HostLoop. (Workgroup-per-chain GPU parity is in test/gpu/worm_warp_multitry.jl.)
-using PIMC, Test
-using PIMC: ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "MultiTryDisplace: construction, state_io, and exact detailed balance" begin

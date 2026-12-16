@@ -16,7 +16,7 @@
 # When base and head give the same count on every seed, the trajectory is unchanged and the
 # change of the time to target is that of the time per step.
 
-using PIMC
+using PathIntegralMonteCarlo
 
 # Eight chains: the sum of their step counts has a seed error of 3 to 6 %, so a change of
 # 10 % is two to three of its errors on every system.

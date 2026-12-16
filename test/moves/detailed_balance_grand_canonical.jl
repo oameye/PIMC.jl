@@ -6,7 +6,7 @@
 # e^{βμn} and cut off at the capacity like the sampled ensemble. In the cases that also test
 # P(N), the probabilities of N = 0..K-1 from independent replicas are compared with the exact
 # ones by Hotelling's test (helpers/distributions.jl), which needs no autocorrelation model.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 
 insert_dominated(s) = (OpenClose(nslices(s) ÷ 2; weight = 4), AdvanceRecede(3), Swap(4), Reshape(4), Displace(1.0))

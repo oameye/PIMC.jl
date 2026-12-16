@@ -1,4 +1,4 @@
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 @testset "Density integrates to the particle number" begin
     s = System(OpticalLattice(4.0, lattice_angles(1)); N = 3, M = 10, β = 1.0, L = 4.0, seed = 1)

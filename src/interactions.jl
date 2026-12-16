@@ -4,7 +4,7 @@
 Pair interaction entering the pair-product action. A subtype is one of two kinds.
 
 A specification holds the physical parameters of an interaction independently of the time
-step and implements only [`prepare_interaction`](@ref PIMC.prepare_interaction), which
+step and implements only [`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction), which
 returns the prepared interaction for a system's dimension, τ and λ (such as
 [`ContactInteraction`](@ref), [`InverseSquareInteraction`](@ref) and
 [`PairPotentialInteraction`](@ref)). Every other method below is read on the prepared value
@@ -12,7 +12,7 @@ only, so a specification takes their defaults.
 
 A prepared interaction is the one a [`System`](@ref) stores and evaluates; an interaction
 that needs no preparation is its own prepared form. For two particles whose relative link
-goes from `r` on slice j to `r′` on slice j+1 ([`link_geometry`](@ref PIMC.link_geometry)),
+goes from `r` on slice j to `r′` on slice j+1 ([`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry)),
 it implements
 
 - `pair_action(U, rr, rr′, dd, τ, λ) -> Float64`: ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)], the logarithm
@@ -34,7 +34,7 @@ it implements
   rr, rr′, dd, τ, λ)` together with `has_pair_action_virial(U) = true` for an exact pair
   propagator. Either enables [`VirialEnergy`](@ref) when `has_virial(U) = true`;
 - optionally `is_exact_propagator(U) = true` when `pair_action` is that of the exact
-  two-body propagator over one time step, which [`link_geometry`](@ref PIMC.link_geometry)
+  two-body propagator over one time step, which [`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry)
   reads as one path of the relative coordinate, or `pair_gradient(U, rr)` together with
   `has_gradient(U) = true` for a pair potential in the primitive approximation; either
   enables the [`TakahashiImada`](@ref) action;
@@ -55,7 +55,7 @@ abstract type AbstractInteraction end
 
 ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] for one pair link with |r|² = `rr`, |r′|² = `rr′` and
 |r - r′|² = `dd`. Required for every prepared [`AbstractInteraction`](@ref), the value
-[`prepare_interaction`](@ref PIMC.prepare_interaction) returns.
+[`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction) returns.
 """
 function pair_action end
 
@@ -64,7 +64,7 @@ function pair_action end
 
 ∂τ of [`pair_action`](@ref), used by the thermodynamic [`ThermodynamicEnergy`](@ref) estimator.
 Required for every prepared [`AbstractInteraction`](@ref), the value
-[`prepare_interaction`](@ref PIMC.prepare_interaction) returns.
+[`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction) returns.
 """
 function pair_action_derivative end
 
@@ -76,18 +76,18 @@ the term of a bead pair once for the two links of the pair that share it. Declar
 primitive pair potential, whose link action -τ/2 (V(r) + V(r′)) is a function of the terms
 V(r) and V(r′) of the two ends, as [`PrimitivePairInteraction`](@ref) does. The contract for `has_bead_terms(U) = true`:
 
-- [`bead_term`](@ref PIMC.bead_term)`(U, rr)` is the term of one bead pair at squared
+- [`bead_term`](@ref PathIntegralMonteCarlo.bead_term)`(U, rr)` is the term of one bead pair at squared
   separation `rr`, and
-  [`bead_pair_action`](@ref PIMC.bead_pair_action)`(U, g, g′, τ)` and
-  [`bead_pair_action_derivative`](@ref PIMC.bead_pair_action_derivative)`(U, g, g′, τ)`
-  combine the terms of the two ends into [`pair_action`](@ref PIMC.pair_action) and its
+  [`bead_pair_action`](@ref PathIntegralMonteCarlo.bead_pair_action)`(U, g, g′, τ)` and
+  [`bead_pair_action_derivative`](@ref PathIntegralMonteCarlo.bead_pair_action_derivative)`(U, g, g′, τ)`
+  combine the terms of the two ends into [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) and its
   derivative: `pair_action(U, rr, rr′, dd, τ, λ)` equals `bead_pair_action(U, bead_term(U,
   rr), bead_term(U, rr′), τ)` for every argument, bit for bit if the chain is to stay
   reproducible, and likewise the derivative. Define `pair_action` through them to keep one
   definition;
 - the interaction is not an exact propagator ([`is_exact_propagator`](@ref
-  PIMC.is_exact_propagator)) and has the default infinite
-  [`interaction_range`](@ref PIMC.interaction_range), so that the pair separation is the
+  PathIntegralMonteCarlo.is_exact_propagator)) and has the default infinite
+  [`interaction_range`](@ref PathIntegralMonteCarlo.interaction_range), so that the pair separation is the
   minimum image of the two beads and no particle is pruned; [`System`](@ref) throws an
   `ArgumentError` otherwise.
 """
@@ -98,9 +98,9 @@ has_bead_terms(::AbstractInteraction) = false
 
 Whether `U` depends on the 3D minimum-image displacement vector `(dx, dy, dz)` rather than
 the squared distance `rr` alone (such as periodic Ewald interactions [`EwaldCoulomb`](@ref
-PIMC.EwaldCoulomb) and [`EwaldDipolar`](@ref PIMC.EwaldDipolar)). An interaction declaring
+PathIntegralMonteCarlo.EwaldCoulomb) and [`EwaldDipolar`](@ref PathIntegralMonteCarlo.EwaldDipolar)). An interaction declaring
 `is_anisotropic(U) = true` also declares `has_bead_terms(U) = true` and implements
-[`bead_term_vec`](@ref PIMC.bead_term_vec)`(U, dx, dy, dz)`. Default `false`.
+[`bead_term_vec`](@ref PathIntegralMonteCarlo.bead_term_vec)`(U, dx, dy, dz)`. Default `false`.
 """
 is_anisotropic(::AbstractInteraction) = false
 
@@ -116,7 +116,7 @@ function bead_term_vec end
     has_vector_gradient(U::AbstractInteraction) -> Bool
 
 Whether an anisotropic interaction implements
-[`pair_value_and_gradient_vec`](@ref PIMC.pair_value_and_gradient_vec)`(U, dx, dy, dz)`,
+[`pair_value_and_gradient_vec`](@ref PathIntegralMonteCarlo.pair_value_and_gradient_vec)`(U, dx, dy, dz)`,
 enabling [`CentroidVirialEnergy`](@ref). Default `false`.
 """
 has_vector_gradient(::AbstractInteraction) = false
@@ -133,7 +133,7 @@ function pair_value_and_gradient_vec end
     interaction_self_energy(U::AbstractInteraction) -> Float64
 
 Constant per-particle self-energy of `U` (such as the periodic-image Madelung self-energy
-`(g/2) ξ_SC / L` of [`EwaldCoulomb`](@ref PIMC.EwaldCoulomb)). Enters every bead potential so
+`(g/2) ξ_SC / L` of [`EwaldCoulomb`](@ref PathIntegralMonteCarlo.EwaldCoulomb)). Enters every bead potential so
 that total energy and grand-canonical insertion/removal weights include `N * interaction_self_energy(U)`.
 Default `0.0`.
 """
@@ -144,10 +144,10 @@ has_parameter_derivative(::AbstractInteraction) = false
 """
     pair_action_parameter_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
 
-Derivative ∂_θ ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] of [`pair_action`](@ref PIMC.pair_action) with
+Derivative ∂_θ ln[ρ(r, r′; τ)/ρ₀(r, r′; τ)] of [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) with
 respect to the primary coupling parameter θ of `U` (e.g. `κ` for [`HarmonicInteraction`](@ref),
 `g` for [`LiebLinigerInteraction`](@ref), `ln a = -2π/g0` for [`ContactPropagator`](@ref
-PIMC.ContactPropagator), `scale` for [`ScaledInteraction`](@ref)). Implemented together with
+PathIntegralMonteCarlo.ContactPropagator), `scale` for [`ScaledInteraction`](@ref)). Implemented together with
 `has_parameter_derivative(U) = true`.
 """
 pair_action_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = 0.0
@@ -155,7 +155,7 @@ pair_action_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) =
 """
     has_pair_action_mixed_derivative(U::AbstractInteraction) -> Bool
 
-Whether `U` implements [`pair_action_mixed_derivative`](@ref PIMC.pair_action_mixed_derivative),
+Whether `U` implements [`pair_action_mixed_derivative`](@ref PathIntegralMonteCarlo.pair_action_mixed_derivative),
 enabling [`ParameterDerivative`](@ref) of [`ThermodynamicEnergy`](@ref). Default `false`.
 """
 has_pair_action_mixed_derivative(::AbstractInteraction) = false
@@ -163,7 +163,7 @@ has_pair_action_mixed_derivative(::AbstractInteraction) = false
 """
     pair_action_mixed_derivative(U::AbstractInteraction, rr, rr′, dd, τ, λ) -> Float64
 
-Mixed derivative ∂_τ ∂_θ [`pair_action`](@ref PIMC.pair_action) of the pair action with
+Mixed derivative ∂_τ ∂_θ [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) of the pair action with
 respect to time step τ and coupling parameter θ, used by [`ParameterDerivative`](@ref) of
 [`ThermodynamicEnergy`](@ref). Implemented together with
 `has_pair_action_mixed_derivative(U) = true`.
@@ -173,7 +173,7 @@ pair_action_mixed_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = 0.0
 """
     pair_gradient_parameter_derivative(U::AbstractInteraction, rr) -> Float64
 
-Derivative ∂_θ of [`pair_gradient`](@ref PIMC.pair_gradient)`(U, rr)` for a primitive pair
+Derivative ∂_θ of [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient)`(U, rr)` for a primitive pair
 potential under [`TakahashiImada`](@ref) or [`Chin`](@ref). Default `0.0`.
 """
 pair_gradient_parameter_derivative(::AbstractInteraction, rr) = 0.0
@@ -181,7 +181,7 @@ pair_gradient_parameter_derivative(::AbstractInteraction, rr) = 0.0
 """
     interaction_self_energy_parameter_derivative(U::AbstractInteraction) -> Float64
 
-Derivative ∂_θ of [`interaction_self_energy`](@ref PIMC.interaction_self_energy)`(U)`.
+Derivative ∂_θ of [`interaction_self_energy`](@ref PathIntegralMonteCarlo.interaction_self_energy)`(U)`.
 Default `0.0`.
 """
 interaction_self_energy_parameter_derivative(::AbstractInteraction) = 0.0
@@ -200,14 +200,14 @@ pair_action_derivative_and_gradients_parameter_derivative(::AbstractInteraction,
 
 The term of one bead pair at squared minimum-image separation `rr`, for an interaction with
 `has_bead_terms(U) = true`, such as V(r) of a primitive pair potential. See
-[`has_bead_terms`](@ref PIMC.has_bead_terms).
+[`has_bead_terms`](@ref PathIntegralMonteCarlo.has_bead_terms).
 """
 function bead_term end
 
 """
     bead_pair_action(U::AbstractInteraction, g, g′, τ) -> Float64
 
-[`pair_action`](@ref PIMC.pair_action) of a link from the [`bead_term`](@ref PIMC.bead_term)s
+[`pair_action`](@ref PathIntegralMonteCarlo.pair_action) of a link from the [`bead_term`](@ref PathIntegralMonteCarlo.bead_term)s
 `g` and `g′` of its two ends, for an interaction with `has_bead_terms(U) = true`.
 """
 function bead_pair_action end
@@ -215,8 +215,8 @@ function bead_pair_action end
 """
     bead_pair_action_derivative(U::AbstractInteraction, g, g′, τ) -> Float64
 
-[`pair_action_derivative`](@ref PIMC.pair_action_derivative) of a link from the
-[`bead_term`](@ref PIMC.bead_term)s `g` and `g′` of its two ends, for an interaction with
+[`pair_action_derivative`](@ref PathIntegralMonteCarlo.pair_action_derivative) of a link from the
+[`bead_term`](@ref PathIntegralMonteCarlo.bead_term)s `g` and `g′` of its two ends, for an interaction with
 `has_bead_terms(U) = true`.
 """
 function bead_pair_action_derivative end
@@ -272,7 +272,7 @@ U″(r) at |r|² = `rr` for a pair potential U: the Hessian of U(r) acts on the 
 vector w. [`VirialEnergy`](@ref) under the [`TakahashiImada`](@ref) action with a pair
 potential builds from it the derivative of the squared total force along the scaling of the
 coordinates. Implemented together with `has_hessian(U) = true` by an interaction that
-implements [`pair_gradient`](@ref PIMC.pair_gradient).
+implements [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient).
 """
 function pair_hessian end
 
@@ -314,7 +314,7 @@ has_pair_action_virial(::AbstractInteraction) = false
 """
     has_pair_action_gradients(U::AbstractInteraction) -> Bool
 
-Whether `U` implements [`pair_action_gradients`](@ref PIMC.pair_action_gradients), the
+Whether `U` implements [`pair_action_gradients`](@ref PathIntegralMonteCarlo.pair_action_gradients), the
 spatial gradient coefficients of the link action used by [`CentroidVirialEnergy`](@ref) for
 an exact pair propagator. Default `false`.
 """
@@ -347,19 +347,19 @@ has_virial(::AbstractInteraction) = false
 """
     is_exact_propagator(U::AbstractInteraction) -> Bool
 
-Whether [`pair_action`](@ref PIMC.pair_action) of `U` is the logarithm of the exact relative
+Whether [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) of `U` is the logarithm of the exact relative
 propagator of two particles over one time step, so that the pair-product weight is exact for
 the kinetic and the pair term of two particles. Such a pair action is a function of one path
 of the relative coordinate from r on slice j to r′ on slice j+1, which
-[`link_geometry`](@ref PIMC.link_geometry) then reads from the links of the two particles,
+[`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry) then reads from the links of the two particles,
 and it is symmetric under exchanging `rr` and `rr′` (a propagator is symmetric under
 reversing its path). A [`System`](@ref) with an exact propagator needs a box of side
 L ≥ 8√σ, σ = 2λτ, where the images that reading leaves out weigh below e⁻⁸ per link, and the
 pair term needs no correction under the [`TakahashiImada`](@ref) action. A pair potential in
 the primitive approximation, with the link action -τ/2 (U(r) + U(r′)), is not one: it is a
 function of the separations on each slice, and its correction is the squared total force on
-every particle, which the action forms from [`pair_gradient`](@ref PIMC.pair_gradient). Read on the
-prepared interaction ([`prepare_interaction`](@ref PIMC.prepare_interaction)) only, so a
+every particle, which the action forms from [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient). Read on the
+prepared interaction ([`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction)) only, so a
 specification that prepares into an exact propagator does not declare it. Default `false`.
 """
 is_exact_propagator(::AbstractInteraction) = false
@@ -367,18 +367,18 @@ is_exact_propagator(::AbstractInteraction) = false
 """
     has_gradient(U::AbstractInteraction) -> Bool
 
-Whether `U` is a pair potential that implements [`pair_gradient`](@ref PIMC.pair_gradient),
+Whether `U` is a pair potential that implements [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient),
 as the [`TakahashiImada`](@ref) action requires of an interaction that is not an
-[`is_exact_propagator`](@ref PIMC.is_exact_propagator). Default `false`.
+[`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator). Default `false`.
 """
 has_gradient(::AbstractInteraction) = false
 
 """
     has_hessian(U::AbstractInteraction) -> Bool
 
-Whether `U` is a pair potential that implements [`pair_hessian`](@ref PIMC.pair_hessian), as
+Whether `U` is a pair potential that implements [`pair_hessian`](@ref PathIntegralMonteCarlo.pair_hessian), as
 [`VirialEnergy`](@ref) requires of an interaction that is not an
-[`is_exact_propagator`](@ref PIMC.is_exact_propagator) under the [`TakahashiImada`](@ref)
+[`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator) under the [`TakahashiImada`](@ref)
 action. Default `false`.
 """
 has_hessian(::AbstractInteraction) = false
@@ -408,12 +408,12 @@ core_radius(::AbstractInteraction) = 0.0
 """
     link_geometry(U::AbstractInteraction, a, a′, b, b′, δ, L) -> (rr, rr′, dd)
 
-The arguments of [`pair_action`](@ref PIMC.pair_action) for one pair link in the periodic box
+The arguments of [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) for one pair link in the periodic box
 of side `L`: particle A goes a → a′ and particle B goes b → b′ over one time step, with A
 displaced by `δ` (a vector, or zeros). Let r and r′ be the minimum images of a + δ - b and
 a′ + δ - b′.
 
-For an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) the three numbers
+For an exact propagator ([`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)) the three numbers
 describe one relative link, the dominant term of the two-particle weight: its displacement
 is D = Δa - Δb, with Δa and Δb the minimum-image links of the two particles, which the free
 weights of the links select. The end nearer to contact keeps its minimum image and the other
@@ -606,7 +606,7 @@ pair_value_and_gradient_parameter_derivative(::HarmonicInteraction, rr, τ, λ) 
 Two-dimensional s-wave contact interaction with dimensionless coupling `g0` and scattering
 length a = exp(-2π/g0), in the pair-product approximation (arXiv:2406.03959, Sec. 5.1.2,
 after Gautier et al.). A [`System`](@ref) tabulates its pair propagator for its own time step
-and kinetic scale ([`ContactPropagator`](@ref PIMC.ContactPropagator)). With σ = 2λτ and
+and kinetic scale ([`ContactPropagator`](@ref PathIntegralMonteCarlo.ContactPropagator)). With σ = 2λτ and
 the scattering correction T(r, r′; σ), the table holds R = T/ρ₀ at the longest relative link
 the two radii allow, |r - r′| = r + r′, and ∂R/∂σ, on an `ngrid × ngrid` grid over
 [a, rmax], interpolated bilinearly. A link of any length then has
@@ -646,9 +646,9 @@ by up to 0.07 of the free peak at `ngrid = 200` and 0.2 at `ngrid = 32` (g0 = 1,
 rmax = 3); with both outside it, by up to 0.004 and 0.011, and by less than 10⁻⁴ once both
 radii exceed √σ/2.
 
-It prepares into an exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)),
+It prepares into an exact propagator ([`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)),
 so a [`System`](@ref) requires a box of side L ≥ 8√σ. The images of the two particles' links
-that the reading of a pair link leaves out ([`link_geometry`](@ref PIMC.link_geometry))
+that the reading of a pair link leaves out ([`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry))
 put the energy of two bosons at g0 = 3, a/√σ = 0.25 and four beads above its value with
 every image by 4·10⁻⁶ of itself at L = 8√σ, 1.7·10⁻³ at 6√σ and 2.5 % at 5√σ (rmax = 1.9√σ;
 1.2·10⁻⁵ at 8√σ with a range up to the antipode, `docs/derivations.md` §18).
@@ -705,7 +705,7 @@ end
     ContactPropagator
 
 The pair propagator of a [`ContactInteraction`](@ref) tabulated for one time step τ and
-kinetic scale λ, built by [`prepare_interaction`](@ref PIMC.prepare_interaction). Prepare it
+kinetic scale λ, built by [`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction). Prepare it
 once to share the table between systems with the same τ and λ; preparing it again checks
 that they match.
 """
@@ -1062,7 +1062,7 @@ is the fraction of those paths that the δ reflects. The action is never positiv
 for every link.
 
 In a periodic box the relative link is the difference of the two particles' own links, read
-against the image of contact nearest to it ([`link_geometry`](@ref PIMC.link_geometry)), so
+against the image of contact nearest to it ([`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry)), so
 one end may lie beyond L/2. The other images of the two links and of contact are left out,
 terms of weight below exp(-L²/(8σ)) per link relative to a link of zero length
 (`docs/derivations.md` §1, §18). [`System`](@ref) requires L ≥ 8√σ, where these are
@@ -1072,7 +1072,7 @@ itself at L = 8√σ and by 20 % at L = 4√σ. At L ≥ 12√σ the terms are b
 
 The interaction has no finite range (a crossing link carries a correction at any length),
 so pairs are not pruned. Both [`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref) are
-supported (via [`pair_action_virial`](@ref PIMC.pair_action_virial)).
+supported (via [`pair_action_virial`](@ref PathIntegralMonteCarlo.pair_action_virial)).
 """
 struct LiebLinigerInteraction <: AbstractInteraction
     g::Float64
@@ -1268,14 +1268,14 @@ N > 2 it carries the error of the hard-core pair product when three rods meet wi
 (`docs/derivations.md` §18).
 
 In a periodic box the relative link is read as for every pair propagator
-([`link_geometry`](@ref PIMC.link_geometry)). The relative coordinate of a pair moves on a
+([`link_geometry`](@ref PathIntegralMonteCarlo.link_geometry)). The relative coordinate of a pair moves on a
 ring of length L - 2a between the two faces of the core, and the image of the far face,
 left out, weighs exp(-(L - 2a)²/(4σ)) per link at the antipode, so [`System`](@ref) requires
 L - 2a ≥ 8√σ, the bound of every pair propagator on the free length. The rods must fit:
 the worldlines start straight and ordered at spacing 2 `initial_extent`/N, and N a at least
 the box side (or that spacing at most `a`) throws an `ArgumentError`. The interaction has no finite range, so pairs are not pruned. Both
 [`ThermodynamicEnergy`](@ref) and [`VirialEnergy`](@ref) are supported (via
-[`pair_action_virial`](@ref PIMC.pair_action_virial)).
+[`pair_action_virial`](@ref PathIntegralMonteCarlo.pair_action_virial)).
 """
 struct HardRodInteraction <: AbstractInteraction
     a::Float64
@@ -1353,8 +1353,8 @@ Bose gas (`scale = 0`) to the full `interaction` (`scale = 1`) within one concre
 Todo, Phys. Rev. E 113, 065304 (2026), arXiv:2602.05500).
 
 Preparing `ScaledInteraction(U, scale)` prepares `U`; passing an already-prepared interaction
-(such as a [`ContactPropagator`](@ref PIMC.ContactPropagator) or
-[`PairPotentialPropagator`](@ref PIMC.PairPotentialPropagator)) shares its immutable table
+(such as a [`ContactPropagator`](@ref PathIntegralMonteCarlo.ContactPropagator) or
+[`PairPotentialPropagator`](@ref PathIntegralMonteCarlo.PairPotentialPropagator)) shares its immutable table
 across every rung of the ladder without rebuilding it. At `scale = 0` every pair link has
 zero action (including inside any hard core of `U`), so that rung samples the exact ideal
 Bose gas. For primitive pair potentials such as [`HarmonicInteraction`](@ref), every

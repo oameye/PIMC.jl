@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC: prepare_interaction
+using PathIntegralMonteCarlo: prepare_interaction
 
 # Setup / <step> / <case>: one-off costs before sampling starts, which dominate short runs.
 # One per prepared table and one System: the contact table of the workloads, the squared

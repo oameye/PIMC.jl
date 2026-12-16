@@ -10,7 +10,7 @@
 # tunes it) and then frozen by measure!. At 10⁵ steps end candidates drawn from a link 10 % too
 # wide, or weighed without the potential, are found at 9 errors or more in every test but the
 # Takahashi-Imada ones, whose negative control sets their steps.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "worm_estimators.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 
@@ -65,13 +65,13 @@ end
 end
 
 """V(x) = -depth cos²(πx₁/L): a well along the first axis of the square torus of side L, free along the second."""
-struct CosineSlab <: PIMC.AbstractPotential
+struct CosineSlab <: PathIntegralMonteCarlo.AbstractPotential
     depth::Float64
     L::Float64
 end
-PIMC.potential(V::CosineSlab, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.L)^2
-PIMC.virial(V::CosineSlab, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.L * sinpi(2 * x[1] / V.L)
-PIMC.check_dimension(::CosineSlab, dim::Int) = dim == 2 ? nothing : throw(ArgumentError("CosineSlab is two-dimensional"))
+PathIntegralMonteCarlo.potential(V::CosineSlab, x::AbstractVector{Float64}) = -V.depth * cospi(x[1] / V.L)^2
+PathIntegralMonteCarlo.virial(V::CosineSlab, x::AbstractVector{Float64}) = x[1] * π * V.depth / V.L * sinpi(2 * x[1] / V.L)
+PathIntegralMonteCarlo.check_dimension(::CosineSlab, dim::Int) = dim == 2 ? nothing : throw(ArgumentError("CosineSlab is two-dimensional"))
 
 # The well breaks the rotations of the square: G at n = (1, 0) across the well and at
 # (0, 1) along the free axis differ, by a third to a factor of two at the gap of one link,

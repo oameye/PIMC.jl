@@ -1,5 +1,5 @@
 #!/usr/bin/env julia
-# Reusable GPU benchmark runner for PIMC.jl (#144).
+# Reusable GPU benchmark runner for PathIntegralMonteCarlo.jl (#144).
 # Compares `KernelEx` (1-thread-per-chain vs workgroup/warp-per-chain, cached vs uncached/CellList)
 # against `ThreadedEx` across particle counts N = 8, 32, 64, 128, 256, 512.
 #
@@ -10,8 +10,8 @@
 
 using Adapt
 using KernelAbstractions
-using PIMC
-using PIMC: ChainFirst, ChainLast, Chains, HostLoop, chain, nchains
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, Chains, HostLoop, chain, nchains
 using Printf
 
 # Load CUDA if available in the active environment; otherwise fall back to KernelAbstractions.CPU().
@@ -210,7 +210,7 @@ function main()
     end
     backend = use_cuda ? CUDABackend() : KernelAbstractions.CPU()
     dev_name = use_cuda ? CUDA.name(CUDA.device()) : "KernelAbstractions.CPU()"
-    println("PIMC.jl GPU Benchmark Runner")
+    println("PathIntegralMonteCarlo.jl GPU Benchmark Runner")
     println("  Backend:     $dev_name (Julia $(VERSION), CPU threads = $(Threads.nthreads()))")
     println("  Models:      $(join(models, ", "))")
     println("  Ns:          $(join(Ns, ", ")) (M = $M, dim = 2)")

@@ -1,14 +1,14 @@
-# PIMC
+# PathIntegralMonteCarlo
 
-[![CI](https://github.com/oameye/PIMC.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/oameye/PIMC.jl/actions/workflows/CI.yml)
-[![Quality](https://github.com/oameye/PIMC.jl/actions/workflows/Quality.yml/badge.svg?branch=main)](https://github.com/oameye/PIMC.jl/actions/workflows/Quality.yml)
-[![Benchmarks](https://github.com/oameye/PIMC.jl/actions/workflows/BenchmarkTracking.yml/badge.svg?branch=main)](https://oameye.github.io/PIMC.jl/benchmark/)
+[![CI](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl/actions/workflows/CI.yml)
+[![Quality](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl/actions/workflows/Quality.yml/badge.svg?branch=main)](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl/actions/workflows/Quality.yml)
+[![Benchmarks](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl/actions/workflows/BenchmarkTracking.yml/badge.svg?branch=main)](https://quantumengineeredsystems.github.io/PathIntegralMonteCarlo.jl/benchmark/)
 [![arXiv](https://img.shields.io/badge/arXiv-2406.03959-b31b1b.svg)](https://arxiv.org/abs/2406.03959)
 
 [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 [![jet](https://img.shields.io/badge/%F0%9F%9B%A9%EF%B8%8F_tested_with-JET.jl-233f9a)](https://github.com/aviatesk/JET.jl)
 
-A Julia package for continuous-space path integral Monte Carlo of bosons at finite temperature. PIMC.jl samples the worldlines of interacting particles in imaginary time, following Ceperley (1995) and the worm algorithm of Boninsegni, Prokof'ev and Svistunov (2006), and estimates thermodynamic and structural properties with error bars that account for autocorrelation.
+A Julia package for continuous-space path integral Monte Carlo of bosons at finite temperature. PathIntegralMonteCarlo.jl samples the worldlines of interacting particles in imaginary time, following Ceperley (1995) and the worm algorithm of Boninsegni, Prokof'ev and Svistunov (2006), and estimates thermodynamic and structural properties with error bars that account for autocorrelation.
 
 The package provides:
 - Bosons in a periodic box in one, two or three dimensions, in both the `Canonical` and `GrandCanonical` ensembles, with particle exchange sampled through permutation cycles
@@ -25,15 +25,15 @@ The code started as a master thesis, [arXiv:2406.03959](https://arxiv.org/abs/24
 
 ### Installation
 
-PIMC.jl requires Julia 1.13. Install with Julia's package manager:
+PathIntegralMonteCarlo.jl requires Julia 1.13. Install with Julia's package manager:
 ```julia
-pkg> add https://github.com/oameye/PIMC.jl
+pkg> add https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl
 ```
 
 ### Usage
 
 ```julia
-using PIMC
+using PathIntegralMonteCarlo
 
 # two bosons in a 2D harmonic trap with a harmonic pair interaction
 s = System(HarmonicTrap(1.0), HarmonicInteraction(2.0); N = 2, β = 1.0, τ = 0.1, L = 16.0, seed = 1)
@@ -53,7 +53,7 @@ See the [`examples`](examples) folder for complete scripts, and [`docs/derivatio
 
 ## Citation
 
-If you use PIMC.jl in your work, please cite the thesis it was written for ([`CITATION.bib`](CITATION.bib)):
+If you use PathIntegralMonteCarlo.jl in your work, please cite the thesis it was written for ([`CITATION.bib`](CITATION.bib)):
 
 ```bibtex
 @misc{Ameye2024PIMC,
@@ -76,7 +76,7 @@ If you use PIMC.jl in your work, please cite the thesis it was written for ([`CI
 
 ## Contributing
 
-Contributions and suggestions are welcome! Please open issues or pull requests on [GitHub](https://github.com/oameye/PIMC.jl).
+Contributions and suggestions are welcome! Please open issues or pull requests on [GitHub](https://github.com/QuantumEngineeredSystems/PathIntegralMonteCarlo.jl).
 
 ## License
 

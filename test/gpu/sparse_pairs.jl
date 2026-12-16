@@ -1,8 +1,8 @@
 # Uncached pair evaluation (cache_pairs = false) and linked cell lists on KernelEx:
 # matches cache_pairs = true to the bit on HostLoop and KernelAbstractions.CPU(),
 # agrees with the exact finite-M energy, and preserves all invariants on writeback.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "cache_pairs = false matches cache_pairs = true on KernelEx(HostLoop())" begin

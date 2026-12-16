@@ -11,8 +11,8 @@
 # API boundary. MethodError, BoundsError, UndefVarError, InexactError, or invariant failures
 # are always test failures. Public API only.
 
-using PIMC, Test
-using PIMC: check_invariants, observe!, prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: check_invariants, observe!, prepare_interaction
 
 const ACTIONS = (
     ("Primitive", Primitive()),

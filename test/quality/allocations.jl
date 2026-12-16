@@ -2,8 +2,8 @@
 # AllocCheck through StrictModeTest. Covers the bridge sampler, the action terms of every
 # potential and interaction, each move alone, each observable, and a full sweep with
 # observables, for every workload. Throw branches (argument validation) are exempt.
-using PIMC, StrictMode, StrictModeTest, Test
-using PIMC: observe!, potential, virial, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, levy_bridge!, torus_log_propagator, prepare_interaction
+using PathIntegralMonteCarlo, StrictMode, StrictModeTest, Test
+using PathIntegralMonteCarlo: observe!, potential, virial, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, levy_bridge!, torus_log_propagator, prepare_interaction
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -25,9 +25,9 @@ end
     end
     for (specified, dim) in INTERACTIONS
         U = prepare_interaction(specified, dim, 0.1, 0.5, 8.0)
-        if PIMC.is_anisotropic(U)
-            @test (@test_noalloc PIMC.bead_term_vec(U, 0.5, -0.4, 0.6); true)
-            PIMC.has_vector_gradient(U) && @test (@test_noalloc PIMC.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6); true)
+        if PathIntegralMonteCarlo.is_anisotropic(U)
+            @test (@test_noalloc PathIntegralMonteCarlo.bead_term_vec(U, 0.5, -0.4, 0.6); true)
+            PathIntegralMonteCarlo.has_vector_gradient(U) && @test (@test_noalloc PathIntegralMonteCarlo.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6); true)
         else
             @test (@test_noalloc pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
             @test (@test_noalloc pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5); true)
@@ -35,8 +35,8 @@ end
     end
     # the four regions of the Bessel function of the inverse-square and squared pair actions
     for (ν, z) in ((1.3, 2.0), (1.3, 80.0), (20.0, 5.0), (1.3, 1.0e-6))
-        @test (@test_noalloc PIMC.scaled_besseli(ν, z); true)
-        @test (@test_noalloc PIMC.scaled_besseli_slope(ν, z); true)
+        @test (@test_noalloc PathIntegralMonteCarlo.scaled_besseli(ν, z); true)
+        @test (@test_noalloc PathIntegralMonteCarlo.scaled_besseli_slope(ν, z); true)
     end
 end
 

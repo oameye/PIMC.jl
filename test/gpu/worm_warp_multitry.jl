@@ -2,8 +2,8 @@
 # verifies exact numerical agreement (HostLoop vs 1t vs W-lane) across GrandCanonical worm
 # workloads (harmonic trap, contact + CellList, 3D Aziz He-4), exact finite-M energy/N/CF pulls,
 # MultiTryDisplace stationarity against exact finite-M results, and state_io round-trip.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Workgroup-per-chain worm + GrandCanonical: HostLoop vs 1t vs W-lane" begin

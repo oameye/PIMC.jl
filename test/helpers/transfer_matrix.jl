@@ -36,7 +36,7 @@
 #
 # The functions here use `grand_canonical_weights` and `canonical_partition_functions` of
 # references.jl, which the including file loads.
-using PIMC: Primitive, TakahashiImada, potential, potential_and_gradient!
+using PathIntegralMonteCarlo: Primitive, TakahashiImada, potential, potential_and_gradient!
 using LinearAlgebra: Diagonal, I, Symmetric, dot, eigen, kron, mul!, transpose!, tr
 
 """Cell-centred grid of `n` points on [-L/2, L/2)."""
@@ -89,12 +89,12 @@ function transfer_power(T, k, d, p)
 end
 
 # The potential `V`, a package potential or a function of the coordinate vector, at x.
-potential_at(V::PIMC.AbstractPotential, x) = potential(V, x)
+potential_at(V::PathIntegralMonteCarlo.AbstractPotential, x) = potential(V, x)
 potential_at(V, x) = V(x)
 
 # W_τ(x) and ∂(τW_τ)/∂τ at one point. Takahashi-Imada needs the gradient of a package potential.
 bead_terms(::Primitive, V, x, τ, λ) = (v = potential_at(V, x); (v, v))
-function bead_terms(::TakahashiImada, V::PIMC.AbstractPotential, x, τ, λ)
+function bead_terms(::TakahashiImada, V::PathIntegralMonteCarlo.AbstractPotential, x, τ, λ)
     g = zeros(length(x))
     v = potential_and_gradient!(g, V, x)
     G = sum(abs2, g)
@@ -252,7 +252,7 @@ function winding_ladder(V, L, λ, β, M, N; n, action = Primitive())
     x = grid_axis(L, n)
     K0, K1, K2 = (link_sum(f, L, λ, τ, n) for f in (X -> 1.0, X -> X, X -> X^2))
     # a package potential reads a vector, a function of the coordinate a number
-    W = [first(bead_terms(action, V, V isa PIMC.AbstractPotential ? [y] : y, τ, λ)) for y in x]
+    W = [first(bead_terms(action, V, V isa PathIntegralMonteCarlo.AbstractPotential ? [y] : y, τ, λ)) for y in x]
     D = Diagonal(exp.(-τ / 2 .* W))
     T, T1, T2 = D * K0 * D, D * K1 * D, D * K2 * D
     P = [T^a for a in 0:(N * M)]                           # P[a + 1] = T^a
@@ -277,7 +277,7 @@ bin integrals of the local superfluid weight and of the bead density of
 [`winding_ladder`](@ref); the global fraction is the integral of the weight over N.
 """
 # The coordinate at which `Density` bins a bead at x under the Takahashi-Imada action.
-function shifted_coordinate(V::PIMC.AbstractPotential, x, τ, λ, L)
+function shifted_coordinate(V::PathIntegralMonteCarlo.AbstractPotential, x, τ, λ, L)
     gradient = zeros(1)
     potential_and_gradient!(gradient, V, [x])
     return mod(x + τ^2 * λ / 6 * gradient[1] + L / 2, L) - L / 2

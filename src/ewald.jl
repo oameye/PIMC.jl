@@ -41,7 +41,7 @@ together with the constant per-particle Madelung self-energy
 so that the total N-particle potential energy is `Σ_{p<q} V(r_p - r_q) + N v_self` in both
 the [`Canonical`](@ref) and [`GrandCanonical`](@ref) ensembles.
 
-`prepare_interaction` builds the prepared [`EwaldCoulomb`](@ref PIMC.EwaldCoulomb) table for
+`prepare_interaction` builds the prepared [`EwaldCoulomb`](@ref PathIntegralMonteCarlo.EwaldCoulomb) table for
 a system's box side `L` (and requires `dim = 3`). Setting `α = 0` (the default) chooses the
 balanced splitting `α = 2.5 / L`; a positive finite `α` fixes the splitting explicitly. `tol`
 sets the truncation target for both real- and reciprocal-space sums (default `1e-12`).
@@ -62,7 +62,7 @@ end
     EwaldCoulomb
 
 Prepared three-dimensional Coulomb Ewald interaction for one cubic box of side `L`, built by
-[`prepare_interaction`](@ref PIMC.prepare_interaction) from [`EwaldCoulombInteraction`](@ref).
+[`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction) from [`EwaldCoulombInteraction`](@ref).
 Independent of the time step `τ` and kinetic scale `λ`, so one prepared table can be shared
 across temperatures in [`Tempering`](@ref) and [`Replicas`](@ref).
 """
@@ -322,7 +322,7 @@ end
     EwaldDipolar
 
 Prepared three-dimensional aligned dipolar Ewald interaction for one cubic box of side `L`,
-built by [`prepare_interaction`](@ref PIMC.prepare_interaction) from
+built by [`prepare_interaction`](@ref PathIntegralMonteCarlo.prepare_interaction) from
 [`EwaldDipolarInteraction`](@ref). Independent of `τ` and `λ`.
 """
 struct EwaldDipolar{V <: AbstractVector{Float64}} <: AbstractInteraction

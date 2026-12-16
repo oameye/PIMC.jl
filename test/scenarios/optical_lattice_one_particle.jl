@@ -3,7 +3,7 @@
 # lattice of field norm 25. The boxes hold whole unit cells (period √n along the axes). A link
 # cannot reach half the box, erfc(L/(4√(λτ))) < 10⁻⁹ in every case, so only its nearest image
 # contributes to the weight and to the kinetic energy.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
@@ -109,7 +109,7 @@ end
 @testset "Heavy particle in the lattice is classical" begin
     V, L, β, M, nbins = OpticalLattice(-3.0, lattice_angles(1)), 2.0, 1.0, 3, 8
     x = grid_axis(L, 96)
-    v = [PIMC.potential(V, [a, b]) for a in x, b in x]
+    v = [PathIntegralMonteCarlo.potential(V, [a, b]) for a in x, b in x]
     w = exp.(-β .* v)
     energy = 1 / β + sum(v .* w) / sum(w)
     density = bin_average(w ./ (sum(w) * step(x)^2), nbins)

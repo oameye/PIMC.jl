@@ -1,9 +1,9 @@
-using PIMC, Test
-import PIMC: pair_action, pair_action_derivative, interaction_range, is_exact_propagator, core_radius
+using PathIntegralMonteCarlo, Test
+import PathIntegralMonteCarlo: pair_action, pair_action_derivative, interaction_range, is_exact_propagator, core_radius
 
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
-struct UnprunedWrapper{I <: PIMC.AbstractInteraction} <: PIMC.AbstractInteraction
+struct UnprunedWrapper{I <: PathIntegralMonteCarlo.AbstractInteraction} <: PathIntegralMonteCarlo.AbstractInteraction
     U::I
 end
 pair_action(w::UnprunedWrapper, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
@@ -40,9 +40,9 @@ end
 
 @testset "PairCorrelation CellList O(N) is bit-identical to O(N^2) in 1D, 2D, and 3D" begin
     cases = (
-        (1, 32, 10, 1.0, 40.0, 4.0, PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 0.1, 0.5)),
-        (2, 64, 10, 1.0, 32.0, 3.5, PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)),
-        (3, 128, 8, 0.5, 24.0, 2.5, PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)),
+        (1, 32, 10, 1.0, 40.0, 4.0, PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 0.1, 0.5)),
+        (2, 64, 10, 1.0, 32.0, 3.5, PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(2.0; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)),
+        (3, 128, 8, 0.5, 24.0, 2.5, PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)),
     )
     for (dim, N, M, β, L, rmax, U) in cases
         s_cell = System(NoPotential(), U; N, M, β, L, dim, λ = 0.5, seed = 910 + dim, cache_pairs = false)
@@ -50,8 +50,8 @@ end
         g_cell = PairCorrelation(s_cell; nbins = 25, rmax)
         g_brute = PairCorrelation(s_brute; nbins = 25, rmax)
         for _ in 1:3
-            PIMC.observe!(g_cell, s_cell)
-            PIMC.observe!(g_brute, s_brute)
+            PathIntegralMonteCarlo.observe!(g_cell, s_cell)
+            PathIntegralMonteCarlo.observe!(g_brute, s_brute)
         end
         d_cell = distribution(g_cell)
         d_brute = distribution(g_brute)
@@ -79,11 +79,11 @@ end
 end
 
 @testset "PairCorrelation zero allocations under CellList" begin
-    U = PIMC.prepare_interaction(ContactInteraction(1.5; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)
+    U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.5; rmax = 1.0, ngrid = 24), 2, 0.1, 0.5)
     s = System(NoPotential(), U; N = 64, M = 10, β = 1.0, L = 32.0, dim = 2, λ = 0.5, seed = 930, cache_pairs = false)
     g = PairCorrelation(s; nbins = 40, rmax = 3.0)
-    PIMC.observe!(g, s)
-    @test (@allocated PIMC.observe!(g, s)) == 0
+    PathIntegralMonteCarlo.observe!(g, s)
+    @test (@allocated PathIntegralMonteCarlo.observe!(g, s)) == 0
 end
 
 @testset "Adaptive Reshape staging length tuning, freeze, and exact detailed balance" begin

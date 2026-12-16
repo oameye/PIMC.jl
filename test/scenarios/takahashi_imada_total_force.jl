@@ -6,7 +6,7 @@
 # stiffest mode, far beyond where the action is accurate: the references are exact at any
 # time step, and the force term is then of the order of the potential term, so a move that
 # left it out would show.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
@@ -70,7 +70,7 @@ const SETS = (
     @test agrees(estimate(E), exact)
     @test agrees(estimate(C), 1 - fractions[1])
     @test sampled ≈ fractions atol = 0.02
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end
 
 # Swap rewrites one window per attempt, so its force term moves the energy least. With three
@@ -84,7 +84,7 @@ end
     exact, _ = ti_pair_bosons(β, M, 2, 3; κ)
     @info "total force, three bosons, Swap at τ = 2" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end
 
 # With a repulsive pair potential and a trap every recede step of AdvanceRecede is accepted in
@@ -100,5 +100,5 @@ end
     exact, _ = ti_pair_bosons(β, M, 2, 3; κ)
     @info "total force, three bosons, recede steps, attractive pair" exact energy = estimate(E)
     @test agrees(estimate(E), exact)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end

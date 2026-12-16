@@ -2,7 +2,7 @@
 # point all read these, so a new public feature gets a workload here. Public API only.
 # Each workload returns a seeded system, its move tuple and its measurement tuple; every
 # exported potential, interaction, action, move and measurement appears in at least one of them.
-using PIMC
+using PathIntegralMonteCarlo
 
 function trap_N1_M10(; seed::Integer = 1234)
     s = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 16.0, seed, initial_extent = 2.0)
@@ -389,7 +389,7 @@ const INTERACTIONS = let
     primitive = PrimitivePairInteraction(AzizPotential(); rmax = 3.5)
     primitive_sf = PrimitivePairInteraction(AzizPotential(); rmax = 3.5, cutoff = CutoffMode.ShiftedForce)
     r_tab = collect(range(0.0, 4.0; length = 65))
-    tab = TabulatedPairPotential(r_tab, [PIMC.pair_potential(AzizPotential(), r) for r in r_tab])
+    tab = TabulatedPairPotential(r_tab, [PathIntegralMonteCarlo.pair_potential(AzizPotential(), r) for r in r_tab])
     tab_prim_sf = PrimitivePairInteraction(tab; rmax = 3.5, cutoff = CutoffMode.ShiftedForce)
     (
         (NoInteraction(), 2), (HarmonicInteraction(0.5), 2), (ContactInteraction(1.0; rmax = 1.5, ngrid = 16), 2),
@@ -421,4 +421,4 @@ function thermalised(build; seed::Integer = 1234, steps::Integer = 20_000)
 end
 
 """The sector in which `move` can run alone: Z, unless it acts on an open worm only."""
-lone_sector(move) = PIMC.is_applicable(move, Sector.Z) ? Sector.Z : Sector.G
+lone_sector(move) = PathIntegralMonteCarlo.is_applicable(move, Sector.Z) ? Sector.Z : Sector.G

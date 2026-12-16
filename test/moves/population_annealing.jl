@@ -3,8 +3,8 @@
 # energy on a 2D harmonic oscillator and a 2D interacting harmonic boson pair, SerialEx/ThreadedEx
 # parity, family-size diagnostics, invariants, and boundary validation.
 # (KernelAbstractions.CPU() parity is in test/gpu/smoke.jl and test/gpu/extras.jl.)
-using PIMC, Test
-using PIMC: HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # Exact finite-M log partition function for N = 1 in a d-dimensional harmonic trap (ω = 1).

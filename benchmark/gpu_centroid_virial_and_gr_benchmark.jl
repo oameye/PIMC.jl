@@ -10,8 +10,8 @@
 
 using Adapt
 using KernelAbstractions
-using PIMC
-using PIMC: ChainLast, HostLoop
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: ChainLast, HostLoop
 using Printf
 
 if Base.find_package("CUDA") !== nothing

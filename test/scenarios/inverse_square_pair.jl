@@ -4,7 +4,7 @@
 # test/helpers/inverse_square.jl), so the comparison has no time-step error. In one dimension,
 # three Calogero particles are checked against the continuum spectrum, where the pair product
 # and the trap carry a time-step error.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "inverse_square.jl"))

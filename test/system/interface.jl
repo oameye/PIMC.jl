@@ -1,8 +1,8 @@
 # Generic contract of the two extension points, checked for every concrete potential and
 # interaction the package exports. A new package type fails the coverage testset until it
 # gets an instance here.
-using PIMC, Test
-using PIMC: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, pair_gradient,
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: potential, virial, periods, potential_and_gradient!, hessian!, pair_action, pair_action_derivative, pair_virial, pair_gradient,
     pair_action_virial, pair_action_gradients, interaction_range, has_virial, has_pair_action_virial, has_pair_action_gradients, prepare_interaction, is_exact_propagator
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
@@ -20,8 +20,8 @@ interactions = [(prepare_interaction(U, dim, 0.1, 0.5, 8.0), dim) for (U, dim) i
 # Every non-abstract public type below T, parametric ones included, by type name.
 function package_types(T)
     found = Set{Core.TypeName}()
-    for n in names(PIMC)
-        x = getfield(PIMC, n)
+    for n in names(PathIntegralMonteCarlo)
+        x = getfield(PathIntegralMonteCarlo, n)
         x isa Type || continue
         u = Base.unwrap_unionall(x)
         u isa DataType && !isabstracttype(u) && u <: T && push!(found, u.name)
@@ -31,9 +31,9 @@ end
 covered(instances) = Set(Base.unwrap_unionall(typeof(x)).name for x in instances)
 
 @testset "Every package potential and interaction is covered" begin
-    @test !isempty(package_types(PIMC.AbstractPotential))
-    @test package_types(PIMC.AbstractPotential) == covered(potentials)
-    @test package_types(PIMC.AbstractInteraction) == covered(specified) ∪ covered(first.(interactions))
+    @test !isempty(package_types(PathIntegralMonteCarlo.AbstractPotential))
+    @test package_types(PathIntegralMonteCarlo.AbstractPotential) == covered(potentials)
+    @test package_types(PathIntegralMonteCarlo.AbstractInteraction) == covered(specified) ∪ covered(first.(interactions))
 end
 
 @testset "Potential contract: $(nameof(typeof(V)))" for V in potentials
@@ -42,7 +42,7 @@ end
         @test potential(V, x) isa Float64
         fd = sum(x[i] * (potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2)
         @test virial(V, x) ≈ fd atol = 1.0e-6 rtol = 1.0e-6
-        @test PIMC.has_gradient(V) && PIMC.has_hessian(V)
+        @test PathIntegralMonteCarlo.has_gradient(V) && PathIntegralMonteCarlo.has_hessian(V)
         g = fill(NaN, 2)
         @test potential_and_gradient!(g, V, x) === potential(V, x)
         central = [(potential(V, x .+ h .* (1:2 .== i)) - potential(V, x .- h .* (1:2 .== i))) / 2h for i in 1:2]
@@ -72,8 +72,8 @@ end
     @test prepare_interaction(U, dim, τ, λ) === U
     R = interaction_range(U)
     @test R > 0
-    if PIMC.is_anisotropic(U)
-        @test_throws ArgumentError PIMC.bead_term(U, 0.25)
+    if PathIntegralMonteCarlo.is_anisotropic(U)
+        @test_throws ArgumentError PathIntegralMonteCarlo.bead_term(U, 0.25)
         @test_throws ArgumentError pair_action(U, 0.25, 0.36, 0.01, τ, λ)
         @test_throws ArgumentError pair_action_derivative(U, 0.25, 0.36, 0.01, τ, λ)
     else
@@ -163,28 +163,28 @@ end
         analytic_alpha = -(sum(grad_r .* dr_vec) + sum(grad_rp .* drp_vec))
         @test analytic_alpha ≈ fd_alpha atol = 1.0e-6 rtol = 1.0e-6
     end
-    if PIMC.has_gradient(U)
+    if PathIntegralMonteCarlo.has_gradient(U)
         # the gradient of the same pair potential is pair_gradient · r
         h = 1.0e-6
         for r in (0.3, 0.8, 1.4)
             @test pair_gradient(U, r^2) * r ≈ (Upot((r + h)^2) - Upot((r - h)^2)) / 2h atol = 1.0e-8 rtol = 1.0e-6
         end
     end
-    if PIMC.has_hessian(U)
+    if PathIntegralMonteCarlo.has_hessian(U)
         # the second radial derivative: the Hessian along the separation
         h = 1.0e-4
         for r in (0.3, 0.8, 1.4)
-            @test PIMC.pair_hessian(U, r^2) ≈ (Upot((r + h)^2) - 2Upot(r^2) + Upot((r - h)^2)) / h^2 atol = 1.0e-5 rtol = 1.0e-5
+            @test PathIntegralMonteCarlo.pair_hessian(U, r^2) ≈ (Upot((r + h)^2) - 2Upot(r^2) + Upot((r - h)^2)) / h^2 atol = 1.0e-5 rtol = 1.0e-5
         end
     end
-    if PIMC.is_anisotropic(U) && PIMC.has_vector_gradient(U)
+    if PathIntegralMonteCarlo.is_anisotropic(U) && PathIntegralMonteCarlo.has_vector_gradient(U)
         h = 1.0e-6
         for (dx, dy, dz) in ((0.7, -0.5, 0.9), (1.3, 0.4, -0.8))
-            v, gx, gy, gz = PIMC.pair_value_and_gradient_vec(U, dx, dy, dz)
-            @test v ≈ PIMC.bead_term_vec(U, dx, dy, dz) atol = 1.0e-12 rtol = 1.0e-12
-            @test gx ≈ (PIMC.bead_term_vec(U, dx + h, dy, dz) - PIMC.bead_term_vec(U, dx - h, dy, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
-            @test gy ≈ (PIMC.bead_term_vec(U, dx, dy + h, dz) - PIMC.bead_term_vec(U, dx, dy - h, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
-            @test gz ≈ (PIMC.bead_term_vec(U, dx, dy, dz + h) - PIMC.bead_term_vec(U, dx, dy, dz - h)) / 2h atol = 1.0e-6 rtol = 1.0e-6
+            v, gx, gy, gz = PathIntegralMonteCarlo.pair_value_and_gradient_vec(U, dx, dy, dz)
+            @test v ≈ PathIntegralMonteCarlo.bead_term_vec(U, dx, dy, dz) atol = 1.0e-12 rtol = 1.0e-12
+            @test gx ≈ (PathIntegralMonteCarlo.bead_term_vec(U, dx + h, dy, dz) - PathIntegralMonteCarlo.bead_term_vec(U, dx - h, dy, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
+            @test gy ≈ (PathIntegralMonteCarlo.bead_term_vec(U, dx, dy + h, dz) - PathIntegralMonteCarlo.bead_term_vec(U, dx, dy - h, dz)) / 2h atol = 1.0e-6 rtol = 1.0e-6
+            @test gz ≈ (PathIntegralMonteCarlo.bead_term_vec(U, dx, dy, dz + h) - PathIntegralMonteCarlo.bead_term_vec(U, dx, dy, dz - h)) / 2h atol = 1.0e-6 rtol = 1.0e-6
         end
     end
 end

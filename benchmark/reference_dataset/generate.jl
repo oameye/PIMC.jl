@@ -4,7 +4,7 @@
 # never reimplemented here. Re-run from the repository root with:
 #
 #   julia --project=. benchmark/reference_dataset/generate.jl
-using PIMC
+using PathIntegralMonteCarlo
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "contact.jl"))
@@ -211,7 +211,7 @@ end
 
 function write_dataset(path::AbstractString, entries::Vector{RefEntry})
     open(path, "w") do io
-        println(io, "# PIMC.jl exact finite-M reference dataset")
+        println(io, "# PathIntegralMonteCarlo.jl exact finite-M reference dataset")
         println(io, "# schema_version=", SCHEMA_VERSION)
         println(io, "# generated_by=benchmark/reference_dataset/generate.jl")
         println(io, join(("id", "system", "dim", "ensemble", "action", "potential", "interaction", "N", "M", "beta", "L", "lambda", "params", "observable", "exact", "precision", "helper"), '\t'))

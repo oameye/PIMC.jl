@@ -9,7 +9,7 @@
 # exact K = 1, and that fit is the reference of the sampled K. The pair product of the hard-point
 # action is not exact for N > 2, so the sampled K carries an error in τ = β/M; the offset is
 # measured at the comparison below.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))

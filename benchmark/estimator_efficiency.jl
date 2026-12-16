@@ -6,7 +6,7 @@
 #
 # Usage:
 #   julia --project=benchmark --threads=auto --gcthreads=1 benchmark/estimator_efficiency.jl
-using PIMC
+using PathIntegralMonteCarlo
 using Printf: @printf
 
 const BENCH_SEEDS = 1234:1237
@@ -287,7 +287,7 @@ function run_case(c::EfficiencyCase)
 end
 
 function main()
-    println("PIMC.jl End-to-End Estimator Efficiency Benchmark")
+    println("PathIntegralMonteCarlo.jl End-to-End Estimator Efficiency Benchmark")
     println("CPU: ", Sys.cpu_info()[1].model, " | Threads: ", Threads.nthreads())
     for c in CASES
         isempty(ARGS) || any(a -> occursin(a, c.name), ARGS) || continue

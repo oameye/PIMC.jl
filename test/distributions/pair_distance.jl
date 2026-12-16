@@ -2,7 +2,7 @@
 # of two particles bound by a harmonic pair potential, the uniform pair of free
 # distinguishable particles on the torus with the measure of the minimum-image distance, and
 # the bunching of free bosons from the sum over permutation cycles.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 
 # Probability of each distance bin, conditioned on a distance below rmax as the histogram

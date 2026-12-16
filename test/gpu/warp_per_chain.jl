@@ -2,8 +2,8 @@
 # verifies argument validation, exact numerical agreement against `HostLoop` and
 # 1-thread-per-chain `KernelEx` across cached/uncached pairs, dense/pruned+CellList
 # interactions, TakahashiImada forces, and exact finite-M energy.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "lanes_per_chain argument validation" begin

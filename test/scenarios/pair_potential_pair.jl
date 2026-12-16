@@ -6,7 +6,7 @@
 # `ThermodynamicEnergy` also checks that the derivative table is the derivative of the action
 # table. Every move changes pair links; the runs use the canonical and the worm sets, and
 # the canonical set with each of its moves dominating.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
@@ -15,7 +15,7 @@ const β, M, λ = 1.0, 10, 0.5
 const soft = PairPotentialInteraction(GaussianPairPotential(4.0, 0.5); rmax = 3.5, ngrid = 60)
 const rods = PairPotentialInteraction(HardCorePotential(0.4); rmax = 2.0, ngrid = 60)
 
-exact(U; n = 201) = trapped_pair_transfer(τ -> PIMC.prepare_interaction(U, 1, τ, λ), β, M; n, X = 10.0, bosons = true)
+exact(U; n = 201) = trapped_pair_transfer(τ -> PathIntegralMonteCarlo.prepare_interaction(U, 1, τ, λ), β, M; n, X = 10.0, bosons = true)
 const soft_ref, rods_ref = exact(soft), exact(rods)
 
 # The reference needs to be exact only to well below the statistical errors of about 10⁻²:

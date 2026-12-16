@@ -4,7 +4,7 @@
 # a harmonic pair potential and against the thermodynamic energy of the same chain. The time
 # step is as large as the period of the stiffest mode, where the force term is of the order of
 # the potential term, so that a term of the estimator left out shows.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
@@ -40,5 +40,5 @@ end
     moves = (Displace(1.0), Reshape(3), OpenClose(3; sector_weight = 0.3), AdvanceRecede(2), Swap(2))
     E, Ev = sample!(s, moves, (ThermodynamicEnergy(s), VirialEnergy(s)); thermalisation = 50_000, steps = 3_000_000)
     compare(E, Ev, first(ti_pair_bosons(β, M, 2, 3; κ)), "three bosons, worm")
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 end

@@ -147,13 +147,13 @@ its replica to another worker, which reruns that call from the state the replica
 the call throws only when no worker is left. An error in a replica rethrows on the caller as
 a `Distributed.RemoteException`.
 
-Every worker needs PIMC and the types of your own potentials, interactions and observables
+Every worker needs PathIntegralMonteCarlo and the types of your own potentials, interactions and observables
 loaded before the call, which `@everywhere` does:
 
 ```julia
 using Distributed
 addprocs(4; exeflags = "--project")
-@everywhere using PIMC
+@everywhere using PathIntegralMonteCarlo
 measure!(r, observables; steps = 10^6, executor = DistributedEx())
 ```
 
@@ -337,7 +337,7 @@ end
 
 [`measure!`](@ref) of every replica on its own, as for a single system, into copies of
 `observables` without samples, and then pool the copies into `observables` in the order of
-the replicas ([`pool!`](@ref PIMC.pool!)), so `estimate(observables[i])` is the estimate over
+the replicas ([`pool!`](@ref PathIntegralMonteCarlo.pool!)), so `estimate(observables[i])` is the estimate over
 all replicas and `sample_count` their total. Pooling adds to what `observables` already
 holds. The copies refer to the moves of their replica, so G-sector estimators are built with
 the moves of the setup, whose [`OpenClose`](@ref) stands for that of every replica. Besides

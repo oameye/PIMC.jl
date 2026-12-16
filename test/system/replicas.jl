@@ -1,8 +1,8 @@
 # Replicas of one setup on an executor: the streams, the merge of accumulators, the
 # agreement of the executors to the bit at any thread count, and the energy of the pool and
 # its two errors against the exact finite-M energy of two trapped bosons.
-using PIMC, Test
-using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed
 using Random: Xoshiro, randn
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
@@ -58,7 +58,7 @@ end
     @test replica_error(serial[1]) === replica_error(threaded[1])
     # the same call in a fresh multi-threaded process (1-thread case is verified by SerialEx above)
     code = """
-    using PIMC
+    using PathIntegralMonteCarlo
     s = System(HarmonicTrap(1.0), HarmonicInteraction($κ); N = 2, M = $M, β = $β, L = 16.0, seed = 3, initial_extent = 2.0)
     r = Replicas(s, (Displace(1.0), Reshape(5), Permute(5)); count = 4)
     thermalise!(r; steps = 2_000)

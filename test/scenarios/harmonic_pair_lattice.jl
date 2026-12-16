@@ -6,7 +6,7 @@
 # through the documented `AbstractPotential` interface, which this file also exercises.
 # The ring holds four whole periods, and a link cannot reach half the ring,
 # erfc(L/(4√(λτ))) = 10⁻¹⁰, so only its nearest image contributes.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
@@ -16,7 +16,7 @@ const LATTICE = CosineLattice(6.0, 1.0)
 const κ, β, M, L, λ = 4.0, 1.0, 10, 4.0, 0.5
 const GRID = 32
 exact_pair(; bosons, n = GRID) =
-    pair_on_ring(x -> PIMC.potential(LATTICE, [x]), r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
+    pair_on_ring(x -> PathIntegralMonteCarlo.potential(LATTICE, [x]), r -> κ * r^2 / 2, L, λ, β / M, M; n, bosons)
 const EXACT = (distinguishable = exact_pair(; bosons = false), bosons = exact_pair(; bosons = true))
 
 @testset "The test-local lattice is a potential" begin

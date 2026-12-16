@@ -8,33 +8,33 @@
 # is smooth across the box and a grid of a few dozen points per coordinate is exact to
 # rounding. The potential takes both signs, so the acceptance of a recede falls below one.
 # The time step is large, which makes the force term of the order of the potential term.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: Diagonal, kron, tr
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 
-struct CosineWell <: PIMC.AbstractPotential
+struct CosineWell <: PathIntegralMonteCarlo.AbstractPotential
     depth::Float64
     k::Float64
 end
-PIMC.potential(V::CosineWell, x::AbstractVector{Float64}) = -V.depth * sum(a -> cos(V.k * a), x)
-PIMC.virial(V::CosineWell, x::AbstractVector{Float64}) = V.depth * V.k * sum(a -> a * sin(V.k * a), x)
-PIMC.has_gradient(::CosineWell) = true
-function PIMC.potential_and_gradient!(g::AbstractVector{Float64}, V::CosineWell, x::AbstractVector{Float64})
+PathIntegralMonteCarlo.potential(V::CosineWell, x::AbstractVector{Float64}) = -V.depth * sum(a -> cos(V.k * a), x)
+PathIntegralMonteCarlo.virial(V::CosineWell, x::AbstractVector{Float64}) = V.depth * V.k * sum(a -> a * sin(V.k * a), x)
+PathIntegralMonteCarlo.has_gradient(::CosineWell) = true
+function PathIntegralMonteCarlo.potential_and_gradient!(g::AbstractVector{Float64}, V::CosineWell, x::AbstractVector{Float64})
     g .= V.depth .* V.k .* sin.(V.k .* x)
-    return PIMC.potential(V, x)
+    return PathIntegralMonteCarlo.potential(V, x)
 end
 
 # U(r) = u (1 - cos(k r)) in the primitive approximation, with U′(r)/r for the total force.
-struct CosinePair <: PIMC.AbstractInteraction
+struct CosinePair <: PathIntegralMonteCarlo.AbstractInteraction
     u::Float64
     k::Float64
 end
 pair_potential(U::CosinePair, rr) = U.u * (1 - cos(U.k * sqrt(rr)))
-PIMC.pair_action(U::CosinePair, rr, rr′, dd, τ, λ) = -τ / 2 * (pair_potential(U, rr) + pair_potential(U, rr′))
-PIMC.pair_action_derivative(U::CosinePair, rr, rr′, dd, τ, λ) = -(pair_potential(U, rr) + pair_potential(U, rr′)) / 2
-PIMC.has_gradient(::CosinePair) = true
-PIMC.pair_gradient(U::CosinePair, rr) = rr > 1.0e-16 ? U.u * U.k * sin(U.k * sqrt(rr)) / sqrt(rr) : U.u * U.k^2
+PathIntegralMonteCarlo.pair_action(U::CosinePair, rr, rr′, dd, τ, λ) = -τ / 2 * (pair_potential(U, rr) + pair_potential(U, rr′))
+PathIntegralMonteCarlo.pair_action_derivative(U::CosinePair, rr, rr′, dd, τ, λ) = -(pair_potential(U, rr) + pair_potential(U, rr′)) / 2
+PathIntegralMonteCarlo.has_gradient(::CosinePair) = true
+PathIntegralMonteCarlo.pair_gradient(U::CosinePair, rr) = rr > 1.0e-16 ? U.u * U.k * sin(U.k * sqrt(rr)) / sqrt(rr) : U.u * U.k^2
 
 """
 Exact P(g | G), g = 1..`mbar`, of two distinguishable particles in one dimension on the ring

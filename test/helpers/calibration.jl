@@ -7,7 +7,7 @@
 # runs as a whole, `agrees` records its pull, and test/runtests.jl tests the pulls of all
 # files together with `test_recorded_pulls`
 # (docs/architecture/decisions/0036-combined-pull-test.md).
-using PIMC
+using PathIntegralMonteCarlo
 using SpecialFunctions: erfc, gamma_inc_inv
 using Test: Test
 

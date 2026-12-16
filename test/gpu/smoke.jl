@@ -3,8 +3,8 @@
 # RegionDensityMatrix, CheckerboardEx + DensityITCF, TemperingBatch, and anneal!) against
 # HostLoop. Exhaustive multi-model and W > 1 workgroup-per-chain GPU tests live under
 # test/gpu/ (`make test-gpu`).
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainLast, HostLoop, chain, nchains, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainLast, HostLoop, chain, nchains, check_invariants
 
 @testset "KernelEx(CPU; lanes_per_chain = 1) canonical matches HostLoop" begin
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 4, M = 8, β = 1.0, L = 16.0, seed = 11, initial_extent = 2.0)

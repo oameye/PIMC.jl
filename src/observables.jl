@@ -62,21 +62,21 @@ of a link that its other periodic images add and its virial does not contain; it
 unless one time step can carry a particle half way across the box. The estimator rests on a
 density that vanishes at the faces of the box; a cloud that reaches them adds a boundary
 term of order L n(L/2)/2τ per face that it does not contain. Throws an `ArgumentError`
-unless the potential of `s` confines ([`is_confining`](@ref PIMC.is_confining): `HarmonicTrap`),
+unless the potential of `s` confines ([`is_confining`](@ref PathIntegralMonteCarlo.is_confining): `HarmonicTrap`),
 the half side L/2 is at least six thermal cloud sizes of one particle
-([`cloud_size`](@ref PIMC.cloud_size), which the potential must implement), and the
-interaction has a virial term ([`has_virial`](@ref PIMC.has_virial)). A primitive pair
+([`cloud_size`](@ref PathIntegralMonteCarlo.cloud_size), which the potential must implement), and the
+interaction has a virial term ([`has_virial`](@ref PathIntegralMonteCarlo.has_virial)). A primitive pair
 potential contributes a bead term; an exact pair propagator may contribute a link term via
-[`pair_action_virial`](@ref PIMC.pair_action_virial). The bound on the box is necessary, not
+[`pair_action_virial`](@ref PathIntegralMonteCarlo.pair_action_virial). The bound on the box is necessary, not
 sufficient: a repulsive interaction widens the cloud. Under the [`TakahashiImada`](@ref) action the bead
 term is V + (τ²λ/4)|∇V|² + x·∇V/2 + (τ²λ/12) x·H∇V with H the Hessian of V
-([`hessian!`](@ref PIMC.hessian!), which the potential must declare with
-[`has_hessian`](@ref PIMC.has_hessian)), which makes it fourth order like
+([`hessian!`](@ref PathIntegralMonteCarlo.hessian!), which the potential must declare with
+[`has_hessian`](@ref PathIntegralMonteCarlo.has_hessian)), which makes it fourth order like
 [`ThermodynamicEnergy`](@ref). With a pair potential (the forces are then coupled) the bead term above is
 replaced by V + x·∇V/2, and every slice adds, in its place,
 (τ²λ/12) (3 Σ_p |F_p|² + Σ_p x_p·H_V(x_p) F_p + Σ_{p<q} U″(r_pq) r_pq·(F_p - F_q)) with the total
-forces F_p, which needs [`pair_hessian`](@ref PIMC.pair_hessian) of the interaction
-([`has_hessian`](@ref PIMC.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
+forces F_p, which needs [`pair_hessian`](@ref PathIntegralMonteCarlo.pair_hessian) of the interaction
+([`has_hessian`](@ref PathIntegralMonteCarlo.has_hessian)) at a cost of N(N - 1)/2 pair Hessians per slice.
 """
 struct VirialEnergy{A <: BinningAccumulator}
     acc::A
@@ -119,17 +119,17 @@ without requiring confinement or a large cloud margin.
 
 Throws an `ArgumentError` unless `window` is `0` or in `1:M`, the box side satisfies
 `L ≥ 8√(2λτ)` (so single-link periodic images have negligible weight), the external
-potential implements its gradient ([`has_gradient`](@ref PIMC.has_gradient)), and the
+potential implements its gradient ([`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient)), and the
 interaction is either absent, a smooth primitive pair potential implementing
-[`pair_gradient`](@ref PIMC.pair_gradient) ([`has_gradient`](@ref PIMC.has_gradient)), or
-an exact pair propagator implementing [`pair_action_gradients`](@ref PIMC.pair_action_gradients)
-([`has_pair_action_gradients`](@ref PIMC.has_pair_action_gradients)) whose pair action
+[`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient) ([`has_gradient`](@ref PathIntegralMonteCarlo.has_gradient)), or
+an exact pair propagator implementing [`pair_action_gradients`](@ref PathIntegralMonteCarlo.pair_action_gradients)
+([`has_pair_action_gradients`](@ref PathIntegralMonteCarlo.has_pair_action_gradients)) whose pair action
 vanishes continuously at its outer cutoff `rmax`. For an exact pair propagator, each pair
 link `(r, r′)` contributes `-∂τ u - (∇ᵣ u · δr + ∇ᵣ′ u · δr′)/(2τ)`. Under the
 [`TakahashiImada`](@ref) action, the
-bead term adds `(τ²λ/4)|∇V|² + (τ²λ/12) δR·H_V∇V` (requiring [`has_hessian`](@ref PIMC.has_hessian)),
+bead term adds `(τ²λ/4)|∇V|² + (τ²λ/12) δR·H_V∇V` (requiring [`has_hessian`](@ref PathIntegralMonteCarlo.has_hessian)),
 and with coupled pair forces every slice adds the total-force scaling derivative using
-`δR` and both [`pair_gradient`](@ref PIMC.pair_gradient) and [`pair_hessian`](@ref PIMC.pair_hessian).
+`δR` and both [`pair_gradient`](@ref PathIntegralMonteCarlo.pair_gradient) and [`pair_hessian`](@ref PathIntegralMonteCarlo.pair_hessian).
 """
 struct CentroidVirialEnergy{A <: BinningAccumulator, B <: AbstractArray{Bool}, F3 <: AbstractArray{Float64}, F1 <: AbstractArray{Float64}}
     acc::A
@@ -1737,7 +1737,7 @@ the response to a slow motion of the box walls, the fraction of the mass that do
 follow them, and applies to systems that are uniform or periodic in the box: free or
 interacting bosons, and bosons in an [`OpticalLattice`](@ref). A confined system takes
 [`RotationalSuperfluidFraction`](@ref); here an `ArgumentError` is thrown for a confining
-potential ([`is_confining`](@ref PIMC.is_confining)), whose paths never wind.
+potential ([`is_confining`](@ref PathIntegralMonteCarlo.is_confining)), whose paths never wind.
 
 In an optical lattice the walls carry the lattice with them, so the estimator measures the
 superfluid stiffness of the bosons in the lattice in units of the free mass, ρ_s/ρ = m/m*
@@ -1946,10 +1946,10 @@ fraction at low temperature even without exchange. It is exact only when the box
 larger than the cloud: no bead may come near a box edge, where the trap has a seam and the
 stored coordinates are wrapped, and no link may have weight in another periodic image. The
 constructor throws an `ArgumentError` unless the potential confines
-([`is_confining`](@ref PIMC.is_confining)), `dim ≥ 2`, and the half side L/2 is at least six
-thermal cloud sizes of one particle ([`cloud_size`](@ref PIMC.cloud_size), which the
+([`is_confining`](@ref PathIntegralMonteCarlo.is_confining)), `dim ≥ 2`, and the half side L/2 is at least six
+thermal cloud sizes of one particle ([`cloud_size`](@ref PathIntegralMonteCarlo.cloud_size), which the
 potential must implement), and the potential is invariant under rotation about the origin
-([`is_rotation_invariant`](@ref PIMC.is_rotation_invariant)). That bound is necessary, not
+([`is_rotation_invariant`](@ref PathIntegralMonteCarlo.is_rotation_invariant)). That bound is necessary, not
 sufficient: a repulsive interaction widens the cloud, and the box must then be chosen larger
 by the user. A system in a periodic box takes [`WindingSuperfluidFraction`](@ref).
 
@@ -3441,7 +3441,7 @@ its ends, so it has no end regrowth: averaging over regrown ends, as `OneBodyDen
 and `GreensFunction` at k ≠ 0 do, would return the same value (docs/derivations.md §12.7).
 
 A confined system has no zero-momentum mode, and the constructor throws an `ArgumentError`
-for a confining potential ([`is_confining`](@ref PIMC.is_confining)); its condensate fraction
+for a confining potential ([`is_confining`](@ref PathIntegralMonteCarlo.is_confining)); its condensate fraction
 is the Penrose-Onsager fraction of [`natural_orbital`](@ref) of a
 [`RegionDensityMatrix`](@ref). `moves` must be the
 tuple the estimator is measured with. `estimate(f)` returns the fraction, a ratio of two
@@ -3622,7 +3622,7 @@ component (the same along every axis) and the rows are the (2nmax + 1)^d vectors
 column-major order, so that `reshape(mean, ntuple(_ -> length(q), d)...)[i₁, …, i_d]` is
 S((q[i₁], …, q[i_d])). S_c is a nonlinear function of the means, so the values are the
 delete-one-block jackknife of the histogram of the observable, bias-corrected to order 1/n
-(`PIMC.jackknife`), with its errors. Throws an `ArgumentError` before two complete
+(`PathIntegralMonteCarlo.jackknife`), with its errors. Throws an `ArgumentError` before two complete
 blocks of samples.
 """
 function distribution(o::StructureFactor)

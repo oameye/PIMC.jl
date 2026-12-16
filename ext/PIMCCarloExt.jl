@@ -4,7 +4,7 @@
 module PIMCCarloExt
 
 using Carlo: Carlo, AbstractEvaluator, AbstractMC, HDF5, MCContext, evaluate!
-using PIMC: PIMC, Canonical, ContactInteraction, GrandCanonical, HardRodInteraction,
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, Canonical, ContactInteraction, GrandCanonical, HardRodInteraction,
     HarmonicInteraction, HarmonicTrap, LiebLinigerInteraction, NoInteraction, NoPotential,
     OpticalLattice, Primitive, Sector, System, TakahashiImada, canonical_moves,
     lattice_angles, nparticles, read_state!, rng_seed, sector, worm_moves, write_state
@@ -123,8 +123,8 @@ end
 function build_runner(params::AbstractDict, seed::Int128)
     s = build_system(params, seed)
     moves = build_moves(params, s)
-    cumulative = PIMC.check_thermalise(s, moves)
-    PIMC.resume_all!(moves)
+    cumulative = PathIntegralMonteCarlo.check_thermalise(s, moves)
+    PathIntegralMonteCarlo.resume_all!(moves)
     steps_per_sweep = Int(get(params, :steps_per_sweep, max(1, nparticles(s) * s.M)))
     steps_per_sweep >= 1 || throw(ArgumentError("steps_per_sweep must be positive, got $steps_per_sweep"))
     return CarloRunner(s, moves, cumulative, zeros(s.dim), steps_per_sweep, false)
@@ -152,10 +152,10 @@ function run_sweep!(r::CarloRunner, ctx::MCContext)
     sync_to_system!(s.rng, ctx.rng)
     tune = ctx.sweeps < ctx.thermalization_sweeps
     if !tune && !r.settled
-        PIMC.settle_all!(moves)
+        PathIntegralMonteCarlo.settle_all!(moves)
         r.settled = true
     end
-    PIMC.sweep!(s, moves, cumulative, r.steps_per_sweep, (), typemax(Int), tune)
+    PathIntegralMonteCarlo.sweep!(s, moves, cumulative, r.steps_per_sweep, (), typemax(Int), tune)
     sync_from_system!(ctx.rng, s.rng)
     return nothing
 end
@@ -167,7 +167,7 @@ function run_measure!(r::CarloRunner, ctx::MCContext)
     is_closed || return nothing
 
     N = nparticles(s)
-    Carlo.measure!(ctx, :energy, PIMC.thermodynamic_energy(s))
+    Carlo.measure!(ctx, :energy, PathIntegralMonteCarlo.thermodynamic_energy(s))
 
     exchanged = 0
     # bounds: 1:N <= capacity(s) == length(s.next) under the System shape invariant
@@ -179,8 +179,8 @@ function run_measure!(r::CarloRunner, ctx::MCContext)
     Carlo.measure!(ctx, :particle_number_sq, Float64(N)^2)
     N > 0 && Carlo.measure!(ctx, :exchange, exchanged / N)
 
-    reach = PIMC.winding_sum!(r.winding, s)
-    w2 = PIMC.mean_square_winding(PIMC.GlobalWinding(), r.winding, s, reach)
+    reach = PathIntegralMonteCarlo.winding_sum!(r.winding, s)
+    w2 = PathIntegralMonteCarlo.mean_square_winding(PathIntegralMonteCarlo.GlobalWinding(), r.winding, s, reach)
     Carlo.measure!(ctx, :winding_num, s.L^2 * w2)
     Carlo.measure!(ctx, :winding_den, 2 * s.dim * s.λ * s.β * N)
     return nothing
@@ -207,7 +207,7 @@ end
 # Carlo.AbstractMC implementation
 
 """
-`Carlo.AbstractMC` adapter for `PIMC.System`, returned by [`PIMC.carlo_mc`](@ref).
+`Carlo.AbstractMC` adapter for `PathIntegralMonteCarlo.System`, returned by [`PathIntegralMonteCarlo.carlo_mc`](@ref).
 """
 mutable struct PIMCMC <: AbstractMC
     params::Dict{Symbol, Any}

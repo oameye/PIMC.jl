@@ -4,7 +4,7 @@
 using Carlo
 using Carlo.JobTools
 using Carlo.ResultTools
-using PIMC
+using PathIntegralMonteCarlo
 using Random: Xoshiro
 using Test
 
@@ -12,7 +12,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Missing extension without Carlo" begin
     code = """
-    using PIMC, Test
+    using PathIntegralMonteCarlo, Test
     @test_throws ArgumentError carlo_mc()
     """
     cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no -e $code`

@@ -1,5 +1,5 @@
-using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pair_action, pair_action_derivative, prepare_interaction
 
 @testset "Harmonic pair action" begin
     U = HarmonicInteraction(2.0)
@@ -29,7 +29,7 @@ end
 @testset "A contact interaction is tabulated for the system's time step" begin
     spec = ContactInteraction(1.6; rmax = 1.5, ngrid = 8)
     s = System(NoPotential(), spec; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1)
-    @test s isa System{NoPotential, <:PIMC.ContactPropagator}
+    @test s isa System{NoPotential, <:PathIntegralMonteCarlo.ContactPropagator}
     # a shared table must match the system it is used in
     U = prepare_interaction(spec, 2, 0.1, 0.5)
     @test System(NoPotential(), U; N = 2, M = 10, β = 1.0, L = 4.0, λ = 0.5, seed = 1) isa System
@@ -68,7 +68,7 @@ end
     # g0 = 4 at σ = 2λτ = 0.05: a/√σ = 0.93, and the propagator is negative for 30 % of the
     # scattering correction; g0 = 2 at the same σ (0.3 %) is accepted
     @test_throws ArgumentError prepare_interaction(ContactInteraction(4.0; rmax = 2.5, ngrid = 40), 2, 0.05, 0.5)
-    @test prepare_interaction(ContactInteraction(2.0; rmax = 2.5, ngrid = 40), 2, 0.05, 0.5) isa PIMC.ContactPropagator
+    @test prepare_interaction(ContactInteraction(2.0; rmax = 2.5, ngrid = 40), 2, 0.05, 0.5) isa PathIntegralMonteCarlo.ContactPropagator
     # the fraction grows as τ shrinks: g0 = 2 at σ = 0.005 (a/√σ = 0.61, 16 %) is rejected
     @test_throws ArgumentError prepare_interaction(ContactInteraction(2.0; rmax = 1.0, ngrid = 40), 2, 0.025, 1 / π^2)
     # and a System built from the specification checks it too
@@ -80,7 +80,7 @@ end
     # whatever the extent and resolution of the table
     g0(x) = -2π / log(x * sqrt(0.05))
     for (rmax, ngrid) in ((0.6, 8), (2.5, 20), (2.5, 120))
-        @test prepare_interaction(ContactInteraction(g0(0.33); rmax, ngrid), 2, 0.05, 0.5) isa PIMC.ContactPropagator
+        @test prepare_interaction(ContactInteraction(g0(0.33); rmax, ngrid), 2, 0.05, 0.5) isa PathIntegralMonteCarlo.ContactPropagator
         @test_throws ArgumentError prepare_interaction(ContactInteraction(g0(0.4); rmax, ngrid), 2, 0.05, 0.5)
     end
 end
@@ -102,18 +102,18 @@ end
 
 # A user interaction that forwards the one-dimensional hard core and declares only that it is
 # exact.
-struct ExactOnly <: PIMC.AbstractInteraction end
+struct ExactOnly <: PathIntegralMonteCarlo.AbstractInteraction end
 const hard_core = HardRodInteraction(0)
-PIMC.pair_action(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
-PIMC.pair_action_derivative(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
-PIMC.is_exact_propagator(::ExactOnly) = true
+PathIntegralMonteCarlo.pair_action(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action(hard_core, rr, rr′, dd, τ, λ)
+PathIntegralMonteCarlo.pair_action_derivative(::ExactOnly, rr, rr′, dd, τ, λ) = pair_action_derivative(hard_core, rr, rr′, dd, τ, λ)
+PathIntegralMonteCarlo.is_exact_propagator(::ExactOnly) = true
 
 @testset "An exact propagator is read as one relative path" begin
     # two particles moving apart past the antipode never meet: the same reading as the
     # package's own hard core, whose per-slice reading would cross contact
     L, o = 1.0, [0.0]
     a, a′, b, b′ = [0.1], [0.4], o, [-0.3]
-    @test PIMC.link_geometry(ExactOnly(), a, a′, b, b′, zeros(1), L) == PIMC.link_geometry(hard_core, a, a′, b, b′, zeros(1), L)
+    @test PathIntegralMonteCarlo.link_geometry(ExactOnly(), a, a′, b, b′, zeros(1), L) == PathIntegralMonteCarlo.link_geometry(hard_core, a, a′, b, b′, zeros(1), L)
     @test System(NoPotential(), ExactOnly(); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1) isa System
 end
 
@@ -123,17 +123,17 @@ end
 # core, so the worldlines start ordered. Ten rods of length 0.5 do not fit on a ring of 4, so
 # no start has positive weight, the ordered one included, and the constructor says so; seven
 # fit.
-struct UserCore <: PIMC.AbstractInteraction
+struct UserCore <: PathIntegralMonteCarlo.AbstractInteraction
     a::Float64
 end
-PIMC.pair_action(U::UserCore, rr, rr′, dd, τ, λ) = rr < U.a^2 || rr′ < U.a^2 ? -Inf : 0.0
-PIMC.pair_action_derivative(::UserCore, rr, rr′, dd, τ, λ) = 0.0
+PathIntegralMonteCarlo.pair_action(U::UserCore, rr, rr′, dd, τ, λ) = rr < U.a^2 || rr′ < U.a^2 ? -Inf : 0.0
+PathIntegralMonteCarlo.pair_action_derivative(::UserCore, rr, rr′, dd, τ, λ) = 0.0
 
 @testset "A core read per slice: a start of zero weight throws" begin
     U = UserCore(0.5)
-    @test !PIMC.is_exact_propagator(U)
+    @test !PathIntegralMonteCarlo.is_exact_propagator(U)
     @test_throws ArgumentError System(NoPotential(), U; N = 10, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
     s = System(NoPotential(), U; N = 7, M = 8, β = 1.0, L = 4.0, λ = 0.5, dim = 1, seed = 1)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     @test all(diff(sort(positions(s)[1, 1, :])) .> U.a)
 end

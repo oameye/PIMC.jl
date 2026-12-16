@@ -1,6 +1,6 @@
 # Projection of the finite-M one-body density matrix onto smooth oscillator states in a 3D
 # trap, including the finite-box overlap in the generalized eigenproblem.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: I, Symmetric, dot, eigvals, norm
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))

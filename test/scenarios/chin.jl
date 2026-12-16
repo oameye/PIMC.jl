@@ -4,7 +4,7 @@
 # energy, the exchange probability and the free energy have closed forms. The kernel of one
 # step is compared with the exact one on a grid, which shows the order of the action for the
 # density matrix and not for the trace alone.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: Diagonal
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -38,7 +38,7 @@ end
     ψ = [(1 + 0.3x) * exp(-(x - 0.6)^2 / 2) for x in xs]
     errors(kernel, τs) = [maximum(abs, kernel(τ) * ψ - mehler(2τ) * ψ) for τ in τs]
     chin(α) = τ -> begin
-        (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+        (c₁, d₁), (c₂, d₂) = PathIntegralMonteCarlo.slice_weights(Chin(; α), 1), PathIntegralMonteCarlo.slice_weights(Chin(; α), 2)
         U(c, d) = [exp(-τ * (c * x^2 / 2 + d * τ^2 * x^2 / 2)) for x in xs]
         D₁, D₂ = Diagonal(sqrt.(U(c₁, d₁))), Diagonal(U(c₂, d₂))
         K = free(τ)
