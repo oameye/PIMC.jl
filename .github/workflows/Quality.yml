@@ -41,6 +41,10 @@ jobs:
     name: ${{ matrix.check }}
     needs: list
     runs-on: ubuntu-latest
+    env:
+      # Portable x86_64 target so pkgimages cached across Intel/AMD ubuntu-latest runners
+      # load without recompiling dependencies.
+      JULIA_CPU_TARGET: generic;haswell,-rdrnd,clone_all
     strategy:
       fail-fast: false
       matrix:
