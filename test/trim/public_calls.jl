@@ -321,6 +321,10 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     potential(V, x), virial(V, x), is_confining(V), is_rotation_invariant(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
     has_gradient(V) && potential_and_gradient!(g, V, x)
     has_hessian(V) && hessian!(H, V, x)
+    if PIMC.has_parameter_derivative(V)
+        PIMC.potential_parameter_derivative(V, x)
+        PIMC.potential_and_gradient_parameter_derivative!(g, V, x)
+    end
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
 PIMC.scaled_besseli(1.3, 2.0), PIMC.scaled_besseli_slope(1.3, 2.0)
@@ -353,6 +357,12 @@ for (specified, dim, U) in specified_cases
     has_pair_action_gradients(U) && pair_action_gradients(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_gradient(U) && pair_gradient(U, 0.5)
     has_hessian(U) && pair_hessian(U, 0.5)
+    if PIMC.has_parameter_derivative(U)
+        PIMC.pair_action_parameter_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+        PIMC.has_pair_action_mixed_derivative(U) && PIMC.pair_action_mixed_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+        PIMC.pair_gradient_parameter_derivative(U, 0.5)
+        PIMC.interaction_self_energy_parameter_derivative(U)
+    end
     interaction_range(U), is_exact_propagator(U)
     link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)
     link_geometry(U, [0.1, 0.0], [0.4, 0.0], [0.0, 0.0], [-0.3, 0.0], zeros(2), 1.0)   # moving apart past the antipode

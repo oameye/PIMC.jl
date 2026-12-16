@@ -35,6 +35,7 @@ export canonical_moves, worm_moves, move_size, sector_weight, acceptance_rate, a
 export thermalise!, measure!, Until, to_sector!, sampling_interval, tune_chemical_potential!, chemical_potential
 export ThermodynamicEnergy, VirialEnergy, CentroidVirialEnergy, Density, PairDistance, PairCorrelation, PermutationCycles, WindingNumber, WindingSuperfluidFraction, RotationalSuperfluidFraction
 export ParticleNumber, Compressibility, luttinger_parameter
+export Parameter, FreeEnergyDerivative, ParameterDerivative
 export StructureFactor, GreensFunction, DensityITCF, MomentumShells, MomentumGrid, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Cells, Shell, OscillatorBasis, natural_orbital, occupations, coherence
 export estimate, distribution, sample_count, covariance
 export Replicas, SerialEx, ThreadedEx, DistributedEx, MPIEx, KernelEx, CheckerboardEx, replica_error
@@ -51,6 +52,7 @@ public potential, virial, potential_and_gradient!, hessian!, has_gradient, has_h
 public pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action, bead_pair_action_derivative, is_anisotropic, bead_term_vec, has_vector_gradient, pair_value_and_gradient_vec, interaction_self_energy, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, is_exact_propagator, prepare_interaction, ContactPropagator, InverseSquarePropagator, EwaldCoulomb, EwaldDipolar, scaled_besseli, scaled_besseli_slope
 public AbstractPairPotential, pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius, PairPotentialPropagator
 public slice_weights, observe!, levy_bridge!, torus_log_propagator, check_invariants, is_applicable
+public has_parameter_derivative, potential_parameter_derivative, potential_and_gradient_parameter_derivative!, hessian_parameter_derivative!, pair_action_parameter_derivative, has_pair_action_mixed_derivative, pair_action_mixed_derivative, pair_gradient_parameter_derivative, interaction_self_energy_parameter_derivative, action_parameter_derivative, has_observable_derivative, observable_sample_and_derivative
 public uniform, normal, PhiloxStream, philox4x32
 public Chains, ChainLayout, ChainFirst, ChainLast, HostLoop, chain, nchains
 
@@ -68,6 +70,7 @@ include("pruning.jl")
 include("moves.jl")
 include("event_chain.jl")
 include("observables.jl")
+include("derivatives.jl")
 include("run.jl")
 include("replicas.jl")
 include("tempering.jl")

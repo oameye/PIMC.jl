@@ -4225,3 +4225,64 @@ no test uses it.
 **Validated by** `test/observables/structure_factor.jl`: one particle in a periodic well, ideal
 bosons canonical (N = 2, 3) and grand-canonical (μ = 0, -1, capacity 4), and two hard points,
 each against the references above.
+
+## 33. Exact finite-$M$ parameter derivatives
+
+For a closed path-integral configuration $X$ with unnormalised weight
+$W(X; \theta) = \exp(-S(X; \theta))$ and partition function $Z(\theta) = \sum_X W(X; \theta)$
+(or grand-canonical $\Xi(\theta)$ with $-\beta \mu N$ in $S$), define the score function
+$$D_\theta(X) = \frac{\partial S(X; \theta)}{\partial \theta} = -\frac{\partial \ln W(X; \theta)}{\partial \theta}.$$
+Whenever the support of $W$ is independent of $\theta$ (or $W$ vanishes on any moving boundary),
+differentiating $F(\theta) = -\beta^{-1} \ln Z(\theta)$ at fixed bead count $M$ gives
+$$\frac{\partial F}{\partial \theta} = \frac{1}{\beta} \langle D_\theta \rangle.$$
+For any ratio observable $R(\theta) = \langle A \rangle_\theta / \langle B \rangle_\theta = Z_A(\theta) / Z_B(\theta)$
+(with $B \equiv 1$ for direct averages), the partition function cancels and
+$$\frac{\partial R}{\partial \theta} = \frac{\langle \partial_\theta A - A D_\theta \rangle}{\langle B \rangle} - \frac{\langle A \rangle}{\langle B \rangle^2}\langle \partial_\theta B - B D_\theta \rangle,$$
+which simplifies to $\langle \partial_\theta A \rangle - \mathrm{Cov}(A, D_\theta)$ when $B = 1$.
+
+### Action and energy derivatives across factorisations
+
+With slice weights $(c_j, d_j)$ equal to $(1, 0)$ for `Primitive`, $(1, 1/12)$ for
+`TakahashiImada`, and `slice_weights(Chin, j)` for `Chin`, the potential and force action is
+$$S_{\text{pot}} = \tau \sum_j c_j \sum_p V(x_{p,j}) + \tau^3 \lambda \sum_j d_j \sum_p |F_{p,j}|^2,$$
+with $F_{p,j} = \nabla V(x_{p,j}) + \sum_{q \neq p} \nabla U(x_{p,j} - x_{q,j})$ when forces
+are coupled and $F_{p,j} = \nabla V(x_{p,j})$ otherwise. Differentiating at fixed $M$ gives:
+$$\partial_\theta S_{\text{pot}} = \tau \sum_j c_j \sum_p \partial_\theta V(x_{p,j}) + 2\tau^3 \lambda \sum_j d_j \sum_p F_{p,j} \cdot \partial_\theta F_{p,j},$$
+$$\partial_\theta E_{\text{th}} = \frac{1}{M}\frac{\partial}{\partial \tau}(\partial_\theta S) = \frac{1}{M}\sum_j c_j \sum_p \partial_\theta V(x_{p,j}) + \frac{6\tau^2 \lambda}{M}\sum_j d_j \sum_p F_{p,j} \cdot \partial_\theta F_{p,j} - \frac{1}{M}\sum_{\text{links}} \frac{\partial^2 u_{\text{pair}}}{\partial \tau \partial \theta}.$$
+For coupled pair forces, $\sum_p F_p \cdot \sum_{q \neq p} (\partial_\theta g_{pq})(x_p - x_q) = \sum_{p < q} (F_p - F_q) \cdot (x_p - x_q) \partial_\theta g_{pq}$.
+For shifted-bead observables (`PairDistance` under `TakahashiImada` or `Chin`) with
+$\tilde{x}_{p,j} = x_{p,j} + s_j F_{p,j}$ and $s_j = (2 d_j / c_j) \tau^2 \lambda$,
+$$\partial_\theta |\tilde{x}_{p,j} - \tilde{x}_{q,j}|^2 = 2 s_j (\tilde{x}_{p,j} - \tilde{x}_{q,j}) \cdot (\partial_\theta F_{p,j} - \partial_\theta F_{q,j}).$$
+
+### 1D Lieb-Liniger and 2D contact derivatives (Tan contact)
+
+For `LiebLinigerInteraction(g)` (§18), $u = \ln F$ with $F = 1 - E Q = -\mathrm{expm1}(-a) + E(h + u_r q)$,
+$w = \kappa\sqrt{\sigma}$, $\kappa = g/(4\lambda)$, $z = w + u_r$, $q = \sqrt{\pi}\mathrm{erfcx}(z)$,
+$h = 1 - z q$, $q' = -2h$, and $h' = 2zh - q$. Since $\partial_\kappa Q = \sqrt{\sigma}(q - 2wh)$,
+$$F_\kappa = -E\sqrt{\sigma}(q - 2wh), \qquad \frac{\partial u}{\partial g} = \frac{1}{4\lambda}\frac{F_\kappa}{F}.$$
+Differentiating $F_\kappa$ with respect to $\sigma$ yields
+$$F_{\kappa\sigma} = -E\sqrt{\sigma}\left[\frac{a + 1/2}{\sigma}(q - 2wh) + \frac{(u_r - 2w)h - w(w - u_r)h'}{\sigma}\right], \qquad \frac{\partial^2 u}{\partial \tau \partial g} = \frac{1}{2}\frac{F_{\kappa\sigma} F - F_\kappa F_\sigma}{F^2}.$$
+For the virial pair-link term $v_{\text{vir}} = E w A / (2\tau F)$ with $A = q - 2w h$ and $\partial_w F = -E A$,
+$$\frac{\partial v_{\text{vir}}}{\partial g} = \frac{\sqrt{\sigma}}{8\lambda\tau}\left[\frac{E(q - 6wh - 2w^2 h')}{F} + w\left(\frac{E A}{F}\right)^2\right].$$
+The 1D Tan contact follows from $\partial F / \partial g = \lambda^2 \mathcal{C}_{1\text{D}}$.
+
+### Virial, centroid-virial, and Ewald coupling derivatives
+
+For `VirialEnergy` (§9, §17, §23) and `CentroidVirialEnergy` (§9.1, both full-cycle and windowed),
+the link-image excess, cycle/window centroid displacements $\delta R_{p,j}$, and kinetic prefactor
+depend only on the configuration $X$ and not on $\theta$. Thus $\partial_\theta E_{\text{vir}}$
+and $\partial_\theta E_{\text{cvir}}$ differentiate only the potential, pair-virial, and
+coupled-force terms at fixed $X$ and fixed $\delta R_{p,j}$, using $\partial_\theta V$,
+$\partial_\theta \nabla V$, $\partial_\theta \nabla\nabla V$, and the corresponding pair
+virial/gradient/Hessian derivatives. For `EwaldCoulomb(g)` and `EwaldDipolar(D)` (§30), the pair
+energy, Madelung self-energy, and vector gradient scale linearly in $g$ or $D$ at fixed box size
+and hard-core radius $r_{\text{core}}$ (the allowed domain $|r| \ge r_{\text{core}}$ does not move
+with $D$, so no boundary term enters $\partial_D S$).
+
+For `ContactPropagator` (§10), $t(k) = [(2/\pi)(\gamma + \ln(k/2) + \ln a)]^{-1}$ satisfies
+$\partial t / \partial(\ln a) = -(2/\pi) t^2$. Differentiating the scattering correction $T(r_1, r_2; \sigma)$
+under the integral sign gives $\partial T / \partial(\ln a)$ and $\partial^2 T / (\partial \sigma \partial \ln a)$,
+tabulated alongside $R$ and $\partial R / \partial \sigma$. On a link with $F = 1 + R E$,
+$$\frac{\partial u}{\partial \ln a} = \frac{R_a E}{F}, \qquad \frac{\partial^2 u}{\partial \tau \partial \ln a} = 2\lambda \frac{F_{a\sigma} F - F_a F_\sigma}{F^2},$$
+with $F_a = R_a E$, $F_\sigma = (R_\sigma + R\,\mathrm{gap}/(4\sigma^2)) E$, and $F_{a\sigma} = (R_{a\sigma} + R_a\,\mathrm{gap}/(4\sigma^2)) E$.
+The 2D Tan contact follows from $\partial F / \partial(\ln a) = (\lambda / (2\pi)) \mathcal{C}_{2\text{D}}$.
