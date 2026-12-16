@@ -25,7 +25,7 @@ followed by a header row:
 | `L` | Periodic box length (`0.0` for unbounded traps) |
 | `lambda` | Kinetic scale $\lambda = \hbar^2 / (2m)$ |
 | `params` | Comma-separated model parameters (`omega`, `kappa`, `mu`, `capacity`, `alpha`, `g`, `a`, etc.) |
-| `observable` | Observable name (`energy`, `exchange_fraction`, `pair_r2`, `free_energy_derivative`, `greens_function_k0`, `greens_function_k1`, `particle_number`, `particle_variance`, `compressibility`, `superfluid_fraction`, `rotational_superfluid_fraction`) |
+| `observable` | Observable name (`energy`, `exchange_fraction`, `pair_r2`, `free_energy_derivative`, `greens_function_k0`, `greens_function_k1`, `structure_factor_q1`, `density_itcf_q1_halfbeta`, `particle_number`, `particle_variance`, `compressibility`, `superfluid_fraction`, `rotational_superfluid_fraction`) |
 | `exact` | Exact finite-$M$ value (`Float64`) |
 | `precision` | Reference numerical precision bound |
 | `helper` | Authoritative generator function(s) in `test/helpers/` |
