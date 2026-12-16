@@ -35,7 +35,7 @@ function PIMC.tempering_loop!(
         end
         done = next_stop
         if observe && done == next_obs
-            launch_observables!(backend, b_state, b.observables, n, 1)
+            launch_observables!(backend, b_state, b.observables, n, Val(1))
             next_obs += every
         end
         if done == next_swap
