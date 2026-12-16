@@ -55,6 +55,8 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache-portable;workflow=${{ github.workflow }};job=${{ github.job }}
       - run: make deps
       - run: make quality/${{ matrix.check }}
   golden-arm64:

@@ -46,6 +46,8 @@ jobs:
         with:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache-portable;workflow=${{ github.workflow }};job=${{ github.job }}
       - uses: julia-actions/julia-buildpkg@v1
       # No coverage here: instrumentation makes the sampling loops up to five times slower. Bounds
       # checks stay on, which is what tests the `# bounds:` arguments behind every `@inbounds`.
@@ -67,6 +69,8 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache-portable;workflow=${{ github.workflow }};job=${{ github.job }}
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
