@@ -42,17 +42,31 @@ function on_workers(f::F, payload::P, count::Int, pids::Vector{Int}) where {F, P
     results = Vector{Any}(undef, count)
     pending = collect(1:count)
     errors = Any[]
+    in_flight = Ref(0)
+    wake = Condition()
     @sync for pid in pids
-        @async while !isempty(pending) && isempty(errors)
+        @async while isempty(errors)
+            if isempty(pending)
+                in_flight[] == 0 && break
+                wait(wake)
+                continue
+            end
             r = popfirst!(pending)
+            in_flight[] += 1
             try
                 results[r] = remotecall_fetch(f, pid, payload(r)...)
             catch e
+                in_flight[] -= 1
                 if lost(pid, e)
                     pushfirst!(pending, r)
+                    notify(wake)
                     break
                 end
                 push!(errors, e)
+                notify(wake)
+            else
+                in_flight[] -= 1
+                notify(wake)
             end
         end
     end
