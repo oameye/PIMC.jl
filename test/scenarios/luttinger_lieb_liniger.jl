@@ -8,7 +8,7 @@
 # ⟨N⟩ ≈ 6.04), the Bethe ansatz gives K(4) = 1.9015 (clearly distinct from the Tonks limit
 # K = 1 of `luttinger_tonks.jl`). The zero-mode widths are a = π²λρβ/(K²L) ≈ 1.14 and
 # b = L/(4λρβ) = 0.60, and L = 6 exceeds 12√(2λτ) = 3.79 at M = 50 (τ = 0.1).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))

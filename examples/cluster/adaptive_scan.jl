@@ -9,7 +9,7 @@
 # Usage:
 #   julia --project=examples --threads=4 examples/cluster/adaptive_scan.jl
 
-using PIMC
+using PathIntegralMonteCarlo
 
 function main(;
         betas = [0.25, 0.5, 1.0, 2.0, 4.0],

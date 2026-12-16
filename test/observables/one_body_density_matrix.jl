@@ -7,7 +7,7 @@
 # (§12.5), so the replica spread is an error bar. The steps are such that end
 # candidates drawn from a link 10 % too wide, or weighed without the potential, are found at
 # 6 errors or more: 2·10⁵ for one particle and 4·10⁵ for three.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "worm_estimators.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
 

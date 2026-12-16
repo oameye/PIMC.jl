@@ -1,7 +1,7 @@
 # Stationarity cases for docs/derivations.md §4 to §6 and §12: each runs one move with most of the
 # selection weight on a system with exact finite-M results. Every exported move needs a case;
 # test/moves/detailed_balance.jl checks that.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "references.jl"))
 include(joinpath(@__DIR__, "worm_references.jl"))
 
@@ -39,12 +39,12 @@ end
 # one in both directions, which the unshifted trap never gives a recede; and a stiff trap
 # varies along the few beads that a step adds or removes. P(G) then depends on the bead range
 # that each end charges (docs/derivations.md §12).
-struct ShiftedTrap <: PIMC.AbstractPotential
+struct ShiftedTrap <: PathIntegralMonteCarlo.AbstractPotential
     k::Float64
     shift::Float64
 end
-PIMC.potential(V::ShiftedTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x) - V.shift
-PIMC.virial(V::ShiftedTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
+PathIntegralMonteCarlo.potential(V::ShiftedTrap, x::AbstractVector{Float64}) = 0.5 * V.k * sum(abs2, x) - V.shift
+PathIntegralMonteCarlo.virial(V::ShiftedTrap, x::AbstractVector{Float64}) = V.k * sum(abs2, x)
 
 # One particle in one dimension on a ring of side `L`, where Close is bounded
 # (docs/derivations.md §12.5), M = 4, gaps up to 3, sector weight 1; P(G) to about 0.1 %.

@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC: potential_and_gradient!, levy_bridge!, torus_log_propagator, potential, pair_action, pair_action_derivative, prepare_interaction
+using PathIntegralMonteCarlo: potential_and_gradient!, levy_bridge!, torus_log_propagator, potential, pair_action, pair_action_derivative, prepare_interaction
 using Random: Xoshiro
 
 # Kernels / <kernel> / <case>: the primitives every move is built from, 1000 calls per sample.

@@ -1,7 +1,7 @@
 # inlined, compiled once per (potential, interaction, action, moves) regardless of observables.
 @kernel function move_kernel!(b, cumulative, steps::Int, tune::Bool)
     c = @index(Global, Linear)
-    PIMC.sweep!(PIMC.chain(b, c), PIMC.chain_moves(b, c), cumulative, steps, (), typemax(Int), tune)
+    PathIntegralMonteCarlo.sweep!(PathIntegralMonteCarlo.chain(b, c), PathIntegralMonteCarlo.chain_moves(b, c), cumulative, steps, (), typemax(Int), tune)
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -22,9 +22,9 @@ end
 # register usage low and avoiding monolithic compilation of moves + all observables together.
 @kernel function observe_kernel!(b, observable)
     c = @index(Global, Linear)
-    s = PIMC.chain(b, c)
-    o = PIMC.chain_observable(observable, b.layout, c)
-    PIMC.observes(o, PIMC.sector(s)) && PIMC.observe!(o, s)
+    s = PathIntegralMonteCarlo.chain(b, c)
+    o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
+    PathIntegralMonteCarlo.observes(o, PathIntegralMonteCarlo.sector(s)) && PathIntegralMonteCarlo.observe!(o, s)
 end
 
 
@@ -40,15 +40,15 @@ function launch_observables!(backend, b_state, observables::Tuple, n::Int, ::Val
 end
 
 # The batch goes to the device of the backend and comes back as host arrays.
-PIMC.to_device(executor::KernelEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
-PIMC.to_host(::KernelEx{<:Backend}, b::Chains) = adapt(Array, b)
+PathIntegralMonteCarlo.to_device(executor::KernelEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
+PathIntegralMonteCarlo.to_host(::KernelEx{<:Backend}, b::Chains) = adapt(Array, b)
 
 # Runs `steps` moves on `backend` for a single compile-time lane width `W`, so Julia compiles
 # only the requested kernel width instead of all seven workgroup sizes at once.
 function sweep_chains_val!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool, ::Val{W}) where {W}
     backend = executor.backend
-    n = PIMC.nchains(b)
-    b_state = PIMC.without_observables(b)
+    n = PathIntegralMonteCarlo.nchains(b)
+    b_state = PathIntegralMonteCarlo.without_observables(b)
     if !observe
         done = 0
         while done < steps
@@ -79,7 +79,7 @@ end
 # Runs `steps` moves on `backend`. During measurement (`observe = true`), launches move kernels
 # between sample points and `observe_kernel!` per observable at each sample point `every, 2*every, ...`,
 # producing the same Markov chain and sample points as `sweep!`.
-function PIMC.sweep_chains!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+function PathIntegralMonteCarlo.sweep_chains!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
     W = executor.lanes_per_chain
     (W == 1 || W == 2 || W == 4 || W == 8 || W == 16 || W == 32 || W == 64) ||
         throw(ArgumentError("unsupported lanes_per_chain = $W; supported values are 1, 2, 4, 8, 16, 32, 64"))

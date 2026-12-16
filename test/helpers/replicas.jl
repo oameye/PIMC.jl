@@ -2,7 +2,7 @@
 # strongly correlated within one chain (the slices of one worldline, the bins of one
 # histogram, two particles of one configuration), so their errors come from the spread over
 # independently seeded chains, which needs no model of those correlations.
-using PIMC
+using PathIntegralMonteCarlo
 using SpecialFunctions: beta_inc
 
 """

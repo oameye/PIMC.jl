@@ -4,8 +4,8 @@
 # Usage:
 #   julia --project=benchmark -t 8 benchmark/gpu_checkerboard_benchmark.jl [--verify] [--cuda]
 
-using PIMC
-using PIMC: ChainLast
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: ChainLast
 using Printf
 using Adapt
 using KernelAbstractions

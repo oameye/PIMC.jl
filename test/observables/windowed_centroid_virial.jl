@@ -3,7 +3,7 @@
 # ThermodynamicEnergy, exact finite-M unbiasedness at W = 1, intermediate W, and W = M
 # across Primitive, TakahashiImada (coupled forces), periodic winding, GrandCanonical,
 # ContactInteraction, Replicas, and KernelEx(HostLoop()).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
 
@@ -105,8 +105,8 @@ end
     s1 = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 3, M = 8, β = 1.5, L = 16.0, dim = 2, λ = 0.5, seed = 31)
     r1 = Replicas(s1, canonical_moves(s1); count = 4)
     o1 = (CentroidVirialEnergy(s1; window = 3),)
-    thermalise!(r1; steps = 2_000, executor = KernelEx(PIMC.HostLoop()))
-    measure!(r1, o1; steps = 10_000, every = 10, executor = KernelEx(PIMC.HostLoop()))
+    thermalise!(r1; steps = 2_000, executor = KernelEx(PathIntegralMonteCarlo.HostLoop()))
+    measure!(r1, o1; steps = 10_000, every = 10, executor = KernelEx(PathIntegralMonteCarlo.HostLoop()))
 
     s2 = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 3, M = 8, β = 1.5, L = 16.0, dim = 2, λ = 0.5, seed = 32)
     r2 = Replicas(s2, canonical_moves(s2); count = 4)

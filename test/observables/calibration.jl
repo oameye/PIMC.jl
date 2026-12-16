@@ -9,7 +9,7 @@
 # the interval is (0.44, 2.08): an error 31 % too small or 50 % too large. For the 600 pooled
 # energies it is (0.64, 1.59): 21 % and 25 %. For 1000 AR(1) replicas it is (0.67, 1.52):
 # 19 % and 22 %. The mean pull detects a common bias of 0.37, 0.15 and 0.12 errors.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using Random: Xoshiro, randn
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))   # includes calibration.jl
 
@@ -21,7 +21,7 @@ function ar1(ϕ, n, replicas; seed)
     exact_error = σ * sqrt((1 + 2 * sum((1 - k / n) * ϕ^k for k in 1:(n - 1); init = 0.0)) / n)
     pull, ratio, effective = Float64[], Float64[], Float64[]
     for _ in 1:replicas
-        acc = PIMC.BinningAccumulator()
+        acc = PathIntegralMonteCarlo.BinningAccumulator()
         x = σ * randn(rng)
         for _ in 1:n
             x = ϕ * x + randn(rng)

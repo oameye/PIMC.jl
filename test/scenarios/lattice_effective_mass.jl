@@ -1,6 +1,6 @@
 # The low-temperature winding fraction of one particle in a periodic potential equals the
 # curvature mass of its lowest band. Both references use the exact finite-M transfer matrix.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "cosine_lattice.jl"))
@@ -10,8 +10,8 @@ include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
     β, L, λ, M, n = 8.0, 1.0, 0.5, 64, 64
     τ = β / M
     V = CosineLattice(30.0, L)
-    profile = winding_profile(x -> PIMC.potential(V, [x]), L, λ, β, M, 1, 1; n)
-    profile_fine = winding_profile(x -> PIMC.potential(V, [x]), L, λ, β, M, 1, 1; n = 96)
+    profile = winding_profile(x -> PathIntegralMonteCarlo.potential(V, [x]), L, λ, β, M, 1, 1; n)
+    profile_fine = winding_profile(x -> PathIntegralMonteCarlo.potential(V, [x]), L, λ, β, M, 1, 1; n = 96)
     mass = band_effective_mass_ratio(V, L, λ, τ; n)
     mass_fine = band_effective_mass_ratio(V, L, λ, τ; n = 96)
     free_mass = band_effective_mass_ratio(_ -> 0.0, L, λ, τ; n)

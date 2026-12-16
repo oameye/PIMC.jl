@@ -4,8 +4,8 @@
 # the wrap from bead M to bead 1, at the ends of a move's window, at the head and tail of a
 # worm. The test finds a bias localised on slices; a bias that is the same on every slice is
 # invisible to it and is the business of the exact finite-M energies in test/scenarios.
-using PIMC, Random, Test
-using PIMC: check_invariants, observe!, potential, prepare_interaction
+using PathIntegralMonteCarlo, Random, Test
+using PathIntegralMonteCarlo: check_invariants, observe!, potential, prepare_interaction
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 # Sums per slice of the external potential and of the squared pair distance, and per link of
@@ -24,7 +24,7 @@ function SliceSums(V, s::System)
     return SliceSums(V, zeros(M), zeros(M), zeros(M), 0)
 end
 
-function PIMC.observe!(o::SliceSums, s::System)
+function PathIntegralMonteCarlo.observe!(o::SliceSums, s::System)
     x, P = positions(s), permutation(s)
     dim, M, N = size(x)
     for j in 1:M, p in 1:N

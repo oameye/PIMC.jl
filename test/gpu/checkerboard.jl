@@ -4,8 +4,8 @@
 # permutations, WindingSuperfluidFraction, WindingNumber, CentroidVirialEnergy,
 # PermutationCycles, and PairCorrelation g(r)) in 2D and 3D across NoInteraction,
 # ContactInteraction, HardCorePotential, and bulk He-4 AzizPotential.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "CheckerboardEx argument and boundary validation" begin

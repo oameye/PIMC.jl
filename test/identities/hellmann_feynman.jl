@@ -7,7 +7,7 @@
 # free energy, not of the continuum one. The right-hand side is sampled; the left-hand side
 # is a central difference of the closed-form ln Z_M, which tests the mean of a coordinate
 # observable against the partition function itself.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 
@@ -40,10 +40,10 @@ end
 # Slice average of Σₚ |xₚ|², read through the public observable interface so that the test
 # does not share an estimator with the energy tests.
 struct SquaredRadius
-    acc::PIMC.BinningAccumulator
+    acc::PathIntegralMonteCarlo.BinningAccumulator
 end
-SquaredRadius() = SquaredRadius(PIMC.BinningAccumulator())
-PIMC.observe!(o::SquaredRadius, s::System) = (push!(o.acc, sum(abs2, positions(s)) / nslices(s)); nothing)
+SquaredRadius() = SquaredRadius(PathIntegralMonteCarlo.BinningAccumulator())
+PathIntegralMonteCarlo.observe!(o::SquaredRadius, s::System) = (push!(o.acc, sum(abs2, positions(s)) / nslices(s)); nothing)
 
 @testset "Hellmann-Feynman, trap stiffness, bosons, N = $N" for N in (1, 3)
     # V = k |x|²/2 per particle, so ∂F_M/∂k = ⟨Σₚ |xₚ|²⟩/2 with the slice average.

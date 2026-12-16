@@ -9,7 +9,7 @@
 # decisions, so the configurations are compared bit for bit. For any other factor rounding
 # differs and a decision may fall the other way, so only the estimates are compared, within
 # their errors, with the exact values in the natural units.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 # Systems in the units (s, c): lengths times s, energies times c.

@@ -4,8 +4,8 @@
 # relative chain (test/helpers/inverse_square.jl), the partial-wave sum in 512-bit
 # arithmetic, the closed form of the Calogero pair at α = 2, the one-dimensional hard core,
 # and a central difference in τ for the derivative (docs/derivations.md §19).
-using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, scaled_besseli, scaled_besseli_slope
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pair_action, pair_action_derivative, prepare_interaction, interaction_range, is_exact_propagator, scaled_besseli, scaled_besseli_slope
 using SpecialFunctions: gamma
 using LinearAlgebra: Symmetric, SymTridiagonal, eigen, eigvals
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
@@ -20,7 +20,7 @@ const λ = 0.5
     U = InverseSquareInteraction(1.0)
     for dim in 1:3
         P = prepare_interaction(U, dim, 0.1, λ)
-        @test P isa PIMC.InverseSquarePropagator
+        @test P isa PathIntegralMonteCarlo.InverseSquarePropagator
         @test prepare_interaction(P, dim, 0.2, λ) === P
         @test_throws ArgumentError prepare_interaction(P, dim == 3 ? 1 : dim + 1, 0.1, λ)
         @test interaction_range(P) == Inf

@@ -8,7 +8,7 @@
 # other images of the two particles' links and of contact, of weight below exp(-L²/(8σ)) =
 # e⁻⁴⁰ per link here (σ = 2λτ = 0.05, L = 4), so the comparison is exact to far below the
 # statistical error.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))

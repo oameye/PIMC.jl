@@ -2,14 +2,14 @@
 # (with permutations and winding), optical lattices, traps with pair interactions,
 # Takahashi-Imada fourth-order action, grand-canonical ensemble, variance reduction
 # at large M, and replica pooling.
-using PIMC, Test
-using PIMC: observe!, AbstractPairPotential, pair_potential
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!, AbstractPairPotential, pair_potential
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 struct NoGradPairPotential <: AbstractPairPotential end
-PIMC.pair_potential(::NoGradPairPotential, r::Float64) = exp(-r^2)
+PathIntegralMonteCarlo.pair_potential(::NoGradPairPotential, r::Float64) = exp(-r^2)
 
 @testset "CentroidVirialEnergy compatibility and boundary checks" begin
     # Periodic box without confinement works (unlike VirialEnergy).

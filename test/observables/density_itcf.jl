@@ -3,7 +3,7 @@
 # against analytical formulas for 1D/2D/3D free Boltzmannons, canonical ideal bosons,
 # grand-canonical ideal bosons (MomentumShells and MomentumGrid), f-sum rule, state I/O,
 # and HostLoop vs ThreadedEx agreement on interacting 2D ContactInteraction bosons.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "density_itcf.jl"))
 
 # Shell-averaged exact value for MomentumShells up to nmax in D dimensions.
@@ -62,16 +62,16 @@ end
     @test_throws ArgumentError measure!(s_other_M, moves, (F_shells,); steps = 10)
     @test_throws ArgumentError measure!(s_other_L, moves, (F_shells,); steps = 10)
     @test_throws ArgumentError measure!(s_other_d, moves, (F_shells,); steps = 10)
-    @test_throws ArgumentError PIMC.observe!(F_shells, s_other_M)
-    @test_throws ArgumentError PIMC.observe!(F_shells, s_other_d)
+    @test_throws ArgumentError PathIntegralMonteCarlo.observe!(F_shells, s_other_M)
+    @test_throws ArgumentError PathIntegralMonteCarlo.observe!(F_shells, s_other_d)
 
     # Zero-allocation observe! after warm-up
-    PIMC.observe!(F_shells, s)
-    PIMC.observe!(F_grid, s)
-    PIMC.observe!(F_zero, s)
-    @test (@allocated PIMC.observe!(F_shells, s)) == 0
-    @test (@allocated PIMC.observe!(F_grid, s)) == 0
-    @test (@allocated PIMC.observe!(F_zero, s)) == 0
+    PathIntegralMonteCarlo.observe!(F_shells, s)
+    PathIntegralMonteCarlo.observe!(F_grid, s)
+    PathIntegralMonteCarlo.observe!(F_zero, s)
+    @test (@allocated PathIntegralMonteCarlo.observe!(F_shells, s)) == 0
+    @test (@allocated PathIntegralMonteCarlo.observe!(F_grid, s)) == 0
+    @test (@allocated PathIntegralMonteCarlo.observe!(F_zero, s)) == 0
 
     # Measure and inspect distribution shape, axes, covariance, and state I/O
     measure!(s, moves, (F_shells, F_grid, F_zero); steps = 500, every = 5)
@@ -211,9 +211,9 @@ end
 
     s_host = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4002)
     r_host = Replicas(s_host, (Displace(0.6), Reshape(3), Permute(3)); count = R)
-    thermalise!(r_host; steps = 2_000, executor = KernelEx(PIMC.HostLoop()))
+    thermalise!(r_host; steps = 2_000, executor = KernelEx(PathIntegralMonteCarlo.HostLoop()))
     F_host = DensityITCF(s_host; nmax = 1)
-    measure!(r_host, (F_host,); steps = 10_000, every = 10, executor = KernelEx(PIMC.HostLoop()))
+    measure!(r_host, (F_host,); steps = 10_000, every = 10, executor = KernelEx(PathIntegralMonteCarlo.HostLoop()))
 
     s_threaded = System(NoPotential(), U; N, M, β, L, λ, dim = d, seed = 4003)
     r_threaded = Replicas(s_threaded, (Displace(0.6), Reshape(3), Permute(3)); count = R)

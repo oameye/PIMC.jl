@@ -1,15 +1,15 @@
 # Architecture
 
-PIMC.jl samples the imaginary-time path integral of N bosons in continuous space. Everything
+PathIntegralMonteCarlo.jl samples the imaginary-time path integral of N bosons in continuous space. Everything
 below serves two contracts: the sampled distribution is exact for the chosen action
 (detailed balance, tested against exact finite-M results), and the Monte Carlo loop is
 statically dispatched, allocation-free and trimmable (the `inference`, `allocations` and trim gates).
 
 ## Module map
 
-One Julia module, `PIMC`, split into files with a strict include order. Each file depends
+One Julia module, `PathIntegralMonteCarlo`, split into files with a strict include order. Each file depends
 only on itself and files above it, a review rule. The exported and `public` names are listed
-once, in `src/PIMC.jl`; each is defined in the file that owns its responsibility below.
+once, in `src/PathIntegralMonteCarlo.jl`; each is defined in the file that owns its responsibility below.
 
 | File | Owns |
 |---|---|
@@ -84,7 +84,7 @@ entering the core trimmable dependency graph.
 | move sizes and counters | each move, in arrays (a zero-dimensional cell for the size, `MoveStats.counts`) so that a batch of chains holds them per chain | tuned only in `thermalise!` | `tune!`, `record!` |
 | accumulated samples | each observable; a G-sector estimator also holds the `OpenClose` whose C it divides by ([0031](decisions/0031-g-sector-estimators.md)) | | `observe!` |
 
-`PIMC.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
+`PathIntegralMonteCarlo.check_invariants(s)` verifies these invariants; `test/system/invariants.jl` runs it
 after every workload.
 
 ## Not applicable

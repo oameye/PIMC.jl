@@ -475,7 +475,7 @@ midpoints for ℓ = 1..`links`:
 function chin_coordinate_chains(V, dV, τ, L, λ, links, α; n = 240, images = 6, harmonics = 2)
     dx = L / n
     x = [-L / 2 + (i - 0.5) * dx for i in 1:n]
-    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    (c₁, d₁), (c₂, d₂) = PathIntegralMonteCarlo.slice_weights(Chin(; α), 1), PathIntegralMonteCarlo.slice_weights(Chin(; α), 2)
     e1 = [exp(-τ * (c₁ * V(xi) + d₁ * τ^2 * λ * dV(xi)^2)) for xi in x]
     e2 = [exp(-τ * (c₂ * V(xi) + d₂ * τ^2 * λ * dV(xi)^2)) for xi in x]
     ρ(u) = sum(exp(-(u + m * L)^2 / (4 * λ * τ)) for m in (-images):images) / sqrt(4π * λ * τ)

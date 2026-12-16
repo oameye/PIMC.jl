@@ -4,7 +4,7 @@
 # positions. The pair action of `HarmonicInteraction` is a function of the minimum-image separation
 # on each slice, so it does not depend on the image a link takes, and the pair distance is an
 # equal-time quantity; neither needs an average over the images (§1, §9, §11).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))

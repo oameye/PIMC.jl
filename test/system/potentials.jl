@@ -1,5 +1,5 @@
-using PIMC, Test
-using PIMC: potential, virial
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: potential, virial
 
 @testset "Harmonic trap" begin
     V = HarmonicTrap(2.0)
@@ -32,7 +32,7 @@ end
         @test virial(V, x) ≈ radial rtol = 1.0e-6
     end
     # which beam sets are recognised as paired, so that the half sum is what the lines above test
-    using PIMC: is_inversion_symmetric
+    using PathIntegralMonteCarlo: is_inversion_symmetric
     @test all(n -> is_inversion_symmetric(OpticalLattice(1.0, lattice_angles(n); scale = 0.37)), (1, 2, 5, 25, 65, 325))
     @test is_inversion_symmetric(OpticalLattice(1.0, [2π * k / 6 for k in 0:5]))
     @test is_inversion_symmetric(OpticalLattice(1.0, [1.0, -1.0, 0.0, 0.0], [2.0, -2.0, 0.0, 0.0]))
@@ -53,7 +53,7 @@ end
 end
 
 @testset "Lattice periods" begin
-    using PIMC: periods
+    using PathIntegralMonteCarlo: periods
     @test periods(NoPotential()) == Float64[]
     @test periods(HarmonicTrap(1.0)) == Float64[]
     # √n along both axes for the lattices of the Integer Lattice Method, divided by the scale
@@ -81,7 +81,7 @@ end
 end
 
 @testset "Standing waves" begin
-    using PIMC: periods, check_dimension, potential_and_gradient!, hessian!
+    using PathIntegralMonteCarlo: periods, check_dimension, potential_and_gradient!, hessian!
     eightfold = StandingWaves(2.5, (0:3) .* (π / 4))
     approximant(p, q) = StandingWaves([2.5 => [π, 0], 2.5 => [0, π], 2.5 => π * p / q .* [1, 1], 2.5 => π * p / q .* [1, -1]])
     # V = V₀ Σ cos²(Gₖ·x) with |Gₖ| = π at 0°, 45°, 90° and 135°, written out
@@ -154,7 +154,7 @@ end
 end
 
 @testset "Cloud size" begin
-    using PIMC: cloud_size
+    using PathIntegralMonteCarlo: cloud_size
     @test cloud_size(NoPotential(), 0.5, 1.0) == Inf
     @test cloud_size(HarmonicTrap(0.0), 0.5, 1.0) == Inf
     # ⟨x²⟩ = coth(β/2)/2 for ħ = m = ω = 1; the ground-state width at low temperature

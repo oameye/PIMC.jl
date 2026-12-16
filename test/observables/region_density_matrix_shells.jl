@@ -4,21 +4,21 @@
 #
 # The system is one of test/observables/greens_function.jl, on which Close is bounded (§12.5),
 # so the spread of independent replicas is an error bar.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: tr
-using PIMC: observe!
+using PathIntegralMonteCarlo: observe!
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "region_matrix.jl"))
 
 """V(x) = -depth cos²(2πx/L): two wells, at 0 and L/2, on the ring of side L."""
-struct DoubleWellRing <: PIMC.AbstractPotential
+struct DoubleWellRing <: PathIntegralMonteCarlo.AbstractPotential
     depth::Float64
     L::Float64
 end
-PIMC.potential(V::DoubleWellRing, x::AbstractVector{Float64}) = -V.depth * cospi(2 * x[1] / V.L)^2
-PIMC.virial(V::DoubleWellRing, x::AbstractVector{Float64}) = x[1] * 2π * V.depth / V.L * sinpi(4 * x[1] / V.L)
-PIMC.check_dimension(::DoubleWellRing, dim::Int) = dim == 1 ? nothing : throw(ArgumentError("DoubleWellRing is one-dimensional"))
+PathIntegralMonteCarlo.potential(V::DoubleWellRing, x::AbstractVector{Float64}) = -V.depth * cospi(2 * x[1] / V.L)^2
+PathIntegralMonteCarlo.virial(V::DoubleWellRing, x::AbstractVector{Float64}) = x[1] * 2π * V.depth / V.L * sinpi(4 * x[1] / V.L)
+PathIntegralMonteCarlo.check_dimension(::DoubleWellRing, dim::Int) = dim == 1 ? nothing : throw(ArgumentError("DoubleWellRing is one-dimensional"))
 
 # The coherence between the two wells of a periodic potential, the analogue of two rings of a
 # lattice, and a third region that is a shell around the first well: the off-diagonal elements

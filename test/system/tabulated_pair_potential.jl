@@ -3,8 +3,8 @@
 # rules, input validation, high-precision agreement with AzizPotential across Primitive,
 # TakahashiImada, PairPotentialInteraction, CentroidVirialEnergy, KernelEx(HostLoop()), and
 # CheckerboardEx(HostLoop()), plus LAMMPS pair_style table round-trip and error handling.
-using PIMC, Test, Adapt
-using PIMC: pair_potential, pair_potential_derivative, pair_potential_second_derivative,
+using PathIntegralMonteCarlo, Test, Adapt
+using PathIntegralMonteCarlo: pair_potential, pair_potential_derivative, pair_potential_second_derivative,
     core_radius, has_gradient, has_hessian, prepare_interaction,
     pair_action, pair_action_derivative, pair_virial, pair_gradient, pair_hessian,
     ChainLast, HostLoop, check_invariants

@@ -2,33 +2,33 @@
 # configurations with cache refresh on the device.
 @kernel function pa_weights_kernel!(logw, b, τ_new::Float64)
     c = @index(Global, Linear)
-    logw[c] = PIMC.log_weight_ratio(PIMC.chain(b, c), τ_new)
+    logw[c] = PathIntegralMonteCarlo.log_weight_ratio(PathIntegralMonteCarlo.chain(b, c), τ_new)
 end
 
 @kernel function pa_resample_kernel!(b, r_buf, next_buf, parents)
     c = @index(Global, Linear)
-    PIMC.copy_chain_positions!(b, r_buf, next_buf, c, parents[c])
-    PIMC.refresh_caches!(PIMC.chain(b, c))
+    PathIntegralMonteCarlo.copy_chain_positions!(b, r_buf, next_buf, c, parents[c])
+    PathIntegralMonteCarlo.refresh_caches!(PathIntegralMonteCarlo.chain(b, c))
 end
 
 
-function PIMC.pa_log_weights!(executor::KernelEx{<:Backend}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
+function PathIntegralMonteCarlo.pa_log_weights!(executor::KernelEx{<:Backend}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
     backend = executor.backend
-    n = PIMC.nchains(b)
+    n = PathIntegralMonteCarlo.nchains(b)
     logw_dev = similar(b.counters.rng, Float64)
-    pa_weights_kernel!(backend)(logw_dev, PIMC.without_observables(b), τ_new; ndrange = n)
+    pa_weights_kernel!(backend)(logw_dev, PathIntegralMonteCarlo.without_observables(b), τ_new; ndrange = n)
     synchronize(backend)
     copyto!(logw, adapt(Array, logw_dev))
     return logw
 end
 
-function PIMC.pa_resample_chains!(executor::KernelEx{<:Backend}, b::Chains, r_buf, next_buf, parents::Vector{Int})
+function PathIntegralMonteCarlo.pa_resample_chains!(executor::KernelEx{<:Backend}, b::Chains, r_buf, next_buf, parents::Vector{Int})
     backend = executor.backend
-    n = PIMC.nchains(b)
+    n = PathIntegralMonteCarlo.nchains(b)
     copyto!(r_buf, b.arrays.r)
     copyto!(next_buf, b.arrays.next)
     parents_dev = adapt(backend, parents)
-    pa_resample_kernel!(backend)(PIMC.without_observables(b), r_buf, next_buf, parents_dev; ndrange = n)
+    pa_resample_kernel!(backend)(PathIntegralMonteCarlo.without_observables(b), r_buf, next_buf, parents_dev; ndrange = n)
     synchronize(backend)
     return nothing
 end

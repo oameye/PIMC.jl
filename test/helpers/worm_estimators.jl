@@ -1,7 +1,7 @@
 # Replica runs and comparisons shared by the files test/observables/worm_estimators_*.jl: the
 # G-sector estimators of chains whose Close is bounded (docs/derivations.md §12.5), so that the
 # replica spread is an error bar.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "references.jl"))
 include(joinpath(@__DIR__, "worm_references.jl"))
 

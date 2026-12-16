@@ -2,8 +2,8 @@
 # TabulatedPairPotential (KernelEx + CheckerboardEx), DensityITCF (KernelEx),
 # PopulationAnnealing (anneal!), and windowed CentroidVirialEnergy.
 # Run via `make test-gpu` or `PIMC_GPU_TESTS=1`.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainLast, HostLoop, check_invariants, pair_potential
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainLast, HostLoop, check_invariants, pair_potential
 
 @testset "TabulatedPairPotential on KernelEx(CPU()) and CheckerboardEx(CPU())" begin
     aziz = AzizPotential()

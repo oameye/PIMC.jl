@@ -1,6 +1,6 @@
 # The contract of the G-sector estimators: the arguments they reject, the shapes of what they
 # return, the identities between the momenta sets and the uniform mode.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 @testset "Contract of the G-sector estimators" begin
     s = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 3.0, seed = 1)

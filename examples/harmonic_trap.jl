@@ -1,7 +1,7 @@
 # Bosons in a two-dimensional harmonic trap with a harmonic pair interaction: energy from
 # the thermodynamic and virial estimators, pair distance and exchange statistics.
 # Run: julia --project=examples examples/harmonic_trap.jl
-using PIMC
+using PathIntegralMonteCarlo
 
 function main(; N = 4, β = 2.0, τ = 0.125, κ = 0.5, seed = 1)
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N, β, τ, L = 20.0, seed)

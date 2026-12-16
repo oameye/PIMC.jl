@@ -3,8 +3,8 @@
 # so the energy, the cycle fractions and the pair distance have closed forms; in the optical
 # lattice the reference is the transfer matrix of one particle on a grid. The time steps
 # are large, so that the two actions differ by many standard errors.
-using PIMC, Test
-using PIMC: potential, virial, potential_and_gradient!, hessian!
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: potential, virial, potential_and_gradient!, hessian!
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "transfer_matrix.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -61,23 +61,23 @@ end
 # A trap is needed for the virial estimator; inside it the lattice makes the problem
 # non-Gaussian, so the Hessian term of the estimator is tested where it does not reduce to a
 # multiple of the trap's.
-struct TrappedLattice <: PIMC.AbstractPotential
+struct TrappedLattice <: PathIntegralMonteCarlo.AbstractPotential
     trap::HarmonicTrap
     lattice::OpticalLattice
 end
-PIMC.is_confining(::TrappedLattice) = true
-PIMC.cloud_size(V::TrappedLattice, λ::Float64, β::Float64) = PIMC.cloud_size(V.trap, λ, β)
-PIMC.has_gradient(::TrappedLattice) = true
-PIMC.has_hessian(::TrappedLattice) = true
-PIMC.potential(V::TrappedLattice, x::AbstractVector{Float64}) = potential(V.trap, x) + potential(V.lattice, x)
-PIMC.virial(V::TrappedLattice, x::AbstractVector{Float64}) = virial(V.trap, x) + virial(V.lattice, x)
-function PIMC.potential_and_gradient!(g::AbstractVector{Float64}, V::TrappedLattice, x::AbstractVector{Float64})
+PathIntegralMonteCarlo.is_confining(::TrappedLattice) = true
+PathIntegralMonteCarlo.cloud_size(V::TrappedLattice, λ::Float64, β::Float64) = PathIntegralMonteCarlo.cloud_size(V.trap, λ, β)
+PathIntegralMonteCarlo.has_gradient(::TrappedLattice) = true
+PathIntegralMonteCarlo.has_hessian(::TrappedLattice) = true
+PathIntegralMonteCarlo.potential(V::TrappedLattice, x::AbstractVector{Float64}) = potential(V.trap, x) + potential(V.lattice, x)
+PathIntegralMonteCarlo.virial(V::TrappedLattice, x::AbstractVector{Float64}) = virial(V.trap, x) + virial(V.lattice, x)
+function PathIntegralMonteCarlo.potential_and_gradient!(g::AbstractVector{Float64}, V::TrappedLattice, x::AbstractVector{Float64})
     gl = zeros(2)
     v = potential_and_gradient!(g, V.trap, x) + potential_and_gradient!(gl, V.lattice, x)
     g .+= gl
     return v
 end
-function PIMC.hessian!(H::AbstractMatrix{Float64}, V::TrappedLattice, x::AbstractVector{Float64})
+function PathIntegralMonteCarlo.hessian!(H::AbstractMatrix{Float64}, V::TrappedLattice, x::AbstractVector{Float64})
     Hl = zeros(2, 2)
     hessian!(H, V.trap, x)
     H .+= hessian!(Hl, V.lattice, x)
@@ -192,7 +192,7 @@ end
     include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
     β, M, g0 = 1.0, 3, 2.0
     exact = exact_contact_energy(β, g0; bosons = false)
-    U = PIMC.prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 160), 2, β / M, 0.5)
+    U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(g0; rmax = 2.5, ngrid = 160), 2, β / M, 0.5)
     E = map(((Primitive(), 61), (TakahashiImada(), 62))) do (action, seed)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, seed, initial_extent = 2.0, action)
         (e,) = sample!(s, (Displace(1.0), Reshape(2)), (ThermodynamicEnergy(s),); thermalisation = 50_000, steps = 2_000_000)

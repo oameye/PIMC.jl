@@ -1,4 +1,4 @@
-using PIMC, Test, Random
+using PathIntegralMonteCarlo, Test, Random
 
 @testset "Construction" begin
     s = System(OpticalLattice(8.0, lattice_angles(1); scale = 0.5); N = 5, M = 20, β = 1.0, L = 8.0, dim = 2, seed = 1)
@@ -104,11 +104,11 @@ end
 
 @testset "Constructors fix the shapes that unchecked indexing relies on" begin
     @test_throws ArgumentError OpticalLattice(1.0, [1.0], [1.0, 2.0])
-    @test_throws BoundsError PIMC.potential(OpticalLattice(1.0, [0.0]), [1.0])
-    @test_throws ArgumentError PIMC.ContactPropagator(0.1, 0.5, 0.1, 0.1, 1.0, zeros(3, 2), zeros(3, 2))
-    @test_throws ArgumentError PIMC.ContactPropagator(0.1, 0.5, 0.1, 0.1, 1.0, zeros(3, 3), zeros(2, 2))
-    @test_throws MethodError PIMC.BinningAccumulator(Float64[], Float64[], Int[], Float64[])
-    @test_throws ArgumentError PIMC.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
+    @test_throws BoundsError PathIntegralMonteCarlo.potential(OpticalLattice(1.0, [0.0]), [1.0])
+    @test_throws ArgumentError PathIntegralMonteCarlo.ContactPropagator(0.1, 0.5, 0.1, 0.1, 1.0, zeros(3, 2), zeros(3, 2))
+    @test_throws ArgumentError PathIntegralMonteCarlo.ContactPropagator(0.1, 0.5, 0.1, 0.1, 1.0, zeros(3, 3), zeros(2, 2))
+    @test_throws MethodError PathIntegralMonteCarlo.BinningAccumulator(Float64[], Float64[], Int[], Float64[])
+    @test_throws ArgumentError PathIntegralMonteCarlo.levy_bridge!(Xoshiro(1), zeros(2, 1), 1.0, 0.1, 0.5)
 end
 
 # The image sums stop at 64 box lengths and span segments of up to β, so a box far narrower

@@ -6,7 +6,7 @@
 # run this suite through benchmark/run.jl, with the same settings.
 # Local run and comparison with the previous run: make benchmark
 using BenchmarkTools: BenchmarkGroup
-using PIMC
+using PathIntegralMonteCarlo
 
 include(joinpath(@__DIR__, "..", "workloads", "workloads.jl"))
 include("efficiency.jl")

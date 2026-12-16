@@ -3,7 +3,7 @@
 # kM beads and the weight of the cycle recursion. The second moment alone cannot tell this
 # mixture from a single Gaussian of the same width; the binned profile can, and the test
 # shows that it does.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "distributions.jl"))
 
 # Probability that one coordinate of a bead lies between consecutive `edges`, for each of the

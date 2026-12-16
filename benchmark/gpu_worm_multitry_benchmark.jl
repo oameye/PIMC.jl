@@ -10,8 +10,8 @@
 
 using Adapt
 using KernelAbstractions
-using PIMC
-using PIMC: ChainLast, Chains, HostLoop, chain, nchains
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: ChainLast, Chains, HostLoop, chain, nchains
 using Printf
 
 if Base.find_package("CUDA") !== nothing
@@ -263,7 +263,7 @@ end
 function main()
     backend = HAS_CUDA ? CUDABackend() : KernelAbstractions.CPU()
     dev_name = HAS_CUDA ? CUDA.name(CUDA.device()) : "KernelAbstractions.CPU()"
-    println("PIMC.jl ADR 0106 GPU Benchmark Runner")
+    println("PathIntegralMonteCarlo.jl ADR 0106 GPU Benchmark Runner")
     println("  Backend: $dev_name (Julia $(VERSION), CPU threads = $(Threads.nthreads()))")
     flush(stdout)
     run_verification(backend, 32)

@@ -2,38 +2,38 @@
 # `PairPotentialInteraction`, none of which evaluates the package's squaring. The references
 # use `richardson`, `relative_chain` and `mode_energy` of references.jl, which the including
 # file loads.
-using PIMC, LinearAlgebra
+using PathIntegralMonteCarlo, LinearAlgebra
 using SpecialFunctions: besselix
 
 """Harmonic pair potential κr²/2, whose relative propagator is the Mehler kernel."""
-struct HarmonicPairPotential <: PIMC.AbstractPairPotential
+struct HarmonicPairPotential <: PathIntegralMonteCarlo.AbstractPairPotential
     κ::Float64
 end
-PIMC.pair_potential(V::HarmonicPairPotential, r::Float64) = V.κ * r^2 / 2
+PathIntegralMonteCarlo.pair_potential(V::HarmonicPairPotential, r::Float64) = V.κ * r^2 / 2
 
 """Soft Gaussian repulsion g exp(-r²/(2s²))."""
-struct GaussianPairPotential <: PIMC.AbstractPairPotential
+struct GaussianPairPotential <: PathIntegralMonteCarlo.AbstractPairPotential
     g::Float64
     s::Float64
 end
-PIMC.pair_potential(V::GaussianPairPotential, r::Float64) = V.g * exp(-r^2 / (2V.s^2))
+PathIntegralMonteCarlo.pair_potential(V::GaussianPairPotential, r::Float64) = V.g * exp(-r^2 / (2V.s^2))
 
 """Inverse-square repulsion g/r², which diverges at the origin without a declared core (`Inf` at r = 0)."""
-struct InverseSquarePotential <: PIMC.AbstractPairPotential
+struct InverseSquarePotential <: PathIntegralMonteCarlo.AbstractPairPotential
     g::Float64
 end
-PIMC.pair_potential(V::InverseSquarePotential, r::Float64) = V.g / r^2
+PathIntegralMonteCarlo.pair_potential(V::InverseSquarePotential, r::Float64) = V.g / r^2
 
 """Lennard-Jones potential 4(r⁻¹² - r⁻⁶) as commonly written, `NaN` at r = 0."""
-struct LennardJonesPotential <: PIMC.AbstractPairPotential end
-PIMC.pair_potential(::LennardJonesPotential, r::Float64) = 4 * ((1 / r)^12 - (1 / r)^6)
+struct LennardJonesPotential <: PathIntegralMonteCarlo.AbstractPairPotential end
+PathIntegralMonteCarlo.pair_potential(::LennardJonesPotential, r::Float64) = 4 * ((1 / r)^12 - (1 / r)^6)
 
 """`V` cut off at `rc`: V(r) for r ≤ rc and 0 beyond."""
-struct CutPairPotential{P <: PIMC.AbstractPairPotential} <: PIMC.AbstractPairPotential
+struct CutPairPotential{P <: PathIntegralMonteCarlo.AbstractPairPotential} <: PathIntegralMonteCarlo.AbstractPairPotential
     V::P
     rc::Float64
 end
-PIMC.pair_potential(C::CutPairPotential, r::Float64) = r <= C.rc ? PIMC.pair_potential(C.V, r) : 0.0
+PathIntegralMonteCarlo.pair_potential(C::CutPairPotential, r::Float64) = r <= C.rc ? PathIntegralMonteCarlo.pair_potential(C.V, r) : 0.0
 
 """
     harmonic_pair_action(κ, λ, τ, dim, rr, rr′, dd) -> Float64
@@ -135,7 +135,7 @@ function swave_kernel_2d(U, τ, a, R, n, nθ)
             w = (q == 0 || q == nθ) ? 1.0 : (isodd(q) ? 4.0 : 2.0)
             η2 = sin(q * dθ / 2)^2
             dd = (r[i] - r[j])^2 + 4r[i] * r[j] * η2
-            acc += w * exp(PIMC.pair_action(U, r[i]^2, r[j]^2, dd, τ, λ) - c * η2)
+            acc += w * exp(PathIntegralMonteCarlo.pair_action(U, r[i]^2, r[j]^2, dd, τ, λ) - c * η2)
         end
         # h √(r r′) 2 ∫₀^π dθ (4πσ)⁻¹ e^{-(r - r′)²/(4σ) - c sin²(θ/2)} e^{u} e^{-τ(r² + r′²)/8}
         k[i, j] = k[j, i] = h * sqrt(r[i] * r[j]) * 2acc * dθ / 3 * exp(-(r[i] - r[j])^2 / (4σ) - τ * (r[i]^2 + r[j]^2) / 8) / (4π * σ)
@@ -163,7 +163,7 @@ function partial_wave_kernels(U, τ, a, R, n, ny, lmax)
             w = (q == 0 || q == ny) ? 1.0 : (isodd(q) ? 4.0 : 2.0)
             x = 1 - s^2 / z
             dd = (r[i] - r[j])^2 + 4σ * s^2
-            f = w * 2s * exp(PIMC.pair_action(U, r[i]^2, r[j]^2, dd, τ, λ) - s^2)
+            f = w * 2s * exp(PathIntegralMonteCarlo.pair_action(U, r[i]^2, r[j]^2, dd, τ, λ) - s^2)
             P[1] = 1.0
             lmax >= 1 && (P[2] = x)
             for l in 2:lmax
@@ -200,7 +200,7 @@ function trapped_pair_transfer(prepare, β, M; n, X, bosons::Bool)
         U = get!(() -> prepare(t), tables, t)
         σ = 2λ * t
         return [
-            step(x) * exp(-t * (xi^2 + xj^2) / 8 - (xi - xj)^2 / (4σ) + PIMC.pair_action(U, xi^2, xj^2, (xi - xj)^2, t, λ)) / sqrt(4π * σ)
+            step(x) * exp(-t * (xi^2 + xj^2) / 8 - (xi - xj)^2 / (4σ) + PathIntegralMonteCarlo.pair_action(U, xi^2, xj^2, (xi - xj)^2, t, λ)) / sqrt(4π * σ)
                 for xi in x, xj in x
         ]
     end

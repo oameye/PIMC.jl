@@ -1,8 +1,8 @@
 # Exact finite-M parameter derivatives (`FreeEnergyDerivative`, `ParameterDerivative`,
 # `Parameter`, and the public extension hooks; ADR 0118, docs/derivations.md §33).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 using LinearAlgebra: tr
-using PIMC:
+using PathIntegralMonteCarlo:
     has_parameter_derivative, potential_parameter_derivative,
     potential_and_gradient_parameter_derivative!, hessian!, hessian_parameter_derivative!,
     pair_action, pair_action_derivative, pair_action_parameter_derivative,

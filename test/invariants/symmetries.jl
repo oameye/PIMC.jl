@@ -2,8 +2,8 @@
 # centre of an isotropic trap, translation on a torus without a potential, and exchange of
 # particle labels. None needs an exact solution, and each fails for a move that prefers a
 # direction, a place in the box or a label.
-using PIMC, Test
-using PIMC: observe!, potential
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!, potential
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))
 
 # Sums over beads of functions that average to zero under the symmetry in question.
@@ -13,7 +13,7 @@ struct ZeroModes{F}
 end
 ZeroModes(modes, n::Int) = ZeroModes(modes, zeros(n))
 
-function PIMC.observe!(o::ZeroModes, s::System)
+function PathIntegralMonteCarlo.observe!(o::ZeroModes, s::System)
     x = positions(s)
     for p in axes(x, 3), j in axes(x, 2)
         o.sums .+= o.modes(view(x, :, j, p))
@@ -28,7 +28,7 @@ struct LabelSums{P}
     V::Vector{Float64}
 end
 
-function PIMC.observe!(o::LabelSums, s::System)
+function PathIntegralMonteCarlo.observe!(o::LabelSums, s::System)
     x = positions(s)
     for p in axes(x, 3), j in axes(x, 2)
         o.x2[p] += sum(abs2, view(x, :, j, p))

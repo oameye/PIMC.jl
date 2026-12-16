@@ -4,7 +4,7 @@
 module PIMCMPIExt
 
 using MPI: MPI
-using PIMC: PIMC, BinningAccumulator, HistogramAccumulator, MPIEx, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, BinningAccumulator, HistogramAccumulator, MPIEx, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
 using Random: Xoshiro
 
 # ---------------------------------------------------------------------------------------------
@@ -29,10 +29,10 @@ function rank_replicas(count::Int, nprocs::Int, rank::Int)
     return lo:(lo + len - 1)
 end
 
-function run_local_range(f::F, local_executor::PIMC.AbstractExecutor, range::UnitRange{Int}) where {F}
+function run_local_range(f::F, local_executor::PathIntegralMonteCarlo.AbstractExecutor, range::UnitRange{Int}) where {F}
     isempty(range) && return nothing
     offset = first(range) - 1
-    PIMC.foreach_replica(k -> f(offset + k), local_executor, length(range))
+    PathIntegralMonteCarlo.foreach_replica(k -> f(offset + k), local_executor, length(range))
     return nothing
 end
 
@@ -80,9 +80,9 @@ function unpack_accumulators!(io::IOBuffer, acc::HistogramAccumulator)
 end
 
 pack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
-pack_accumulators!(::IOBuffer, ::PIMC.OpenClose) = nothing
+pack_accumulators!(::IOBuffer, ::PathIntegralMonteCarlo.OpenClose) = nothing
 unpack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
-unpack_accumulators!(::IOBuffer, ::PIMC.OpenClose) = nothing
+unpack_accumulators!(::IOBuffer, ::PathIntegralMonteCarlo.OpenClose) = nothing
 
 @generated function pack_accumulators!(io::IOBuffer, x::T) where {T}
     isbitstype(T) && return :nothing
@@ -119,14 +119,14 @@ end
 # ---------------------------------------------------------------------------------------------
 # Independent Replicas on MPIEx
 
-function PIMC.run_thermalise!(r, steps::Int, executor::MPIEx)
+function PathIntegralMonteCarlo.run_thermalise!(r, steps::Int, executor::MPIEx)
     _, nprocs, rank = check_mpi(executor)
     local_range = rank_replicas(length(r), nprocs, rank)
     run_local_range(i -> thermalise!(r.systems[i], r.moves[i]; steps), executor.local_executor, local_range)
     return nothing
 end
 
-function PIMC.run_measure!(r, parts, steps::Int, every::Int, executor::MPIEx)
+function PathIntegralMonteCarlo.run_measure!(r, parts, steps::Int, every::Int, executor::MPIEx)
     comm, nprocs, rank = check_mpi(executor)
     local_range = rank_replicas(length(r), nprocs, rank)
     run_local_range(i -> measure!(r.systems[i], r.moves[i], parts[i]; steps, every), executor.local_executor, local_range)
@@ -146,13 +146,13 @@ function mpi_partner(idx::Int, K::Int, even::Bool)
     end
 end
 
-function pack_config_meta!(buf::Vector{Int}, s::PIMC.System, dir::Int8)
+function pack_config_meta!(buf::Vector{Int}, s::PathIntegralMonteCarlo.System, dir::Int8)
     cap = length(s.next)
     @inbounds for i in 1:cap # bounds: buf has length cap + 6
         buf[i] = s.next[i]
     end
-    buf[cap + 1] = PIMC.nparticles(s)
-    (; head, slice, gap, limit) = PIMC.worm_state(s)
+    buf[cap + 1] = PathIntegralMonteCarlo.nparticles(s)
+    (; head, slice, gap, limit) = PathIntegralMonteCarlo.worm_state(s)
     buf[cap + 2] = head
     buf[cap + 3] = slice
     buf[cap + 4] = gap
@@ -161,20 +161,20 @@ function pack_config_meta!(buf::Vector{Int}, s::PIMC.System, dir::Int8)
     return nothing
 end
 
-function unpack_config_meta!(s::PIMC.System, buf::Vector{Int})
+function unpack_config_meta!(s::PathIntegralMonteCarlo.System, buf::Vector{Int})
     cap = length(s.next)
     @inbounds for i in 1:cap # bounds: buf has length cap + 6
         s.next[i] = buf[i]
     end
     n = buf[cap + 1]
-    PIMC.set_state_count!(s.state, n)
+    PathIntegralMonteCarlo.set_state_count!(s.state, n)
     for p in 1:n
         s.prev[s.next[p]] = p
     end
     for p in (n + 1):cap
         s.prev[p] = p
     end
-    PIMC.set_worm!(s, buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5])
+    PathIntegralMonteCarlo.set_worm!(s, buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5])
     return Int8(buf[cap + 6])
 end
 
@@ -198,47 +198,47 @@ function mpi_swap_round!(
         MPI.Sendrecv!(send_meta, recv_meta, comm; dest = partner_rank, source = partner_rank, sendtag = 1, recvtag = 1)
         partner_dir = unpack_config_meta!(s_partner, recv_meta)
 
-        my_half = PIMC.half_log_weight_difference(s_self, m_self, s_partner, m_partner)
+        my_half = PathIntegralMonteCarlo.half_log_weight_difference(s_self, m_self, s_partner, m_partner)
         half_send[1] = my_half
         MPI.Sendrecv!(half_send, half_recv, comm; dest = partner_rank, source = partner_rank, sendtag = 2, recvtag = 2)
         Δ = idx < partner ? (my_half + half_recv[1]) : (half_recv[1] + my_half)
 
-        pair_rng = Xoshiro(PIMC.pair_swap_seed(t.seed, round_num, pair_idx))
+        pair_rng = Xoshiro(PathIntegralMonteCarlo.pair_swap_seed(t.seed, round_num, pair_idx))
         idx == pair_idx && (local_attempts_ref[] += 1)
-        if PIMC.metropolis(pair_rng, Δ)
+        if PathIntegralMonteCarlo.metropolis(pair_rng, Δ)
             copyto!(s_self.r, s_partner.r)
             copyto!(s_self.next, s_partner.next)
             copyto!(s_self.prev, s_partner.prev)
-            PIMC.set_state_count!(s_self.state, PIMC.nparticles(s_partner))
-            if PIMC.has_worm(m_self)
-                mbar = PIMC.largest_gap(PIMC.worm_move(m_self), s_self)
-                hb, sb, gb = PIMC.worm_state(s_partner)
+            PathIntegralMonteCarlo.set_state_count!(s_self.state, PathIntegralMonteCarlo.nparticles(s_partner))
+            if PathIntegralMonteCarlo.has_worm(m_self)
+                mbar = PathIntegralMonteCarlo.largest_gap(PathIntegralMonteCarlo.worm_move(m_self), s_self)
+                hb, sb, gb = PathIntegralMonteCarlo.worm_state(s_partner)
                 if gb == 0
-                    PIMC.set_worm!(s_self, 0, 0, 0, 0)
+                    PathIntegralMonteCarlo.set_worm!(s_self, 0, 0, 0, 0)
                 else
-                    PIMC.set_worm!(s_self, hb, sb, gb, mbar)
+                    PathIntegralMonteCarlo.set_worm!(s_self, hb, sb, gb, mbar)
                 end
             end
-            PIMC.refresh_potential!(s_self)
-            PIMC.refresh_bounds_and_cells!(s_self)
-            PIMC.refresh_pairs!(s_self)
-            if PIMC.coupled_forces(s_self)
-                PIMC.invalidate_forces!(s_self)
+            PathIntegralMonteCarlo.refresh_potential!(s_self)
+            PathIntegralMonteCarlo.refresh_bounds_and_cells!(s_self)
+            PathIntegralMonteCarlo.refresh_pairs!(s_self)
+            if PathIntegralMonteCarlo.coupled_forces(s_self)
+                PathIntegralMonteCarlo.invalidate_forces!(s_self)
                 fill!(s_self.force_cache.forces, 0.0)
             end
             dir_ref[] = partner_dir
             idx == pair_idx && (local_accepts_ref[] += 1)
         end
     end
-    if idx == K && dir_ref[] == PIMC.WALK_UP
-        dir_ref[] = PIMC.WALK_DOWN
+    if idx == K && dir_ref[] == PathIntegralMonteCarlo.WALK_UP
+        dir_ref[] = PathIntegralMonteCarlo.WALK_DOWN
     end
     if idx == 1
-        if dir_ref[] == PIMC.WALK_DOWN
+        if dir_ref[] == PathIntegralMonteCarlo.WALK_DOWN
             trips_ref[] += 1
-            dir_ref[] = PIMC.WALK_UP
-        elseif dir_ref[] == PIMC.WALK_NONE
-            dir_ref[] = PIMC.WALK_UP
+            dir_ref[] = PathIntegralMonteCarlo.WALK_UP
+        elseif dir_ref[] == PathIntegralMonteCarlo.WALK_NONE
+            dir_ref[] = PathIntegralMonteCarlo.WALK_UP
         end
     end
     t.even = !t.even
@@ -269,11 +269,11 @@ function check_mpi_tempering(t::Tempering, executor::MPIEx)
     return comm, K, rank + 1
 end
 
-function PIMC.run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::MPIEx)
+function PathIntegralMonteCarlo.run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::MPIEx)
     comm, K, idx = check_mpi_tempering(t, executor)
     s_self, m_self = t.systems[idx], t.moves[idx]
-    cumulative = PIMC.check_thermalise(s_self, m_self)
-    PIMC.resume_all!(m_self)
+    cumulative = PathIntegralMonteCarlo.check_thermalise(s_self, m_self)
+    PathIntegralMonteCarlo.resume_all!(m_self)
 
     cap = length(s_self.next)
     send_meta = Vector{Int}(undef, cap + 6)
@@ -288,7 +288,7 @@ function PIMC.run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::In
     done = 0
     while done < steps
         chunk = min(swap_every, steps - done)
-        PIMC.sweep!(s_self, m_self, cumulative, chunk, (), typemax(Int), true)
+        PathIntegralMonteCarlo.sweep!(s_self, m_self, cumulative, chunk, (), typemax(Int), true)
         done += chunk
         if chunk == swap_every
             mpi_swap_round!(
@@ -297,17 +297,17 @@ function PIMC.run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::In
             )
         end
     end
-    PIMC.settle_all!(m_self)
+    PathIntegralMonteCarlo.settle_all!(m_self)
     sync_tempering_stats!(t, K, comm, dir_ref[], trips_ref[], local_attempts_ref[], local_accepts_ref[])
     return nothing
 end
 
-function PIMC.run_tempering_measure!(
+function PathIntegralMonteCarlo.run_tempering_measure!(
         t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::MPIEx,
     ) where {O <: Tuple}
     comm, K, idx = check_mpi_tempering(t, executor)
     s_self, m_self, obs_self = t.systems[idx], t.moves[idx], obs[idx]
-    cumulative = PIMC.check_measure(s_self, m_self, obs_self)
+    cumulative = PathIntegralMonteCarlo.check_measure(s_self, m_self, obs_self)
 
     cap = length(s_self.next)
     send_meta = Vector{Int}(undef, cap + 6)
@@ -322,7 +322,7 @@ function PIMC.run_tempering_measure!(
     done = 0
     while done < steps
         chunk = min(swap_every, steps - done)
-        PIMC.sweep_from!(s_self, m_self, cumulative, done, chunk, obs_self, every, false)
+        PathIntegralMonteCarlo.sweep_from!(s_self, m_self, cumulative, done, chunk, obs_self, every, false)
         done += chunk
         if chunk == swap_every
             mpi_swap_round!(

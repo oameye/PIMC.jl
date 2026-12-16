@@ -1,26 +1,26 @@
-using PIMC, Test
-import PIMC: pair_action, pair_action_derivative
+using PathIntegralMonteCarlo, Test
+import PathIntegralMonteCarlo: pair_action, pair_action_derivative
 
 # Wrapper that forwards a finite-range interaction while keeping the default infinite range,
 # disabling both worldline pruning and the linked cell list. Comparing against the wrapped
 # interaction proves bit-identity of the cell-list neighbor search with the full O(N) scan.
-struct UnprunedPair{I <: PIMC.AbstractInteraction} <: PIMC.AbstractInteraction
+struct UnprunedPair{I <: PathIntegralMonteCarlo.AbstractInteraction} <: PathIntegralMonteCarlo.AbstractInteraction
     U::I
 end
 pair_action(w::UnprunedPair, rr, rr′, dd, τ, λ) = pair_action(w.U, rr, rr′, dd, τ, λ)
 pair_action_derivative(w::UnprunedPair, rr, rr′, dd, τ, λ) = pair_action_derivative(w.U, rr, rr′, dd, τ, λ)
-PIMC.is_exact_propagator(w::UnprunedPair) = PIMC.is_exact_propagator(w.U)
-PIMC.core_radius(w::UnprunedPair) = PIMC.core_radius(w.U)
+PathIntegralMonteCarlo.is_exact_propagator(w::UnprunedPair) = PathIntegralMonteCarlo.is_exact_propagator(w.U)
+PathIntegralMonteCarlo.core_radius(w::UnprunedPair) = PathIntegralMonteCarlo.core_radius(w.U)
 
 function run_chain(s::System, moves; therm_steps::Int = 500, meas_steps::Int = 1_000, check_every::Int = 200)
     energy = ThermodynamicEnergy(s)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     thermalise!(s, moves; steps = therm_steps)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     nchunks = max(1, meas_steps ÷ check_every)
     for _ in 1:nchunks
         measure!(s, moves, (energy,); steps = check_every, every = 1)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
     return (;
         positions = copy(positions(s)),
@@ -33,7 +33,7 @@ function run_chain(s::System, moves; therm_steps::Int = 500, meas_steps::Int = 1
 end
 
 @testset "Uncached pairs (cache_pairs = false) match cached pairs bit-identically" begin
-    U_contact = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 2.0 / 12, 0.5)
+    U_contact = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 2.0 / 12, 0.5)
     U_hardcore = PairPotentialInteraction(HardCorePotential(0.25); rmax = 1.0, ngrid = 24)
     U_harm = HarmonicInteraction(0.5)
 
@@ -86,7 +86,7 @@ end
 @testset "Linked cell list matches O(N) brute-force scan bit-identically in 1D, 2D, and 3D" begin
     # 1D: large box L = 30, short range rmax = 0.8 so ncells >> 2k + 1.
     @testset "1D grand-canonical (cache_pairs = false)" begin
-        U1 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 1.0 / 10, 0.5)
+        U1 = PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 1.0 / 10, 0.5)
         s_cell = System(
             NoPotential(), U1; N = 24, M = 10, β = 1.0, L = 30.0, dim = 1, λ = 0.5, seed = 201,
             ensemble = GrandCanonical(0.2; capacity = 48), cache_pairs = false,
@@ -103,7 +103,7 @@ end
 
     # 2D: L = 24, N = 48, rmax = 0.8 so ncells = 16 and 2k + 1 < 16 (cell list active).
     @testset "2D canonical (cached/uncached) and grand-canonical worm" begin
-        U2 = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 1.0 / 10, 0.5)
+        U2 = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 1.0 / 10, 0.5)
         for (cp, ens, mk_moves) in (
                 (true, Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
                 (false, Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
@@ -125,7 +125,7 @@ end
     # 3D: L = 24, N = 128, β = 0.5, rmax = 0.8 so ncells = 8 and 4 * (2k + 1)^3 <= ncells^3 (cell list active in 3D).
     # Worm moves with the cell list are covered in 1D and 2D above.
     @testset "3D canonical (cache_pairs = false)" begin
-        U3 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)
+        U3 = PathIntegralMonteCarlo.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)
         mk_moves = () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))
         s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
         s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
@@ -136,23 +136,23 @@ end
 end
 
 @testset "Large-N allocation smoke test" begin
-    U = PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0, ngrid = 16), 2, 1.0 / 32, 0.5)
+    U = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.0; rmax = 1.0, ngrid = 16), 2, 1.0 / 32, 0.5)
     # Warm up System constructor before measuring allocations.
     System(NoPotential(), U; N = 8, M = 32, β = 1.0, L = 10.0, dim = 2, λ = 0.5, seed = 1, cache_pairs = false)
 
     # N = 2048, M = 32: dense pairs + pair_trial would take ~2.15 GB; uncached takes < 20 MB.
     bytes_2k = @allocated s = System(NoPotential(), U; N = 2048, M = 32, β = 1.0, L = 90.0, dim = 2, λ = 0.5, seed = 301)
     @test bytes_2k < 20_000_000
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     moves = canonical_moves(s)
     energy = ThermodynamicEnergy(s)
     thermalise!(s, moves; steps = 200)
     measure!(s, moves, (energy,); steps = 200, every = 10)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     @test isfinite(first(estimate(energy)))
 
     # N = 8192, M = 64: dense pairs + pair_trial would take ~69 GB; uncached takes < 60 MB.
-    U64 = PIMC.prepare_interaction(ContactInteraction(1.0; rmax = 1.0, ngrid = 16), 2, 1.0 / 64, 0.5)
+    U64 = PathIntegralMonteCarlo.prepare_interaction(ContactInteraction(1.0; rmax = 1.0, ngrid = 16), 2, 1.0 / 64, 0.5)
     bytes_8k = @allocated s8k = System(NoPotential(), U64; N = 8192, M = 64, β = 1.0, L = 180.0, dim = 2, λ = 0.5, seed = 302)
     @test bytes_8k < 60_000_000
     @test nparticles(s8k) == 8192
@@ -160,5 +160,5 @@ end
 
     # NoInteraction accepts cache_pairs keyword cleanly.
     s_free = System(NoPotential(), NoInteraction(); N = 4, M = 8, β = 1.0, L = 10.0, seed = 303, cache_pairs = true)
-    @test PIMC.check_invariants(s_free)
+    @test PathIntegralMonteCarlo.check_invariants(s_free)
 end

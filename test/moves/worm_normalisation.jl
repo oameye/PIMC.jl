@@ -12,7 +12,7 @@
 # small number (§12.5), so that sojourns in G have all their moments and the replica spread
 # is an error bar. In an unbounded trap it is not, which makes a precise comparison
 # meaningless there.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 

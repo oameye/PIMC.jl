@@ -44,7 +44,7 @@ Whether `move` acts on configurations of `sector`. A move that does not is skipp
 driver there, which is the identity kernel: [`Permute`](@ref) acts on closed configurations
 only, [`AdvanceRecede`](@ref) and [`Swap`](@ref) on an open worm only, and
 [`Displace`](@ref), [`Reshape`](@ref) and [`OpenClose`](@ref) in both sectors. It is a query
-on the closed set of moves ([`AbstractMove`](@ref PIMC.AbstractMove)), not an extension
+on the closed set of moves ([`AbstractMove`](@ref PathIntegralMonteCarlo.AbstractMove)), not an extension
 point.
 """
 function is_applicable end
@@ -2420,7 +2420,7 @@ end
 A fresh set for the worm algorithm with sizes and weights taken from `s` as in
 [`canonical_moves`](@ref): permutations are sampled by [`Swap`](@ref) in the G sector, which
 [`OpenClose`](@ref) enters and leaves. The largest gap of the worm is half the worldline in a
-[`is_confining`](@ref PIMC.is_confining) potential and M - 1 links otherwise.
+[`is_confining`](@ref PathIntegralMonteCarlo.is_confining) potential and M - 1 links otherwise.
 """
 function worm_moves(s::System)
     m, weight = default_window(s), local_weight(s)

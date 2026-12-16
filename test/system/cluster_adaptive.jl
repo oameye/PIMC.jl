@@ -1,7 +1,7 @@
 # Cluster array runs with checkpoint/resume and offline merging, plus adaptive replica
 # allocation over a multi-temperature harmonic-trap scan.
-using PIMC, Test
-using PIMC: pool!, replica_seed
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pool!, replica_seed
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "16-task cluster array with 25% mid-run kills matches uninterrupted 16-replica run bit-for-bit" begin

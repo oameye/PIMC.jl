@@ -1,5 +1,5 @@
-using PIMC, Test
-using PIMC: observe!
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: observe!
 
 system(; N = 2, M = 8, L = 12.0) = System(HarmonicTrap(1.0); N, M, β = 1.0, L, seed = 1, initial_extent = 2.0)
 

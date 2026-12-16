@@ -1,6 +1,6 @@
-# AGENTS.md: PIMC.jl
+# AGENTS.md: PathIntegralMonteCarlo.jl
 
-PIMC.jl is a continuous-space path integral Monte Carlo package for bosons at finite temperature (thesis: arXiv:2406.03959). Priorities, in order: unbiased sampling (detailed balance, correct estimators), high steady-state throughput, trimmability under `juliac --trim=safe`, and a small readable codebase. Speed and trimmability share one requirement: every hot-path call is resolved at compile time and nothing is boxed.
+PathIntegralMonteCarlo.jl is a continuous-space path integral Monte Carlo package for bosons at finite temperature (thesis: arXiv:2406.03959). Priorities, in order: unbiased sampling (detailed balance, correct estimators), high steady-state throughput, trimmability under `juliac --trim=safe`, and a small readable codebase. Speed and trimmability share one requirement: every hot-path call is resolved at compile time and nothing is boxed.
 
 This file states rules, not a map. Where things live is read from the repository; decisions and their reasons are in the architecture decision records.
 

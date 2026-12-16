@@ -383,7 +383,7 @@ end
 chin_cell_angles(M, closed::Bool) = closed ? (4π * k / M for k in 0:(M ÷ 2 - 1)) : ((2k + 1) * 2π / M for k in 0:(M ÷ 2 - 1))
 
 function chin_cell(τ, ω, α)
-    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    (c₁, d₁), (c₂, d₂) = PathIntegralMonteCarlo.slice_weights(Chin(; α), 1), PathIntegralMonteCarlo.slice_weights(Chin(; α), 2)
     u(c, d) = τ^2 * ω^2 * (c + d * τ^2 * ω^2)
     du(c, d) = 2τ * ω^2 * c + 4τ^3 * ω^4 * d
     return u(c₁, d₁), u(c₂, d₂), du(c₁, d₁), du(c₂, d₂)
@@ -432,7 +432,7 @@ end
 
 """Slice weights `c_j` and position-shift scales `s_j = 1 + (d_j / c_j) (τω)²` on odd and even slices (λ = 1/2)."""
 function chin_shift_scales(τ, ω, α)
-    (c₁, d₁), (c₂, d₂) = PIMC.slice_weights(Chin(; α), 1), PIMC.slice_weights(Chin(; α), 2)
+    (c₁, d₁), (c₂, d₂) = PathIntegralMonteCarlo.slice_weights(Chin(; α), 1), PathIntegralMonteCarlo.slice_weights(Chin(; α), 2)
     return (c₁, 1 + (d₁ / c₁) * (τ * ω)^2), (c₂, 1 + (d₂ / c₂) * (τ * ω)^2)
 end
 

@@ -5,7 +5,7 @@
 #    with HarmonicInteraction for 2 and 3 bosons, thermodynamic and virial energy, pair distance.
 # 3. Worm moves and G-sector estimators (#236): OpenClose, AdvanceRecede, Swap, GrandCanonical,
 #    GreensFunction, OneBodyDensityMatrix, CondensateFraction, RegionDensityMatrix, Compressibility.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "worm_references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
@@ -71,7 +71,7 @@ end
         (ThermodynamicEnergy(s2), VirialEnergy(s2), PermutationCycles(s2), PairDistance(s2; rmax = 6.0));
         thermalisation = 30_000, steps = 800_000,
     )
-    @test PIMC.check_invariants(s2)
+    @test PathIntegralMonteCarlo.check_invariants(s2)
     exact_E2 = chin_energy_2(β2, M2, 2, α; κ = κ2, bosons = true)
     exact_p2 = chin_pair_exchange_probability(β2, M2, 2, α, κ2)
     exact_r2 = chin_pair_r2(β2, M2, 2, α; κ = κ2, bosons = true)
@@ -88,7 +88,7 @@ end
         s3, worm_moves(s3), (ThermodynamicEnergy(s3), VirialEnergy(s3), PermutationCycles(s3));
         thermalisation = 40_000, steps = 800_000,
     )
-    @test PIMC.check_invariants(s3)
+    @test PathIntegralMonteCarlo.check_invariants(s3)
     exact_E3, fractions3 = chin_pair_bosons(β3, M3, 2, 3, α; κ = κ3)
     @info "Chin pair N=3 (worm)" exact_E3 E = estimate(E3) Ev = estimate(Ev3) exact_ex = 1 - fractions3[1] C = estimate(C3)
     @test agrees(estimate(E3), exact_E3)
@@ -105,7 +105,7 @@ end
     s = System(HarmonicTrap(1.0); N = 2, M, β, L = 40.0, dim = 2, action = Chin(; α), seed, initial_extent = 2.0)
     moves = moves_fn()
     E, Ev, C = sample!(s, moves, (ThermodynamicEnergy(s), VirialEnergy(s), PermutationCycles(s)); thermalisation = 30_000, steps = 600_000)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     exact_E = chin_energy_2bosons(β, M, 2, α)
     exact_p = chin_exchange_probability(β, M, 2, α)
     @info "Chin worm stationarity ($name)" exact_E E = estimate(E) Ev = estimate(Ev) exact_p C = estimate(C)
@@ -126,7 +126,7 @@ end
     thermalise!(s, moves; steps = 30_000)
     exact_PG = chin_ring_trap_sector_probability(β, M, L, d, N, α; mbar, sector_weight = sector_weight(moves[3]), n = 160)
     # Sample P(G) with BinningAccumulator and G(k, gτ) with GreensFunction
-    pg_acc = PIMC.BinningAccumulator()
+    pg_acc = PathIntegralMonteCarlo.BinningAccumulator()
     for _ in 1:600
         measure!(s, moves, (G,); steps = 1_000, every = 10)
         push!(pg_acc, sector(s) == Sector.G ? 1.0 : 0.0)
@@ -154,7 +154,7 @@ end
         s, moves, (ThermodynamicEnergy(s), ParticleNumber(s), Compressibility(s));
         thermalisation = 40_000, steps = 800_000,
     )
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     @info "Chin GrandCanonical pair" exact_N = ref.N N = estimate(Nobs) exact_E = ref.energy E = estimate(E) exact_K = ref.compressibility K = estimate(K)
     @test agrees(estimate(Nobs), ref.N)
     @test agrees(estimate(E), ref.energy)

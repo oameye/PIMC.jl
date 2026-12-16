@@ -9,9 +9,9 @@
 #   id  mean  error
 # (lines starting with `#` are ignored).
 #
-# Run `--self-check` to execute a quick built-in PIMC.jl spot check against 6 entries of `v1.tsv`:
+# Run `--self-check` to execute a quick built-in PathIntegralMonteCarlo.jl spot check against 6 entries of `v1.tsv`:
 #   julia --project=. benchmark/reference_dataset/check.jl --self-check
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "..", "test", "helpers", "calibration.jl"))
 
 function load_references(path::AbstractString)

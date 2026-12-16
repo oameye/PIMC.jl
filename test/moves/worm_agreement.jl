@@ -4,7 +4,7 @@
 # pair puts about 1/N of the particles in each cycle length, so every exchange enters. The worm set
 # reaches every observable only through open links next to other particles: a pair action
 # read for a link that is absent would show here.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

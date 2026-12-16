@@ -3,7 +3,7 @@
 # The box is comparable to the thermal wavelength, so paths that wind around it and long
 # permutation cycles both carry weight. The default move sets run next to an explicit one, so
 # the worm moves are checked where periodic images matter.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "replicas.jl"))

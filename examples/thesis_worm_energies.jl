@@ -6,7 +6,7 @@
 # reference is twice the one-particle energy, the 4.328 of the thesis table; with Swap the
 # particles are bosons and the energy is lower.
 # Run: julia --project=examples examples/thesis_worm_energies.jl
-using PIMC
+using PathIntegralMonteCarlo
 
 const β, M, d = 1.0, 100, 2
 const τ = β / M

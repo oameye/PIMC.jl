@@ -4,7 +4,7 @@
 module PIMCDistributedExt
 
 using Distributed: ProcessExitedException, myid, procs, remotecall_fetch
-using PIMC: PIMC, DistributedEx
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, DistributedEx
 
 # The workers of a call, checked where the call enters: at call time all of them unless the
 # executor lists some, none of them the caller itself, and every one with PIMC loaded.
@@ -18,12 +18,12 @@ function call_workers(executor::DistributedEx)
     for pid in pids
         pid in available || throw(ArgumentError("worker $pid does not exist or is the calling process, the workers are $available"))
         loaded = try
-            remotecall_fetch(Base.root_module_exists, pid, Base.PkgId(PIMC))
+            remotecall_fetch(Base.root_module_exists, pid, Base.PkgId(PathIntegralMonteCarlo))
         catch e
             (!explicit && lost(pid, e)) && continue
             rethrow()
         end
-        loaded || throw(ArgumentError("worker $pid has not loaded PIMC: run `@everywhere using PIMC` before the call"))
+        loaded || throw(ArgumentError("worker $pid has not loaded PathIntegralMonteCarlo: run `@everywhere using PathIntegralMonteCarlo` before the call"))
         push!(live, pid)
     end
     isempty(live) && throw(ErrorException("every worker of the DistributedEx exited before the call began"))
@@ -75,18 +75,18 @@ function on_workers(f::F, payload::P, count::Int, pids::Vector{Int}) where {F, P
     return results
 end
 
-function PIMC.run_thermalise!(r, steps::Int, executor::DistributedEx)
+function PathIntegralMonteCarlo.run_thermalise!(r, steps::Int, executor::DistributedEx)
     pids = call_workers(executor)
-    results = on_workers(PIMC.thermalised, i -> ((r.systems[i], r.moves[i]), steps), length(r), pids)
+    results = on_workers(PathIntegralMonteCarlo.thermalised, i -> ((r.systems[i], r.moves[i]), steps), length(r), pids)
     for (i, (s, moves)) in enumerate(results)
         r.systems[i], r.moves[i] = s, moves
     end
     return nothing
 end
 
-function PIMC.run_measure!(r, parts, steps::Int, every::Int, executor::DistributedEx)
+function PathIntegralMonteCarlo.run_measure!(r, parts, steps::Int, every::Int, executor::DistributedEx)
     pids = call_workers(executor)
-    results = on_workers(PIMC.measured, i -> ((r.systems[i], r.moves[i], parts[i]), steps, every), length(r), pids)
+    results = on_workers(PathIntegralMonteCarlo.measured, i -> ((r.systems[i], r.moves[i], parts[i]), steps, every), length(r), pids)
     for (i, (s, moves, part)) in enumerate(results)
         r.systems[i], r.moves[i], parts[i] = s, moves, part
     end

@@ -3,7 +3,7 @@
 # target selects runs whose error happens to be small; the pulls (mean - exact)/error at the
 # stop, over many seeds of a system with an exact finite-M energy, measure what is left of
 # that bias when the condition requires 200 effective samples, and show it without that guard.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 trap(seed) = System(HarmonicTrap(1.0); N = 1, M = 10, β = 1.0, L = 200.0, dim = 2, λ = 0.5, seed, initial_extent = 2.0)

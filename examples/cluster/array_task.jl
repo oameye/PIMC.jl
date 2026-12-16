@@ -1,4 +1,4 @@
-# Cluster array-job task driver for PIMC.jl.
+# Cluster array-job task driver for PathIntegralMonteCarlo.jl.
 #
 # Runs replica `r` of a canonical trapped-boson simulation, resuming bit-identically from
 # `state_<r>.bin` if a previous run was stopped by a wall-time limit or preemption.
@@ -16,8 +16,8 @@
 #   PIMC_EVERY        : sampling stride (default: 10)
 #   PIMC_WALL_SECONDS : soft wall-time budget in seconds (default: Inf)
 
-using PIMC
-using PIMC: replica_seed
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: replica_seed
 
 function parse_task_id()
     if !isempty(ARGS)

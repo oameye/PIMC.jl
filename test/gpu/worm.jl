@@ -1,8 +1,8 @@
 # Worm moves, GrandCanonical, and G-sector observables on KernelEx (HostLoop and KernelAbstractions.CPU):
 # exact finite-M statistics, HostLoop vs KernelAbstractions.CPU agreement, sector-weight tuning,
 # and invariant checks after write-back.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainFirst, ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Canonical worm on 2-boson trap: exact finite-M energy" begin

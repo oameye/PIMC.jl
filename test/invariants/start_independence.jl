@@ -2,7 +2,7 @@
 # initial paths and the sector in which the measured run begins must not show in the results.
 # Two bosons in the trap with a harmonic pair interaction have exact finite-M values to hold
 # every start against.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 const β, M, κ = 1.0, 12, 0.5

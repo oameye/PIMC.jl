@@ -1,11 +1,11 @@
-# PIMC.jl side of the cross-code comparison (#14): runs a shared workload (`trap`,
+# PathIntegralMonteCarlo.jl side of the cross-code comparison (#14): runs a shared workload (`trap`,
 # `free_box`, or `helium`), thermalises until settled, measures for a fixed number of
 # steps, and prints the energy, particle number, superfluid fraction, exchange-cycle
 # distribution, and wall time.
 #
-# Usage: julia --project=<PIMC.jl> benchmark/codes/pimcjl.jl <workload> [key=value ...]
-using PIMC
-using PIMC: AbstractInteraction, pair_potential
+# Usage: julia --project=<PathIntegralMonteCarlo.jl> benchmark/codes/pimcjl.jl <workload> [key=value ...]
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: AbstractInteraction, pair_potential
 
 # Primitive HFDHE2 pair interaction with an arbitrary cutoff `rc` (including `rc > L/2` to
 # reproduce the full minimum-image cube sum used by DelMaestroGroup/pimc's estimator).
@@ -13,8 +13,8 @@ struct PrimitiveAziz <: AbstractInteraction
     rc2::Float64
 end
 aziz(U::PrimitiveAziz, rr) = rr > U.rc2 ? 0.0 : pair_potential(AzizPotential(), sqrt(rr))
-PIMC.pair_action(U::PrimitiveAziz, rr, rr′, dd, τ, λ) = -τ / 2 * (aziz(U, rr) + aziz(U, rr′))
-PIMC.pair_action_derivative(U::PrimitiveAziz, rr, rr′, dd, τ, λ) = -(aziz(U, rr) + aziz(U, rr′)) / 2
+PathIntegralMonteCarlo.pair_action(U::PrimitiveAziz, rr, rr′, dd, τ, λ) = -τ / 2 * (aziz(U, rr) + aziz(U, rr′))
+PathIntegralMonteCarlo.pair_action_derivative(U::PrimitiveAziz, rr, rr′, dd, τ, λ) = -(aziz(U, rr) + aziz(U, rr′)) / 2
 
 function parse_args(args)
     kv = Dict{String, String}()

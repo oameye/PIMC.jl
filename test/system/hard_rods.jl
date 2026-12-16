@@ -2,8 +2,8 @@
 # form: the eigenstate sum of the relative coordinate with a hard wall, shifted to the face
 # of the core (test/helpers/lieb_liniger.jl), the strong-coupling contact interaction for
 # rods of length 0, and a central difference in τ for the derivative (docs/derivations.md §18).
-using PIMC, Test
-using PIMC: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: pair_action, pair_action_derivative, prepare_interaction, link_geometry, interaction_range, is_exact_propagator
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 
 const λ, τ = 0.5, 0.1
@@ -127,11 +127,11 @@ end
         ((16, 6.0, 1.0, 16), (24, 6.0, 1.0, 16), (16, 8.0, 4.0, 40), (32, 16.0, 1.0, 20))
     U = HardRodInteraction(a)
     s = System(NoPotential(), U; N, M, β, L, λ, dim = 1, seed = 1)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     @test isfinite(first(pair_sums(s, U, L, λ)))
     @test ordered(s)
     thermalise!(s, canonical_moves(s); steps = 200)
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     total, closest = pair_sums(s, U, L, λ)
     @test isfinite(total)
     @test closest > a

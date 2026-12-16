@@ -9,7 +9,7 @@
 # reference cuts the sum Z_GC = Σ_N e^{βμN} Z_N, so neither is truncated. What the pair
 # action leaves out on the ring, the other images of the links and of contact, weighs below
 # exp(-L²/(8σ)) = e⁻²⁰ per link (σ = 2λτ = 0.1, L = 4).
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))

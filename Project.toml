@@ -1,4 +1,4 @@
-name = "PIMC"
+name = "PathIntegralMonteCarlo"
 uuid = "ce3d1cd1-45f8-4efe-b1db-b3bff741270c"
 version = "0.1.0"
 authors = ["Dmitry Kouznetsov <dmitry.kouznetsov@imec.be>", "Orjan Ameye <orjan.ameye@hotmail.com>"]

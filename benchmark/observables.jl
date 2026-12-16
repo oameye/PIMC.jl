@@ -1,5 +1,5 @@
 using BenchmarkTools: BenchmarkGroup, @benchmarkable
-using PIMC: observe!
+using PathIntegralMonteCarlo: observe!
 
 # One case per estimator code path: the scenario, the workload, the first of the workload's
 # measurements for which `pick` holds, and whether it is timed on a closed configuration or on

@@ -9,7 +9,7 @@
 
 using Carlo
 using Carlo.JobTools
-using PIMC
+using PathIntegralMonteCarlo
 
 tm = TaskMaker()
 tm.thermalization = 2_000

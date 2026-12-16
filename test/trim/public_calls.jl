@@ -8,13 +8,13 @@
 # thousand steps makes the same calls as a long one, so this file takes seconds of running
 # where the test suite takes minutes. A new public feature enters through a workload
 # (workloads/workloads.jl), `INTERACTIONS` or a call below.
-using PIMC
-using PIMC: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
-using PIMC: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
+using PathIntegralMonteCarlo
+using PathIntegralMonteCarlo: BinningAccumulator, RatioAccumulator, HistogramAccumulator, add_numerator!, add_denominator!, end_sample!, pool!, replica_seed, observe!, check_invariants, levy_bridge!, torus_log_propagator, prepare_interaction, is_applicable
+using PathIntegralMonteCarlo: potential, virial, potential_and_gradient!, hessian!, has_gradient, has_hessian, is_confining, is_rotation_invariant, cloud_size,
     check_dimension, periods, is_inversion_symmetric
-using PIMC: pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
+using PathIntegralMonteCarlo: pair_action, pair_action_derivative, pair_virial, pair_action_virial, has_pair_action_virial, pair_action_gradients, has_pair_action_gradients, pair_gradient, pair_hessian, link_geometry, interaction_range, has_virial, has_hessian, is_exact_propagator,
     pair_potential, pair_potential_derivative, pair_potential_second_derivative, core_radius
-using PIMC: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
+using PathIntegralMonteCarlo: ChainFirst, ChainLast, HostLoop, PhiloxStream, philox4x32, uniform, normal
 using Random: Xoshiro
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 include(joinpath(@__DIR__, "pairwise_cover.jl"))
@@ -321,13 +321,13 @@ for V in (NoPotential(), HarmonicTrap(1.0), OpticalLattice(4.0, lattice_angles(2
     potential(V, x), virial(V, x), is_confining(V), is_rotation_invariant(V), cloud_size(V, 0.5, 1.0), check_dimension(V, 2), periods(V)
     has_gradient(V) && potential_and_gradient!(g, V, x)
     has_hessian(V) && hessian!(H, V, x)
-    if PIMC.has_parameter_derivative(V)
-        PIMC.potential_parameter_derivative(V, x)
-        PIMC.potential_and_gradient_parameter_derivative!(g, V, x)
+    if PathIntegralMonteCarlo.has_parameter_derivative(V)
+        PathIntegralMonteCarlo.potential_parameter_derivative(V, x)
+        PathIntegralMonteCarlo.potential_and_gradient_parameter_derivative!(g, V, x)
     end
     V isa OpticalLattice && is_inversion_symmetric(V)
 end
-PIMC.scaled_besseli(1.3, 2.0), PIMC.scaled_besseli_slope(1.3, 2.0)
+PathIntegralMonteCarlo.scaled_besseli(1.3, 2.0), PathIntegralMonteCarlo.scaled_besseli_slope(1.3, 2.0)
 pair_potential(AzizPotential(), 3.0), core_radius(AzizPotential())
 pair_potential(HardCorePotential(0.3), 0.5), core_radius(HardCorePotential(0.3))
 let
@@ -344,10 +344,10 @@ end
 for (specified, dim, U) in specified_cases
     interaction_range(specified), is_exact_propagator(specified), has_virial(specified)
     prepare_interaction(U, dim, COVER_STEP, COVER_λ, 8.0)
-    if PIMC.is_anisotropic(U)
-        PIMC.bead_term_vec(U, 0.5, -0.4, 0.6)
-        PIMC.has_vector_gradient(U) && PIMC.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6)
-        PIMC.interaction_self_energy(U)
+    if PathIntegralMonteCarlo.is_anisotropic(U)
+        PathIntegralMonteCarlo.bead_term_vec(U, 0.5, -0.4, 0.6)
+        PathIntegralMonteCarlo.has_vector_gradient(U) && PathIntegralMonteCarlo.pair_value_and_gradient_vec(U, 0.5, -0.4, 0.6)
+        PathIntegralMonteCarlo.interaction_self_energy(U)
     else
         pair_action(U, 0.5, 0.6, 0.02, 0.1, 0.5), pair_action_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     end
@@ -357,11 +357,11 @@ for (specified, dim, U) in specified_cases
     has_pair_action_gradients(U) && pair_action_gradients(U, 0.5, 0.6, 0.02, 0.1, 0.5)
     has_gradient(U) && pair_gradient(U, 0.5)
     has_hessian(U) && pair_hessian(U, 0.5)
-    if PIMC.has_parameter_derivative(U)
-        PIMC.pair_action_parameter_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
-        PIMC.has_pair_action_mixed_derivative(U) && PIMC.pair_action_mixed_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
-        PIMC.pair_gradient_parameter_derivative(U, 0.5)
-        PIMC.interaction_self_energy_parameter_derivative(U)
+    if PathIntegralMonteCarlo.has_parameter_derivative(U)
+        PathIntegralMonteCarlo.pair_action_parameter_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+        PathIntegralMonteCarlo.has_pair_action_mixed_derivative(U) && PathIntegralMonteCarlo.pair_action_mixed_derivative(U, 0.5, 0.6, 0.02, 0.1, 0.5)
+        PathIntegralMonteCarlo.pair_gradient_parameter_derivative(U, 0.5)
+        PathIntegralMonteCarlo.interaction_self_energy_parameter_derivative(U)
     end
     interaction_range(U), is_exact_propagator(U)
     link_geometry(U, [0.3, 0.1], [0.5, -0.2], [-0.2, 0.0], [0.1, 0.1], zeros(2), 4.0)

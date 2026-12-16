@@ -1,5 +1,5 @@
 # Two interacting bosons: the permutation move must carry the pair interaction of both new paths.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

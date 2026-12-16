@@ -1,6 +1,6 @@
 # Exchange fraction of two hard rods on a ring, against the difference of the exact boson and
 # fermion traces. The pair-product action is exact at finite M apart from negligible images.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))

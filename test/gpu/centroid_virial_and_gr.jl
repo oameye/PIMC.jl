@@ -3,8 +3,8 @@
 # 2D harmonic + interaction (Primitive & TakahashiImada, Canonical & GrandCanonical worm),
 # 2D ContactInteraction + CellList, 3D bulk He-4 (AzizPotential, CutoffMode.ShiftedForce,
 # CellList), and multi-tile g(r) binning.
-using PIMC, Test, Adapt, KernelAbstractions
-using PIMC: ChainLast, HostLoop, check_invariants
+using PathIntegralMonteCarlo, Test, Adapt, KernelAbstractions
+using PathIntegralMonteCarlo: ChainLast, HostLoop, check_invariants
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "CentroidVirialEnergy on KernelEx: HostLoop vs 1t vs W-lane" begin

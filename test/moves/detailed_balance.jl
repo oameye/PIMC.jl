@@ -2,8 +2,8 @@
 # levy_bridge! (§3), and the stationarity of Reshape and Displace (§4, §5) with each
 # dominating the chain. Permute (§6) runs in detailed_balance_permute.jl. Every exported move needs
 # a case in test/helpers/stationarity.jl.
-using PIMC, Test, Random
-using PIMC: levy_bridge!
+using PathIntegralMonteCarlo, Test, Random
+using PathIntegralMonteCarlo: levy_bridge!
 include(joinpath(@__DIR__, "..", "helpers", "stationarity.jl"))
 
 # Sums and products of the interior beads of `n` bridges between `y0` and `ym`. A function,
@@ -47,8 +47,8 @@ end
 
 @testset "Every exported move has a stationarity case" begin
     exported = Set(
-        x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
-            !isabstracttype(x) && x <: PIMC.AbstractMove
+        x for x in (getfield(PathIntegralMonteCarlo, n) for n in names(PathIntegralMonteCarlo)) if x isa Type &&
+            !isabstracttype(x) && x <: PathIntegralMonteCarlo.AbstractMove
     )
     @test !isempty(exported)
     @test exported ⊆ keys(cases)

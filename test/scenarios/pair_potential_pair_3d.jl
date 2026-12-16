@@ -7,7 +7,7 @@
 # particles are sampled without `Permute`, with `Displace` or `Reshape` dominating; bosons
 # with the canonical set, with `Permute` dominating, and with the worm moves, whose closed
 # configurations carry the same weight.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
@@ -16,8 +16,8 @@ const β, M, λ, a = 1.0, 8, 0.5, 0.5
 const spheres = PairPotentialInteraction(HardCorePotential(a); rmax = 2.6, ngrid = 60, nangle = 24)
 
 # Tables are built once per τ and shared by every reference.
-const tables = Dict{Float64, PIMC.PairPotentialPropagator}()
-prepared(τ) = get!(() -> PIMC.prepare_interaction(spheres, 3, τ, λ), tables, τ)
+const tables = Dict{Float64, PathIntegralMonteCarlo.PairPotentialPropagator}()
+prepared(τ) = get!(() -> PathIntegralMonteCarlo.prepare_interaction(spheres, 3, τ, λ), tables, τ)
 exact(; n = 80, ny = 60, lmax = 14) = trapped_pair_transfer_3d(prepared, β, M; a, R = 8.0, n, ny, lmax)
 const ref = exact()
 

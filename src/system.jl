@@ -273,14 +273,14 @@ in the periodic box [-L/2, L/2)^dim of side `L`. `λ = ħ²/2m` sets the kinetic
 [`GrandCanonical`](@ref), where N is the initial particle number, 0 allowed, and varies up to
 the capacity. `L` must be at least √(160λβ)/64, about an eighteenth of the thermal wavelength
 √(4πλβ), so that the periodic images of a free path over β are summed completely, and for an
-exact propagator ([`is_exact_propagator`](@ref PIMC.is_exact_propagator)) at least 8√(2λτ), so
+exact propagator ([`is_exact_propagator`](@ref PathIntegralMonteCarlo.is_exact_propagator)) at least 8√(2λτ), so
 that the images its pair links leave out weigh below e⁻⁸ per link. In one dimension, for a
 core of radius a ([`HardRodInteraction`](@ref)`(a)`, or [`PairPotentialInteraction`](@ref)
 with a [`HardCorePotential`](@ref)`(a)` or another core), the same bound holds for L - 2a,
 the free length of a pair beside its core, where the image of the far face weighs below
 e⁻¹⁶ per link. `L` must be a
 whole multiple of the
-[`periods`](@ref PIMC.periods) of the potential. Give exactly one of the
+[`periods`](@ref PathIntegralMonteCarlo.periods) of the potential. Give exactly one of the
 bead count `M` and the time step `τ`: they are tied by τ = β/M, and `τ` must divide `β`.
 Bead `j` of particle `p` is the column `positions(s)[:, j, p]`; bead `M` of `p` links to bead
 1 of particle `permutation(s)[p]` (see [`permutation`](@ref)). The initial configuration
@@ -293,7 +293,7 @@ worldlines start in order at spacing 2 initial_extent/N. A start that keeps a
 pair link of zero weight, such as ordered worldlines closer than a finite core, throws an
 `ArgumentError`. By
 default `initial_extent` is three thermal cloud sizes of the potential
-([`cloud_size`](@ref PIMC.cloud_size)) and the whole box for a potential that does not
+([`cloud_size`](@ref PathIntegralMonteCarlo.cloud_size)) and the whole box for a potential that does not
 confine. A compact start matters for a trap in a large
 box: particles placed on opposite sides are close through the periodic boundary, and a pair
 potential that grows with distance can hold them there. For two particles in
@@ -629,7 +629,7 @@ force_weight(s::System) = s.τ^3 * s.λ / 12
 Pair action of a link leaving slice `j` with squared separations `rr`, `rr′` and squared
 relative displacement `dd`: for [`Chin`](@ref) with a primitive pair potential the ends carry
 the slice weights c_j and c_{j+1}, -τ/2 (c_j U(r) + c_{j+1} U(r′)); every other combination
-calls [`pair_action`](@ref PIMC.pair_action) directly.
+calls [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) directly.
 """
 @inline function slice_pair_action(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int)
     if s.action isa Chin && coupled_forces(s)
@@ -956,7 +956,7 @@ end
 
 """
 The position array itself. Writing to it bypasses the system's caches and leaves a
-configuration that [`PIMC.check_invariants`](@ref) rejects; it exists for such tests. The
+configuration that [`PathIntegralMonteCarlo.check_invariants`](@ref) rejects; it exists for such tests. The
 view does not report that it shares memory with this array, so do not write the array in a
 broadcast that also reads the view. In the [`GrandCanonical`](@ref) ensemble it holds the
 storage of every worldline up to the capacity, of which the first N are present.

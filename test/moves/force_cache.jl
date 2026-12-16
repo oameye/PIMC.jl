@@ -1,15 +1,15 @@
-using PIMC, Test
-using PIMC: estimate, measure!, acceptance_rate, positions
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: estimate, measure!, acceptance_rate, positions
 
-struct CountedHarmonic <: PIMC.AbstractInteraction
+struct CountedHarmonic <: PathIntegralMonteCarlo.AbstractInteraction
     κ::Float64
     gradient_calls::Base.RefValue{Int}
 end
 
-PIMC.pair_action(U::CountedHarmonic, rr, rr′, dd, τ, λ) = -τ * U.κ / 4 * (rr + rr′)
-PIMC.pair_action_derivative(U::CountedHarmonic, rr, rr′, dd, τ, λ) = -U.κ / 4 * (rr + rr′)
-PIMC.has_gradient(::CountedHarmonic) = true
-PIMC.pair_gradient(U::CountedHarmonic, rr) = (U.gradient_calls[] += 1; U.κ)
+PathIntegralMonteCarlo.pair_action(U::CountedHarmonic, rr, rr′, dd, τ, λ) = -τ * U.κ / 4 * (rr + rr′)
+PathIntegralMonteCarlo.pair_action_derivative(U::CountedHarmonic, rr, rr′, dd, τ, λ) = -U.κ / 4 * (rr + rr′)
+PathIntegralMonteCarlo.has_gradient(::CountedHarmonic) = true
+PathIntegralMonteCarlo.pair_gradient(U::CountedHarmonic, rr) = (U.gradient_calls[] += 1; U.κ)
 
 function counted_system(seed)
     U = CountedHarmonic(0.5, Ref(0))
@@ -23,21 +23,21 @@ end
 @testset "Proposal force cache" begin
     @testset "accepted displacements reuse committed slice forces" begin
         s, U = counted_system(1)
-        PIMC.observe!(ThermodynamicEnergy(s), s)
+        PathIntegralMonteCarlo.observe!(ThermodynamicEnergy(s), s)
         U.gradient_calls[] = 0
         move = Displace(0.001)
         measure!(s, (move,), (); steps = 2)
 
         @test acceptance_rate(move) == 1
         @test U.gradient_calls[] == 2 * 2 * (2 - 1) * 4
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
 
     @testset "rejected displacements leave positions and cached energy unchanged" begin
         s, _ = counted_system(1)
         E = ThermodynamicEnergy(s)
-        PIMC.observe!(E, s)
-        PIMC.observe!(E, s)
+        PathIntegralMonteCarlo.observe!(E, s)
+        PathIntegralMonteCarlo.observe!(E, s)
         before_energy = estimate(E).mean
         before_positions = copy(positions(s))
         move = Displace(49.0)
@@ -45,24 +45,24 @@ end
 
         @test acceptance_rate(move) == 0
         @test positions(s) == before_positions
-        PIMC.observe!(E, s)
+        PathIntegralMonteCarlo.observe!(E, s)
         @test estimate(E).mean == before_energy
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
 end
 
 # A pair potential whose gradient coefficient depends on the separation, so that a force column
 # left with the wrong label shows.
-struct GaussianPair <: PIMC.AbstractInteraction
+struct GaussianPair <: PathIntegralMonteCarlo.AbstractInteraction
     g::Float64
     a::Float64
 end
 
 gaussian(U::GaussianPair, rr) = U.g * exp(-rr / (2 * U.a^2))
-PIMC.pair_action(U::GaussianPair, rr, rr′, dd, τ, λ) = -τ / 2 * (gaussian(U, rr) + gaussian(U, rr′))
-PIMC.pair_action_derivative(U::GaussianPair, rr, rr′, dd, τ, λ) = -(gaussian(U, rr) + gaussian(U, rr′)) / 2
-PIMC.has_gradient(::GaussianPair) = true
-PIMC.pair_gradient(U::GaussianPair, rr) = -gaussian(U, rr) / U.a^2
+PathIntegralMonteCarlo.pair_action(U::GaussianPair, rr, rr′, dd, τ, λ) = -τ / 2 * (gaussian(U, rr) + gaussian(U, rr′))
+PathIntegralMonteCarlo.pair_action_derivative(U::GaussianPair, rr, rr′, dd, τ, λ) = -(gaussian(U, rr) + gaussian(U, rr′)) / 2
+PathIntegralMonteCarlo.has_gradient(::GaussianPair) = true
+PathIntegralMonteCarlo.pair_gradient(U::GaussianPair, rr) = -gaussian(U, rr) / U.a^2
 
 # Every slice is loaded by the energy after each step, and the committed forces are compared
 # with a recomputation, so a relabelling, insertion or removal that leaves a column behind is
@@ -87,6 +87,6 @@ PIMC.pair_gradient(U::GaussianPair, rr) = -gaussian(U, rr) / U.a^2
     E = ThermodynamicEnergy(s)
     @test all(1:3_000) do _
         measure!(s, mv, (E,); steps = 1)
-        PIMC.check_invariants(s)
+        PathIntegralMonteCarlo.check_invariants(s)
     end
 end

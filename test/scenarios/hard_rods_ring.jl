@@ -7,7 +7,7 @@
 # any M, except for the images the reading of a pair link leaves out (docs/derivations.md §1,
 # §18). For N > 2 the pair product is not exact at finite τ, and the four-rod comparison is
 # with the continuum, at a time step whose error was measured.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "hard_rods.jl"))

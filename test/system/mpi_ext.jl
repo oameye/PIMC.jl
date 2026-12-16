@@ -1,11 +1,11 @@
 # MPIEx weak-dependency extension (PIMCMPIExt): missing-extension and uninitialised-MPI
 # boundary checks, bit-identical Replicas across 4 MPI ranks on canonical and worm workloads,
 # and coupled 4-rank non-reversible parallel tempering against exact finite-M references.
-using PIMC, MPI, Test
+using PathIntegralMonteCarlo, MPI, Test
 
 const WORKER_SCRIPT = raw"""
-using PIMC, MPI, Test
-using PIMC: check_invariants
+using PathIntegralMonteCarlo, MPI, Test
+using PathIntegralMonteCarlo: check_invariants
 include(joinpath(ARGS[1], "test", "helpers", "references.jl"))
 include(joinpath(ARGS[1], "test", "helpers", "calibration.jl"))
 include(joinpath(ARGS[1], "workloads", "workloads.jl"))
@@ -129,7 +129,7 @@ MPI.Finalize()
 
 @testset "Missing extension without MPI" begin
     code = """
-    using PIMC, Test
+    using PathIntegralMonteCarlo, Test
     s = System(HarmonicTrap(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1)
     m = canonical_moves(s)
     r = Replicas(s, m; count = 2)

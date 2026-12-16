@@ -1,8 +1,8 @@
 # Non-reversible parallel tempering (DEO schedule): boundary checks, bit-identity of
 # SerialEx and ThreadedEx, invariants across actions and ensembles, swap rates, round trips,
 # and exact finite-M stationarity on grand-canonical μ, canonical β, and coupling κ ladders.
-using PIMC, Test
-using PIMC: check_invariants, pair_action, prepare_interaction
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: check_invariants, pair_action, prepare_interaction
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
 @testset "Boundary checks" begin
@@ -372,7 +372,7 @@ end
     obs = [(; N = ParticleNumber(s)) for s in systems]
     measure!(t, obs; steps = 60_000, swap_every = 20, every = 5, executor = ThreadedEx())
 
-    v_self = PIMC.interaction_self_energy(base)
+    v_self = PathIntegralMonteCarlo.interaction_self_energy(base)
     z_free = (L / sqrt(4 * π * λ * β))^dim
     for (i, α) in enumerate(scales)
         @test check_invariants(t[i])

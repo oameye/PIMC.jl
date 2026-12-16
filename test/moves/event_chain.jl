@@ -3,7 +3,7 @@
 # finite-M stationarity with EventChainDisplace dominating the chain (including bosonic
 # exchange cycles, 2D/3D hard-core bosons, 2D ContactInteraction, and 3D bulk He-4).
 
-using PIMC
+using PathIntegralMonteCarlo
 using Test
 
 @testset "EventChainDisplace: construction, validation, state_io, and Replicas/Chains" begin
@@ -15,8 +15,8 @@ using Test
 
     m = EventChainDisplace(2.5; weight = 3.0)
     @test move_size(m) == 2.5
-    @test PIMC.is_applicable(m, Sector.Z)
-    @test !PIMC.is_applicable(m, Sector.G)
+    @test PathIntegralMonteCarlo.is_applicable(m, Sector.Z)
+    @test !PathIntegralMonteCarlo.is_applicable(m, Sector.G)
 
     # Boundary validation: requires NoPotential() and Primitive()
     s_trap = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); dim = 2, N = 2, M = 4, β = 1.0, L = 8.0, seed = 1)
@@ -30,7 +30,7 @@ using Test
     s_io = System(NoPotential(), HarmonicInteraction(1.0); dim = 2, N = 3, M = 4, β = 1.0, L = 6.0, seed = 7)
     moves_io = (EventChainDisplace(2.0; weight = 4), Reshape(2))
     thermalise!(s_io, moves_io; steps = 100)
-    @test PIMC.check_invariants(s_io)
+    @test PathIntegralMonteCarlo.check_invariants(s_io)
     @test attempts(moves_io[1]) > 0
     @test acceptance_rate(moves_io[1]) == 1.0
 
@@ -43,14 +43,14 @@ using Test
     @test positions(s_io2) == positions(s_io)
     @test attempts(moves_io2[1]) == attempts(moves_io[1])
     @test acceptance_rate(moves_io2[1]) == 1.0
-    @test PIMC.check_invariants(s_io2)
+    @test PathIntegralMonteCarlo.check_invariants(s_io2)
 
     # Mismatched chain_length rejected on read_state!
     seekstart(buf)
     @test_throws ArgumentError read_state!(buf, s_io2, (EventChainDisplace(1.5; weight = 4), Reshape(2)))
 
     # Replicas + Chains (KernelEx(HostLoop())) compatibility
-    ex = KernelEx(PIMC.HostLoop())
+    ex = KernelEx(PathIntegralMonteCarlo.HostLoop())
     s_r = System(NoPotential(), HarmonicInteraction(1.0); dim = 2, N = 3, M = 4, β = 1.0, L = 6.0, seed = 11, cache_pairs = false)
     r = Replicas(s_r, (EventChainDisplace(2.0; weight = 4), Reshape(2), Permute(2)); count = 2, executor = ex)
     thermalise!(r; steps = 100, executor = ex)
@@ -81,7 +81,7 @@ function verify_stationarity(make_sys, chain_length; steps = 40_000, therm = 6_0
         (E = ThermodynamicEnergy(s_ec), R = PairDistance(s_ec))
     measure!(s_ec, m_ec, o_ec; steps, every)
 
-    @test PIMC.check_invariants(s_ec)
+    @test PathIntegralMonteCarlo.check_invariants(s_ec)
     @test acceptance_rate(m_ec[1]) == 1.0
     for k in keys(o_ref)
         er = estimate(o_ref[k])
@@ -92,7 +92,7 @@ function verify_stationarity(make_sys, chain_length; steps = 40_000, therm = 6_0
     return
 end
 
-const U_HC2 = PIMC.prepare_interaction(
+const U_HC2 = PathIntegralMonteCarlo.prepare_interaction(
     PairPotentialInteraction(HardCorePotential(0.3); rmax = 1.5, ngrid = 30, nangle = 10, nsquare = 8),
     2, 0.25, 0.5,
 )
@@ -112,7 +112,7 @@ const U_HC2 = PIMC.prepare_interaction(
     o_ec = (E = ThermodynamicEnergy(s_ec), R = PairDistance(s_ec), C = PermutationCycles(s_ec), W = WindingSuperfluidFraction(s_ec))
     measure!(s_ec, m_ec, o_ec; steps = 30_000, every = 10)
 
-    @test PIMC.check_invariants(s_ec)
+    @test PathIntegralMonteCarlo.check_invariants(s_ec)
     @test acceptance_rate(m_ec[1]) == 1.0
     for k in (:E, :R, :W)
         er = estimate(o_ref[k])
@@ -126,7 +126,7 @@ const U_HC2 = PIMC.prepare_interaction(
     end
 
     # 3D hard-core bosons with CellList active (cache_pairs = false)
-    U_hc3 = PIMC.prepare_interaction(
+    U_hc3 = PathIntegralMonteCarlo.prepare_interaction(
         PairPotentialInteraction(HardCorePotential(0.5); rmax = 1.5, ngrid = 24, nangle = 8, nsquare = 6),
         3, 0.125, 0.5,
     )
@@ -177,7 +177,7 @@ end
     )
     measure!(s_ec, m_ec, o_ec; steps = 40_000, every = 10)
 
-    @test PIMC.check_invariants(s_ec)
+    @test PathIntegralMonteCarlo.check_invariants(s_ec)
     @test attempts(m_ec[1]) > 0
     # Rejection-free whenever N >= 1; only vacuum N == 0 attempts return false.
     @test acceptance_rate(m_ec[1]) > 0.9
@@ -196,7 +196,7 @@ end
         s = System(NoPotential(), U; dim, N = 3, M = 4, β = 1.0, L, seed = 77)
         m = EventChainDisplace(2.0)
         thermalise!(s, (m,); steps = 50)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
         @test attempts(m) == 50
         @test acceptance_rate(m) == 1.0
     end

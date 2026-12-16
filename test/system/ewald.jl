@@ -1,7 +1,7 @@
 # Exact physics and finite-M PIMC verification of 3D Coulomb and Dipolar Ewald interactions
 # (ADR 0115; docs/derivations.md §30). Public API only.
-using PIMC, Test
-using PIMC: prepare_interaction, bead_term_vec, pair_value_and_gradient_vec,
+using PathIntegralMonteCarlo, Test
+using PathIntegralMonteCarlo: prepare_interaction, bead_term_vec, pair_value_and_gradient_vec,
     interaction_self_energy, check_invariants, has_vector_gradient, is_anisotropic
 
 # Simple-cubic Wigner lattice Madelung constant ξ_SC and NaCl (rocksalt) Madelung constant.
@@ -227,9 +227,9 @@ end
     # Scalar radial fallbacks are rejected on anisotropic Ewald interactions.
     Ud = prepare_interaction(EwaldDipolarInteraction(0.5; rcore = 0.3, tol = 1.0e-8), 3, 0.1, 0.5, 4.0)
     for Ua in (Uc, Ud)
-        @test_throws ArgumentError PIMC.bead_term(Ua, 0.25)
-        @test_throws ArgumentError PIMC.pair_action(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
-        @test_throws ArgumentError PIMC.pair_action_derivative(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
+        @test_throws ArgumentError PathIntegralMonteCarlo.bead_term(Ua, 0.25)
+        @test_throws ArgumentError PathIntegralMonteCarlo.pair_action(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
+        @test_throws ArgumentError PathIntegralMonteCarlo.pair_action_derivative(Ua, 0.25, 0.36, 0.01, 0.1, 0.5)
     end
 
     # CentroidVirialEnergy rejects dipolar Ewald with hard core; TakahashiImada rejects anisotropic Ewald.

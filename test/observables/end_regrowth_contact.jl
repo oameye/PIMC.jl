@@ -4,7 +4,7 @@
 # interaction is off by 8 errors at the 4·10⁵ steps used here, which it keeps. It gives candidates
 # inside the hard core, of weight zero; its box is the smallest a pair propagator takes at this
 # τ, L = 8√(2λτ) = 4.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "worm_estimators.jl"))
 
 @testset "End regrowth of G(k, gτ) and n(r) agrees with the stored ends, contact interaction" begin

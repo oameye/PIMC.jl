@@ -5,7 +5,7 @@
 #
 # A case is (name, order, build, exact finite-M energy, continuum energy); an action of
 # another order adds its own case.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "run.jl"))
 

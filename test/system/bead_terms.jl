@@ -1,8 +1,8 @@
 # An interaction that declares bead terms samples the chain of the same interaction without
 # them bit for bit, under the canonical and the worm moves, and its energy agrees. The shipped
 # PrimitivePairInteraction is one such interaction.
-using PIMC, Test
-import PIMC: AbstractInteraction, AbstractPairPotential, pair_potential, pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action,
+using PathIntegralMonteCarlo, Test
+import PathIntegralMonteCarlo: AbstractInteraction, AbstractPairPotential, pair_potential, pair_action, pair_action_derivative, has_bead_terms, bead_term, bead_pair_action,
     bead_pair_action_derivative, interaction_range
 
 # U(r) = κ r⁴ in the primitive approximation, with and without bead terms.

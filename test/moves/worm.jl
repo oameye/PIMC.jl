@@ -1,7 +1,7 @@
 # The worm algorithm's sector bookkeeping as seen through the public API: the initial sector,
 # argument validation, which moves act in which sector, and that observables of closed
 # configurations are measured in the Z sector only.
-using PIMC, Test
+using PathIntegralMonteCarlo, Test
 
 trap_system(N; seed) = System(HarmonicTrap(1.0); N, M = 10, β = 1.0, L = 100.0, seed, initial_extent = 2.0)
 
@@ -43,12 +43,12 @@ end
     @test attempts(moves[2]) > 0 && acceptance_rate(moves[2]) > 0
     @test attempts(moves[3]) > 0 && acceptance_rate(moves[3]) > 0 && attempts(moves[6]) == 0
     @test attempts(moves[4]) > 0 && attempts(moves[5]) > 0
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     # Reshape alone moves beads and leaves the worm open
     before = copy(positions(s))
     measure!(s, (Reshape(4),), (); steps = 500)
     @test sector(s) == Sector.G && positions(s) != before
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
 
     # a run in which no selectable move acts in the current sector is rejected
     @test_throws ArgumentError measure!(s, (Permute(4),), (); steps = 10)
@@ -57,7 +57,7 @@ end
     before = copy(positions(s))
     measure!(s, (Displace(1.0),), (); steps = 200)
     @test sector(s) == Sector.G && positions(s) != before
-    @test PIMC.check_invariants(s)
+    @test PathIntegralMonteCarlo.check_invariants(s)
     # a G-sector move alone is a valid kernel on the open worm
     n = attempts(moves[5])
     measure!(s, (moves[5],), (); steps = 100)
@@ -75,7 +75,7 @@ end
     for target in (Sector.G, Sector.Z, Sector.G)
         to_sector!(s, moves, target)
         @test sector(s) == target
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
     # nothing is drawn when the system is already there
     before, n = copy(positions(s)), sum(attempts, moves)
@@ -86,9 +86,9 @@ end
     @test_throws ErrorException to_sector!(s, moves, Sector.Z; max_steps = 0)
     @test_throws ArgumentError to_sector!(s, moves, Sector.Z; max_steps = -1)
 
-    @test all(PIMC.is_applicable(m, sec) for m in (Displace(1.0), Reshape(4), OpenClose(4)) for sec in (Sector.Z, Sector.G))
-    @test PIMC.is_applicable(Permute(4), Sector.Z) && !PIMC.is_applicable(Permute(4), Sector.G)
-    @test all(PIMC.is_applicable(m, Sector.G) && !PIMC.is_applicable(m, Sector.Z) for m in (AdvanceRecede(3), Swap(4)))
+    @test all(PathIntegralMonteCarlo.is_applicable(m, sec) for m in (Displace(1.0), Reshape(4), OpenClose(4)) for sec in (Sector.Z, Sector.G))
+    @test PathIntegralMonteCarlo.is_applicable(Permute(4), Sector.Z) && !PathIntegralMonteCarlo.is_applicable(Permute(4), Sector.G)
+    @test all(PathIntegralMonteCarlo.is_applicable(m, Sector.G) && !PathIntegralMonteCarlo.is_applicable(m, Sector.Z) for m in (AdvanceRecede(3), Swap(4)))
 end
 
 @testset "Thermalisation tunes the sector weight; measurement freezes it" begin
@@ -258,7 +258,7 @@ end
         @test sector(s) == Sector.G
         measure!(s, (OpenClose(2; sector_weight = 1.0e-90),), (); steps = 1)
         @test sector(s) == Sector.Z
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
 end
 
@@ -303,7 +303,7 @@ end
     thermalise!(s, moves; steps = 5_000)
     for _ in 1:200
         measure!(s, moves, (); steps = 50)
-        @test PIMC.check_invariants(s)
+        @test PathIntegralMonteCarlo.check_invariants(s)
     end
     @test all(>(0), map(attempts, moves))
 end
