@@ -47,28 +47,6 @@ end
 # potential, the interaction and the action, are shared; ensembles copy any mutable state
 # through `own`; arrays, cells and mutable structs are copied field by field through their
 # default constructors.
-duplicate(x::AbstractPotential) = x
-duplicate(x::AbstractInteraction) = x
-duplicate(x::AbstractAction) = x
-duplicate(x::AbstractEnsemble) = own(x)
-duplicate(x::Xoshiro) = copy(x)
-duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
-duplicate(x::Tuple) = map(duplicate, x)
-@generated function duplicate(x::T) where {T}
-    isbitstype(T) && return :x
-    return :($T($((:(duplicate(getfield(x, $i))) for i in 1:fieldcount(T))...)))
-end
-
-# The system `s` with the generator of `seed`, sharing nothing mutable with it.
-function reseeded(s::System, seed::Int128)
-    rng = Xoshiro(seed)
-    return System(
-        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
-        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
-        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), duplicate(s.force_cache), duplicate(s.cells),
-    )
-end
-
 # A copy of the observable `o` without samples, to be measured with `moves`: the accumulators
 # are empty, the buffers are copies, the `OpenClose` of a G-sector estimator is the one among
 # `moves`, and immutable setup data is shared.

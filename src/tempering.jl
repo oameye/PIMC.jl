@@ -333,71 +333,8 @@ end
 # ---------------------------------------------------------------------------------------------
 # Configuration exchange and cache refresh.
 
-function swap_arrays!(a::AbstractArray{T}, b::AbstractArray{T}) where {T}
-    @inbounds for i in eachindex(a, b) # bounds: eachindex checks matching axes
-        a[i], b[i] = b[i], a[i]
-    end
-    return nothing
-end
-
-function refresh_potential!(s::System)
-    n = nparticles(s)
-    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
-        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
-    end
-    return nothing
-end
-
-function refresh_bounds_and_cells!(s::System)
-    pruned(s) || return nothing
-    if cells_active(s)
-        fill!(s.cells.head, 0)
-        fill!(s.cells.next, 0)
-        fill!(s.cells.prev, 0)
-        fill!(s.cells.cell, 0)
-        s.cells.max_radius[] = 0.0
-    end
-    for p in 1:nparticles(s)
-        refresh_bounds!(s, p)
-    end
-    return nothing
-end
-
-function refresh_pairs!(s::System)
-    pair_cached(s) || return nothing
-    if s.interaction isa ScaledInteraction && s.interaction.scale == 0.0
-        fill!(s.pairs, 0.0)
-        return nothing
-    end
-    n = nparticles(s)
-    @inbounds for j in 1:s.M, p in 1:n # bounds: n <= capacity(s), pairs is capacity × capacity × M
-        s.pairs[p, p, j] = 0.0
-        lp = link_present(s, p, j)
-        for q in (p + 1):n
-            u = lp && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
-            s.pairs[q, p, j] = u
-            s.pairs[p, q, j] = u
-        end
-    end
-    return nothing
-end
-
-function refresh_all_caches!(s::System)
-    refresh_potential!(s)
-    refresh_bounds_and_cells!(s)
-    refresh_pairs!(s)
-    invalidate_forces!(s)
-    return nothing
-end
-
 function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
-    swap_arrays!(s_a.r, s_b.r)
-    swap_arrays!(s_a.next, s_b.next)
-    swap_arrays!(s_a.prev, s_b.prev)
-    na, nb = nparticles(s_a), nparticles(s_b)
-    set_state_count!(s_a.state, nb)
-    set_state_count!(s_b.state, na)
-
+    swap_raw_configurations!(s_a, s_b)
     ha, sa, ga = worm_state(s_a)
     hb, sb, gb = worm_state(s_b)
     if has_worm(m_a)
@@ -414,58 +351,7 @@ function swap_configurations!(s_a::System, m_a::Tuple, s_b::System, m_b::Tuple)
             set_worm!(s_b, ha, sa, ga, mbar_b)
         end
     end
-
-    same_pot = same_potential(s_a, s_b)
-    same_int = same_interaction(s_a, s_b)
-
-    if same_pot
-        swap_arrays!(s_a.pot, s_b.pot)
-    else
-        refresh_potential!(s_a)
-        refresh_potential!(s_b)
-    end
-
-    if pruned(s_a) && pruned(s_b)
-        swap_arrays!(s_a.radius, s_b.radius)
-        if cells_active(s_a) && cells_active(s_b) && s_a.cells.ncells == s_b.cells.ncells
-            swap_arrays!(s_a.cells.head, s_b.cells.head)
-            swap_arrays!(s_a.cells.next, s_b.cells.next)
-            swap_arrays!(s_a.cells.prev, s_b.cells.prev)
-            swap_arrays!(s_a.cells.cell, s_b.cells.cell)
-            s_a.cells.max_radius[], s_b.cells.max_radius[] = s_b.cells.max_radius[], s_a.cells.max_radius[]
-        else
-            cells_active(s_a) && refresh_bounds_and_cells!(s_a)
-            cells_active(s_b) && refresh_bounds_and_cells!(s_b)
-        end
-    else
-        refresh_bounds_and_cells!(s_a)
-        refresh_bounds_and_cells!(s_b)
-    end
-
-    if pair_cached(s_a) && pair_cached(s_b)
-        if same_int
-            swap_arrays!(s_a.pairs, s_b.pairs)
-        else
-            refresh_pairs!(s_a)
-            refresh_pairs!(s_b)
-        end
-    else
-        refresh_pairs!(s_a)
-        refresh_pairs!(s_b)
-    end
-
-    if coupled_forces(s_a)
-        if same_pot && same_int
-            swap_arrays!(s_a.force_cache.forces, s_b.force_cache.forces)
-            swap_arrays!(s_a.force_cache.sums, s_b.force_cache.sums)
-            swap_arrays!(s_a.force_cache.stale, s_b.force_cache.stale)
-        else
-            invalidate_forces!(s_a)
-            fill!(s_a.force_cache.forces, 0.0)
-            invalidate_forces!(s_b)
-            fill!(s_b.force_cache.forces, 0.0)
-        end
-    end
+    swap_or_rebuild_caches!(s_a, s_b, same_potential(s_a, s_b), same_interaction(s_a, s_b))
     return nothing
 end
 

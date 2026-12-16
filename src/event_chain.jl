@@ -1223,53 +1223,15 @@ end
 # Pair-cache maintenance when `pair_cached(s)` is true
 
 function ec_zero_old_pairs!(s::System, p::Int)
-    N = nparticles(s)
-    if pruned(s)
-        mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
-        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
-            q = s.work.near[k]
-            q == p && continue
-            for j in 1:s.M
-                s.pairs[q, p, j] = 0.0
-                s.pairs[p, q, j] = 0.0
-            end
-        end
-    else
-        @inbounds for q in 1:N # bounds: q, p ∈ 1:N, j ∈ 1:M
-            q == p && continue
-            for j in 1:s.M
-                s.pairs[q, p, j] = 0.0
-                s.pairs[p, q, j] = 0.0
-            end
-        end
-    end
-    return nothing
+    use_near = pruned(s)
+    use_near && mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
+    return clear_particle_pairs!(s, p, use_near)
 end
 
 function ec_fill_new_pairs!(s::System, p::Int)
-    N = nparticles(s)
-    if pruned(s)
-        mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
-        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
-            q = s.work.near[k]
-            q == p && continue
-            for j in 1:s.M
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    else
-        @inbounds for q in 1:N # bounds: q, p ∈ 1:N, j ∈ 1:M
-            q == p && continue
-            for j in 1:s.M
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    end
-    return nothing
+    use_near = pruned(s)
+    use_near && mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
+    return fill_particle_pairs!(s, p, use_near)
 end
 
 # Rigidly advance the active cycle w.cycle[1:ncycle] by `delta = dir * s_step` along axis `α`,
@@ -1277,22 +1239,13 @@ end
 function ec_advance_cycle!(s::System, ncycle::Int, α::Int, delta::Float64)
     delta == 0.0 && return nothing
     w = s.work
-    L = s.L
     cached = pair_cached(s)
     if cached
         @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
             ec_zero_old_pairs!(s, w.cycle[c])
         end
     end
-    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N, j ∈ 1:M, α ∈ 1:dim
-        p = w.cycle[c]
-        for j in 1:s.M
-            s.r[α, j, p] = wrap(s.r[α, j, p] + delta, L)
-        end
-    end
-    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
-        refresh_bounds!(s, w.cycle[c])
-    end
+    shift_cycle_positions!(s, ncycle, α, delta)
     if cached
         @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
             ec_fill_new_pairs!(s, w.cycle[c])

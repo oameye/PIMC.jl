@@ -34,36 +34,11 @@ struct AnnealingResult
     mean_square_family_size::Vector{Float64}
 end
 
-# A `System` sharing the arrays and generators of `s` at inverse temperature `β` and time step `τ`.
-function with_temperature(s::System, β::Float64, τ::Float64)
-    return System(
-        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
-        s.r, s.pot, s.radius, s.pairs, s.next, s.prev, s.state, s.seed, s.rng, s.choices, s.probe, s.work, s.force_cache, s.cells,
-    )
-end
-
 # A `Chains` batch sharing the device arrays and streams of `b` at inverse temperature `β` and time step `τ`.
 function with_temperature(b::Chains, β::Float64, τ::Float64)
     s = b.setup
     setup = (; s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
     return Chains(b.layout, setup, b.arrays, b.work, b.forces, b.cells, b.counters, b.key, b.shared, b.moves, b.observables)
-end
-
-# Recompute all configuration caches (`prev`, `pot`, `radius`, `cells`, `pairs`, `force_cache`)
-# from `s.r` and `s.next` at the system's current `(s.β, s.τ)`.
-function refresh_caches!(s::System)
-    n = nparticles(s)
-    for p in 1:n
-        s.prev[s.next[p]] = p
-    end
-    for p in (n + 1):capacity(s)
-        s.prev[p] = p
-    end
-    refresh_all_caches!(s)
-    if coupled_forces(s)
-        fill!(s.force_cache.proposed, false)
-    end
-    return s
 end
 
 # Change in potential (and Takahashi-Imada gradient or total-force) log-weight when changing
@@ -235,7 +210,7 @@ function pa_resample_chains!(::KernelEx{HostLoop}, b::Chains, r_buf, next_buf, p
     copyto!(next_buf, b.arrays.next)
     Threads.@threads for c in 1:nchains(b)
         copy_chain_positions!(b, r_buf, next_buf, c, parents[c])
-        refresh_caches!(chain(b, c))
+        rebuild_caches!(chain(b, c))
     end
     return nothing
 end
@@ -361,9 +336,7 @@ function anneal_replicas!(
         foreach_replica(
             c -> begin
                 s_new = with_temperature(r.systems[c], β_new, τ_new)
-                copyto!(s_new.r, r_buf[parents[c]])
-                copyto!(s_new.next, next_buf[parents[c]])
-                refresh_caches!(s_new)
+                copy_raw_configuration!(s_new, r_buf[parents[c]], next_buf[parents[c]])
                 r.systems[c] = s_new
             end, executor, R,
         )

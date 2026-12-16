@@ -179,26 +179,6 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
     return b
 end
 
-# The configuration of `src` in `dst`: the arrays of the positions, their caches and the forces.
-function copy_configuration!(dst::System, src::System)
-    copyto!(dst.r, src.r)
-    copyto!(dst.pot, src.pot)
-    copyto!(dst.radius, src.radius)
-    copyto!(dst.pairs, src.pairs)
-    copyto!(dst.next, src.next)
-    copyto!(dst.prev, src.prev)
-    copy_state!(dst.state, src.state)
-    cells_active(dst) && refresh_bounds_and_cells!(dst)
-    df, sf = dst.force_cache, src.force_cache
-    copyto!(df.forces, sf.forces)
-    copyto!(df.sums, sf.sums)
-    copyto!(df.stale, sf.stale)
-    copyto!(df.proposal_forces, sf.proposal_forces)
-    copyto!(df.proposal_sums, sf.proposal_sums)
-    copyto!(df.proposed, sf.proposed)
-    return dst
-end
-
 # The tuned size and the statistics of the move `src` in `dst`.
 function copy_move!(dst::Displace, src::Displace)
     dst.step[] = src.step[]

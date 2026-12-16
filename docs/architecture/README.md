@@ -57,8 +57,9 @@ accumulator ──────────────────────�
 `interactions.jl` uses the minimum image of geometry; `actions.jl` checks a potential and an
 interaction against an action; `system.jl` uses geometry, potentials, interactions and
 actions; `observables.jl` also uses the accumulator and the pruning queries. Moves
-(`moves.jl`, `event_chain.jl`) and measurements read the configuration and use none of each
-other's names; only `system.jl` writes the configuration, and the driver `run.jl` coordinates
+(`moves.jl`, `event_chain.jl`) and measurements read the configuration; moves never reference
+measurements, while G-sector estimators in `observables.jl` hold a one-way reference to
+`OpenClose` for its sector weight ([0031](decisions/0031-g-sector-estimators.md)). Only `system.jl` writes the configuration (except parallel in-sweep device writes in `checkerboard.jl`, which resync via `system.jl` on writeback), and the driver `run.jl` coordinates
 both. Above `run.jl`, `replicas.jl`, `tempering.jl`, `state_io.jl` and `adaptive.jl` compose
 multi-replica and checkpointed workflows; `chains.jl`, `checkerboard.jl`,
 `population_annealing.jl` and `gpu_tempering.jl` lay replicas side by side as views for

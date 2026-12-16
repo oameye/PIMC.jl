@@ -154,58 +154,6 @@ function write_system(io::IO, s::System)
     return nothing
 end
 
-function recompute_caches!(s::System)
-    N = nparticles(s)
-    cap = capacity(s)
-    for p in (N + 1):cap
-        s.next[p] = p
-        s.prev[p] = p
-        s.radius[p] = 0.0
-        for j in 1:s.M
-            s.pot[j, p] = 0.0
-            for d in 1:s.dim
-                s.r[d, j, p] = 0.0
-            end
-        end
-    end
-    if cells_active(s)
-        fill!(s.cells.head, 0)
-        fill!(s.cells.next, 0)
-        fill!(s.cells.prev, 0)
-        fill!(s.cells.cell, 0)
-        s.cells.max_radius[] = 0.0
-    end
-    for p in 1:N
-        for j in 1:s.M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
-        end
-        refresh_bounds!(s, p)
-    end
-    if pair_cached(s)
-        fill!(s.pairs, 0.0)
-        for j in 1:s.M, p in 1:(N - 1), q in (p + 1):N
-            if link_present(s, p, j) && link_present(s, q, j)
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    end
-    if coupled_forces(s)
-        c = s.force_cache
-        fill!(c.forces, 0.0)
-        fill!(c.sums, 0.0)
-        fill!(c.stale, true)
-        fill!(c.proposal_forces, 0.0)
-        fill!(c.proposal_sums, 0.0)
-        fill!(c.proposed, false)
-        for j in 1:s.M
-            load_forces!(s, j)
-        end
-    end
-    return nothing
-end
-
 function read_system!(io::IO, s::System)
     dim = Int(read_scalar(io, Int64))
     M = Int(read_scalar(io, Int64))
@@ -265,21 +213,9 @@ function read_system!(io::IO, s::System)
             throw(ArgumentError("state bead coordinate $x lies outside [-L/2, L/2)"))
     end
 
-    # Commit validated state and recompute all derived caches.
-    set_state_count!(s.state, N)
-    s.rng.s0 = s0
-    s.rng.s1 = s1
-    s.rng.s2 = s2
-    s.rng.s3 = s3
-    s.rng.s4 = s4
-    set_worm!(s, head, slice, gap, limit)
-    for p in 1:N
-        q = next_buf[p]
-        s.next[p] = q
-        s.prev[q] = p
-    end
-    copyto!(view(s.r, :, :, 1:N), r_buf)
-    recompute_caches!(s)
+    # Commit validated state and recompute all derived caches via system.jl.
+    set_rng_state!(s, s0, s1, s2, s3, s4)
+    load_configuration!(s, r_buf, next_buf, N, head, slice, gap, limit; zero_unused = true, load_forces = true)
     return s
 end
 

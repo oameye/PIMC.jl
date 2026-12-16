@@ -467,6 +467,65 @@ function System(
     return s
 end
 
+default_window(M::Int) = clamp(M ÷ 4, 2, M - 1)
+
+# Steps in which the default window moves propose every bead of N worldlines of M beads once
+# on average: the cost of one sample of an observable that reads the whole configuration,
+# which evaluates every bead's terms once as a sweep does.
+sweep_steps(N::Int, M::Int) = max(1, N * M ÷ default_window(M))
+
+"""
+ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to normalisation
+(see `torus_log_propagator`): the weight of all the paths a bridge from x to y can take.
+"""
+@inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
+    torus_log_propagator(x, y, s.L, s.λ, t)
+
+# Deep copy of immutable-setup / mutable-buffer structures for independent replicas.
+duplicate(x::AbstractPotential) = x
+duplicate(x::AbstractInteraction) = x
+duplicate(x::AbstractAction) = x
+duplicate(x::AbstractEnsemble) = own(x)
+duplicate(x::Xoshiro) = copy(x)
+duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
+duplicate(x::Tuple) = map(duplicate, x)
+@generated function duplicate(x::T) where {T}
+    isbitstype(T) && return :x
+    return :($T($((:(duplicate(getfield(x, $i))) for i in 1:fieldcount(T))...)))
+end
+
+# The system `s` with the generator of `seed`, sharing nothing mutable with it.
+function reseeded(s::System, seed::Int128)
+    rng = Xoshiro(seed)
+    return System(
+        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
+        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), duplicate(s.force_cache), duplicate(s.cells),
+    )
+end
+
+# The system `s` copied at inverse temperature `β` with a fresh `Xoshiro(seed)` and rebuilt caches.
+function reseeded(s::System, β::Float64, seed::Int128)
+    τ = β / s.M
+    rng = Xoshiro(seed)
+    copy_s = System(
+        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
+        duplicate(s.r), zero(s.pot), duplicate(s.radius), zero(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
+        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
+        CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
+    )
+    rebuild_caches!(copy_s)
+    return copy_s
+end
+
+# A `System` view sharing the mutable arrays and RNG of `s` at inverse temperature `β` and time step `τ`.
+function with_temperature(s::System, β::Float64, τ::Float64)
+    return System(
+        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
+        s.r, s.pot, s.radius, s.pairs, s.next, s.prev, s.state, s.seed, s.rng, s.choices, s.probe, s.work, s.force_cache, s.cells,
+    )
+end
+
 # bounds: `state` has STATE_ENTRIES entries (shape invariant below), and COUNT and GAP lie in
 # 1:STATE_ENTRIES
 """
@@ -1107,7 +1166,7 @@ has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(con
 
 function has_soft_overlap(s::System, loop::Matrix{Float64}, p::Int)
     threshold = SOFT_CORE_ACTION / s.M
-    R = checkerboard_cutoff(s.interaction)
+    R = pair_cutoff(s.interaction)
     R2 = isfinite(R) ? R * R : Inf
     a = view(loop, :, 1)
     for q in 1:(p - 1)
@@ -1714,6 +1773,475 @@ the worldline bounds used for pair pruning agree within 16 ULPs, and a
 worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
 checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
 """
+# ---------------------------------------------------------------------------------------------
+# Worldline bounds and linked cell-list ownership (mutations & invariants).
+
+# The relative margin covers rounding in the bound; skipped terms must be exact zeros.
+@inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
+
+@inline torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}) =
+    sqrt(squared_distance(x, y, s.L))
+
+"""Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
+@inline function apart(s::System, p::Int, q::Int, δ::Float64)
+    pruned(s) || return false   # an infinite range never prunes; skip the distance
+    jc = centre_slice(s)
+    gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
+    return beyond_range(s, gap)
+end
+
+@inline function cell_coord(x::Float64, halfL::Float64, inv_cell::Float64, ncells::Int)
+    c = floor(Int, (x + halfL) * inv_cell)
+    return clamp(c, 0, ncells - 1)
+end
+
+@inline function wrap_cell(c::Int, ncells::Int)
+    c < 0 && return c + ncells
+    c >= ncells && return c - ncells
+    return c
+end
+
+@inline function cell_index(s::System, x::AbstractVector{Float64})
+    cl = s.cells
+    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
+    checkbounds(x, 1:s.dim)
+    # bounds: x has s.dim entries by the check above, and s.dim ∈ 1:3 whenever cells_active(s)
+    @inbounds begin
+        cx = cell_coord(x[1], halfL, inv_c, nc)
+        s.dim == 1 && return cx + 1
+        cy = cell_coord(x[2], halfL, inv_c, nc)
+        s.dim == 2 && return cx + nc * cy + 1
+        cz = cell_coord(x[3], halfL, inv_c, nc)
+        return cx + nc * (cy + nc * cz) + 1
+    end
+end
+
+@inline function cell_insert!(cl::CellList, p::Int, idx::Int)
+    # bounds: idx ∈ 1:ncells^dim and p ∈ 1:capacity
+    @inbounds begin
+        h = cl.head[idx]
+        cl.prev[p] = 0
+        cl.next[p] = h
+        h != 0 && (cl.prev[h] = p)
+        cl.head[idx] = p
+        cl.cell[p] = idx
+    end
+    return nothing
+end
+
+@inline function cell_remove!(cl::CellList, p::Int)
+    # bounds: p ∈ 1:capacity and cl.cell[p] ∈ 0:ncells^dim
+    @inbounds begin
+        idx = cl.cell[p]
+        idx == 0 && return nothing
+        pr = cl.prev[p]
+        nx = cl.next[p]
+        if pr != 0
+            cl.next[pr] = nx
+        else
+            cl.head[idx] = nx
+        end
+        nx != 0 && (cl.prev[nx] = pr)
+        cl.prev[p] = 0
+        cl.next[p] = 0
+        cl.cell[p] = 0
+    end
+    return nothing
+end
+
+function cell_update!(s::System, p::Int)
+    cl = s.cells
+    new_idx = cell_index(s, view(s.r, :, centre_slice(s), p))
+    @inbounds cl.cell[p] == new_idx && return nothing # bounds: p ∈ 1:capacity
+    cell_remove!(cl, p)
+    cell_insert!(cl, p, new_idx)
+    return nothing
+end
+
+function cell_relabel_last!(s::System, p::Int, last::Int)
+    cl = s.cells
+    cell_remove!(cl, p)
+    if p != last
+        @inbounds idx = cl.cell[last] # bounds: last ∈ 1:capacity
+        cell_remove!(cl, last)
+        idx != 0 && cell_insert!(cl, p, idx)
+    end
+    return nothing
+end
+
+function recompute_max_radius!(s::System)
+    m = 0.0
+    # bounds: 1:nparticles(s) ⊆ 1:capacity(s)
+    @inbounds for q in 1:nparticles(s)
+        m = max(m, s.radius[q])
+    end
+    s.cells.max_radius[] = m
+    return nothing
+end
+
+function check_cells_invariants(s::System)
+    cl = s.cells
+    N = nparticles(s)
+    jc = centre_slice(s)
+    expected_max = N == 0 ? 0.0 : maximum(view(s.radius, 1:N))
+    cl.max_radius[] === expected_max || error("cell list max_radius $(cl.max_radius[]) does not match maximum worldline bound $expected_max")
+    for p in 1:N
+        expected_cell = cell_index(s, view(s.r, :, jc, p))
+        cl.cell[p] == expected_cell || error("particle $p is in cell $(cl.cell[p]), expected $expected_cell")
+    end
+    for p in (N + 1):capacity(s)
+        (cl.cell[p] == 0 && cl.prev[p] == 0 && cl.next[p] == 0) ||
+            error("unused particle slot $p has stale cell-list links")
+    end
+    seen = 0
+    for idx in eachindex(cl.head)
+        prev_p = 0
+        p = cl.head[idx]
+        while p != 0
+            seen += 1
+            seen <= N || error("cell list contains more than N = $N entries (cycle or duplicate)")
+            1 <= p <= N || error("cell $idx references absent particle $p")
+            cl.cell[p] == idx || error("particle $p in cell $idx records cell $(cl.cell[p])")
+            cl.prev[p] == prev_p || error("particle $p in cell $idx has prev $(cl.prev[p]), expected $prev_p")
+            prev_p = p
+            p = cl.next[p]
+        end
+    end
+    seen == N || error("cell list contains $seen particles, expected N = $N")
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------
+# Whole-configuration writers and canonical cache rebuilders (ADR 0005 single owner).
+
+function swap_arrays!(a::AbstractArray{T}, b::AbstractArray{T}) where {T}
+    @inbounds for i in eachindex(a, b) # bounds: eachindex checks matching axes
+        a[i], b[i] = b[i], a[i]
+    end
+    return nothing
+end
+
+function refresh_potential!(s::System)
+    n = nparticles(s)
+    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
+        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
+    end
+    return nothing
+end
+
+function sync_bounds_and_cells!(s::System)
+    pruned(s) || return nothing
+    if cells_active(s)
+        fill!(s.cells.head, 0)
+        fill!(s.cells.next, 0)
+        fill!(s.cells.prev, 0)
+        fill!(s.cells.cell, 0)
+        s.cells.max_radius[] = 0.0
+    end
+    for p in 1:nparticles(s)
+        refresh_bounds!(s, p)
+    end
+    return nothing
+end
+
+function refresh_pairs!(s::System)
+    pair_cached(s) || return nothing
+    if s.interaction isa ScaledInteraction && s.interaction.scale == 0.0
+        fill!(s.pairs, 0.0)
+        return nothing
+    end
+    n = nparticles(s)
+    cap = capacity(s)
+    n < cap && fill!(s.pairs, 0.0)
+    @inbounds for j in 1:s.M, p in 1:n # bounds: n <= capacity(s), pairs is capacity × capacity × M
+        s.pairs[p, p, j] = 0.0
+        lp = link_present(s, p, j)
+        for q in (p + 1):n
+            u = lp && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+# Single canonical cache rebuilder (GPU-safe positional form). Rebuilds `prev` from `next`,
+# refreshes `pot`, `radius`/`cells`, and `pairs`, and invalidates `force_cache` (zeroing
+# unused force columns and clearing `proposed`).
+function rebuild_caches!(s::System)
+    n = nparticles(s)
+    cap = capacity(s)
+    @inbounds for p in 1:n # bounds: next[1:n] is a bijection on 1:n ≤ cap
+        s.prev[s.next[p]] = p
+    end
+    @inbounds for p in (n + 1):cap # bounds: (n+1):cap ⊆ 1:cap
+        s.prev[p] = p
+    end
+    refresh_potential!(s)
+    sync_bounds_and_cells!(s)
+    refresh_pairs!(s)
+    if coupled_forces(s)
+        c = s.force_cache
+        invalidate_forces!(s)
+        fill!(c.forces, 0.0)
+        fill!(c.proposed, false)
+    end
+    return s
+end
+
+function set_rng_state!(s::System, s0::UInt64, s1::UInt64, s2::UInt64, s3::UInt64, s4::UInt64)
+    s.rng.s0 = s0
+    s.rng.s1 = s1
+    s.rng.s2 = s2
+    s.rng.s3 = s3
+    s.rng.s4 = s4
+    return nothing
+end
+
+# Host bulk loader for validated raw configuration data (state_io.jl and PIMCMPIExt.jl).
+function load_configuration!(
+        s::System, r_src::AbstractArray{Float64, 3}, next_src::AbstractVector{Int},
+        N::Int, head::Int, slice::Int, gap::Int, limit::Int;
+        zero_unused::Bool = false, load_forces::Bool = false, rebuild::Bool = true,
+    )
+    cap = capacity(s)
+    set_state_count!(s.state, N)
+    set_worm!(s, head, slice, gap, limit)
+    @inbounds for p in 1:N # bounds: N ≤ cap, next_src has at least N entries
+        q = next_src[p]
+        s.next[p] = q
+        s.prev[q] = p
+    end
+    if r_src !== s.r
+        if size(r_src, 3) == N
+            copyto!(view(s.r, :, :, 1:N), r_src)
+        else
+            copyto!(s.r, r_src)
+        end
+    end
+    if zero_unused
+        @inbounds for p in (N + 1):cap # bounds: (N+1):cap ⊆ 1:cap
+            s.next[p] = p
+            s.prev[p] = p
+            s.radius[p] = 0.0
+            for j in 1:s.M
+                s.pot[j, p] = 0.0
+                for d in 1:s.dim
+                    s.r[d, j, p] = 0.0
+                end
+            end
+        end
+    else
+        @inbounds for p in (N + 1):cap # bounds: (N+1):cap ⊆ 1:cap
+            s.next[p] = p
+            s.prev[p] = p
+        end
+    end
+    if rebuild
+        rebuild_caches!(s)
+        if load_forces && coupled_forces(s)
+            c = s.force_cache
+            fill!(c.sums, 0.0)
+            fill!(c.proposal_forces, 0.0)
+            fill!(c.proposal_sums, 0.0)
+            for j in 1:s.M
+                load_forces!(s, j)
+            end
+        end
+    end
+    return s
+end
+
+# Copy `src`'s configuration and caches into `dst` (refreshing cell links if active).
+function copy_configuration!(dst::System, src::System)
+    copyto!(dst.r, src.r)
+    copyto!(dst.pot, src.pot)
+    copyto!(dst.radius, src.radius)
+    copyto!(dst.pairs, src.pairs)
+    copyto!(dst.next, src.next)
+    copyto!(dst.prev, src.prev)
+    copy_state!(dst.state, src.state)
+    cells_active(dst) && sync_bounds_and_cells!(dst)
+    df, sf = dst.force_cache, src.force_cache
+    copyto!(df.forces, sf.forces)
+    copyto!(df.sums, sf.sums)
+    copyto!(df.stale, sf.stale)
+    copyto!(df.proposal_forces, sf.proposal_forces)
+    copyto!(df.proposal_sums, sf.proposal_sums)
+    copyto!(df.proposed, sf.proposed)
+    return dst
+end
+
+# Copy raw configuration (`r`, `next`, `prev`, `state`) from `src` into `dst` and rebuild all caches.
+function copy_raw_configuration!(dst::System, src::System)
+    copyto!(dst.r, src.r)
+    copyto!(dst.next, src.next)
+    copyto!(dst.prev, src.prev)
+    copy_state!(dst.state, src.state)
+    rebuild_caches!(dst)
+    return dst
+end
+
+# Copy raw canonical positions and permutation into `dst` and rebuild all caches.
+function copy_raw_configuration!(dst::System, r_src::AbstractArray{Float64, 3}, next_src::AbstractVector{Int})
+    copyto!(dst.r, r_src)
+    copyto!(dst.next, next_src)
+    rebuild_caches!(dst)
+    return dst
+end
+
+# Exchange raw positions, permutations, and particle counts between `s_a` and `s_b`.
+function swap_raw_configurations!(s_a::System, s_b::System)
+    swap_arrays!(s_a.r, s_b.r)
+    swap_arrays!(s_a.next, s_b.next)
+    swap_arrays!(s_a.prev, s_b.prev)
+    na, nb = nparticles(s_a), nparticles(s_b)
+    set_state_count!(s_a.state, nb)
+    set_state_count!(s_b.state, na)
+    return nothing
+end
+
+# Swap or rebuild derived caches after `swap_raw_configurations!` (and any worm limit updates).
+function swap_or_rebuild_caches!(s_a::System, s_b::System, same_pot::Bool, same_int::Bool)
+    if same_pot
+        swap_arrays!(s_a.pot, s_b.pot)
+    else
+        refresh_potential!(s_a)
+        refresh_potential!(s_b)
+    end
+
+    if pruned(s_a) && pruned(s_b)
+        swap_arrays!(s_a.radius, s_b.radius)
+        if cells_active(s_a) && cells_active(s_b) && s_a.cells.ncells == s_b.cells.ncells
+            swap_arrays!(s_a.cells.head, s_b.cells.head)
+            swap_arrays!(s_a.cells.next, s_b.cells.next)
+            swap_arrays!(s_a.cells.prev, s_b.cells.prev)
+            swap_arrays!(s_a.cells.cell, s_b.cells.cell)
+            s_a.cells.max_radius[], s_b.cells.max_radius[] = s_b.cells.max_radius[], s_a.cells.max_radius[]
+        else
+            cells_active(s_a) && sync_bounds_and_cells!(s_a)
+            cells_active(s_b) && sync_bounds_and_cells!(s_b)
+        end
+    else
+        sync_bounds_and_cells!(s_a)
+        sync_bounds_and_cells!(s_b)
+    end
+
+    if pair_cached(s_a) && pair_cached(s_b)
+        if same_int
+            swap_arrays!(s_a.pairs, s_b.pairs)
+        else
+            refresh_pairs!(s_a)
+            refresh_pairs!(s_b)
+        end
+    else
+        refresh_pairs!(s_a)
+        refresh_pairs!(s_b)
+    end
+
+    if coupled_forces(s_a)
+        if same_pot && same_int
+            swap_arrays!(s_a.force_cache.forces, s_b.force_cache.forces)
+            swap_arrays!(s_a.force_cache.sums, s_b.force_cache.sums)
+            swap_arrays!(s_a.force_cache.stale, s_b.force_cache.stale)
+        else
+            invalidate_forces!(s_a)
+            fill!(s_a.force_cache.forces, 0.0)
+            fill!(s_a.force_cache.proposed, false)
+            invalidate_forces!(s_b)
+            fill!(s_b.force_cache.forces, 0.0)
+            fill!(s_b.force_cache.proposed, false)
+        end
+    end
+    return nothing
+end
+
+# GPU-safe canonical configuration exchange (positions, permutations, state, and caches).
+function swap_configurations!(s1::System, s2::System)
+    n = nparticles(s1)
+    M = s1.M
+    dim = s1.dim
+    @inbounds for p in 1:n, j in 1:M, d in 1:dim # bounds: n ≤ capacity, System shape invariant
+        s1.r[d, j, p], s2.r[d, j, p] = s2.r[d, j, p], s1.r[d, j, p]
+    end
+    @inbounds for p in 1:n # bounds: n ≤ capacity
+        s1.next[p], s2.next[p] = s2.next[p], s1.next[p]
+        s1.prev[p], s2.prev[p] = s2.prev[p], s1.prev[p]
+    end
+    c1, c2 = state_count(s1.state), state_count(s2.state)
+    h1, sl1, g1, l1 = state_head(s1.state), state_slice(s1.state), state_gap(s1.state), state_limit(s1.state)
+    h2, sl2, g2, l2 = state_head(s2.state), state_slice(s2.state), state_gap(s2.state), state_limit(s2.state)
+    set_state_count!(s1.state, c2)
+    set_state_worm!(s1.state, h2, sl2, g2, l2)
+    set_state_count!(s2.state, c1)
+    set_state_worm!(s2.state, h1, sl1, g1, l1)
+    rebuild_caches!(s1)
+    rebuild_caches!(s2)
+    return nothing
+end
+
+# Pair-cache helpers and axis-aligned rigid cycle shift for `EventChainDisplace`.
+function clear_particle_pairs!(s::System, p::Int, use_near::Bool)
+    if use_near
+        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
+            q = s.work.near[k]
+            q == p && continue
+            for j in 1:s.M
+                s.pairs[q, p, j] = 0.0
+                s.pairs[p, q, j] = 0.0
+            end
+        end
+    else
+        @inbounds for q in 1:nparticles(s) # bounds: q, p ∈ 1:N, j ∈ 1:M
+            q == p && continue
+            for j in 1:s.M
+                s.pairs[q, p, j] = 0.0
+                s.pairs[p, q, j] = 0.0
+            end
+        end
+    end
+    return nothing
+end
+
+function fill_particle_pairs!(s::System, p::Int, use_near::Bool)
+    if use_near
+        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
+            q = s.work.near[k]
+            q == p && continue
+            for j in 1:s.M
+                u = link_action(s, p, q, j)
+                s.pairs[q, p, j] = u
+                s.pairs[p, q, j] = u
+            end
+        end
+    else
+        @inbounds for q in 1:nparticles(s) # bounds: q, p ∈ 1:N, j ∈ 1:M
+            q == p && continue
+            for j in 1:s.M
+                u = link_action(s, p, q, j)
+                s.pairs[q, p, j] = u
+                s.pairs[p, q, j] = u
+            end
+        end
+    end
+    return nothing
+end
+
+function shift_cycle_positions!(s::System, ncycle::Int, α::Int, delta::Float64)
+    w = s.work
+    L = s.L
+    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N, j ∈ 1:M, α ∈ 1:dim
+        p = w.cycle[c]
+        for j in 1:s.M
+            s.r[α, j, p] = wrap(s.r[α, j, p] + delta, L)
+        end
+    end
+    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
+        refresh_bounds!(s, w.cycle[c])
+    end
+    return nothing
+end
+
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
     check_state(s.state)

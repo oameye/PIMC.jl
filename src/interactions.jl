@@ -127,6 +127,8 @@ has_vector_gradient(::AbstractInteraction) = false
 Fused pair potential and 3D spatial gradient `(V, ∂V/∂x, ∂V/∂y, ∂V/∂z)` at minimum-image
 separation `(dx, dy, dz)` for an anisotropic interaction with `has_vector_gradient(U) = true`.
 """
+function pair_value_and_gradient end
+
 function pair_value_and_gradient_vec end
 
 """
@@ -302,6 +304,11 @@ interaction_range(::AbstractInteraction) = Inf
 # unless that range is infinite only because a one-dimensional core forbids crossing at any
 # separation.
 potential_range(U::AbstractInteraction) = interaction_range(U)
+
+# Finite interaction cutoff on a single time slice: exact zero beyond this distance. Differs
+# from `interaction_range` for finite-range primitive pair potentials (`U.rmax`), whose link
+# action stays nonzero when only one end is within `rmax`.
+pair_cutoff(U::AbstractInteraction) = interaction_range(U)
 
 """
     has_pair_action_virial(U::AbstractInteraction) -> Bool
@@ -564,6 +571,7 @@ end
 struct NoInteraction <: AbstractInteraction end
 
 interacting(::NoInteraction) = false
+pair_cutoff(::NoInteraction) = 0.0
 pair_action(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 pair_action_derivative(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 has_virial(::NoInteraction) = true
@@ -1392,6 +1400,7 @@ has_centroid_virial_parameter_derivative(S::ScaledInteraction) =
 interaction_self_energy_parameter_derivative(S::ScaledInteraction) = interaction_self_energy(S.interaction)
 interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
 potential_range(S::ScaledInteraction) = potential_range(S.interaction)
+pair_cutoff(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : pair_cutoff(S.interaction)
 core_radius(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : core_radius(S.interaction)
 
 function prepare_interaction(S::ScaledInteraction, dim::Int, τ::Float64, λ::Float64)

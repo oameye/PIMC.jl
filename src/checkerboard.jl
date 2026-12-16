@@ -93,11 +93,6 @@ to_host(::CheckerboardEx{HostLoop}, x) = x
 missing_extension(::CheckerboardEx) =
     ArgumentError("load Adapt and KernelAbstractions to use CheckerboardEx with a device backend")
 
-# Finite interaction cutoff used by CheckerboardEx: exact zero beyond this distance on a slice.
-checkerboard_cutoff(::NoInteraction) = 0.0
-checkerboard_cutoff(U::PrimitivePairInteraction) = U.rmax
-checkerboard_cutoff(U::AbstractInteraction) = interaction_range(U)
-
 function checkerboard_ncells(L::Float64, dim::Int, N::Int, r_cut::Float64, requested::Int)
     r_pad = r_cut * (1.0 + 1.0e-9)
     if requested > 0
@@ -156,7 +151,8 @@ function check_checkerboard(r::Replicas, observables::Tuple, executor::Checkerbo
             end
         end
     end
-    r_cut = checkerboard_cutoff(s.interaction)
+    !is_anisotropic(s.interaction) || throw(ArgumentError("CheckerboardEx requires an isotropic interaction, got $(typeof(s.interaction))"))
+    r_cut = pair_cutoff(s.interaction)
     isfinite(r_cut) || throw(ArgumentError("CheckerboardEx requires a finite-range interaction, got $(typeof(s.interaction))"))
     nc = checkerboard_ncells(s.L, s.dim, nparticles(s), r_cut, executor.ncells)
     cb_resolve_permute_slices(s, nc, executor)
@@ -262,7 +258,7 @@ function CheckerboardState(r::Replicas, observables::Tuple, executor::Checkerboa
     N = nparticles(s)
     M = s.M
     D = s.dim
-    r_cut = checkerboard_cutoff(s.interaction)
+    r_cut = pair_cutoff(s.interaction)
     r_cut2 = r_cut > 0.0 ? (r_cut * (1.0 + 1.0e-9))^2 : 0.0
     nc = checkerboard_ncells(s.L, D, N, r_cut, executor.ncells)
     ntotal = nc^D
@@ -481,7 +477,7 @@ end
     r = s.r
     j_prev = j == 1 ? M : j - 1
     j_next = j == M ? 1 : j + 1
-    is_prim = U isa PrimitivePairInteraction
+    is_prim = has_bead_terms(U)
     logratio = 0.0
     dx_range = -1:1
     dy_range = D >= 2 ? (-1:1) : (0:0)
@@ -672,7 +668,7 @@ end
     jc = centre_slice(s)
     rp = s.radius[p]
     r_pad = r_cut * (1.0 + 1.0e-9)
-    is_prim = U isa PrimitivePairInteraction
+    is_prim = has_bead_terms(U)
     logratio = 0.0
     dx_range = -1:1
     dy_range = D >= 2 ? (-1:1) : (0:0)
@@ -952,7 +948,7 @@ end
     ) where {D}
     U = s.interaction
     interacting(U) || return 0.0
-    is_prim = U isa PrimitivePairInteraction
+    is_prim = has_bead_terms(U)
     is_prim && m == 1 && return 0.0
     L = s.L
     M = s.M
@@ -1477,7 +1473,7 @@ end
     r = s.r
     j_next = j == M ? 1 : j + 1
     is_inter = interacting(U)
-    is_prim = U isa PrimitivePairInteraction
+    is_prim = has_bead_terms(U)
     kin = 0.0
     pot = 0.0
     pair = 0.0
@@ -1663,7 +1659,7 @@ function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
     for c in 1:R
         s = chain(b, c)
         N = nparticles(s)
-        has_cb_fallback_observable(b.observables) && cells_active(s) && refresh_bounds_and_cells!(s)
+        has_cb_fallback_observable(b.observables) && cells_active(s) && sync_bounds_and_cells!(s)
         for o in chain_observables(b, c)
             if o isa ThermodynamicEnergy
                 # Use the exact same cell-based energy evaluation as the GPU kernel.
@@ -1957,12 +1953,7 @@ function run_checkerboard_batch!(r::Replicas, observables::Tuple, executor::Chec
     for c in 1:length(r)
         dst = r.systems[c]
         src = chain(h, c)
-        copyto!(dst.r, src.r)
-        copyto!(dst.pot, src.pot)
-        copyto!(dst.next, src.next)
-        copyto!(dst.prev, src.prev)
-        copy_state!(dst.state, src.state)
-        refresh_caches!(dst)
+        copy_raw_configuration!(dst, src)
         writeback_cb_step!(r.moves[c], cb_out.step[c])
     end
     return h

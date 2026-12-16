@@ -108,13 +108,6 @@ window_full(c::MoveStats) = @inbounds(c.counts[WINDOW_ATTEMPTED]) >= TUNE_EVERY 
 # ---------------------------------------------------------------------------------------------
 # Action pieces. All take bead positions as vectors and the system for L, τ, λ.
 
-"""
-ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to normalisation
-(see `torus_log_propagator`): the weight of all the paths a bridge from x to y can take.
-"""
-@inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
-    torus_log_propagator(x, y, s.L, s.λ, t)
-
 """Pair action of the link (a → a′) against (b → b′) leaving slice `j`, with a and a′ displaced by `δ`."""
 @inline function pair_link(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
@@ -2365,13 +2358,7 @@ end
 # right order of magnitude: a thermal wavelength and a quarter of the worldline.
 
 default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L / 2)
-default_window(M::Int) = clamp(M ÷ 4, 2, M - 1)
 default_window(s::System) = default_window(s.M)
-
-# Steps in which the default window moves propose every bead of N worldlines of M beads once
-# on average: the cost of one sample of an observable that reads the whole configuration,
-# which evaluates every bead's terms once as a sweep does.
-sweep_steps(N::Int, M::Int) = max(1, N * M ÷ default_window(M))
 
 # Largest worm gap: half the worldline in a confining potential, where a worm short of most of
 # its worldline spreads beyond the thermal cloud and cannot close, and the whole worldline but

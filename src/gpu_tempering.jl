@@ -62,19 +62,6 @@ mutable struct TemperingBatch{S <: System, M <: Tuple}
     parity::Int
 end
 
-function reseeded_at_beta(s::System, β::Float64, seed::Int128)
-    τ = β / s.M
-    rng = Xoshiro(seed)
-    copy_s = System(
-        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
-        duplicate(s.r), zero(s.pot), duplicate(s.radius), zero(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
-        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
-        CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
-    )
-    refresh_all_caches!(copy_s)
-    return copy_s
-end
-
 function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int, executor::AbstractExecutor)
     executor isa KernelEx || throw(ArgumentError("a tempering batch requires a KernelEx executor, got $(typeof(executor))"))
     K = length(beta_vec)
@@ -112,7 +99,7 @@ function TemperingBatch(
     base_seed = rng_seed(s)
     for l in 1:L, k in 1:K
         c = (l - 1) * K + k
-        systems[c] = reseeded_at_beta(s, beta_vec[k], replica_seed(base_seed, c))
+        systems[c] = reseeded(s, beta_vec[k], replica_seed(base_seed, c))
         copies[c] = duplicate(moves)
     end
     swap_key = reinterpret(UInt128, replica_seed(base_seed, R + 1)) % UInt64
@@ -233,29 +220,6 @@ function config_log_weight(s::System, τ::Float64)
         end
     end
     return lw
-end
-
-function swap_configurations!(s1::System, s2::System)
-    n = nparticles(s1)
-    M = s1.M
-    dim = s1.dim
-    for p in 1:n, j in 1:M, d in 1:dim
-        s1.r[d, j, p], s2.r[d, j, p] = s2.r[d, j, p], s1.r[d, j, p]
-    end
-    for p in 1:n
-        s1.next[p], s2.next[p] = s2.next[p], s1.next[p]
-        s1.prev[p], s2.prev[p] = s2.prev[p], s1.prev[p]
-    end
-    c1, c2 = state_count(s1.state), state_count(s2.state)
-    h1, sl1, g1, l1 = state_head(s1.state), state_slice(s1.state), state_gap(s1.state), state_limit(s1.state)
-    h2, sl2, g2, l2 = state_head(s2.state), state_slice(s2.state), state_gap(s2.state), state_limit(s2.state)
-    set_state_count!(s1.state, c2)
-    set_state_worm!(s1.state, h2, sl2, g2, l2)
-    set_state_count!(s2.state, c1)
-    set_state_worm!(s2.state, h1, sl1, g1, l1)
-    refresh_all_caches!(s1)
-    refresh_all_caches!(s2)
-    return nothing
 end
 
 # Number of active disjoint pairs per ladder in a DEO round of given parity:

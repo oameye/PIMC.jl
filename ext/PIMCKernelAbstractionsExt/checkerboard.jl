@@ -575,7 +575,7 @@ end
 @kernel function cb_refresh_system_cells_kernel!(b)
     c = @index(Global, Linear)
     s = PathIntegralMonteCarlo.chain(b, c)
-    PathIntegralMonteCarlo.cells_active(s) && PathIntegralMonteCarlo.refresh_bounds_and_cells!(s)
+    PathIntegralMonteCarlo.cells_active(s) && PathIntegralMonteCarlo.sync_bounds_and_cells!(s)
 end
 
 cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Int, ::Float64, ::Val{D}) where {D} = nothing

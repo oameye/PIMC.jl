@@ -664,6 +664,7 @@ PrimitivePairInteraction(V::P; rmax::Real, cutoff::CutoffMode.T = CutoffMode.Har
     PrimitivePairInteraction(V, Float64(rmax), cutoff)
 
 has_bead_terms(::PrimitivePairInteraction) = true
+pair_cutoff(U::PrimitivePairInteraction) = U.rmax
 has_virial(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_gradient(U.potential)
 has_gradient(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_gradient(U.potential)
 has_hessian(U::PrimitivePairInteraction) = U.cutoff == CutoffMode.ShiftedForce && has_hessian(U.potential)
