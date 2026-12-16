@@ -113,14 +113,15 @@ end
     return nothing
 end
 
-function pa_log_weights!(::KernelEx{HostLoop}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
+function pa_log_weights!(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
     Threads.@threads for c in 1:nchains(b)
         logw[c] = log_weight_ratio(chain(b, c), τ_new)
     end
     return logw
 end
+pa_log_weights!(ex::KernelEx, ::Vector{Float64}, ::Chains, ::Float64) = throw(missing_extension(ex))
 
-function pa_resample_chains!(::KernelEx{HostLoop}, b::Chains, r_buf, next_buf, parents::Vector{Int})
+function pa_resample_chains!(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains, r_buf, next_buf, parents::Vector{Int})
     copyto!(r_buf, b.arrays.r)
     copyto!(next_buf, b.arrays.next)
     Threads.@threads for c in 1:nchains(b)
@@ -129,10 +130,14 @@ function pa_resample_chains!(::KernelEx{HostLoop}, b::Chains, r_buf, next_buf, p
     end
     return nothing
 end
+pa_resample_chains!(ex::KernelEx, ::Chains, ::Any, ::Any, ::Vector{Int}) = throw(missing_extension(ex))
 
 function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int, thermalise_initial::Int, executor::AbstractExecutor)
     (executor isa SerialEx || executor isa ThreadedEx || executor isa KernelEx) ||
-        throw(ArgumentError("population annealing supports SerialEx, ThreadedEx and KernelEx only, got $(typeof(executor))"))
+        throw(unsupported_executor("Population annealing", executor))
+    if executor isa KernelEx && !(executor.topology isa SingleDevice)
+        throw(ArgumentError("population annealing requires a single-device KernelEx executor, got $(typeof(executor))"))
+    end
     length(sched) >= 2 || throw(ArgumentError("schedule must contain at least two inverse temperatures, got $(length(sched))"))
     for β in sched
         0 < β < Inf || throw(ArgumentError("every inverse temperature in schedule must be positive and finite, got $β"))
@@ -165,7 +170,7 @@ end
 
 function anneal_chains!(
         r::Replicas, sched::Vector{Float64}, steps_per_stage::Int, thermalise_initial::Int,
-        executor::KernelEx, resample_rng::AbstractRNG,
+        executor::KernelEx{<:Any, <:ChainLayout, SingleDevice}, resample_rng::AbstractRNG,
     )
     R = length(r)
     nstages = length(sched) - 1

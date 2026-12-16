@@ -181,6 +181,8 @@ end
     @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = MPIEx(nothing))
     @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = DistributedEx())
     @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = CheckerboardEx())
+    @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = KernelEx(HostLoop(), identity, [1, 2]))
+    @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = KernelEx(Val(:fake_backend)))
 
     # τ-tabulated interaction rejected when τ changes
     sc = System(NoPotential(), ContactInteraction(1.0; rmax = 2.0, ngrid = 20); N = 2, M = 8, β = 0.5, L = 16.0, dim = 2, seed = 704)

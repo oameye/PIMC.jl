@@ -347,8 +347,10 @@ run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::S
     run_tempering_thermalise_local!(t, steps, swap_every, executor)
 run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::ThreadedEx) =
     run_tempering_thermalise_local!(t, steps, swap_every, executor)
-run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::AbstractExecutor) =
-    throw(missing_extension(executor))
+function run_tempering_thermalise!(t::Tempering, steps::Int, swap_every::Int, executor::AbstractExecutor)
+    executor isa MPIEx && throw(missing_extension(executor))
+    throw(unsupported_executor("Tempering", executor))
+end
 
 """
     thermalise!(t::Tempering; steps, swap_every = 100, executor = ThreadedEx())
@@ -392,8 +394,10 @@ run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int
     run_tempering_measure_local!(t, obs, steps, swap_every, every, executor)
 run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::ThreadedEx) where {O <: Tuple} =
     run_tempering_measure_local!(t, obs, steps, swap_every, every, executor)
-run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::AbstractExecutor) where {O <: Tuple} =
-    throw(missing_extension(executor))
+function run_tempering_measure!(t::Tempering, obs::Vector{O}, steps::Int, swap_every::Int, every::Int, executor::AbstractExecutor) where {O <: Tuple}
+    executor isa MPIEx && throw(missing_extension(executor))
+    throw(unsupported_executor("Tempering", executor))
+end
 
 function tempering_measure!(
         t::Tempering, obs::Vector{O}; steps::Integer, swap_every::Integer,

@@ -44,6 +44,12 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
     @test_throws ArgumentError measure!(t, obs; steps = 10, swap_every = 0)
     @test_throws ArgumentError measure!(t, obs; steps = 10, every = 0)
     @test_throws ArgumentError measure!(t, [obs[1]]; steps = 10)
+    for bad_ex in (DistributedEx(), KernelEx(), CheckerboardEx())
+        @test_throws ArgumentError thermalise!(t; steps = 10, executor = bad_ex)
+        @test_throws "does not support" thermalise!(t; steps = 10, executor = bad_ex)
+        @test_throws ArgumentError measure!(t, obs; steps = 10, executor = bad_ex)
+        @test_throws "does not support" measure!(t, obs; steps = 10, executor = bad_ex)
+    end
 end
 
 @testset "SerialEx and ThreadedEx agree to the bit" begin

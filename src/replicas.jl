@@ -234,6 +234,9 @@ missing_extension(::MPIEx) = ArgumentError("load MPI (`using MPI`) to use MPIEx"
 missing_extension(::DistributedEx) = ArgumentError("DistributedEx needs the standard library Distributed: run `using Distributed` before the call")
 missing_extension(executor::AbstractExecutor) = MethodError(run_thermalise!, (executor,))
 
+unsupported_executor(workflow::AbstractString, executor::AbstractExecutor) =
+    ArgumentError("$workflow does not support executor $(typeof(executor))")
+
 # The calls of one replica on a worker: the replica comes back with what the call did to it.
 # Sent as one tuple, so that the `OpenClose` of a G-sector estimator and the one among the
 # moves stay the same object on the worker.

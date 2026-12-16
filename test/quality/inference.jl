@@ -138,10 +138,10 @@ end
     moves = canonical_moves(s)
     betas = [0.8, 1.2]
     ex = KernelEx(HostLoop())
-    tb = TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+    tb = TemperingBatch(s, moves, betas; ladders = 2)
     obs = [(ThermodynamicEnergy(s), VirialEnergy(s)) for _ in eachindex(betas)]
-    @test_opt target_modules = (PathIntegralMonteCarlo,) TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
-    @test_call target_modules = (PathIntegralMonteCarlo,) TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+    @test_opt target_modules = (PathIntegralMonteCarlo,) TemperingBatch(s, moves, betas; ladders = 2)
+    @test_call target_modules = (PathIntegralMonteCarlo,) TemperingBatch(s, moves, betas; ladders = 2)
     @test_opt target_modules = (PathIntegralMonteCarlo,) thermalise!(tb; steps = 10, swap_every = 5, executor = ex)
     @test_call target_modules = (PathIntegralMonteCarlo,) thermalise!(tb; steps = 10, swap_every = 5, executor = ex)
     @test_opt target_modules = (PathIntegralMonteCarlo,) measure!(tb, obs; steps = 10, every = 5, swap_every = 5, executor = ex)

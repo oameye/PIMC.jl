@@ -1,5 +1,5 @@
-PathIntegralMonteCarlo.to_device(executor::KernelEx{<:Backend}, ts::PathIntegralMonteCarlo.TemperingState) = adapt(executor.backend, ts)
-PathIntegralMonteCarlo.to_host(::KernelEx{<:Backend}, ts::PathIntegralMonteCarlo.TemperingState) = adapt(Array, ts)
+PathIntegralMonteCarlo.to_device(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, ts::PathIntegralMonteCarlo.TemperingState) = adapt(executor.backend, ts)
+PathIntegralMonteCarlo.to_host(::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, ts::PathIntegralMonteCarlo.TemperingState) = adapt(Array, ts)
 
 # DEO parallel-tempering swap kernel: one work-item per active disjoint pair (l, k) <-> (l, k + 1).
 @kernel function deo_swap_kernel!(b, ts, parity::Int, npairs::Int)
@@ -14,7 +14,7 @@ end
 # Runs a full GPU-resident tempering run (moves, observations, and DEO swaps) on `backend`
 # with zero host-device transfers during the loop and a single synchronization at the end.
 function PathIntegralMonteCarlo.tempering_loop!(
-        executor::KernelEx{<:Backend}, b::Chains, ts::PathIntegralMonteCarlo.TemperingState, cumulative::Tuple,
+        executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains, ts::PathIntegralMonteCarlo.TemperingState, cumulative::Tuple,
         steps::Int, every::Int, swap_every::Int, tune::Bool, observe::Bool, parity::Int,
     )
     backend = executor.backend

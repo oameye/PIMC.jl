@@ -14,7 +14,7 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
     s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β = 1.0, L = 16.0, seed = 41, initial_extent = 2.0)
     moves = (Displace(1.0), Reshape(5), Permute(5))
     ex = KernelEx(HostLoop(); layout = ChainFirst())
-    tb = TemperingBatch(s, moves, betas; ladders = L, executor = ex)
+    tb = TemperingBatch(s, moves, betas; ladders = L)
     @test length(tb) == L * length(betas)
     @test nchains(tb) == L * length(betas)
 
@@ -47,7 +47,7 @@ end
     for U in (NoInteraction(), HarmonicInteraction(0.5))
         s = System(HarmonicTrap(1.0), U; N = 2, M = 8, β = 1.0, L = 16.0, action = TakahashiImada(), seed = 43, initial_extent = 2.0)
         moves = canonical_moves(s)
-        tb = TemperingBatch(s, moves, betas; ladders = 2, executor = ex)
+        tb = TemperingBatch(s, moves, betas; ladders = 2)
         thermalise!(tb; steps = 200, swap_every = 10, executor = ex)
         obs = [(ThermodynamicEnergy(s),) for _ in eachindex(betas)]
         measure!(tb, obs; steps = 200, every = 10, swap_every = 10, executor = ex)
@@ -79,16 +79,19 @@ struct UnknownTemperingObservable end
     @test_throws ArgumentError TemperingBatch(g, (Displace(1.0),), [0.5, 1.0])
     # unsupported (worm) moves
     @test_throws ArgumentError TemperingBatch(s, (Displace(1.0), OpenClose(4)), [0.5, 1.0])
-    # unsupported non-KernelEx executor
-    @test_throws ArgumentError TemperingBatch(s, moves, [0.8, 1.2]; executor = SerialEx())
     # tabulated propagator tied to a single τ
     sc = System(NoPotential(), ContactInteraction(0.5; rmax = 1.0, ngrid = 16); N = 2, M = 6, β = 1.0, L = 4.0, seed = 46)
     @test_throws ArgumentError TemperingBatch(sc, canonical_moves(sc), [0.8, 1.2])
 
-    # invalid thermalise! / measure! arguments
-    tb = TemperingBatch(s, moves, [0.8, 1.2]; ladders = 2, executor = ex)
+    # invalid thermalise! / measure! arguments and unsupported executors
+    tb = TemperingBatch(s, moves, [0.8, 1.2]; ladders = 2)
     @test_throws ArgumentError thermalise!(tb; steps = -1, executor = ex)
     @test_throws ArgumentError thermalise!(tb; steps = 10, swap_every = 0, executor = ex)
+    for bad_ex in (SerialEx(), ThreadedEx(), KernelEx(HostLoop(), identity, [1, 2]), KernelEx(Val(:fake_backend)))
+        @test_throws ArgumentError thermalise!(tb; steps = 10, executor = bad_ex)
+        @test_throws ArgumentError measure!(tb, [(ThermodynamicEnergy(s),), (ThermodynamicEnergy(s),)]; steps = 10, executor = bad_ex)
+        @test_throws ArgumentError measure!(tb, [(E = ThermodynamicEnergy(s),), (E = ThermodynamicEnergy(s),)]; steps = 10, executor = bad_ex)
+    end
     @test_throws ArgumentError measure!(tb, [(ThermodynamicEnergy(s),)]; steps = 10, executor = ex)
     @test_throws ArgumentError measure!(tb, [(UnknownTemperingObservable(),), (UnknownTemperingObservable(),)]; steps = 10, executor = ex)
     @test_throws ArgumentError measure!(tb, [(DensityITCF(chain(tb, 1)),), (DensityITCF(chain(tb, 2)),)]; steps = 10, executor = ex)
@@ -100,7 +103,7 @@ end
     s = System(NoPotential(), HardRodInteraction(0.1); N = 8, M = 4, β = 0.5, L = 16.0, dim = 1, seed = 48)
     moves = (Displace(0.5), Reshape(2))
     ex = KernelEx(HostLoop())
-    tb = TemperingBatch(s, moves, [0.4, 0.6, 0.9]; ladders = 2, executor = ex)
+    tb = TemperingBatch(s, moves, [0.4, 0.6, 0.9]; ladders = 2)
     thermalise!(tb; steps = 200, swap_every = 10, executor = ex)
     for c in 1:nchains(tb)
         @test check_invariants(chain(tb, c))

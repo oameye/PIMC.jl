@@ -12,7 +12,7 @@ end
 end
 
 
-function PathIntegralMonteCarlo.pa_log_weights!(executor::KernelEx{<:Backend}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
+function PathIntegralMonteCarlo.pa_log_weights!(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, logw::Vector{Float64}, b::Chains, τ_new::Float64)
     backend = executor.backend
     n = PathIntegralMonteCarlo.nchains(b)
     logw_dev = similar(b.counters.rng, Float64)
@@ -22,7 +22,7 @@ function PathIntegralMonteCarlo.pa_log_weights!(executor::KernelEx{<:Backend}, l
     return logw
 end
 
-function PathIntegralMonteCarlo.pa_resample_chains!(executor::KernelEx{<:Backend}, b::Chains, r_buf, next_buf, parents::Vector{Int})
+function PathIntegralMonteCarlo.pa_resample_chains!(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains, r_buf, next_buf, parents::Vector{Int})
     backend = executor.backend
     n = PathIntegralMonteCarlo.nchains(b)
     copyto!(r_buf, b.arrays.r)

@@ -140,8 +140,10 @@ struct UnknownObservable end
 
 @testset "multi-device KernelEx shards replicas and pools in order" begin
     @test_throws ArgumentError KernelEx(HostLoop(), identity, Int[])
+    @test KernelEx(HostLoop(), identity, [1, 2]) isa KernelEx
     seen = Threads.Atomic{Int}(0)
     ex = KernelEx(HostLoop(), d -> Threads.atomic_add!(seen, d), 1:3; layout = ChainLast())
+    @test ex isa KernelEx
     s = pair_system(21)
     r = Replicas(s, moves_of_pair(); count = 10, executor = ex)
     thermalise!(r; steps = 200, executor = ex)
@@ -152,6 +154,14 @@ struct UnknownObservable end
     @test sample_count(obs.virial) == 10 * 20
     @test replica_error(obs.energy) > 0
     @test seen[] == 2 * (1 + 2 + 3)
+end
+
+@testset "unloaded KernelEx backend throws ArgumentError" begin
+    s = pair_system(22)
+    ex = KernelEx(Val(:fake_backend))
+    r = Replicas(s, moves_of_pair(); count = 2, executor = ex)
+    @test_throws ArgumentError thermalise!(r; steps = 10, executor = ex)
+    @test_throws ArgumentError measure!(r, (ThermodynamicEnergy(s),); steps = 10, executor = ex)
 end
 
 @testset "what a batch holds" begin

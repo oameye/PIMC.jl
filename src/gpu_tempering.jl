@@ -20,12 +20,11 @@ struct TemperingState{U <: AbstractMatrix{UInt64}, I2 <: AbstractMatrix{Int}, I1
     trips::I1            # L: completed round trips (1 -> K -> 1) per ladder
 end
 
-to_device(::KernelEx{HostLoop}, ts::TemperingState) = ts
-to_host(::KernelEx{HostLoop}, ts::TemperingState) = ts
+to_device(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, ts::TemperingState) = ts
+to_host(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, ts::TemperingState) = ts
 
 """
-    TemperingBatch(s::System, moves::Tuple, betas::AbstractVector{<:Real};
-                   ladders = 1, executor = KernelEx(HostLoop()))
+    TemperingBatch(s::System, moves::Tuple, betas::AbstractVector{<:Real}; ladders = 1)
 
 `ladders` independent non-reversible parallel tempering (DEO) ladders of `K = length(betas)`
 inverse temperatures side by side, holding `R = ladders * K` canonical chains in total. Chain
@@ -62,8 +61,7 @@ mutable struct TemperingBatch{S <: System, M <: Tuple}
     parity::Int
 end
 
-function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int, executor::AbstractExecutor)
-    executor isa KernelEx || throw(ArgumentError("a tempering batch requires a KernelEx executor, got $(typeof(executor))"))
+function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int)
     K = length(beta_vec)
     K >= 2 || throw(ArgumentError("tempering needs at least two inverse temperatures, got $K"))
     L >= 1 || throw(ArgumentError("ladders must be positive, got $L"))
@@ -86,11 +84,11 @@ end
 
 function TemperingBatch(
         s::System, moves::Tuple, betas::AbstractVector{<:Real};
-        ladders::Integer = 1, executor::AbstractExecutor = KernelEx(HostLoop()),
+        ladders::Integer = 1,
     )
     beta_vec = Float64[Float64(b) for b in betas]
     L = Int(ladders)
-    check_tempering_setup(s, moves, beta_vec, L, executor)
+    check_tempering_setup(s, moves, beta_vec, L)
     K = length(beta_vec)
     R = L * K
     systems = Vector{typeof(s)}(undef, R)
@@ -268,7 +266,7 @@ function deo_swap_host!(b::Chains, ts::TemperingState, parity::Int, npairs::Int)
 end
 
 function tempering_loop!(
-        ::KernelEx{HostLoop}, b::Chains, ts::TemperingState, cumulative::Tuple,
+        ::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains, ts::TemperingState, cumulative::Tuple,
         steps::Int, every::Int, swap_every::Int, tune::Bool, observe::Bool, parity::Int,
     )
     done = 0
@@ -292,9 +290,20 @@ function tempering_loop!(
     end
     return parity
 end
+tempering_loop!(
+    ex::KernelEx, ::Chains, ::TemperingState, ::Tuple,
+    ::Int, ::Int, ::Int, ::Bool, ::Bool, ::Int,
+) = throw(missing_extension(ex))
+
+function check_tempering_executor(executor::AbstractExecutor)
+    executor isa KernelEx || throw(unsupported_executor("TemperingBatch", executor))
+    executor.topology isa SingleDevice ||
+        throw(ArgumentError("TemperingBatch requires a single-device KernelEx executor, got $(typeof(executor))"))
+    return nothing
+end
 
 function run_tempering!(
-        tb::TemperingBatch, observables::Tuple, executor::KernelEx,
+        tb::TemperingBatch, observables::Tuple, executor::KernelEx{<:Any, <:ChainLayout, SingleDevice},
         steps::Int, every::Int, swap_every::Int, tune::Bool,
     )
     b = to_device(executor, tempering_chains(tb, observables, executor))
@@ -322,15 +331,19 @@ Thermalise every chain of `tb` for `steps` Monte Carlo moves while tuning move s
 performing a deterministic even-odd (DEO) swap round every `swap_every` moves, entirely on
 the device of `executor`. Returns `nothing`.
 """
-function thermalise!(tb::TemperingBatch; steps::Integer, swap_every::Integer = 10, executor::KernelEx = KernelEx(HostLoop()))
+function thermalise!(
+        tb::TemperingBatch; steps::Integer, swap_every::Integer = 10,
+        executor::AbstractExecutor = KernelEx(HostLoop()),
+    )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
+    check_tempering_executor(executor)
     check_thermalise(first(tb.systems), first(tb.moves))
     run_tempering!(tb, (), executor, Int(steps), typemax(Int), Int(swap_every), true)
     return nothing
 end
 
-function check_tempering_observables(tb::TemperingBatch, observables_per_temp::AbstractVector)
+function check_tempering_observables(tb::TemperingBatch, observables_per_temp::AbstractVector, executor::KernelEx)
     K = length(tb.betas)
     length(observables_per_temp) == K ||
         throw(ArgumentError("expected $K observable tuples (one per temperature), got $(length(observables_per_temp))"))
@@ -338,6 +351,7 @@ function check_tempering_observables(tb::TemperingBatch, observables_per_temp::A
         obs = values(observables_per_temp[k])
         all(is_batchable_observable, obs) ||
             throw(ArgumentError("a tempering batch measures Z-sector observables only"))
+        check_gpu_observables(obs, executor.backend)
         any(o -> o isa DensityITCF, obs) &&
             throw(ArgumentError("a tempering batch does not support DensityITCF (its time lag τ varies across temperatures)"))
         check_measure(tb.systems[k], tb.moves[k], obs)
@@ -359,12 +373,13 @@ all `ladders` chains at temperature `k` are pooled into `observables_per_temp[k]
 function measure!(
         tb::TemperingBatch, observables_per_temp::AbstractVector{<:Tuple};
         steps::Integer, every::Integer = 10, swap_every::Integer = 10,
-        executor::KernelEx = KernelEx(HostLoop()),
+        executor::AbstractExecutor = KernelEx(HostLoop()),
     )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
-    check_tempering_observables(tb, observables_per_temp)
+    check_tempering_executor(executor)
+    check_tempering_observables(tb, observables_per_temp, executor)
     h = run_tempering!(tb, first(observables_per_temp), executor, Int(steps), Int(every), Int(swap_every), false)
     K = length(tb.betas)
     for k in 1:K, l in 1:(tb.ladders)
@@ -377,12 +392,13 @@ end
 function measure!(
         tb::TemperingBatch, observables_per_temp::AbstractVector{<:NamedTuple};
         steps::Integer, every::Integer = 10, swap_every::Integer = 10,
-        executor::KernelEx = KernelEx(HostLoop()),
+        executor::AbstractExecutor = KernelEx(HostLoop()),
     )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
-    check_tempering_observables(tb, observables_per_temp)
+    check_tempering_executor(executor)
+    check_tempering_observables(tb, observables_per_temp, executor)
     h = run_tempering!(tb, values(first(observables_per_temp)), executor, Int(steps), Int(every), Int(swap_every), false)
     K = length(tb.betas)
     for k in 1:K, l in 1:(tb.ladders)

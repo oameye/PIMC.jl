@@ -10,7 +10,7 @@ Non-reversible parallel tempering (NRPT, Syed et al., JRSS-B 2022) replaces rand
 
 ## Decision
 
-**Batch `L` independent ladders of `K` temperatures side by side.** `TemperingBatch(s, moves, betas; ladders = L, executor = KernelEx(...))` creates `R = L * K` canonical chains in one `Chains` batch, where chain `c = (l - 1) * K + k` belongs to ladder `l` at inverse temperature `betas[k]` and imaginary time step `τ = betas[k] / M`. Each chain keeps its own tuned move sizes (`Displace`, `Reshape`) and Philox stream so hotter and colder slots tune independently.
+**Batch `L` independent ladders of `K` temperatures side by side.** `TemperingBatch(s, moves, betas; ladders = L)` creates `R = L * K` canonical chains in one `Chains` batch, where chain `c = (l - 1) * K + k` belongs to ladder `l` at inverse temperature `betas[k]` and imaginary time step `τ = betas[k] / M`. Each chain keeps its own tuned move sizes (`Displace`, `Reshape`) and Philox stream so hotter and colder slots tune independently.
 
 **Per-chain `β` and `τ` in `Chains`.** `Chains.setup` holds `β` and `τ` either as scalars (`Float64`, for `Replicas`) or as device-adapted vectors (`AbstractVector{Float64}` of length `R`, for `TemperingBatch`), read in `chain(b, c)` via `chain_scalar`. This adds zero runtime overhead or `Union` types to `Replicas`, and reuses `move_kernel!`, `observe_kernel!`, and `sweep!` with no duplicate physics code.
 
