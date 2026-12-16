@@ -303,7 +303,7 @@ function check_tempering_executor(executor::AbstractExecutor)
 end
 
 function run_tempering!(
-        tb::TemperingBatch, observables::Tuple, executor::KernelEx{<:Any, <:ChainLayout, SingleDevice},
+        tb::TemperingBatch, observables::Tuple, executor::SingleDeviceKernelEx,
         steps::Int, every::Int, swap_every::Int, tune::Bool,
     )
     b = to_device(executor, tempering_chains(tb, observables, executor))

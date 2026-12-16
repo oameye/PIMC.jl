@@ -138,6 +138,9 @@ function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirs
     return KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain), MultiDevice(activate, devs))
 end
 
+const SingleDeviceKernelEx{B, L} = KernelEx{B, L, SingleDevice}
+const MultiDeviceKernelEx{B, L, F, D} = KernelEx{B, L, MultiDevice{F, D}}
+
 """The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
 struct HostLoop end
 
@@ -148,11 +151,11 @@ missing_extension(::KernelEx) =
     ArgumentError("load Adapt and KernelAbstractions to use KernelEx with a device backend")
 
 # A backend moves the batch to its device and back; the host loop keeps it where it is.
-to_device(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains) = b
-to_host(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains) = b
-to_device(ex::KernelEx{<:Any, <:ChainLayout, <:MultiDevice}, ::Any) =
+to_device(::SingleDeviceKernelEx{HostLoop}, b::Chains) = b
+to_host(::SingleDeviceKernelEx{HostLoop}, b::Chains) = b
+to_device(ex::MultiDeviceKernelEx, ::Any) =
     throw(unsupported_executor("Single-device batch transfer", ex))
-to_host(ex::KernelEx{<:Any, <:ChainLayout, <:MultiDevice}, ::Any) =
+to_host(ex::MultiDeviceKernelEx, ::Any) =
     throw(unsupported_executor("Single-device batch transfer", ex))
 to_device(ex::KernelEx, ::Any) = throw(missing_extension(ex))
 to_host(ex::KernelEx, ::Any) = throw(missing_extension(ex))
@@ -624,7 +627,7 @@ sweep_chains!(ex::KernelEx, ::Chains, ::Tuple, ::Int, ::Int, ::Bool, ::Bool) = t
 
 # The batch of `r` with `observables`, run for `steps` moves, and the replicas it came from
 # written back; returns the batch on the host.
-function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx{<:Any, <:ChainLayout, SingleDevice}, steps::Int, every::Int, tune::Bool)
+function run_batch!(r::Replicas, observables::Tuple, executor::SingleDeviceKernelEx, steps::Int, every::Int, tune::Bool)
     check_batchable(r, observables)
     check_gpu_observables(observables, executor.backend)
     if tune
@@ -643,10 +646,10 @@ function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx{<:Any, <
     return h
 end
 
-thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx{<:Any, <:ChainLayout, SingleDevice}) =
+thermalise_replicas!(r::Replicas, steps::Int, executor::SingleDeviceKernelEx) =
     (run_batch!(r, (), executor, steps, typemax(Int), true); nothing)
 
-function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::KernelEx{<:Any, <:ChainLayout, SingleDevice})
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::SingleDeviceKernelEx)
     h = run_batch!(r, observables, executor, steps, every, false)
     for c in 1:length(r)
         pool!(observables, chain_observables(h, c))
@@ -665,7 +668,7 @@ function shard_range(R::Int, nshards::Int, k::Int)
     return lo:hi
 end
 
-function thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx{<:Any, <:ChainLayout, <:MultiDevice})
+function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiDeviceKernelEx)
     check_batchable(r, ())
     (; activate, devices) = executor.topology
     nshards = min(length(devices), length(r))
@@ -683,7 +686,7 @@ function thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx{<:Any,
     return nothing
 end
 
-function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::KernelEx{<:Any, <:ChainLayout, <:MultiDevice})
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiDeviceKernelEx)
     check_batchable(r, observables)
     check_gpu_observables(observables, executor.backend)
     (; activate, devices) = executor.topology

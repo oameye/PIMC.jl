@@ -170,7 +170,7 @@ end
 
 function anneal_chains!(
         r::Replicas, sched::Vector{Float64}, steps_per_stage::Int, thermalise_initial::Int,
-        executor::KernelEx{<:Any, <:ChainLayout, SingleDevice}, resample_rng::AbstractRNG,
+        executor::SingleDeviceKernelEx, resample_rng::AbstractRNG,
     )
     R = length(r)
     nstages = length(sched) - 1
