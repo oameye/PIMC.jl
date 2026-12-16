@@ -720,12 +720,45 @@ this reduces directly to the `VirialEnergy` link term
   `[a, rmax]` with `w(rmax) = 0`, guaranteeing `C^0` continuity across `rmax` and exact
   `d/dtau [w(r) w(r') v] = w(r) w(r') dv/dtau`.
 
+- **Windowed centroid virial (`CentroidVirialEnergy(s; window = W)`):** On long bosonic
+  exchange cycles of `l_C` particles (`L_C = l_C M` beads), the full-cycle deviation
+  `δR_{p,j} = u_{p,j} - ū_C` spans the macroscopic cycle extent `~ √(l_C) λ_th`, which can
+  inflate `δR · ∇V` variance in strongly interacting liquids such as superfluid ⁴He. For
+  any integer window `1 ≤ W ≤ M`, define instead the translation-invariant `W`-slice
+  windowed deviation along the unwrapped cycle (following permutations):
+
+      δR_{k}^{(W)} = R_k - (1/W) Σ_{m=0}^{W-1} R_{k+m}.
+
+  Because `W ≤ M ≤ L_C`, the `W` beads `R_k, ..., R_{k+W-1}` are always distinct, so
+  `∇_{R_k} · δR_k^{(W)} = d(1 - 1/W)` and summing over all `N M` beads gives
+
+      dN/(2τ) - (1/(2β)) Σ_k ∇_{R_k} · δR_k^{(W)} = dN/(2Wτ).
+
+  With link vectors `v_k = R_{k+1} - R_k` (minimum-image links, valid for `L ≥ 8√(2λτ)`),
+  the difference along the cycle is `δR_{k+1}^{(W)} - δR_k^{(W)} = v_k - (R_{k+W} - R_k)/W`.
+  Integrating the kinetic action `S_kin = Σ_k |v_k|²/(4λτ)` by parts cancels the `O(1/τ)`
+  thermodynamic kinetic sum `Σ_k |v_k|²` identically and yields
+
+      E_cv^{(W)} = dN/(2Wτ) - Σ_k (R_{k+W} - R_k)·v_k / (4λWτ²M)
+                   + (1/(2β)) Σ_k δR_k^{(W)} · ∇_{R_k} S_pot + (1/M) Σ ∂_τ U.
+
+  Because the potential, `TakahashiImada`, coupled-force, Ewald, and exact pair-propagator
+  gradient terms depend only on `δR_k`, they reuse the exact same formulas as `window = 0`.
+  At `W = 1`, `δR_k^{(1)} = 0` and `R_{k+1} - R_k = v_k`, reducing identically to the
+  single-image `ThermodynamicEnergy`; at `W = M`, the reference is a per-particle `M`-slice
+  centroid even inside multi-particle exchange cycles. Computing `δR_k^{(W)}` with a
+  two-cursor sliding window along each cycle takes `O(N M)` time independent of `W` and
+  zero extra storage.
+
 **Validated by** `test/observables/centroid_virial.jl` (exact finite-M energies for periodic
 free bosons with winding and permutations, winding ring, trapped interacting bosons under
 `Primitive` and `TakahashiImada`, periodic `OpticalLattice` under `Primitive` and
 `TakahashiImada`, 3D bulk 4He with shifted-force `AzizPotential` at `M = 20, 40, 80` under
 `Primitive` and `TakahashiImada`, `cache_pairs = true` vs `false` equivalence, grand-canonical
-ensemble with `N = 0`, and replica pooling), `test/observables/propagator_virial.jl` (finite-difference
+ensemble with `N = 0`, and replica pooling), `test/observables/windowed_centroid_virial.jl`
+(exact finite-M unbiasedness at `window = 1`, intermediate `W`, `window = M`, and `window = 0`
+across `Primitive`, `TakahashiImada`, periodic winding, `GrandCanonical`, `ContactInteraction`,
+and `KernelEx(CPU())`), `test/observables/propagator_virial.jl` (finite-difference
 gradient checks, boundary discontinuity checks, and exact finite-M agreement for 2D
 `ContactPropagator`, 3D `HardCorePotential`, and 3D bulk 4He `AzizPotential` under
 `PairPotentialPropagator`), and `test/system/interface.jl` (finite-difference checks of

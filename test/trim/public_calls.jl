@@ -241,6 +241,7 @@ plain_builders(moves) = (
     s -> OneBodyDensityMatrix(s, moves), s -> RegionDensityMatrix(s, moves),
 )
 keyword_builders(moves) = (
+    s -> CentroidVirialEnergy(s; window = 2),
     s -> WindingNumber(s; wmax = 3), s -> Density(s; nbins = 16), s -> PairDistance(s; nbins = 20),
     s -> PairDistance(s; rmax = 2.0), s -> PairDistance(s; nbins = 20, rmax = 2.0),
     s -> PairCorrelation(s; nbins = 20), s -> PairCorrelation(s; rmax = 2.0), s -> PairCorrelation(s; nbins = 20, rmax = 2.0),

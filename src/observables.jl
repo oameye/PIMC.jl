@@ -89,10 +89,12 @@ function VirialEnergy(s::System)
 end
 
 """
-    CentroidVirialEnergy(s)
+    CentroidVirialEnergy(s; window = 0)
 
 Centroid virial energy estimator, valid in both periodic boxes and confining potentials,
-with bosonic permutations and winding:
+with bosonic permutations and winding.
+
+With the default `window = 0` (the full permutation cycle),
 
     E = dK/(2β) - Σ_C |W_C L|²/(4λβ² l_C)
         + (1/M) Σ_{p,j} [V(r_{p,j}) + δR_{p,j}·∇V(r_{p,j})/2]
@@ -101,17 +103,26 @@ with bosonic permutations and winding:
 where the permutation decomposes into `K` cycles `C` of `l_C` particles (`L_C = l_C M` beads)
 with integer winding vectors `W_C`, and `δR_{p,j} = u_{p,j} - ū_C` is the deviation of bead
 `(p, j)` from the centroid of its unwrapped Brownian-bridge fluctuation `u_k = R_k - R_0 - (k/L_C) W_C L`.
+
+With a positive `window = W` (`1 ≤ W ≤ M`), each bead's reference point is instead the
+centroid of the `W`-slice window along its worldline (following permutations),
+`δR_{p,j}^{(W)} = R_{p,j} - (1/W) Σ_{m=0}^{W-1} R_{p,j+m}`, and the kinetic term becomes
+`dN/(2Wτ) - Σ_{p,j} (R_{p,j+W} - R_{p,j})·(R_{p,j+1} - R_{p,j}) / (4λWτ²M)`.
+This interpolates continuously between [`ThermodynamicEnergy`](@ref) (`window = 1`, where
+`δR = 0`) and a per-particle `M`-slice centroid (`window = M`), bounding the thermal spread
+of `δR` even on long bosonic exchange cycles.
+
 Because the kinetic energy cancels without scaling coordinates across the box boundary,
 `CentroidVirialEnergy` removes the `O(M)` variance growth of [`ThermodynamicEnergy`](@ref)
 in periodic systems ([`NoPotential`](@ref), [`OpticalLattice`](@ref)) as well as in traps,
 without requiring confinement or a large cloud margin.
 
-Throws an `ArgumentError` unless the box side satisfies `L ≥ 8√(2λτ)` (so single-link
-periodic images have negligible weight), the external potential implements its gradient
-([`has_gradient`](@ref PIMC.has_gradient)), and the interaction is either absent, a smooth
-primitive pair potential implementing [`pair_gradient`](@ref PIMC.pair_gradient)
-([`has_gradient`](@ref PIMC.has_gradient)), or an exact pair propagator implementing
-[`pair_action_gradients`](@ref PIMC.pair_action_gradients)
+Throws an `ArgumentError` unless `window` is `0` or in `1:M`, the box side satisfies
+`L ≥ 8√(2λτ)` (so single-link periodic images have negligible weight), the external
+potential implements its gradient ([`has_gradient`](@ref PIMC.has_gradient)), and the
+interaction is either absent, a smooth primitive pair potential implementing
+[`pair_gradient`](@ref PIMC.pair_gradient) ([`has_gradient`](@ref PIMC.has_gradient)), or
+an exact pair propagator implementing [`pair_action_gradients`](@ref PIMC.pair_action_gradients)
 ([`has_pair_action_gradients`](@ref PIMC.has_pair_action_gradients)) whose pair action
 vanishes continuously at its outer cutoff `rmax`. For an exact pair propagator, each pair
 link `(r, r′)` contributes `-∂τ u - (∇ᵣ u · δr + ∇ᵣ′ u · δr′)/(2τ)`. Under the
@@ -126,9 +137,11 @@ struct CentroidVirialEnergy{A <: BinningAccumulator, B <: AbstractArray{Bool}, F
     delta::F3
     pos::F1
     mean_u::F1
+    window::Int
 end
 
-function CentroidVirialEnergy(s::System)
+function CentroidVirialEnergy(s::System; window::Integer = 0)
+    w = Int(window)
     cap = capacity(s)
     e = CentroidVirialEnergy(
         BinningAccumulator(),
@@ -136,6 +149,7 @@ function CentroidVirialEnergy(s::System)
         zeros(s.dim, s.M, cap),
         zeros(s.dim),
         zeros(s.dim),
+        w,
     )
     check_observable(e, s)
     return e
@@ -174,6 +188,8 @@ end
 
 function check_observable(e::CentroidVirialEnergy, s::System)
     s.action isa Chin && throw(ArgumentError("the centroid virial estimator is not supported for the Chin action; use ThermodynamicEnergy or VirialEnergy"))
+    (e.window == 0 || 1 <= e.window <= s.M) ||
+        throw(ArgumentError("CentroidVirialEnergy window must be 0 (full cycle) or in 1:$(s.M), got $(e.window)"))
     size(e.delta, 1) == s.dim && size(e.delta, 2) == s.M && size(e.delta, 3) >= capacity(s) &&
         length(e.visited) >= capacity(s) && length(e.pos) == s.dim && length(e.mean_u) == s.dim ||
         throw(ArgumentError("CentroidVirialEnergy was built for a different dimension, bead count or capacity"))
@@ -852,9 +868,65 @@ function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, 
     return total
 end
 
+# Single-pass O(N M) windowed centroid deviations δR_{p,j}^{(W)} = R_{p,j} - (1/W) Σ_{m=0}^{W-1} R_{p,j+m}
+# and kinetic term dN/(2Wτ) - Σ_{p,j} (R_{p,j+W} - R_{p,j})·(R_{p,j+1} - R_{p,j})/(4λWτ²M)
+# for a fixed window 1 ≤ W ≤ M along permutation cycles.
+function centroid_window_kinetic!(e::CentroidVirialEnergy, s::System, W::Int)
+    n = nparticles(s)
+    n == 0 && return 0.0
+    dim, M, L, λ, τ = s.dim, s.M, s.L, s.λ, s.τ
+    visited, delta = e.visited, e.delta
+    checkbounds(delta, 1:dim, 1:M, 1:n)
+    checkbounds(visited, 1:n)
+    invW = inv(Float64(W))
+    # bounds: e's buffers checked above; s's arrays follow the System shape invariant
+    @inbounds for p in 1:n
+        visited[p] = false
+    end
+    t2_sum = 0.0
+    @inbounds for p0 in 1:n
+        visited[p0] && continue
+        p = p0
+        while true
+            visited[p] = true
+            p = s.next[p]
+            p == p0 && break
+        end
+        for d in 1:dim
+            u_tail = 0.0
+            u_head = 0.0
+            win_sum = 0.0
+            ph, jh = p0, 1
+            for _ in 1:W
+                win_sum += u_head
+                ph′, jh′ = successor(s, ph, jh)
+                u_head += min_image(s.r[d, jh′, ph′] - s.r[d, jh, ph], L)
+                ph, jh = ph′, jh′
+            end
+            pt, jt = p0, 1
+            while true
+                pt′, jt′ = successor(s, pt, jt)
+                v1 = min_image(s.r[d, jt′, pt′] - s.r[d, jt, pt], L)
+                vW = u_head - u_tail
+                t2_sum += vW * v1
+                delta[d, jt, pt] = u_tail - win_sum * invW
+                win_sum += u_head - u_tail
+                u_tail += v1
+                ph′, jh′ = successor(s, ph, jh)
+                u_head += min_image(s.r[d, jh′, ph′] - s.r[d, jh, ph], L)
+                pt, jt = pt′, jt′
+                ph, jh = ph′, jh′
+                pt == p0 && jt == 1 && break
+            end
+        end
+    end
+    return dim * n / (2 * W * τ) - t2_sum / (4 * λ * W * τ^2 * M)
+end
+
 # Unwrap every permutation cycle of `s`, fill `e.delta` with the centroid deviations
-# δR_{p,j} = u_{p,j} - ū_C, and return the cycle kinetic term dK/(2β) - Σ_C |W_C L|²/(4λβ² l_C).
+# δR_{p,j} = u_{p,j} - ū_C (or δR_{p,j}^{(W)} when e.window > 0), and return the kinetic term.
 function centroid_cycle_kinetic!(e::CentroidVirialEnergy, s::System)
+    e.window > 0 && return centroid_window_kinetic!(e, s, e.window)
     n = nparticles(s)
     n == 0 && return 0.0
     dim, M, L, β, λ = s.dim, s.M, s.L, s.β, s.λ
