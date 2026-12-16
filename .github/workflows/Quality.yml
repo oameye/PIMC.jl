@@ -41,6 +41,10 @@ jobs:
     name: ${{ matrix.check }}
     needs: list
     runs-on: ubuntu-latest
+    env:
+      # Portable x86_64 target so pkgimages cached across Intel/AMD ubuntu-latest runners
+      # load without recompiling dependencies.
+      JULIA_CPU_TARGET: generic;haswell,-rdrnd,clone_all
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +55,8 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: julia-cache-portable;workflow=${{ github.workflow }};job=${{ github.job }}
       - run: make deps
       - run: make quality/${{ matrix.check }}
   golden-arm64:
