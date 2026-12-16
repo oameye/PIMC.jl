@@ -108,6 +108,19 @@ function potential_and_gradient_parameter_derivative!(dg::AbstractVector{Float64
 end
 
 """
+    hessian_parameter_derivative!(dH::AbstractMatrix{Float64}, V::AbstractPotential, x::AbstractVector{Float64})
+
+Write ∂_θ (∇∇V(x)) to `dH` (square, matching the axes of `x`). Used by [`ParameterDerivative`](@ref)
+of [`VirialEnergy`](@ref) and [`CentroidVirialEnergy`](@ref) under [`TakahashiImada`](@ref) and
+[`Chin`](@ref). Implemented together with `has_parameter_derivative(V) = true` when
+`has_hessian(V) = true`.
+"""
+function hessian_parameter_derivative!(dH::AbstractMatrix{Float64}, ::AbstractPotential, ::AbstractVector{Float64})
+    fill!(dH, 0.0)
+    return dH
+end
+
+"""
     is_confining(V::AbstractPotential) -> Bool
 
 Whether `V` confines the particles, so that the virial theorem behind
@@ -208,6 +221,14 @@ function hessian!(H::AbstractMatrix{Float64}, V::HarmonicTrap, x::AbstractVector
         H[a, b] = a == b ? V.k : 0.0
     end
     return H
+end
+
+function hessian_parameter_derivative!(dH::AbstractMatrix{Float64}, ::HarmonicTrap, x::AbstractVector{Float64})
+    axes(dH) == (eachindex(x), eachindex(x)) || throw(DimensionMismatch("dH must be square with the axes of x"))
+    for b in eachindex(x), a in eachindex(x)
+        dH[a, b] = a == b ? 1.0 : 0.0
+    end
+    return dH
 end
 
 """
@@ -443,7 +464,7 @@ end
 # ∂ₐ∂_b I = 2(∂ₐs ∂_b s + ∂ₐc ∂_b c + s ∂ₐ∂_b s + c ∂ₐ∂_b c) with ∂ₐ∂_b s = -Σ sin φⱼ kₐkᵦ/n and
 # ∂ₐ∂_b c = -Σ cos φⱼ kₐkᵦ/n. For a paired lattice the sine sums vanish and the cosine sums
 # double over one beam of each pair.
-function hessian!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVector{Float64})
+function lattice_hessian_scaled!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVector{Float64}, scale::Float64)
     axes(H) == (1:2, 1:2) || throw(DimensionMismatch("H must be 2 × 2"))
     w = V.paired ? 2.0 : 1.0
     s, c, ds1, ds2, dc1, dc2 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -467,12 +488,18 @@ function hessian!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVect
         c12 -= w * cφ * k1 * k2
         c22 -= w * cφ * k2 * k2
     end
-    f = V.depth * 2 / V.nbeams^2
+    f = scale * 2 / V.nbeams^2
     H[1, 1] = f * (ds1 * ds1 + dc1 * dc1 + s * s11 + c * c11)
     H[1, 2] = H[2, 1] = f * (ds1 * ds2 + dc1 * dc2 + s * s12 + c * c12)
     H[2, 2] = f * (ds2 * ds2 + dc2 * dc2 + s * s22 + c * c22)
     return H
 end
+
+hessian!(H::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVector{Float64}) =
+    lattice_hessian_scaled!(H, V, x, V.depth)
+
+hessian_parameter_derivative!(dH::AbstractMatrix{Float64}, V::OpticalLattice, x::AbstractVector{Float64}) =
+    lattice_hessian_scaled!(dH, V, x, 1.0)
 
 """
     StandingWaves(waves)
@@ -566,6 +593,8 @@ has_parameter_derivative(::StandingWaves) = true
 potential_parameter_derivative(V::StandingWaves, x::AbstractVector{Float64}) = potential(V, x)
 potential_and_gradient_parameter_derivative!(dg::AbstractVector{Float64}, V::StandingWaves, x::AbstractVector{Float64}) =
     potential_and_gradient!(dg, V, x)
+hessian_parameter_derivative!(dH::AbstractMatrix{Float64}, V::StandingWaves, x::AbstractVector{Float64}) =
+    hessian!(dH, V, x)
 
 # ∇V = -Σₖ Vₖ sin(2φₖ) Gₖ. sincos equals cos bit for bit and the terms are summed in the order
 # of `potential`, so the value is that of `potential`.

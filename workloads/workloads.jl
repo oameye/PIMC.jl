@@ -196,6 +196,8 @@ function takahashi_pair_N3_M8(; seed::Integer = 1234)
             ThermodynamicEnergy(s), VirialEnergy(s), CentroidVirialEnergy(s), Density(s; nbins = 32), PairDistance(s; rmax = 4.0), PermutationCycles(s),
             FreeEnergyDerivative(s; parameter = Parameter.Potential),
             ParameterDerivative(s, PairDistance(s; rmax = 4.0); parameter = Parameter.Interaction),
+            ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
+            ParameterDerivative(s, CentroidVirialEnergy(s); parameter = Parameter.Potential),
         )
 end
 
@@ -359,7 +361,11 @@ function ewald_coulomb_N4_M8(; seed::Integer = 1234)
     U = EwaldCoulombInteraction(1.0; tol = 1.0e-8)
     s = System(NoPotential(), U; N = 4, M = 8, β = 1.0, L = 6.0, dim = 3, seed)
     moves = (Displace(0.8), Reshape(4), Permute(4))
-    return s, moves, (ThermodynamicEnergy(s), CentroidVirialEnergy(s), PermutationCycles(s))
+    return s, moves, (
+            ThermodynamicEnergy(s), CentroidVirialEnergy(s), PermutationCycles(s),
+            FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+            ParameterDerivative(s, CentroidVirialEnergy(s); parameter = Parameter.Interaction),
+        )
 end
 
 # Three-dimensional aligned dipolar bosons with Ewald summation and a repulsive core.

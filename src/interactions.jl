@@ -186,6 +186,15 @@ Default `0.0`.
 """
 interaction_self_energy_parameter_derivative(::AbstractInteraction) = 0.0
 
+pair_hessian_parameter_derivative(::AbstractInteraction, rr) = 0.0
+has_pair_virial_parameter_derivative(::AbstractInteraction) = false
+pair_virial_parameter_derivative(::AbstractInteraction, rr) = 0.0
+pair_action_virial_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = 0.0
+has_centroid_virial_parameter_derivative(::AbstractInteraction) = false
+pair_value_and_gradient_parameter_derivative(::AbstractInteraction, rr, τ, λ) = (0.0, 0.0)
+pair_value_and_gradient_vec_parameter_derivative(::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) = (0.0, 0.0, 0.0, 0.0)
+pair_action_derivative_and_gradients_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = (0.0, 0.0, 0.0, 0.0)
+
 """
     bead_term(U::AbstractInteraction, rr) -> Float64
 
@@ -582,9 +591,14 @@ pair_hessian(U::HarmonicInteraction, rr) = U.κ
 pair_virial(U::HarmonicInteraction, rr) = U.κ * rr   # κr²/2 + r·(κr)/2
 has_parameter_derivative(::HarmonicInteraction) = true
 has_pair_action_mixed_derivative(::HarmonicInteraction) = true
+has_pair_virial_parameter_derivative(::HarmonicInteraction) = true
+has_centroid_virial_parameter_derivative(::HarmonicInteraction) = true
 pair_action_parameter_derivative(::HarmonicInteraction, rr, rr′, dd, τ, λ) = -τ / 4 * (rr + rr′)
 pair_action_mixed_derivative(::HarmonicInteraction, rr, rr′, dd, τ, λ) = -(rr + rr′) / 4
 pair_gradient_parameter_derivative(::HarmonicInteraction, rr) = 1.0
+pair_hessian_parameter_derivative(::HarmonicInteraction, rr) = 1.0
+pair_virial_parameter_derivative(::HarmonicInteraction, rr) = rr
+pair_value_and_gradient_parameter_derivative(::HarmonicInteraction, rr, τ, λ) = (0.5 * rr, 1.0)
 
 """
     ContactInteraction(g0; rmax, ngrid = 200, rtol = 1e-8)
@@ -1072,6 +1086,7 @@ has_virial(::LiebLinigerInteraction) = true
 has_pair_action_virial(::LiebLinigerInteraction) = true
 has_parameter_derivative(::LiebLinigerInteraction) = true
 has_pair_action_mixed_derivative(::LiebLinigerInteraction) = true
+has_pair_virial_parameter_derivative(::LiebLinigerInteraction) = true
 
 function prepare_interaction(U::LiebLinigerInteraction, dim::Int, ::Float64, ::Float64)
     dim == 1 || throw(ArgumentError("LiebLinigerInteraction needs dim = 1, got $dim"))
@@ -1209,6 +1224,22 @@ function pair_action_mixed_derivative(U::LiebLinigerInteraction, rr, rr′, dd, 
     dA_dσ = ((u - 2w) * h - w * (w - u) * h′) / σ
     Fκσ = -E * s * ((a + 0.5) / σ * A + dA_dσ)
     return 0.5 * (Fκσ * F - Fκ * Fσ) / F^2
+end
+
+# ∂_g pair_action_virial = (√σ / (8λτ)) [E (q - 6w h - 2w² h′) / F + w (E A / F)²]
+# with A = q - 2w h and ∂_w F = -E A (docs/derivations.md §33).
+function pair_action_virial_parameter_derivative(U::LiebLinigerInteraction, rr, rr′, dd, τ, λ)
+    σ = 2λ * τ
+    s = sqrt(σ)
+    a = rod_exponent(0.0, rr, rr′, dd, σ)
+    w = U.g / (4λ) * s
+    u = (sqrt(rr) + sqrt(rr′)) / (2s)
+    q, h, h′ = reflection_terms(w + u)
+    E = exp(-a)
+    F = -expm1(-a) + E * (h + u * q)
+    A = q - 2w * h
+    EA_F = E * A / F
+    return s / (8λ * τ) * (E * (q - 6w * h - 2w * w * h′) / F + w * EA_F * EA_F)
 end
 
 """
@@ -1355,6 +1386,9 @@ has_gradient(S::ScaledInteraction) = has_gradient(S.interaction)
 has_hessian(S::ScaledInteraction) = has_hessian(S.interaction)
 has_parameter_derivative(S::ScaledInteraction) = interacting(S.interaction)
 has_pair_action_mixed_derivative(S::ScaledInteraction) = interacting(S.interaction)
+has_pair_virial_parameter_derivative(S::ScaledInteraction) = has_virial(S.interaction)
+has_centroid_virial_parameter_derivative(S::ScaledInteraction) =
+    has_gradient(S.interaction) || has_vector_gradient(S.interaction) || has_pair_action_gradients(S.interaction)
 interaction_self_energy_parameter_derivative(S::ScaledInteraction) = interaction_self_energy(S.interaction)
 interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
 potential_range(S::ScaledInteraction) = potential_range(S.interaction)
@@ -1439,3 +1473,21 @@ end
 
 @inline pair_gradient_parameter_derivative(S::ScaledInteraction, rr) =
     pair_gradient(S.interaction, rr)
+
+@inline pair_hessian_parameter_derivative(S::ScaledInteraction, rr) =
+    pair_hessian(S.interaction, rr)
+
+@inline pair_virial_parameter_derivative(S::ScaledInteraction, rr) =
+    pair_virial(S.interaction, rr)
+
+@inline pair_action_virial_parameter_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ) =
+    pair_action_virial(S.interaction, rr, rr′, dd, τ, λ)
+
+@inline pair_value_and_gradient_parameter_derivative(S::ScaledInteraction, rr, τ, λ) =
+    pair_value_and_gradient(S.interaction, rr, τ, λ)
+
+@inline pair_value_and_gradient_vec_parameter_derivative(S::ScaledInteraction, dx::Float64, dy::Float64, dz::Float64) =
+    pair_value_and_gradient_vec(S.interaction, dx, dy, dz)
+
+@inline pair_action_derivative_and_gradients_parameter_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ) =
+    pair_action_derivative_and_gradients(S.interaction, rr, rr′, dd, τ, λ)

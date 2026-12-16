@@ -25,8 +25,10 @@ single-run estimators that are exact at every fixed bead count $M$.
 
 2. **Public extension interface on potentials and interactions.**
    - Potentials opt in via `has_parameter_derivative(V) = true`,
-     `potential_parameter_derivative(V, x)`, and
-     `potential_and_gradient_parameter_derivative!(dg, V, x)` (for `TakahashiImada` and `Chin`).
+     `potential_parameter_derivative(V, x)`,
+     `potential_and_gradient_parameter_derivative!(dg, V, x)` (for `TakahashiImada` and `Chin`),
+     and `hessian_parameter_derivative!(dH, V, x)` (for `VirialEnergy` and `CentroidVirialEnergy`
+     under `TakahashiImada` and `Chin`).
      Built-in implementations cover `HarmonicTrap` ($k$), `OpticalLattice` (`depth`), and
      `StandingWaves` (overall amplitude scale $\alpha = 1$).
    - Interactions opt in via `has_parameter_derivative(U) = true`,
@@ -36,7 +38,8 @@ single-run estimators that are exact at every fixed bead count $M$.
      `interaction_self_energy_parameter_derivative(U)`.
      Built-in implementations cover `HarmonicInteraction` ($\kappa$),
      `LiebLinigerInteraction` ($g$, exact closed-form 1D Tan contact),
-     `ContactPropagator` ($\ln a = -2\pi/g_0$, exact 2D Tan contact), and
+     `ContactPropagator` ($\ln a = -2\pi/g_0$, exact 2D Tan contact),
+     `EwaldCoulomb` ($g$), `EwaldDipolar` ($D$), and
      `ScaledInteraction` (`scale`, thermodynamic integration).
    - `ContactPropagator` tabulates `dRdlna` and `d2Rdσdlna` in the same `quadgk` pass as `R`
      and `dRdσ` using a 4-component value struct whose quadrature norm `hypot(T, σ dT/dσ)`
@@ -57,8 +60,11 @@ single-run estimators that are exact at every fixed bead count $M$.
      accumulating the four series in a `HistogramAccumulator(4)` and reading them through the
      delete-one-block jackknife for both autocorrelation-corrected errors and $O(1/k)$ bias
      removal. Under `TakahashiImada` and `Chin`, explicit shifted-bead derivatives are included
-     for `PairDistance` and exact mixed derivatives $\partial_\tau \partial_\theta S$ for
-     `ThermodynamicEnergy`. User observables extend `has_observable_derivative` and
+     for `PairDistance`, exact mixed derivatives $\partial_\tau \partial_\theta S$ for
+     `ThermodynamicEnergy`, and exact explicit virial/centroid-virial derivatives for
+     `VirialEnergy` and `CentroidVirialEnergy` (including windowed centroid virial). Both
+     observables are batchable in `Chains` and adaptable for `KernelEx` (`HostLoop` and
+     KernelAbstractions backends). User observables extend `has_observable_derivative` and
      `observable_sample_and_derivative`.
 
 4. **Hard-core interactions.** `HardRodInteraction(a)` has a $\theta$-dependent domain wall

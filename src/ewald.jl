@@ -161,7 +161,17 @@ end
 has_bead_terms(::EwaldCoulomb) = true
 is_anisotropic(::EwaldCoulomb) = true
 has_vector_gradient(::EwaldCoulomb) = true
+has_parameter_derivative(::EwaldCoulomb) = true
+has_pair_action_mixed_derivative(::EwaldCoulomb) = true
+has_centroid_virial_parameter_derivative(::EwaldCoulomb) = true
 interaction_self_energy(U::EwaldCoulomb) = U.v_self
+interaction_self_energy_parameter_derivative(U::EwaldCoulomb) = U.v_self / U.g
+
+@inline function pair_value_and_gradient_vec_parameter_derivative(U::EwaldCoulomb, dx::Float64, dy::Float64, dz::Float64)
+    v, gx, gy, gz = pair_value_and_gradient_vec(U, dx, dy, dz)
+    invg = inv(U.g)
+    return (v * invg, gx * invg, gy * invg, gz * invg)
+end
 
 @inline bead_pair_action(::EwaldCoulomb, g, g′, τ) = -τ / 2 * (g + g′)
 @inline bead_pair_action_derivative(::EwaldCoulomb, g, g′, τ) = -(g + g′) / 2
@@ -428,8 +438,18 @@ end
 has_bead_terms(::EwaldDipolar) = true
 is_anisotropic(::EwaldDipolar) = true
 has_vector_gradient(U::EwaldDipolar) = U.rcore == 0.0
+has_parameter_derivative(::EwaldDipolar) = true
+has_pair_action_mixed_derivative(::EwaldDipolar) = true
+has_centroid_virial_parameter_derivative(U::EwaldDipolar) = U.rcore == 0.0
 core_radius(U::EwaldDipolar) = U.rcore
 interaction_self_energy(U::EwaldDipolar) = U.v_self
+interaction_self_energy_parameter_derivative(U::EwaldDipolar) = U.v_self / U.D
+
+@inline function pair_value_and_gradient_vec_parameter_derivative(U::EwaldDipolar, dx::Float64, dy::Float64, dz::Float64)
+    v, gx, gy, gz = pair_value_and_gradient_vec(U, dx, dy, dz)
+    invD = inv(U.D)
+    return (v * invD, gx * invD, gy * invD, gz * invD)
+end
 
 @inline bead_pair_action(::EwaldDipolar, g, g′, τ) = -τ / 2 * (g + g′)
 @inline bead_pair_action_derivative(::EwaldDipolar, g, g′, τ) = -(g + g′) / 2

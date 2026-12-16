@@ -238,10 +238,12 @@ is_batchable_observable(o) =
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
-    o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix
+    o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix ||
+    o isa FreeEnergyDerivative || (o isa ParameterDerivative && is_batchable_observable(o.observable))
 
 is_gpu_adaptable_observable(o) = is_batchable_observable(o)
 is_gpu_adaptable_observable(o::RegionDensityMatrix) = o.regions isa Cells
+is_gpu_adaptable_observable(o::ParameterDerivative) = is_gpu_adaptable_observable(o.observable)
 
 function check_gpu_observables(observables::Tuple, backend)
     backend isa HostLoop && return nothing
@@ -478,7 +480,15 @@ batched(o::ParticleNumber, layout::ChainLayout, R::Int) = ParticleNumber(batched
 batched(o::Compressibility, layout::ChainLayout, R::Int) = Compressibility(o.βV, batched(o.moments, layout, R))
 @inline chain_observable(o::Compressibility, layout::ChainLayout, c::Int) = Compressibility(o.βV, chain_view(o.moments, layout, c))
 
+batched(o::FreeEnergyDerivative, layout::ChainLayout, R::Int) = FreeEnergyDerivative(o.parameter, batched(o.acc, layout, R))
+@inline chain_observable(o::FreeEnergyDerivative, layout::ChainLayout, c::Int) = FreeEnergyDerivative(o.parameter, chain_view(o.acc, layout, c))
+
 batched(o, layout::ChainLayout, R::Int, ::Tuple) = batched(o, layout, R)
+
+batched(o::ParameterDerivative, layout::ChainLayout, R::Int, moves::Tuple) =
+    ParameterDerivative(o.parameter, batched(o.observable, layout, R, moves), batched(o.moments, layout, R))
+@inline chain_observable(o::ParameterDerivative, layout::ChainLayout, c::Int) =
+    ParameterDerivative(o.parameter, chain_observable(o.observable, layout, c), chain_view(o.moments, layout, c))
 
 function batched(c::EndCandidates, layout::ChainLayout, R::Int)
     return EndCandidates(

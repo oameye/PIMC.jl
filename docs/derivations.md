@@ -4262,7 +4262,22 @@ $h = 1 - z q$, $q' = -2h$, and $h' = 2zh - q$. Since $\partial_\kappa Q = \sqrt{
 $$F_\kappa = -E\sqrt{\sigma}(q - 2wh), \qquad \frac{\partial u}{\partial g} = \frac{1}{4\lambda}\frac{F_\kappa}{F}.$$
 Differentiating $F_\kappa$ with respect to $\sigma$ yields
 $$F_{\kappa\sigma} = -E\sqrt{\sigma}\left[\frac{a + 1/2}{\sigma}(q - 2wh) + \frac{(u_r - 2w)h - w(w - u_r)h'}{\sigma}\right], \qquad \frac{\partial^2 u}{\partial \tau \partial g} = \frac{1}{2}\frac{F_{\kappa\sigma} F - F_\kappa F_\sigma}{F^2}.$$
+For the virial pair-link term $v_{\text{vir}} = E w A / (2\tau F)$ with $A = q - 2w h$ and $\partial_w F = -E A$,
+$$\frac{\partial v_{\text{vir}}}{\partial g} = \frac{\sqrt{\sigma}}{8\lambda\tau}\left[\frac{E(q - 6wh - 2w^2 h')}{F} + w\left(\frac{E A}{F}\right)^2\right].$$
 The 1D Tan contact follows from $\partial F / \partial g = \lambda^2 \mathcal{C}_{1\text{D}}$.
+
+### Virial, centroid-virial, and Ewald coupling derivatives
+
+For `VirialEnergy` (§9, §17, §23) and `CentroidVirialEnergy` (§9.1, both full-cycle and windowed),
+the link-image excess, cycle/window centroid displacements $\delta R_{p,j}$, and kinetic prefactor
+depend only on the configuration $X$ and not on $\theta$. Thus $\partial_\theta E_{\text{vir}}$
+and $\partial_\theta E_{\text{cvir}}$ differentiate only the potential, pair-virial, and
+coupled-force terms at fixed $X$ and fixed $\delta R_{p,j}$, using $\partial_\theta V$,
+$\partial_\theta \nabla V$, $\partial_\theta \nabla\nabla V$, and the corresponding pair
+virial/gradient/Hessian derivatives. For `EwaldCoulomb(g)` and `EwaldDipolar(D)` (§30), the pair
+energy, Madelung self-energy, and vector gradient scale linearly in $g$ or $D$ at fixed box size
+and hard-core radius $r_{\text{core}}$ (the allowed domain $|r| \ge r_{\text{core}}$ does not move
+with $D$, so no boundary term enters $\partial_D S$).
 
 For `ContactPropagator` (§10), $t(k) = [(2/\pi)(\gamma + \ln(k/2) + \ln a)]^{-1}$ satisfies
 $\partial t / \partial(\ln a) = -(2/\pi) t^2$. Differentiating the scattering correction $T(r_1, r_2; \sigma)$

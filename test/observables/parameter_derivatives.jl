@@ -1,17 +1,19 @@
 # Exact finite-M parameter derivatives (`FreeEnergyDerivative`, `ParameterDerivative`,
 # `Parameter`, and the public extension hooks; ADR 0118, docs/derivations.md §33).
-using PIMC, Test
+using PIMC, Test, KernelAbstractions
+using LinearAlgebra: tr
 using PIMC:
     has_parameter_derivative, potential_parameter_derivative,
-    potential_and_gradient_parameter_derivative!, pair_action, pair_action_derivative,
-    pair_action_parameter_derivative, has_pair_action_mixed_derivative,
-    pair_action_mixed_derivative, pair_gradient, pair_gradient_parameter_derivative,
-    action_parameter_derivative, prepare_interaction, observe!, potential,
-    potential_and_gradient!
+    potential_and_gradient_parameter_derivative!, hessian!, hessian_parameter_derivative!,
+    pair_action, pair_action_derivative, pair_action_parameter_derivative,
+    has_pair_action_mixed_derivative, pair_action_mixed_derivative,
+    pair_gradient, pair_gradient_parameter_derivative,
+    action_parameter_derivative, observable_sample_and_derivative,
+    prepare_interaction, observe!, potential, potential_and_gradient!, HostLoop
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "contact.jl"))
-include(joinpath(@__DIR__, "..", "helpers", "calibration.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "pair_potentials.jl"))
 
 # Central finite difference helper.
 central_diff(f, x, h) = (f(x + h) - f(x - h)) / (2h)
@@ -79,6 +81,23 @@ end
     potential_and_gradient!(g_m, StandingWaves(2.5 * (1 - ϵ), (0:3) .* (π / 4)), x)
     @test isapprox(dg, (g_p .- g_m) ./ (2ϵ); rtol = 1.0e-9)
 
+    # Hessian parameter derivatives (HarmonicTrap, OpticalLattice, StandingWaves)
+    H_p, H_m, dH = zeros(2, 2), zeros(2, 2), zeros(2, 2)
+    hessian_parameter_derivative!(dH, V_h, x)
+    hessian!(H_p, HarmonicTrap(k + ϵ), x)
+    hessian!(H_m, HarmonicTrap(k - ϵ), x)
+    @test isapprox(dH, (H_p .- H_m) ./ (2ϵ); rtol = 1.0e-9)
+    for (angles, depth) in ((lattice_angles(1), 3.0), ([0.0, 2π / 3, 4π / 3], 2.5), (lattice_angles(1), 0.0))
+        hessian_parameter_derivative!(dH, OpticalLattice(depth, angles; scale = 0.5), x)
+        hessian!(H_p, OpticalLattice(depth + ϵ, angles; scale = 0.5), x)
+        hessian!(H_m, OpticalLattice(depth - ϵ, angles; scale = 0.5), x)
+        @test isapprox(dH, (H_p .- H_m) ./ (2ϵ); rtol = 1.0e-8)
+    end
+    hessian_parameter_derivative!(dH, V_sw, x)
+    hessian!(H_p, StandingWaves(2.5 * (1 + ϵ), (0:3) .* (π / 4)), x)
+    hessian!(H_m, StandingWaves(2.5 * (1 - ϵ), (0:3) .* (π / 4)), x)
+    @test isapprox(dH, (H_p .- H_m) ./ (2ϵ); rtol = 1.0e-9)
+
     @test !has_parameter_derivative(NoPotential())
 end
 
@@ -129,6 +148,83 @@ end
     @test !has_parameter_derivative(HardRodInteraction(0.2))
 end
 
+@testset "Unit checks: Virial, CentroidVirial, and Ewald explicit derivatives vs finite differences" begin
+    ϵ = 1.0e-6
+
+    # Verify explicit ∂_θ A from observable_sample_and_derivative against finite differences
+    # on identical initial configurations (same seed and explicit initial_extent).
+    function check_fd(build, make_obs, param, θ; rtol = 1.0e-6)
+        s0 = build(θ)
+        sp = build(θ + ϵ)
+        sm = build(θ - ϵ)
+        o0, op, om = make_obs(s0), make_obs(sp), make_obs(sm)
+        A0, _, dA_an, _ = observable_sample_and_derivative(o0, s0, param)
+        Ap, _, _, _ = observable_sample_and_derivative(op, sp, param)
+        Am, _, _, _ = observable_sample_and_derivative(om, sm, param)
+        dA_fd = (Ap - Am) / (2ϵ)
+        @test isfinite(A0) && isfinite(dA_an)
+        @test isapprox(dA_an, dA_fd; rtol, atol = 1.0e-8)
+    end
+
+    # VirialEnergy & CentroidVirialEnergy across Primitive, TakahashiImada, Chin (coupled & uncoupled)
+    for act in (Primitive(), TakahashiImada(), Chin(; α = 0.12))
+        # Potential derivative (uncoupled & coupled)
+        for U in (NoInteraction(), HarmonicInteraction(1.3))
+            build_k(k) = System(HarmonicTrap(k), U; N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 501, initial_extent = 1.5)
+            check_fd(build_k, VirialEnergy, Parameter.Potential, 1.4)
+            if !(act isa Chin)
+                check_fd(build_k, CentroidVirialEnergy, Parameter.Potential, 1.4)
+                check_fd(build_k, s -> CentroidVirialEnergy(s; window = 3), Parameter.Potential, 1.4)
+            end
+        end
+        # Interaction derivative (HarmonicInteraction)
+        build_κ(κ) = System(HarmonicTrap(1.2), HarmonicInteraction(κ); N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 502, initial_extent = 1.5)
+        check_fd(build_κ, VirialEnergy, Parameter.Interaction, 1.3)
+        if !(act isa Chin)
+            check_fd(build_κ, CentroidVirialEnergy, Parameter.Interaction, 1.3)
+            check_fd(build_κ, s -> CentroidVirialEnergy(s; window = 3), Parameter.Interaction, 1.3)
+        end
+    end
+
+    # LiebLinigerInteraction VirialEnergy derivative ∂_g v_vir
+    build_ll(g) = System(HarmonicTrap(1.0), LiebLinigerInteraction(g); N = 3, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 503, initial_extent = 1.5)
+    check_fd(build_ll, VirialEnergy, Parameter.Interaction, 2.5; rtol = 1.0e-5)
+
+    # EwaldCoulombInteraction (g): action derivative, ThermodynamicEnergy, CentroidVirialEnergy
+    build_coulomb(g) = System(NoPotential(), EwaldCoulombInteraction(g; tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 504, initial_extent = 2.0)
+    check_fd(build_coulomb, ThermodynamicEnergy, Parameter.Interaction, 1.7)
+    check_fd(build_coulomb, CentroidVirialEnergy, Parameter.Interaction, 1.7)
+    check_fd(build_coulomb, s -> CentroidVirialEnergy(s; window = 2), Parameter.Interaction, 1.7)
+    let s0 = build_coulomb(1.7)
+        # Since EwaldCoulomb action is linear in g, action_parameter_derivative == S_int / g, and
+        # ∂_g E_th matches action_parameter_derivative / β for Primitive action (independent of τ).
+        @test isapprox(
+            action_parameter_derivative(s0, Parameter.Interaction) / 1.0,
+            observable_sample_and_derivative(ThermodynamicEnergy(s0), s0, Parameter.Interaction)[3];
+            rtol = 1.0e-12,
+        )
+    end
+
+    # EwaldDipolarInteraction (D): both rcore = 0 (CentroidVirialEnergy) and rcore > 0 (ThermodynamicEnergy)
+    build_dip0(D) = System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.0, tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 505, initial_extent = 2.0)
+    check_fd(build_dip0, ThermodynamicEnergy, Parameter.Interaction, 0.8)
+    check_fd(build_dip0, CentroidVirialEnergy, Parameter.Interaction, 0.8)
+    build_dip_hc(D) = System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.1, tol = 1.0e-8); N = 2, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 506, initial_extent = 2.5)
+    check_fd(build_dip_hc, ThermodynamicEnergy, Parameter.Interaction, 0.8)
+
+    # ScaledInteraction wrapping exact pair propagators (LiebLiniger for Virial, Contact for CentroidVirial)
+    U_ll = LiebLinigerInteraction(2.0)
+    build_sc_ll(α) = System(HarmonicTrap(1.0), ScaledInteraction(U_ll, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 507, initial_extent = 1.5)
+    check_fd(build_sc_ll, VirialEnergy, Parameter.Interaction, 0.7)
+    U_ct = prepare_interaction(ContactInteraction(1.0; rmax = 2.5, ngrid = 40), 2, 1.0 / 6, 0.5)
+    build_sc_ct(α) = System(HarmonicTrap(1.0), ScaledInteraction(U_ct, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 2, seed = 509, initial_extent = 1.5)
+    check_fd(build_sc_ct, CentroidVirialEnergy, Parameter.Interaction, 0.7)
+
+    # OpticalLattice under TakahashiImada (CentroidVirialEnergy + Parameter.Potential)
+    build_lat(d0) = System(OpticalLattice(d0, lattice_angles(1); scale = 0.5); N = 2, M = 6, β = 1.0, L = 4.0, dim = 2, action = TakahashiImada(), seed = 508, initial_extent = 1.0)
+    check_fd(build_lat, CentroidVirialEnergy, Parameter.Potential, 2.5)
+end
+
 @testset "Error validation" begin
     s_free = System(NoPotential(); N = 2, M = 8, β = 1.0, L = 4.0, dim = 2, seed = 1)
     @test_throws ArgumentError FreeEnergyDerivative(s_free; parameter = Parameter.Interaction)
@@ -137,6 +233,17 @@ end
 
     s_rod0 = System(NoPotential(), ScaledInteraction(HardRodInteraction(0.2), 0.0); N = 2, M = 8, β = 1.0, L = 6.0, dim = 1, seed = 1)
     @test_throws ArgumentError FreeEnergyDerivative(s_rod0; parameter = Parameter.Interaction)
+
+    s_contact = System(HarmonicTrap(1.0), ContactInteraction(1.0; rmax = 2.0, ngrid = 40); N = 2, M = 8, β = 1.0, L = 16.0, dim = 2, seed = 1, initial_extent = 2.0)
+    @test_throws ArgumentError ParameterDerivative(s_contact, VirialEnergy(s_contact); parameter = Parameter.Interaction)
+    @test_throws ArgumentError ParameterDerivative(s_contact, CentroidVirialEnergy(s_contact); parameter = Parameter.Interaction)
+    # Parameter.Potential still works on ContactInteraction with VirialEnergy and CentroidVirialEnergy
+    @test ParameterDerivative(s_contact, VirialEnergy(s_contact); parameter = Parameter.Potential) isa ParameterDerivative
+    @test ParameterDerivative(s_contact, CentroidVirialEnergy(s_contact); parameter = Parameter.Potential) isa ParameterDerivative
+
+    s_ll = System(HarmonicTrap(1.0), LiebLinigerInteraction(2.0); N = 2, M = 8, β = 1.0, L = 16.0, dim = 1, seed = 1, initial_extent = 2.0)
+    @test ParameterDerivative(s_ll, VirialEnergy(s_ll); parameter = Parameter.Interaction) isa ParameterDerivative
+    @test_throws ArgumentError ParameterDerivative(s_ll, CentroidVirialEnergy(s_ll); parameter = Parameter.Interaction)
 
     s_pair = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, seed = 1, initial_extent = 2.0)
     @test_throws ArgumentError ParameterDerivative(s_pair, Density(s_pair); parameter = Parameter.Interaction)
@@ -225,18 +332,58 @@ end
         record_pull(estimate(dE_g), ex_dE_g, "LL dE/dg")
     end
 
-    # 4. 2D ContactInteraction in a harmonic trap (N=2, M=20, β=1.0, g0=1.0): 2D Tan contact ∂F/∂(ln a)
-    let β = 1.0, M = 20, g0 = 1.0, ϵ = 1.0e-5
-        U = ContactInteraction(g0; rmax = 2.5, ngrid = 160)
+    # 4. 2D ContactInteraction in a harmonic trap (N=2, M=12, β=1.0, g0=1.2): exact fixed-M
+    # 2D radial transfer-matrix check of 2D Tan contact ∂F_M/∂(ln a) using `swave_kernel_2d`.
+    let β = 1.0, M = 12, g0 = 1.2, rmax = 2.5, ngrid = 160, ϵ = 2.0e-4
+        τ = β / M
+        U = ContactInteraction(g0; rmax, ngrid)
         s = System(HarmonicTrap(1.0), U; N = 2, M, β, L = 16.0, λ = 0.5, seed = 405, initial_extent = 2.0)
         moves = canonical_moves(s)
         dF_lna = FreeEnergyDerivative(s; parameter = Parameter.Interaction)
         thermalise!(s, moves; steps = 50_000)
         measure!(s, moves, (dF_lna,); steps = 600_000, every = 10)
 
+        # Exact fixed-M relative partition function Z_rel^(M)(ln a) = tr(K_0(ln a)^M) + Z_{m ≥ 2 even}^(M)
         lna = -2π / g0
-        ex_dF_lna = -central_diff(la -> log(contact_relative_sums(β, -2π / la)[1]), lna, ϵ) / β
-        record_pull(estimate(dF_lna), ex_dF_lna, "2D contact dF/d(ln a)")
+        R_grid, n_r, n_θ = 9.0, 120, 64
+        Z_free_bos = 0.5 * (exp(2 * mode_lnz(periodic(M), τ, 1.0)) + exp(2 * mode_lnz(antiperiodic(M), τ, 1.0)))
+        Z_higher_even = Z_free_bos - tr(swave_kernel_2d(NoInteraction(), τ, 0.0, R_grid, n_r, n_θ)^M)
+        function fixedM_rel_lnZ(la)
+            Up = prepare_interaction(ContactInteraction(-2π / la; rmax, ngrid, rtol = 1.0e-10), 2, τ, 0.5)
+            K0 = swave_kernel_2d(Up, τ, exp(la), R_grid, n_r, n_θ)
+            return log(tr(K0^M) + Z_higher_even)
+        end
+        ex_dF_lna = -central_diff(fixedM_rel_lnZ, lna, ϵ) / β
+        record_pull(estimate(dF_lna), ex_dF_lna, "2D contact fixed-M dF/d(ln a)")
+    end
+
+    # 4b. VirialEnergy and CentroidVirialEnergy (full-cycle and windowed) ParameterDerivative
+    let β = 1.0, M = 8, d = 2, κ = 1.5, ϵ = 1.0e-5
+        for (act, name, seed) in ((Primitive(), "Prim", 412), (TakahashiImada(), "TI", 413), (Chin(; α = 0.0), "Chin", 414))
+            s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 16.0, dim = d, action = act, seed, initial_extent = 2.0)
+            moves = canonical_moves(s)
+            dEvir_κ = ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction)
+            dEvir_k = ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Potential)
+            obs = act isa Chin ?
+                (dEvir_κ, dEvir_k) :
+                (
+                    dEvir_κ, dEvir_k,
+                    ParameterDerivative(s, CentroidVirialEnergy(s); parameter = Parameter.Interaction),
+                    ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
+                )
+            thermalise!(s, moves; steps = 50_000)
+            measure!(s, moves, obs; steps = 300_000, every = 10)
+
+            E_fn(k0, κ0) = -central_diff(b -> exact_pair_lnZ(b, M, d; k = k0, κ = κ0, action = act), β, ϵ)
+            ex_dE_κ = central_diff(κ0 -> E_fn(1.0, κ0), κ, ϵ)
+            ex_dE_k = central_diff(k0 -> E_fn(k0, κ), 1.0, ϵ)
+            record_pull(estimate(obs[1]), ex_dE_κ, "$name Virial dE/dκ")
+            record_pull(estimate(obs[2]), ex_dE_k, "$name Virial dE/dk")
+            if !(act isa Chin)
+                record_pull(estimate(obs[3]), ex_dE_κ, "$name CentroidVirial dE/dκ")
+                record_pull(estimate(obs[4]), ex_dE_k, "$name WindowedCentroidVirial dE/dk")
+            end
+        end
     end
 
     # 5. GrandCanonical harmonic pair (Parameter.ChemicalPotential): ∂Ω/∂μ = -⟨N⟩, ∂⟨N⟩/∂μ, ∂⟨E⟩/∂μ
@@ -283,25 +430,51 @@ end
 @testset "Replicas, pooling, and state_io round-trip" begin
     s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 410, initial_extent = 2.0)
     moves = canonical_moves(s)
-    r_ser = Replicas(s, moves; count = 2, executor = SerialEx())
-    r_thr = Replicas(s, moves; count = 2, executor = ThreadedEx())
-    thermalise!(r_ser; steps = 1_000, executor = SerialEx())
-    thermalise!(r_thr; steps = 1_000, executor = ThreadedEx())
-    obs_ser = (FreeEnergyDerivative(s), ParameterDerivative(s, ThermodynamicEnergy(s)))
-    obs_thr = (FreeEnergyDerivative(s), ParameterDerivative(s, ThermodynamicEnergy(s)))
-    measure!(r_ser, obs_ser; steps = 4_000, every = 10, executor = SerialEx())
-    measure!(r_thr, obs_thr; steps = 4_000, every = 10, executor = ThreadedEx())
-    @test estimate(obs_ser[1]) == estimate(obs_thr[1])
-    @test estimate(obs_ser[2]) == estimate(obs_thr[2])
-    @test replica_error(obs_ser[1]) == replica_error(obs_thr[1])
-    @test sample_count(obs_ser[1]) == sample_count(obs_ser[2]) == 800
+    r_serial = Replicas(s, moves; count = 2, executor = SerialEx())
+    r_threaded = Replicas(s, moves; count = 2, executor = ThreadedEx())
+    thermalise!(r_serial; steps = 1_000, executor = SerialEx())
+    thermalise!(r_threaded; steps = 1_000, executor = ThreadedEx())
+    obs_serial = (FreeEnergyDerivative(s), ParameterDerivative(s, ThermodynamicEnergy(s)))
+    obs_threaded = (FreeEnergyDerivative(s), ParameterDerivative(s, ThermodynamicEnergy(s)))
+    measure!(r_serial, obs_serial; steps = 4_000, every = 10, executor = SerialEx())
+    measure!(r_threaded, obs_threaded; steps = 4_000, every = 10, executor = ThreadedEx())
+    @test estimate(obs_serial[1]) == estimate(obs_threaded[1])
+    @test estimate(obs_serial[2]) == estimate(obs_threaded[2])
+    @test replica_error(obs_serial[1]) == replica_error(obs_threaded[1])
+    @test sample_count(obs_serial[1]) == sample_count(obs_serial[2]) == 800
 
     # state_io round-trip
     buf = IOBuffer()
-    write_state(buf, s, moves, obs_ser)
+    write_state(buf, s, moves, obs_serial)
     seekstart(buf)
     obs_in = (FreeEnergyDerivative(s), ParameterDerivative(s, ThermodynamicEnergy(s)))
     read_observables!(buf, obs_in)
-    @test estimate(obs_in[1]) == estimate(obs_ser[1])
-    @test estimate(obs_in[2]) == estimate(obs_ser[2])
+    @test estimate(obs_in[1]) == estimate(obs_serial[1])
+    @test estimate(obs_in[2]) == estimate(obs_serial[2])
+end
+
+@testset "Chains and KernelEx (HostLoop and CPU)" begin
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 420, initial_extent = 2.0)
+    moves = canonical_moves(s)
+    r_host = Replicas(s, moves; count = 4, executor = KernelEx(HostLoop()))
+    r_cpu = Replicas(s, moves; count = 4, executor = KernelEx(CPU()))
+    thermalise!(r_host; steps = 2_000, executor = KernelEx(HostLoop()))
+    thermalise!(r_cpu; steps = 2_000, executor = KernelEx(CPU()))
+    obs_host = (
+        FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+        ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
+        ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
+    )
+    obs_cpu = (
+        FreeEnergyDerivative(s; parameter = Parameter.Interaction),
+        ParameterDerivative(s, VirialEnergy(s); parameter = Parameter.Interaction),
+        ParameterDerivative(s, CentroidVirialEnergy(s; window = 3); parameter = Parameter.Potential),
+    )
+    measure!(r_host, obs_host; steps = 8_000, every = 10, executor = KernelEx(HostLoop()))
+    measure!(r_cpu, obs_cpu; steps = 8_000, every = 10, executor = KernelEx(CPU()))
+    for i in 1:3
+        @test isapprox(estimate(obs_host[i]).mean, estimate(obs_cpu[i]).mean; rtol = 1.0e-12)
+        @test isapprox(estimate(obs_host[i]).error, estimate(obs_cpu[i]).error; rtol = 1.0e-12)
+        @test sample_count(obs_host[i]) == sample_count(obs_cpu[i]) == 3_200
+    end
 end
