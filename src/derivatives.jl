@@ -109,27 +109,9 @@ end
 end
 
 function sum_pair_link_derivatives(s::System, mixed::Bool)
-    interacting(s.interaction) || return 0.0
-    total = 0.0
-    n = nparticles(s)
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        @inbounds for p in 1:(n - 1) # bounds: p ∈ 1:n ≤ capacity; near[1:nnear[]] ⊆ 1:n
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                q > p || continue
-                total = add_pair_link_derivative(s, p, q, total, mixed)
-            end
-        end
-    else
-        @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: p, q ∈ 1:n ≤ capacity
-            apart(s, p, q, 0.0) && continue
-            total = add_pair_link_derivative(s, p, q, total, mixed)
-        end
+    return fold_interacting_pairs(s, 0.0) do acc, p, q
+        add_pair_link_derivative(s, p, q, acc, mixed)
     end
-    return total
 end
 
 # Weight (c_j, d_j) of slice j for the potential and force terms of any action.
@@ -158,35 +140,17 @@ end
 function coupled_interaction_force_dot(s::System, j::Int)
     load_forces!(s, j)
     F = s.work.forces
-    n, dim, L = nparticles(s), s.dim, s.L
-    total = 0.0
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        @inbounds for p in 1:(n - 1) # bounds: p ∈ 1:n ≤ capacity, near[1:nnear[]] ⊆ 1:n, j ∈ 1:M
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                q > p || continue
-                rr, rF = 0.0, 0.0
-                for d in 1:dim
-                    Δ = min_image(s.r[d, j, p] - s.r[d, j, q], L)
-                    rr += Δ * Δ
-                    rF += Δ * (F[d, p] - F[d, q])
-                end
-                total += pair_gradient_parameter_derivative(s.interaction, rr) * rF
-            end
-        end
-    else
-        @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: p, q ∈ 1:n ≤ capacity and j ∈ 1:M under the System shape invariant
-            apart(s, p, q, 0.0) && continue
+    dim, L = s.dim, s.L
+    total = fold_interacting_pairs(s, 0.0) do acc, p, q
+        # bounds: p, q ∈ 1:n ≤ capacity and j ∈ 1:M under the System shape invariant
+        @inbounds begin
             rr, rF = 0.0, 0.0
             for d in 1:dim
                 Δ = min_image(s.r[d, j, p] - s.r[d, j, q], L)
                 rr += Δ * Δ
                 rF += Δ * (F[d, p] - F[d, q])
             end
-            total += pair_gradient_parameter_derivative(s.interaction, rr) * rF
+            acc + pair_gradient_parameter_derivative(s.interaction, rr) * rF
         end
     end
     return 2.0 * total
@@ -199,27 +163,9 @@ function fill_interaction_force_derivative!(dF::AbstractMatrix{Float64}, s::Syst
     @inbounds for p in 1:n, a in 1:dim # bounds: checked above
         dF[a, p] = 0.0
     end
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        @inbounds for p in 1:(n - 1) # bounds: checked above; near[1:nnear[]] ⊆ 1:n, j ∈ 1:M
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                q > p || continue
-                rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), L)
-                dg_pair = pair_gradient_parameter_derivative(s.interaction, rr)
-                for a in 1:dim
-                    Δ = min_image(s.r[a, j, p] - s.r[a, j, q], L)
-                    f = dg_pair * Δ
-                    dF[a, p] += f
-                    dF[a, q] -= f
-                end
-            end
-        end
-    else
-        @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: checked above; s.r by System shape invariant
-            apart(s, p, q, 0.0) && continue
+    foreach_interacting_pair(s) do p, q
+        # bounds: dF checked above; s.r by System shape invariant with p, q ∈ 1:n ≤ capacity, j ∈ 1:M
+        @inbounds begin
             rr = squared_distance(view(s.r, :, j, p), view(s.r, :, j, q), L)
             dg_pair = pair_gradient_parameter_derivative(s.interaction, rr)
             for a in 1:dim
@@ -421,118 +367,49 @@ has_observable_derivative(::WindingNumber) = true
 has_observable_derivative(::WindingSuperfluidFraction) = true
 has_observable_derivative(::RotationalSuperfluidFraction) = true
 
-# Lightweight accumulator-free targets for ParameterDerivative.
-struct ObservableTag{O} end
+# Only CentroidVirialEnergy mutates its scratch buffers inside `observable_sample_and_derivative`;
+# all other built-ins read `s` alone and never mutate the observable passed to ParameterDerivative.
+own_derivative_observable(obs, ::System) = obs
+own_derivative_observable(e::CentroidVirialEnergy, s::System) = CentroidVirialEnergy(s; window = e.window)
 
-struct EmptyVector{T} <: AbstractVector{T} end
-Base.size(::EmptyVector) = (0,)
-Base.IndexStyle(::Type{<:EmptyVector}) = IndexLinear()
-Base.getindex(::EmptyVector, ::Int) = throw(BoundsError())
+same_observable_kind(a::CentroidVirialEnergy, b::CentroidVirialEnergy) = a.window == b.window
+same_observable_kind(::T1, ::T2) where {T1, T2} = T1.name === T2.name
 
-const EMPTY_BINNING_ACC = BinningAccumulator(
-    EmptyVector{Float64}(), EmptyVector{Float64}(), EmptyVector{Int}(),
-    EmptyVector{Float64}(), EmptyVector{Float64}(),
-)
-
-struct CentroidVirialTarget{B <: AbstractArray{Bool}, F3 <: AbstractArray{Float64}, F1 <: AbstractArray{Float64}}
-    visited::B
-    delta::F3
-    pos::F1
-    mean_u::F1
-    window::Int
-end
-
-@inline centroid_virial_view(t::CentroidVirialTarget) =
-    CentroidVirialEnergy(EMPTY_BINNING_ACC, t.visited, t.delta, t.pos, t.mean_u, t.window)
-
-derivative_target(obs, ::System) = obs
-derivative_target(::ThermodynamicEnergy, ::System) = ObservableTag{ThermodynamicEnergy}()
-derivative_target(::VirialEnergy, ::System) = ObservableTag{VirialEnergy}()
-function derivative_target(e::CentroidVirialEnergy, s::System)
-    cap = capacity(s)
-    return CentroidVirialTarget(fill(false, cap), zeros(s.dim, s.M, cap), zeros(s.dim), zeros(s.dim), e.window)
-end
-derivative_target(::ParticleNumber, ::System) = ObservableTag{ParticleNumber}()
-derivative_target(::PairDistance, ::System) = ObservableTag{PairDistance}()
-derivative_target(::PermutationCycles, ::System) = ObservableTag{PermutationCycles}()
-derivative_target(::WindingNumber, ::System) = ObservableTag{WindingNumber}()
-derivative_target(::WindingSuperfluidFraction, ::System) = ObservableTag{WindingSuperfluidFraction}()
-derivative_target(::RotationalSuperfluidFraction, ::System) = ObservableTag{RotationalSuperfluidFraction}()
-
-same_target_kind(::ObservableTag{O}, ::ObservableTag{O}) where {O} = true
-same_target_kind(::ObservableTag, ::ObservableTag) = false
-same_target_kind(a::CentroidVirialTarget, b::CentroidVirialTarget) = a.window == b.window
-same_target_kind(a::T1, b::T2) where {T1, T2} = T1.name === T2.name
-
-check_target(obs, s::System) = check_observable(obs, s)
-check_target(::ObservableTag{ThermodynamicEnergy}, ::System) = nothing
-function check_target(::ObservableTag{VirialEnergy}, s::System)
-    check_cloud_in_box(s, "virial estimator")
-    check_virial(s.action, s.potential, s.interaction)
-    has_virial(s.interaction) || throw(ArgumentError("the interaction has no pair virial (has_virial is false)"))
-    check_virial_boundary(s.interaction)
-    return nothing
-end
-check_target(t::CentroidVirialTarget, s::System) = check_observable(centroid_virial_view(t), s)
-check_target(::ObservableTag{ParticleNumber}, ::System) = nothing
-function check_target(::ObservableTag{PairDistance}, s::System)
-    capacity(s) >= 2 || throw(ArgumentError("pair correlations need at least two particles"))
-    return nothing
-end
-check_target(::ObservableTag{PermutationCycles}, ::System) = nothing
-check_target(::ObservableTag{WindingNumber}, ::System) = nothing
-function check_target(::ObservableTag{WindingSuperfluidFraction}, s::System)
-    is_confining(s.potential) && throw(ArgumentError("the winding estimator needs paths free to go round the box (confining is true)"))
-    return nothing
-end
-function check_target(::ObservableTag{RotationalSuperfluidFraction}, s::System)
-    check_cloud_in_box(s, "area estimator")
-    s.dim >= 2 || throw(ArgumentError("a rotation needs at least two dimensions"))
-    is_rotation_invariant(s.potential) || throw(ArgumentError("the area estimator needs a potential invariant under rotation about the origin"))
-    return nothing
-end
-
-function check_target_derivative_support(::ObservableTag{ThermodynamicEnergy}, s::System, parameter::Parameter.T)
+function check_observable_derivative_support(::ThermodynamicEnergy, s::System, parameter::Parameter.T)
     if parameter == Parameter.Interaction && !has_pair_action_mixed_derivative(s.interaction)
         throw(ArgumentError("ParameterDerivative of ThermodynamicEnergy with Parameter.Interaction requires has_pair_action_mixed_derivative(s.interaction) == true"))
     end
     return nothing
 end
-function check_target_derivative_support(::ObservableTag{VirialEnergy}, s::System, parameter::Parameter.T)
+function check_observable_derivative_support(::VirialEnergy, s::System, parameter::Parameter.T)
     if parameter == Parameter.Interaction && !has_pair_virial_parameter_derivative(s.interaction)
         throw(ArgumentError("ParameterDerivative of VirialEnergy with Parameter.Interaction is not supported for $(typeof(s.interaction))"))
     end
     return nothing
 end
-function check_target_derivative_support(::CentroidVirialTarget, s::System, parameter::Parameter.T)
+function check_observable_derivative_support(::CentroidVirialEnergy, s::System, parameter::Parameter.T)
     if parameter == Parameter.Interaction && !has_centroid_virial_parameter_derivative(s.interaction)
         throw(ArgumentError("ParameterDerivative of CentroidVirialEnergy with Parameter.Interaction is not supported for $(typeof(s.interaction))"))
     end
     return nothing
 end
-check_target_derivative_support(::ObservableTag{RotationalSuperfluidFraction}, s::System, parameter::Parameter.T) =
+function check_observable_derivative_support(::RotationalSuperfluidFraction, s::System, parameter::Parameter.T)
     s.action isa Chin && parameter != Parameter.ChemicalPotential &&
-    throw(ArgumentError("ParameterDerivative of RotationalSuperfluidFraction under Chin is supported only for Parameter.ChemicalPotential"))
-check_target_derivative_support(::ObservableTag, ::System, ::Parameter.T) = nothing
-check_target_derivative_support(obs, ::System, ::Parameter.T) =
+        throw(ArgumentError("ParameterDerivative of RotationalSuperfluidFraction under Chin is supported only for Parameter.ChemicalPotential"))
+    return nothing
+end
+function check_observable_derivative_support(obs, ::System, ::Parameter.T)
     has_observable_derivative(obs) ||
-    throw(ArgumentError("ParameterDerivative does not support observable $(typeof(obs)); implement PathIntegralMonteCarlo.has_observable_derivative and PathIntegralMonteCarlo.observable_sample_and_derivative"))
+        throw(ArgumentError("ParameterDerivative does not support observable $(typeof(obs)); implement PathIntegralMonteCarlo.has_observable_derivative and PathIntegralMonteCarlo.observable_sample_and_derivative"))
+    return nothing
+end
 
-function observable_sample_and_derivative(::ObservableTag{ThermodynamicEnergy}, s::System, parameter::Parameter.T)
+function observable_sample_and_derivative(::ThermodynamicEnergy, s::System, parameter::Parameter.T)
     return (thermodynamic_energy(s), 1.0, thermodynamic_energy_parameter_derivative(s, parameter), 0.0)
 end
-observable_sample_and_derivative(::ThermodynamicEnergy, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{ThermodynamicEnergy}(), s, parameter)
 
-function observable_sample_and_derivative(::ObservableTag{VirialEnergy}, s::System, parameter::Parameter.T)
+function observable_sample_and_derivative(::VirialEnergy, s::System, parameter::Parameter.T)
     return (virial_energy(s), 1.0, virial_energy_parameter_derivative(s, parameter), 0.0)
-end
-observable_sample_and_derivative(::VirialEnergy, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{VirialEnergy}(), s, parameter)
-
-function observable_sample_and_derivative(t::CentroidVirialTarget, s::System, parameter::Parameter.T)
-    val = centroid_virial_energy(centroid_virial_view(t), s)
-    return (val, 1.0, centroid_virial_energy_parameter_derivative(t.delta, s, parameter), 0.0)
 end
 
 function observable_sample_and_derivative(e::CentroidVirialEnergy, s::System, parameter::Parameter.T)
@@ -582,28 +459,9 @@ function virial_coupled_slice_derivative(s::System, dF::AbstractMatrix{Float64},
             end
         end
     end
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        @inbounds for p in 1:(n - 1) # bounds: p ∈ 1:n ≤ capacity, near[1:nnear[]] ⊆ 1:n
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                q > p || continue
-                rr, rF, r_dF = 0.0, 0.0, 0.0
-                for a in 1:dim
-                    Δ = min_image(x[a, p] - x[a, q], L)
-                    rr += Δ * Δ
-                    rF += Δ * (F[a, p] - F[a, q])
-                    r_dF += Δ * (dF[a, p] - dF[a, q])
-                end
-                dQ += pair_hessian(s.interaction, rr) * r_dF
-                is_potential || (dQ += pair_hessian_parameter_derivative(s.interaction, rr) * rF)
-            end
-        end
-    else
-        @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: p, q ∈ 1:n ≤ capacity, a ∈ 1:dim
-            apart(s, p, q, 0.0) && continue
+    dQ = fold_interacting_pairs(s, dQ) do acc, p, q
+        # bounds: p, q ∈ 1:n ≤ capacity, a ∈ 1:dim on x, F, dF under the System shape invariant
+        @inbounds begin
             rr, rF, r_dF = 0.0, 0.0, 0.0
             for a in 1:dim
                 Δ = min_image(x[a, p] - x[a, q], L)
@@ -611,8 +469,9 @@ function virial_coupled_slice_derivative(s::System, dF::AbstractMatrix{Float64},
                 rF += Δ * (F[a, p] - F[a, q])
                 r_dF += Δ * (dF[a, p] - dF[a, q])
             end
-            dQ += pair_hessian(s.interaction, rr) * r_dF
-            is_potential || (dQ += pair_hessian_parameter_derivative(s.interaction, rr) * rF)
+            acc += pair_hessian(s.interaction, rr) * r_dF
+            is_potential || (acc += pair_hessian_parameter_derivative(s.interaction, rr) * rF)
+            acc
         end
     end
     return 6.0 * F_dot + dQ
@@ -693,25 +552,8 @@ function virial_energy_parameter_derivative(s::System, parameter::Parameter.T)
         return total / M
     end
     # Parameter.Interaction
-    total = Float64(n * M) * interaction_self_energy_parameter_derivative(s.interaction)
-    if interacting(s.interaction)
-        if cells_active(s)
-            jc = centre_slice(s)
-            near = s.work.near
-            @inbounds for p in 1:(n - 1) # bounds: p ∈ 1:n ≤ capacity, near[1:nnear[]] ⊆ 1:n
-                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-                for k in 1:s.work.nnear[]
-                    q = near[k]
-                    q > p || continue
-                    total = add_pair_virial_derivatives(s, p, q, total)
-                end
-            end
-        else
-            @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: p, q ∈ 1:n ≤ capacity
-                apart(s, p, q, 0.0) && continue
-                total = add_pair_virial_derivatives(s, p, q, total)
-            end
-        end
+    total = fold_interacting_pairs(s, Float64(n * M) * interaction_self_energy_parameter_derivative(s.interaction)) do acc, p, q
+        add_pair_virial_derivatives(s, p, q, acc)
     end
     if coupled_forces(s)
         dF = s.work.slice
@@ -747,22 +589,9 @@ function centroid_coupled_slice_derivative(s::System, delta::AbstractArray{Float
             end
         end
     end
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        @inbounds for p in 1:(n - 1) # bounds: delta checked above; near[1:nnear[]] ⊆ 1:n
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                q > p || continue
-                dQ += centroid_coupled_pair_derivative_term(s, x, F, dF, delta, p, q, j, dim, L, is_potential)
-            end
-        end
-    else
-        @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: delta checked above; p, q ∈ 1:n ≤ capacity
-            apart(s, p, q, 0.0) && continue
-            dQ += centroid_coupled_pair_derivative_term(s, x, F, dF, delta, p, q, j, dim, L, is_potential)
-        end
+    dQ = fold_interacting_pairs(s, dQ) do acc, p, q
+        # bounds: delta checked above; p, q ∈ 1:n ≤ capacity under the System shape invariant
+        @inbounds acc + centroid_coupled_pair_derivative_term(s, x, F, dF, delta, p, q, j, dim, L, is_potential)
     end
     return 6.0 * F_dot + dQ
 end
@@ -912,25 +741,8 @@ function centroid_virial_energy_parameter_derivative(delta::AbstractArray{Float6
         return total / M
     end
     # Parameter.Interaction
-    total = Float64(n * M) * interaction_self_energy_parameter_derivative(s.interaction)
-    if interacting(s.interaction)
-        if cells_active(s)
-            jc = centre_slice(s)
-            near = s.work.near
-            @inbounds for p in 1:(n - 1) # bounds: delta checked above; near[1:nnear[]] ⊆ 1:n
-                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-                for k in 1:s.work.nnear[]
-                    q = near[k]
-                    q > p || continue
-                    total = add_centroid_pair_virial_derivatives(s, delta, p, q, total)
-                end
-            end
-        else
-            @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: delta checked above; p, q ∈ 1:n ≤ capacity
-                apart(s, p, q, 0.0) && continue
-                total = add_centroid_pair_virial_derivatives(s, delta, p, q, total)
-            end
-        end
+    total = fold_interacting_pairs(s, Float64(n * M) * interaction_self_energy_parameter_derivative(s.interaction)) do acc, p, q
+        add_centroid_pair_virial_derivatives(s, delta, p, q, acc)
     end
     if coupled_forces(s)
         dF = s.work.slice
@@ -944,15 +756,13 @@ function centroid_virial_energy_parameter_derivative(delta::AbstractArray{Float6
     return total / M
 end
 
-function observable_sample_and_derivative(::ObservableTag{ParticleNumber}, s::System, ::Parameter.T)
+function observable_sample_and_derivative(::ParticleNumber, s::System, ::Parameter.T)
     return (Float64(nparticles(s)), 1.0, 0.0, 0.0)
 end
-observable_sample_and_derivative(::ParticleNumber, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{ParticleNumber}(), s, parameter)
 
 # PairDistance numerator Σ_j c_j Σ_{p<q} |x̃_{p,j} - x̃_{q,j}|² and its exact explicit derivative
 # ∂_θ (non-zero under TakahashiImada/Chin where the shifted beads x̃ depend on θ through F).
-function observable_sample_and_derivative(::ObservableTag{PairDistance}, s::System, parameter::Parameter.T)
+function observable_sample_and_derivative(::PairDistance, s::System, parameter::Parameter.T)
     n, dim, L, M = nparticles(s), s.dim, s.L, s.M
     denom = Float64(M * n * (n - 1) ÷ 2)
     n >= 2 || return (0.0, denom, 0.0, 0.0)
@@ -990,8 +800,8 @@ function observable_sample_and_derivative(::ObservableTag{PairDistance}, s::Syst
                     end
                 end
             else
-                # s.work.trial is empty when !coupled_forces(s); use s.work.positions_trial[:, 1, :]? No:
-                # evaluate pairwise with s.work.gradient and view(s.work.hessian, :, 1) directly.
+                # s.work.trial is empty when !coupled_forces(s); evaluate pairwise with
+                # s.work.gradient and view(s.work.hessian, :, 1) directly.
                 dg2 = view(s.work.hessian, :, 1)
                 for p in 1:(n - 1)
                     potential_and_gradient_parameter_derivative!(dg, s.potential, view(s.r, :, j, p))
@@ -1037,10 +847,8 @@ function observable_sample_and_derivative(::ObservableTag{PairDistance}, s::Syst
     end
     return (total, denom, dtotal, 0.0)
 end
-observable_sample_and_derivative(::PairDistance, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{PairDistance}(), s, parameter)
 
-function observable_sample_and_derivative(::ObservableTag{PermutationCycles}, s::System, ::Parameter.T)
+function observable_sample_and_derivative(::PermutationCycles, s::System, ::Parameter.T)
     n = nparticles(s)
     exchanged = 0
     @inbounds for p in 1:n # bounds: p ∈ 1:n ≤ capacity under the System shape invariant
@@ -1048,57 +856,24 @@ function observable_sample_and_derivative(::ObservableTag{PermutationCycles}, s:
     end
     return (Float64(exchanged), Float64(n), 0.0, 0.0)
 end
-observable_sample_and_derivative(::PermutationCycles, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{PermutationCycles}(), s, parameter)
 
-function observable_sample_and_derivative(::ObservableTag{WindingNumber}, s::System, ::Parameter.T)
+function observable_sample_and_derivative(::WindingNumber, s::System, ::Parameter.T)
     total = s.work.gradient
     reach = winding_sum!(total, s)
     return (mean_square_winding(GlobalWinding(), total, s, reach), 1.0, 0.0, 0.0)
 end
-observable_sample_and_derivative(::WindingNumber, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{WindingNumber}(), s, parameter)
 
-function observable_sample_and_derivative(::ObservableTag{WindingSuperfluidFraction}, s::System, ::Parameter.T)
+function observable_sample_and_derivative(::WindingSuperfluidFraction, s::System, ::Parameter.T)
     total = s.work.gradient
     reach = winding_sum!(total, s)
     square = mean_square_winding(GlobalWinding(), total, s, reach)
     return (s.L^2 * square, 2 * s.dim * s.λ * s.β * nparticles(s), 0.0, 0.0)
 end
-observable_sample_and_derivative(::WindingSuperfluidFraction, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{WindingSuperfluidFraction}(), s, parameter)
 
-function observable_sample_and_derivative(::ObservableTag{RotationalSuperfluidFraction}, s::System, ::Parameter.T)
-    checkbounds(s.r, 1:2, :, :)
-    if s.action isa Chin
-        links, area, radii, shift_diff = 0.0, 0.0, 0.0, 0.0
-        for j in 1:s.M
-            x̃ = observed_slice(s, j)
-            c = slice_position_weight(s, j)
-            @inbounds for p in 1:nparticles(s) # bounds: coordinates 1:2 checked above; p ∈ 1:N, j ∈ 1:M
-                x, y, Δx, Δy = plane_link(s, p, j)
-                r̃² = x̃[1, p]^2 + x̃[2, p]^2
-                links += Δx^2 + Δy^2
-                area += x * Δy - y * Δx
-                radii += c * r̃²
-                shift_diff += c * r̃² - (x^2 + y^2)
-            end
-        end
-        area /= 2
-        return (links / (4 * s.λ * s.M) + shift_diff / (2 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M), 0.0, 0.0)
-    end
-    links, area, radii = 0.0, 0.0, 0.0
-    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N, j ∈ 1:M
-        x, y, Δx, Δy = plane_link(s, p, j)
-        links += Δx^2 + Δy^2
-        area += x * Δy - y * Δx
-        radii += x^2 + y^2
-    end
-    area /= 2
-    return (links / (4 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M), 0.0, 0.0)
+function observable_sample_and_derivative(::RotationalSuperfluidFraction, s::System, ::Parameter.T)
+    num, den, _ = rotational_superfluid_sample(s)
+    return (num, den, 0.0, 0.0)
 end
-observable_sample_and_derivative(::RotationalSuperfluidFraction, s::System, parameter::Parameter.T) =
-    observable_sample_and_derivative(ObservableTag{RotationalSuperfluidFraction}(), s, parameter)
 
 """
     ParameterDerivative(s, observable; parameter = Parameter.Interaction)
@@ -1114,36 +889,36 @@ Exact finite-`M` derivative ∂⟨O⟩/∂θ of the expectation value of a scala
 which reduces to `⟨∂_θ O⟩ - Cov(O, ∂_θ S)` for direct observables (`B = 1`). Samples are
 accumulated into a 4-channel [`HistogramAccumulator`](@ref) and read by `estimate(d)` via
 the delete-one-block jackknife, giving both autocorrelation-corrected errors and O(1/k)
-bias removal for the covariance product. Built-in observables are converted to lightweight
-accumulator-free targets with independent scratch buffers, so `observable` may be measured
-alongside `ParameterDerivative(s, observable)` in the same [`measure!`](@ref) call without
-aliasing. Custom observables implementing
+bias removal for the covariance product. `CentroidVirialEnergy` receives an independent
+scratch copy so `observable` may be measured alongside `ParameterDerivative(s, observable)`
+in the same [`measure!`](@ref) call without aliasing; the other built-in observables are
+never mutated during sampling. Custom observables implementing
 [`PathIntegralMonteCarlo.observable_sample_and_derivative`](@ref) are stored directly.
 Throws an `ArgumentError` at construction if `s`, `observable`, or `parameter` are incompatible.
 """
-struct ParameterDerivative{T, H <: HistogramAccumulator}
+struct ParameterDerivative{O, H <: HistogramAccumulator}
     parameter::Parameter.T
-    target::T
+    observable::O
     moments::H
 end
 
 function ParameterDerivative(s::System, observable; parameter::Parameter.T = Parameter.Interaction)
     check_observable(observable, s)
-    d = ParameterDerivative(parameter, derivative_target(observable, s), HistogramAccumulator(4))
+    d = ParameterDerivative(parameter, own_derivative_observable(observable, s), HistogramAccumulator(4))
     check_observable(d, s)
     return d
 end
 
 function check_observable(d::ParameterDerivative, s::System)
     check_parameter_support(s, d.parameter)
-    check_target(d.target, s)
-    check_target_derivative_support(d.target, s, d.parameter)
+    check_observable(d.observable, s)
+    check_observable_derivative_support(d.observable, s, d.parameter)
     return nothing
 end
 
 function observe!(d::ParameterDerivative, s::System)
     D = action_parameter_derivative(s, d.parameter)
-    A, B, dA, dB = observable_sample_and_derivative(d.target, s, d.parameter)
+    A, B, dA, dB = observable_sample_and_derivative(d.observable, s, d.parameter)
     add_numerator!(d.moments, 1, dA - A * D)
     add_numerator!(d.moments, 2, A)
     add_numerator!(d.moments, 3, dB - B * D)

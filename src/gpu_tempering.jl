@@ -20,8 +20,8 @@ struct TemperingState{U <: AbstractMatrix{UInt64}, I2 <: AbstractMatrix{Int}, I1
     trips::I1            # L: completed round trips (1 -> K -> 1) per ladder
 end
 
-to_device(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, ts::TemperingState) = ts
-to_host(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, ts::TemperingState) = ts
+to_device(::SingleDeviceKernelEx{HostLoop}, ts::TemperingState) = ts
+to_host(::SingleDeviceKernelEx{HostLoop}, ts::TemperingState) = ts
 
 """
     TemperingBatch(s::System, moves::Tuple, betas::AbstractVector{<:Real}; ladders = 1)
@@ -200,7 +200,7 @@ end
 function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::KernelEx)
     s = first(tb.systems)
     K, L = length(tb.betas), tb.ladders
-    R, layout, n = L * K, executor.layout, capacity(s)
+    R = L * K
     betas_all = Vector{Float64}(undef, R)
     taus_all = Vector{Float64}(undef, R)
     for l in 1:L, k in 1:K
@@ -208,28 +208,7 @@ function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::Kern
         betas_all[c] = tb.betas[k]
         taus_all[c] = tb.betas[k] / s.M
     end
-    setup = (; s.dim, s.M, β = betas_all, τ = taus_all, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
-    arrays = map(
-        a -> batched(layout, a, R),
-        (;
-            r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs),
-            next = collect(1:n), prev = collect(1:n), state = zeros(Int, STATE_ENTRIES),
-        ),
-    )
-    coupled = coupled_forces(s)
-    work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, pair_cached(s), has_bead_terms(s.interaction), coupled)))
-    forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
-    cells = batched(s.cells, layout, R)
-    counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
-    b = Chains(
-        layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
-        map(m -> batched(m, layout, R), first(tb.moves)), map(o -> batched(o, layout, R), observables),
-    )
-    for c in 1:R
-        copy_system!(chain(b, c), tb.systems[c])
-        foreach(copy_move!, chain_moves(b, c), tb.moves[c])
-    end
-    return b
+    return build_chains(tb.systems, tb.moves, observables, executor, betas_all, taus_all)
 end
 
 function tempering_state(tb::TemperingBatch)
@@ -266,7 +245,7 @@ function deo_swap_host!(b::Chains, ts::TemperingState, parity::Int, npairs::Int)
 end
 
 function tempering_loop!(
-        ::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains, ts::TemperingState, cumulative::Tuple,
+        ::SingleDeviceKernelEx{HostLoop}, b::Chains, ts::TemperingState, cumulative::Tuple,
         steps::Int, every::Int, swap_every::Int, tune::Bool, observe::Bool, parity::Int,
     )
     done = 0
@@ -394,16 +373,5 @@ function measure!(
         steps::Integer, every::Integer = 10, swap_every::Integer = 10,
         executor::AbstractExecutor = KernelEx(HostLoop()),
     )
-    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
-    every >= 1 || throw(ArgumentError("every must be positive"))
-    swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
-    check_tempering_executor(executor)
-    check_tempering_observables(tb, observables_per_temp, executor)
-    h = run_tempering!(tb, values(first(observables_per_temp)), executor, Int(steps), Int(every), Int(swap_every), false)
-    K = length(tb.betas)
-    for k in 1:K, l in 1:(tb.ladders)
-        c = (l - 1) * K + k
-        pool!(values(observables_per_temp[k]), chain_observables(h, c))
-    end
-    return nothing
+    return measure!(tb, map(values, observables_per_temp); steps, every, swap_every, executor)
 end

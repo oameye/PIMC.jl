@@ -56,9 +56,10 @@ fresh(h::HistogramAccumulator, ::Tuple) = HistogramAccumulator(npoints(h); denom
 fresh(::OpenClose, moves::Tuple) = worm_move(moves)
 fresh(x::OscillatorBasis, ::Tuple) = x
 fresh(x::Shell, ::Tuple) = x
-fresh_target(t, moves::Tuple) = fresh(t, moves)
+fresh_derivative_observable(o, ::Tuple) = o
+fresh_derivative_observable(o::CentroidVirialEnergy, moves::Tuple) = fresh(o, moves)
 fresh(d::ParameterDerivative, moves::Tuple) =
-    ParameterDerivative(d.parameter, fresh_target(d.target, moves), fresh(d.moments, moves))
+    ParameterDerivative(d.parameter, fresh_derivative_observable(d.observable, moves), fresh(d.moments, moves))
 fresh(x::AbstractArray, moves::Tuple) = isbitstype(eltype(x)) ? copy(x) : map(e -> fresh(e, moves), x)
 fresh(x::Tuple, moves::Tuple) = map(e -> fresh(e, moves), x)
 fresh(x::NamedTuple, moves::Tuple) = map(e -> fresh(e, moves), x)
@@ -73,7 +74,7 @@ end
 pool!(::AbstractArray, ::AbstractArray) = nothing
 pool!(::OpenClose, ::OpenClose) = nothing
 function pool!(dest::ParameterDerivative, src::ParameterDerivative)
-    dest.parameter == src.parameter && same_target_kind(dest.target, src.target) ||
+    dest.parameter == src.parameter && same_observable_kind(dest.observable, src.observable) ||
         throw(ArgumentError("cannot pool $(typeof(dest)) with $(typeof(src))"))
     pool!(dest.moments, src.moments)
     return dest

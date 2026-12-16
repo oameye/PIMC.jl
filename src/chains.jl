@@ -160,13 +160,12 @@ to_host(ex::MultiDeviceKernelEx, ::Any) =
 to_device(ex::KernelEx, ::Any) = throw(missing_extension(ex))
 to_host(ex::KernelEx, ::Any) = throw(missing_extension(ex))
 
-# The batch of the replicas `r`, each chain starting from its replica's configuration, with
-# empty observables like `observables`. The key of the streams is drawn from the generator of the
-# first replica, so that a second call starts new streams.
-function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
-    s = first(r.systems)
-    R, layout, n = length(r), executor.layout, capacity(s)
-    setup = (; s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
+function build_chains(
+        systems::Vector{<:System}, moves::Vector{<:Tuple}, observables::Tuple, executor::KernelEx, β, τ,
+    )
+    s = first(systems)
+    R, layout, n = length(systems), executor.layout, capacity(s)
+    setup = (; s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
     arrays = map(
         a -> batched(layout, a, R),
         (;
@@ -179,16 +178,24 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
     cells = batched(s.cells, layout, R)
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
-    batched_moves = map(m -> batched(m, layout, R), first(r.moves))
+    batched_moves = map(m -> batched(m, layout, R), first(moves))
     b = Chains(
         layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
         batched_moves, map(o -> batched(o, layout, R, batched_moves), observables),
     )
     for c in 1:R
-        copy_system!(chain(b, c), r.systems[c])
-        foreach(copy_move!, chain_moves(b, c), r.moves[c])
+        copy_system!(chain(b, c), systems[c])
+        foreach(copy_move!, chain_moves(b, c), moves[c])
     end
     return b
+end
+
+# The batch of the replicas `r`, each chain starting from its replica's configuration, with
+# empty observables like `observables`. The key of the streams is drawn from the generator of the
+# first replica, so that a second call starts new streams.
+function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
+    s = first(r.systems)
+    return build_chains(r.systems, r.moves, observables, executor, s.β, s.τ)
 end
 
 # The tuned size and the statistics of the move `src` in `dst`.
@@ -225,19 +232,17 @@ is_batchable_move(m) =
     m isa Displace || m isa MultiTryDisplace || m isa EventChainDisplace || m isa Reshape || m isa Permute ||
     m isa OpenClose || m isa AdvanceRecede || m isa Swap
 
-is_batchable_target(t) = t isa ObservableTag || t isa CentroidVirialTarget
-
 is_batchable_observable(o) =
     o isa ThermodynamicEnergy || o isa VirialEnergy || o isa CentroidVirialEnergy || o isa Density || o isa PairDistance || o isa PairCorrelation ||
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
     o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix ||
-    o isa FreeEnergyDerivative || (o isa ParameterDerivative && is_batchable_target(o.target))
+    o isa FreeEnergyDerivative || (o isa ParameterDerivative && is_batchable_observable(o.observable))
 
 is_gpu_adaptable_observable(o) = is_batchable_observable(o)
 is_gpu_adaptable_observable(o::RegionDensityMatrix) = o.regions isa Cells
-is_gpu_adaptable_observable(o::ParameterDerivative) = is_batchable_target(o.target)
+is_gpu_adaptable_observable(o::ParameterDerivative) = is_gpu_adaptable_observable(o.observable)
 
 function check_gpu_observables(observables::Tuple, backend)
     backend isa HostLoop && return nothing
@@ -479,25 +484,15 @@ batched(o::FreeEnergyDerivative, layout::ChainLayout, R::Int) = FreeEnergyDeriva
 
 batched(o, layout::ChainLayout, R::Int, ::Tuple) = batched(o, layout, R)
 
-batched_target(t::ObservableTag, ::ChainLayout, ::Int) = t
-@inline chain_target(t::ObservableTag, ::ChainLayout, ::Int) = t
+batched_derivative_observable(o, ::ChainLayout, ::Int, ::Tuple) = o
+batched_derivative_observable(o::CentroidVirialEnergy, layout::ChainLayout, R::Int, moves::Tuple) = batched(o, layout, R, moves)
+@inline chain_derivative_observable(o, ::ChainLayout, ::Int) = o
+@inline chain_derivative_observable(o::CentroidVirialEnergy, layout::ChainLayout, c::Int) = chain_observable(o, layout, c)
 
-function batched_target(t::CentroidVirialTarget, layout::ChainLayout, R::Int)
-    return CentroidVirialTarget(
-        batched(layout, zero(t.visited), R), batched(layout, zero(t.delta), R),
-        batched(layout, zero(t.pos), R), batched(layout, zero(t.mean_u), R),
-        t.window,
-    )
-end
-@inline function chain_target(t::CentroidVirialTarget, layout::ChainLayout, c::Int)
-    v = a -> chain_view(layout, a, c)
-    return CentroidVirialTarget(v(t.visited), v(t.delta), v(t.pos), v(t.mean_u), t.window)
-end
-
-batched(o::ParameterDerivative, layout::ChainLayout, R::Int, ::Tuple) =
-    ParameterDerivative(o.parameter, batched_target(o.target, layout, R), batched(o.moments, layout, R))
+batched(o::ParameterDerivative, layout::ChainLayout, R::Int, moves::Tuple) =
+    ParameterDerivative(o.parameter, batched_derivative_observable(o.observable, layout, R, moves), batched(o.moments, layout, R))
 @inline chain_observable(o::ParameterDerivative, layout::ChainLayout, c::Int) =
-    ParameterDerivative(o.parameter, chain_target(o.target, layout, c), chain_view(o.moments, layout, c))
+    ParameterDerivative(o.parameter, chain_derivative_observable(o.observable, layout, c), chain_view(o.moments, layout, c))
 
 function batched(c::EndCandidates, layout::ChainLayout, R::Int)
     return EndCandidates(
@@ -520,9 +515,9 @@ batched(o::OneBodyDensityMatrix, layout::ChainLayout, R::Int, moves::Tuple) =
 @inline chain_observable(o::OneBodyDensityMatrix, layout::ChainLayout, c::Int) =
     OneBodyDensityMatrix(chain_move(o.worm, layout, c), o.dim, o.L, o.rmax, chain_view(o.ends, layout, c), chain_view(o.profile, layout, c))
 
-function batched(o::GreensFunction{S}, layout::ChainLayout, R::Int, moves::Tuple) where {S}
-    return GreensFunction{S}(
-        worm_move(moves), o.τ, o.L, o.volume,
+function batched(o::GreensFunction, layout::ChainLayout, R::Int, moves::Tuple)
+    return GreensFunction(
+        o.momenta, worm_move(moves), o.τ, o.L, o.volume,
         o.vectors, o.row, o.multiplicity, o.k,
         batched(o.ends, layout, R),
         batched(layout, zero(o.head_waves), R),
@@ -531,10 +526,10 @@ function batched(o::GreensFunction{S}, layout::ChainLayout, R::Int, moves::Tuple
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::GreensFunction{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::GreensFunction, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return GreensFunction{S}(
-        chain_move(o.worm, layout, c), o.τ, o.L, o.volume,
+    return GreensFunction(
+        o.momenta, chain_move(o.worm, layout, c), o.τ, o.L, o.volume,
         o.vectors, o.row, o.multiplicity, o.k,
         chain_view(o.ends, layout, c),
         v(o.head_waves), v(o.tail_waves), v(o.terms),
@@ -542,9 +537,9 @@ end
     )
 end
 
-function batched(o::DensityITCF{S}, layout::ChainLayout, R::Int) where {S}
-    return DensityITCF{S}(
-        o.M, o.τ, o.L,
+function batched(o::DensityITCF, layout::ChainLayout, R::Int)
+    return DensityITCF(
+        o.momenta, o.M, o.τ, o.L,
         o.vectors, o.row, o.multiplicity, o.q,
         batched(layout, zero(o.waves), R),
         batched(layout, zero(o.rho), R),
@@ -552,28 +547,28 @@ function batched(o::DensityITCF{S}, layout::ChainLayout, R::Int) where {S}
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::DensityITCF{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::DensityITCF, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return DensityITCF{S}(
-        o.M, o.τ, o.L,
+    return DensityITCF(
+        o.momenta, o.M, o.τ, o.L,
         o.vectors, o.row, o.multiplicity, o.q,
         v(o.waves), v(o.rho), v(o.terms),
         chain_view(o.profile, layout, c),
     )
 end
 
-function batched(o::StructureFactor{S}, layout::ChainLayout, R::Int) where {S}
-    return StructureFactor{S}(
-        o.L, o.M,
+function batched(o::StructureFactor, layout::ChainLayout, R::Int)
+    return StructureFactor(
+        o.momenta, o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
         o.partner, batched(layout, zero(o.modes), R), batched(layout, zero(o.waves), R),
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::StructureFactor{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::StructureFactor, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return StructureFactor{S}(
-        o.L, o.M,
+    return StructureFactor(
+        o.momenta, o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
         o.partner, v(o.modes), v(o.waves),
         chain_view(o.profile, layout, c),
@@ -616,7 +611,7 @@ end
 # The loop over chains. On `HostLoop` every chain runs its sweep on a thread; a KernelAbstractions
 # backend adds a method for `KernelEx{<:Backend, <:ChainLayout, SingleDevice}` (in PIMCKernelAbstractionsExt).
 # Either way the chain is `chain(b, c)` and its sweep is `sweep!`.
-function sweep_chains!(::KernelEx{HostLoop, <:ChainLayout, SingleDevice}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+function sweep_chains!(::SingleDeviceKernelEx{HostLoop}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
     Threads.@threads for c in 1:nchains(b)
         observables = observe ? chain_observables(b, c) : ()
         sweep!(chain(b, c), chain_moves(b, c), cumulative, steps, observables, every, tune)
