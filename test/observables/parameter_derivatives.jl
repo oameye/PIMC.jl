@@ -153,12 +153,8 @@ end
     ϵ = 1.0e-6
 
     # Verify explicit ∂_θ A from observable_sample_and_derivative against finite differences
-    # on identical initial configurations (same seed and explicit initial_extent).
-    function check_fd(build, make_obs, param, θ; rtol = 1.0e-6)
-        s0 = build(θ)
-        sp = build(θ + ϵ)
-        sm = build(θ - ϵ)
-        o0, op, om = make_obs(s0), make_obs(sp), make_obs(sm)
+    # on pre-built (s0, sp, sm) triples sharing identical initial configurations.
+    function check_fd_obs(s0, sp, sm, o0, op, om, param; rtol = 1.0e-6)
         A0, _, dA_an, _ = observable_sample_and_derivative(o0, s0, param)
         Ap, _, _, _ = observable_sample_and_derivative(op, sp, param)
         Am, _, _, _ = observable_sample_and_derivative(om, sm, param)
@@ -171,32 +167,44 @@ end
     for act in (Primitive(), TakahashiImada(), Chin(; α = 0.12))
         # Potential derivative (uncoupled & coupled)
         for U in (NoInteraction(), HarmonicInteraction(1.3))
-            build_k(k) = System(HarmonicTrap(k), U; N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 501, initial_extent = 1.5)
-            check_fd(build_k, VirialEnergy, Parameter.Potential, 1.4)
+            s0, sp, sm = (
+                System(HarmonicTrap(k), U; N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 501, initial_extent = 1.5)
+                    for k in (1.4, 1.4 + ϵ, 1.4 - ϵ)
+            )
+            check_fd_obs(s0, sp, sm, VirialEnergy(s0), VirialEnergy(sp), VirialEnergy(sm), Parameter.Potential)
             if !(act isa Chin)
-                check_fd(build_k, CentroidVirialEnergy, Parameter.Potential, 1.4)
-                check_fd(build_k, s -> CentroidVirialEnergy(s; window = 3), Parameter.Potential, 1.4)
+                check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Potential)
+                check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0; window = 3), CentroidVirialEnergy(sp; window = 3), CentroidVirialEnergy(sm; window = 3), Parameter.Potential)
             end
         end
         # Interaction derivative (HarmonicInteraction)
-        build_κ(κ) = System(HarmonicTrap(1.2), HarmonicInteraction(κ); N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 502, initial_extent = 1.5)
-        check_fd(build_κ, VirialEnergy, Parameter.Interaction, 1.3)
+        s0, sp, sm = (
+            System(HarmonicTrap(1.2), HarmonicInteraction(κ); N = 3, M = 6, β = 1.0, L = 16.0, dim = 2, action = act, seed = 502, initial_extent = 1.5)
+                for κ in (1.3, 1.3 + ϵ, 1.3 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, VirialEnergy(s0), VirialEnergy(sp), VirialEnergy(sm), Parameter.Interaction)
         if !(act isa Chin)
-            check_fd(build_κ, CentroidVirialEnergy, Parameter.Interaction, 1.3)
-            check_fd(build_κ, s -> CentroidVirialEnergy(s; window = 3), Parameter.Interaction, 1.3)
+            check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Interaction)
+            check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0; window = 3), CentroidVirialEnergy(sp; window = 3), CentroidVirialEnergy(sm; window = 3), Parameter.Interaction)
         end
     end
 
     # LiebLinigerInteraction VirialEnergy derivative ∂_g v_vir
-    build_ll(g) = System(HarmonicTrap(1.0), LiebLinigerInteraction(g); N = 3, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 503, initial_extent = 1.5)
-    check_fd(build_ll, VirialEnergy, Parameter.Interaction, 2.5; rtol = 1.0e-5)
+    let (s0, sp, sm) = (
+            System(HarmonicTrap(1.0), LiebLinigerInteraction(g); N = 3, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 503, initial_extent = 1.5)
+                for g in (2.5, 2.5 + ϵ, 2.5 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, VirialEnergy(s0), VirialEnergy(sp), VirialEnergy(sm), Parameter.Interaction; rtol = 1.0e-5)
+    end
 
     # EwaldCoulombInteraction (g): action derivative, ThermodynamicEnergy, CentroidVirialEnergy
-    build_coulomb(g) = System(NoPotential(), EwaldCoulombInteraction(g; tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 504, initial_extent = 2.0)
-    check_fd(build_coulomb, ThermodynamicEnergy, Parameter.Interaction, 1.7)
-    check_fd(build_coulomb, CentroidVirialEnergy, Parameter.Interaction, 1.7)
-    check_fd(build_coulomb, s -> CentroidVirialEnergy(s; window = 2), Parameter.Interaction, 1.7)
-    let s0 = build_coulomb(1.7)
+    let (s0, sp, sm) = (
+            System(NoPotential(), EwaldCoulombInteraction(g; tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 504, initial_extent = 2.0)
+                for g in (1.7, 1.7 + ϵ, 1.7 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, ThermodynamicEnergy(s0), ThermodynamicEnergy(sp), ThermodynamicEnergy(sm), Parameter.Interaction)
+        check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Interaction)
+        check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0; window = 2), CentroidVirialEnergy(sp; window = 2), CentroidVirialEnergy(sm; window = 2), Parameter.Interaction)
         # Since EwaldCoulomb action is linear in g, action_parameter_derivative == S_int / g, and
         # ∂_g E_th matches action_parameter_derivative / β for Primitive action (independent of τ).
         @test isapprox(
@@ -207,23 +215,43 @@ end
     end
 
     # EwaldDipolarInteraction (D): both rcore = 0 (CentroidVirialEnergy) and rcore > 0 (ThermodynamicEnergy)
-    build_dip0(D) = System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.0, tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 505, initial_extent = 2.0)
-    check_fd(build_dip0, ThermodynamicEnergy, Parameter.Interaction, 0.8)
-    check_fd(build_dip0, CentroidVirialEnergy, Parameter.Interaction, 0.8)
-    build_dip_hc(D) = System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.1, tol = 1.0e-8); N = 2, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 506, initial_extent = 2.5)
-    check_fd(build_dip_hc, ThermodynamicEnergy, Parameter.Interaction, 0.8)
+    let (s0, sp, sm) = (
+            System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.0, tol = 1.0e-8); N = 3, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 505, initial_extent = 2.0)
+                for D in (0.8, 0.8 + ϵ, 0.8 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, ThermodynamicEnergy(s0), ThermodynamicEnergy(sp), ThermodynamicEnergy(sm), Parameter.Interaction)
+        check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Interaction)
+    end
+    let (s0, sp, sm) = (
+            System(NoPotential(), EwaldDipolarInteraction(D; rcore = 0.1, tol = 1.0e-8); N = 2, M = 4, β = 1.0, L = 6.0, dim = 3, seed = 506, initial_extent = 2.5)
+                for D in (0.8, 0.8 + ϵ, 0.8 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, ThermodynamicEnergy(s0), ThermodynamicEnergy(sp), ThermodynamicEnergy(sm), Parameter.Interaction)
+    end
 
     # ScaledInteraction wrapping exact pair propagators (LiebLiniger for Virial, Contact for CentroidVirial)
-    U_ll = LiebLinigerInteraction(2.0)
-    build_sc_ll(α) = System(HarmonicTrap(1.0), ScaledInteraction(U_ll, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 507, initial_extent = 1.5)
-    check_fd(build_sc_ll, VirialEnergy, Parameter.Interaction, 0.7)
-    U_ct = prepare_interaction(ContactInteraction(1.0; rmax = 2.5, ngrid = 40), 2, 1.0 / 6, 0.5)
-    build_sc_ct(α) = System(HarmonicTrap(1.0), ScaledInteraction(U_ct, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 2, seed = 509, initial_extent = 1.5)
-    check_fd(build_sc_ct, CentroidVirialEnergy, Parameter.Interaction, 0.7)
+    let U_ll = LiebLinigerInteraction(2.0),
+            (s0, sp, sm) = (
+            System(HarmonicTrap(1.0), ScaledInteraction(U_ll, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 1, seed = 507, initial_extent = 1.5)
+                for α in (0.7, 0.7 + ϵ, 0.7 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, VirialEnergy(s0), VirialEnergy(sp), VirialEnergy(sm), Parameter.Interaction)
+    end
+    let U_ct = prepare_interaction(ContactInteraction(1.0; rmax = 2.5, ngrid = 40), 2, 1.0 / 6, 0.5),
+            (s0, sp, sm) = (
+            System(HarmonicTrap(1.0), ScaledInteraction(U_ct, α); N = 2, M = 6, β = 1.0, L = 16.0, dim = 2, seed = 509, initial_extent = 1.5)
+                for α in (0.7, 0.7 + ϵ, 0.7 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Interaction)
+    end
 
     # OpticalLattice under TakahashiImada (CentroidVirialEnergy + Parameter.Potential)
-    build_lat(d0) = System(OpticalLattice(d0, lattice_angles(1); scale = 0.5); N = 2, M = 6, β = 1.0, L = 4.0, dim = 2, action = TakahashiImada(), seed = 508, initial_extent = 1.0)
-    check_fd(build_lat, CentroidVirialEnergy, Parameter.Potential, 2.5)
+    let (s0, sp, sm) = (
+            System(OpticalLattice(d0, lattice_angles(1); scale = 0.5); N = 2, M = 6, β = 1.0, L = 4.0, dim = 2, action = TakahashiImada(), seed = 508, initial_extent = 1.0)
+                for d0 in (2.5, 2.5 + ϵ, 2.5 - ϵ)
+        )
+        check_fd_obs(s0, sp, sm, CentroidVirialEnergy(s0), CentroidVirialEnergy(sp), CentroidVirialEnergy(sm), Parameter.Potential)
+    end
 end
 
 @testset "Error validation" begin

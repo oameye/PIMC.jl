@@ -2,30 +2,37 @@ using PIMC, Test
 using PIMC: observe!
 include(joinpath(@__DIR__, "..", "..", "workloads", "workloads.jl"))
 
-@testset "Configuration invariants hold after every step of every workload" begin
+const USED_TYPES = Set{Any}()
+
+@testset "Configuration invariants and observable counts hold for every workload" begin
     @testset "$name" for (name, build) in pairs(WORKLOADS)
         s, moves, measurements = build(; seed = 7)
+        P, I, A = typeof(s).parameters
+        push!(USED_TYPES, P, I, A)
+        foreach(x -> push!(USED_TYPES, typeof(x)), (moves..., measurements...))
+
         @test PIMC.check_invariants(s)
+        # Every observable counts samples, one per `observe!`.
+        for o in collect(Any, measurements)
+            @test sample_count(o) == 0
+            observe!(o, s)
+            @test sample_count(o) == 1
+            observe!(o, s)
+            @test sample_count(o) == 2
+        end
+        @test PIMC.check_invariants(s)
+
         thermalise!(s, moves; steps = 200)
         holds = true
         for _ in 1:100
-            measure!(s, moves, measurements; steps = 1, every = 1)
+            thermalise!(s, moves; steps = 1)
             holds &= PIMC.check_invariants(s)
         end
-        @test holds
-    end
-end
-
-# Every observable of every workload counts the samples it takes, one per `observe!`. The loop
-# shares the compiled workloads with the one above.
-@testset "Observable sample count: $name" for (name, build) in pairs(WORKLOADS)
-    s, _, observables = build()
-    for o in observables
-        @test sample_count(o) == 0
-        observe!(o, s)
-        @test sample_count(o) == 1
-        observe!(o, s)
-        @test sample_count(o) == 2
+        for o in collect(Any, measurements)
+            observe!(o, s)
+            @test sample_count(o) == 3
+        end
+        @test holds && PIMC.check_invariants(s)
     end
 end
 
@@ -75,13 +82,7 @@ end
         x for x in (getfield(PIMC, n) for n in names(PIMC)) if x isa Type &&
             Base.unwrap_unionall(x) isa DataType && !isabstracttype(x) && Base.unwrap_unionall(x) <: T
     )
-    used = Set{Any}()
-    for build in WORKLOADS
-        s, moves, measurements = build()
-        P, I, A = typeof(s).parameters
-        push!(used, P, I, A)
-        foreach(x -> push!(used, typeof(x)), (moves..., measurements...))
-    end
+    used = USED_TYPES
     # A type is covered when a workload uses a concrete type of it: the type itself, or for a
     # parametric type (or a method signature that fixes some of its parameters) an instance.
     covered(T) = any(U -> U <: T, used)
