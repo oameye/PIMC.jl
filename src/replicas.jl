@@ -380,3 +380,16 @@ function measure_replicas_impl!(r::Replicas, observables, steps::Int, every::Int
     end
     return nothing
 end
+
+"""
+    carlo_mc()
+
+Return the `Carlo.AbstractMC` subtype implemented by the weak-dependency extension
+`PIMCCarloExt` (ADR 0007). Load `Carlo` (`using Carlo`) first; throws an `ArgumentError`
+otherwise.
+"""
+function carlo_mc()
+    ext = Base.get_extension(@__MODULE__, :PIMCCarloExt)
+    ext isa Module || throw(ArgumentError("load Carlo (`using Carlo`) to use the Carlo extension"))
+    return ext.PIMCMC
+end
