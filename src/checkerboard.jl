@@ -90,6 +90,8 @@ end
 foreach_replica(f::F, ::CheckerboardEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
 to_device(::CheckerboardEx{HostLoop}, x) = x
 to_host(::CheckerboardEx{HostLoop}, x) = x
+to_device(ex::CheckerboardEx, ::Any) = throw(missing_extension(ex))
+to_host(ex::CheckerboardEx, ::Any) = throw(missing_extension(ex))
 missing_extension(::CheckerboardEx) =
     ArgumentError("load Adapt and KernelAbstractions to use CheckerboardEx with a device backend")
 
@@ -180,35 +182,46 @@ function writeback_cb_step!(moves::Tuple, step::Float64)
     return nothing
 end
 
-has_thermodynamic_energy(observables::Tuple) = any(o -> o isa ThermodynamicEnergy, observables)
-has_cb_winding(observables::Tuple) = any(o -> o isa WindingNumber || o isa WindingSuperfluidFraction{GlobalWinding}, observables)
-has_cb_centroid_virial(observables::Tuple) = any(o -> o isa CentroidVirialEnergy, observables)
-has_cb_pair_correlation(observables::Tuple) = any(o -> o isa PairCorrelation, observables)
+cb_needs_energy(::Any) = false
+cb_needs_energy(::ThermodynamicEnergy) = true
 
-function max_cb_gr_nbins(observables::Tuple)
-    m = 0
-    for o in observables
-        if o isa PairCorrelation
-            m = max(m, npoints(o.profile))
-        end
-    end
-    return m
-end
+cb_needs_winding(::Any) = false
+cb_needs_winding(::WindingNumber) = true
+cb_needs_winding(::WindingSuperfluidFraction{GlobalWinding}) = true
 
-needs_cb_slice_cells(observables::Tuple) =
-    has_thermodynamic_energy(observables) || has_cb_centroid_virial(observables) || has_cb_pair_correlation(observables)
+cb_needs_cv(::Any) = false
+cb_needs_cv(::CentroidVirialEnergy) = true
 
-is_cb_parallel_observable(o) =
-    o isa ThermodynamicEnergy ||
-    o isa WindingNumber ||
-    o isa WindingSuperfluidFraction{GlobalWinding} ||
-    o isa CentroidVirialEnergy ||
-    o isa PairCorrelation ||
-    o isa DensityITCF
+cb_needs_gr(::Any) = false
+cb_needs_gr(::PairCorrelation) = true
+
+cb_is_parallel_observable(::Any) = false
+cb_is_parallel_observable(::ThermodynamicEnergy) = true
+cb_is_parallel_observable(::WindingNumber) = true
+cb_is_parallel_observable(::WindingSuperfluidFraction{GlobalWinding}) = true
+cb_is_parallel_observable(::CentroidVirialEnergy) = true
+cb_is_parallel_observable(::PairCorrelation) = true
+cb_is_parallel_observable(::DensityITCF) = true
+
+cb_needs_slice_cells(::Any) = false
+cb_needs_slice_cells(::ThermodynamicEnergy) = true
+cb_needs_slice_cells(::CentroidVirialEnergy) = true
+cb_needs_slice_cells(::PairCorrelation) = true
+
+cb_gr_nbins(::Any) = 0
+cb_gr_nbins(o::PairCorrelation) = npoints(o.profile)
+
+cb_any_observable(::F, ::Tuple{}) where {F} = false
+cb_any_observable(f::F, obs::Tuple) where {F} = f(first(obs)) || cb_any_observable(f, Base.tail(obs))
+
+max_cb_gr_nbins(::Tuple{}) = 0
+max_cb_gr_nbins(obs::Tuple) = max(cb_gr_nbins(first(obs)), max_cb_gr_nbins(Base.tail(obs)))
+
+needs_cb_slice_cells(observables::Tuple) = cb_any_observable(cb_needs_slice_cells, observables)
 
 has_cb_fallback_observable(::Tuple{}) = false
 has_cb_fallback_observable(obs::Tuple) =
-    !is_cb_parallel_observable(first(obs)) || has_cb_fallback_observable(Base.tail(obs))
+    !cb_is_parallel_observable(first(obs)) || has_cb_fallback_observable(Base.tail(obs))
 
 # Device- and host-resident working buffers for CheckerboardEx. Concrete field types, zero Unions.
 struct CheckerboardState{
@@ -268,9 +281,9 @@ function CheckerboardState(r::Replicas, observables::Tuple, executor::Checkerboa
     need_wl = executor.worldline_sweeps > 0 && M >= 2
     need_tune_buf = need_wl || M == 1
     need_perm_buf = executor.permute_sweeps > 0 && permute_m >= 2
-    need_energy = has_thermodynamic_energy(observables)
-    need_winding = has_cb_winding(observables)
-    need_cv = has_cb_centroid_virial(observables)
+    need_energy = cb_any_observable(cb_needs_energy, observables)
+    need_winding = cb_any_observable(cb_needs_winding, observables)
+    need_cv = cb_any_observable(cb_needs_cv, observables)
     gr_nbins = max_cb_gr_nbins(observables)
     gr_tiles = gr_nbins > 0 ? min(8, ntotal) : 0
     steps = Float64[initial_cb_step(r.moves[c], r.systems[c], nc) for c in 1:R]
@@ -303,21 +316,47 @@ function CheckerboardState(r::Replicas, observables::Tuple, executor::Checkerboa
 end
 
 # ---------------------------------------------------------------------------------------------
-# Pure-register counter-based Philox4x32-10 draws keyed by (key, c1, c2, c3, local_ctr).
-# Zero mutable cells or global memory counter traffic; bit-identical across CPU and GPU.
+# Compact isbits descriptors for checkerboard grids, cells, and Philox sweep streams.
 
-@inline function cb_philox_block(key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32)
-    return philox4x32((ctr, c1, c2, c3), key), ctr + UInt32(1)
+struct CBGrid{D}
+    ncells::Int
+    r_cut::Float64
+    r_cut2::Float64
 end
 
-@inline function cb_philox_uniform(key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32)
-    b, ctr = cb_philox_block(key, c1, c2, c3, ctr)
+struct CBCell
+    cx::Int
+    cy::Int
+    cz::Int
+    linear::Int
+end
+
+struct CBStream
+    key::NTuple{2, UInt32}
+    sweep::Int
+end
+
+@inline cb_grid(cb::CheckerboardState, ::Val{D}) where {D} = CBGrid{D}(cb.ncells, cb.r_cut, cb.r_cut2)
+@inline cb_wl_grid(nc_wl::Int, cb::CheckerboardState, ::Val{D}) where {D} = CBGrid{D}(nc_wl, cb.r_cut, cb.r_cut2)
+
+Base.@propagate_inbounds @inline cb_load_shift(shifts, c::Int) = (shifts[1, c], shifts[2, c], shifts[3, c])
+
+# ---------------------------------------------------------------------------------------------
+# Pure-register counter-based Philox4x32-10 draws keyed by (stream.key, c1, stream.sweep, c3, ctr).
+# Zero mutable cells or global memory counter traffic; bit-identical across CPU and GPU.
+
+@inline function cb_philox_block(stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32)
+    return philox4x32((ctr, c1, UInt32(stream.sweep), c3), stream.key), ctr + UInt32(1)
+end
+
+@inline function cb_philox_uniform(stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32)
+    b, ctr = cb_philox_block(stream, c1, c3, ctr)
     return unit_interval(join64(b[1], b[2])), ctr
 end
 
-@inline function cb_philox_normal_tail(key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32, sign::Float64)
+@inline function cb_philox_normal_tail(stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32, sign::Float64)
     while true
-        b, ctr = cb_philox_block(key, c1, c2, c3, ctr)
+        b, ctr = cb_philox_block(stream, c1, c3, ctr)
         x = -log(1.0 - unit_interval(join64(b[1], b[2]))) / ZIG_R
         y = -log(1.0 - unit_interval(join64(b[3], b[4])))
         2.0 * y >= x * x && return sign * (ZIG_R + x), ctr
@@ -325,9 +364,9 @@ end
     return 0.0, ctr
 end
 
-@inline function cb_philox_normal(key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32)
+@inline function cb_philox_normal(stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32)
     while true
-        b, ctr = cb_philox_block(key, c1, c2, c3, ctr)
+        b, ctr = cb_philox_block(stream, c1, c3, ctr)
         u = join64(b[1], b[2])
         idx = Int(u & 0xff) + 1
         sign = ifelse((u & 0x0100) == 0, 1.0, -1.0)
@@ -336,7 +375,7 @@ end
         @inbounds if mag < ZIG_K[idx]
             return sign * (Float64(mag) * ZIG_W[idx]), ctr
         end
-        idx == 1 && return cb_philox_normal_tail(key, c1, c2, c3, ctr, sign)
+        idx == 1 && return cb_philox_normal_tail(stream, c1, c3, ctr, sign)
         # bounds: idx ∈ 2:256 on 256-element tuples ZIG_W, ZIG_F
         @inbounds begin
             x = Float64(mag) * ZIG_W[idx]
@@ -350,11 +389,11 @@ end
 
 @inline function cb_draw_image(
         Δ::Float64, L::Float64, c::Float64,
-        key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32,
+        stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32,
     )
     others = image_weight(Δ, L, c)
     others == 0.0 && return 0, ctr
-    u0, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+    u0, ctr = cb_philox_uniform(stream, c1, c3, ctr)
     u = u0 * (1.0 + others)
     u <= 1.0 && return 0, ctr
     acc = 1.0
@@ -404,6 +443,61 @@ end
     hy = rem % half
     hz = rem ÷ half
     return (2 * hx + (color & 1), 2 * hy + ((color >> 1) & 1), 2 * hz + ((color >> 2) & 1))
+end
+
+@inline function cb_color_cell(idx::Int, color::Int, nc::Int, ::Val{D}) where {D}
+    cx, cy, cz = cb_color_cell_coords(idx, color, nc, Val(D))
+    return CBCell(cx, cy, cz, cb_linear_cell(cx, cy, cz, nc, Val(D)))
+end
+
+@inline cb_cell_from_linear(cell_linear::Int, ::Int, ::Val{1}) = CBCell(cell_linear - 1, 0, 0, cell_linear)
+@inline function cb_cell_from_linear(cell_linear::Int, nc::Int, ::Val{2})
+    k = cell_linear - 1
+    return CBCell(k % nc, k ÷ nc, 0, cell_linear)
+end
+@inline function cb_cell_from_linear(cell_linear::Int, nc::Int, ::Val{3})
+    k = cell_linear - 1
+    cx = k % nc
+    rem = k ÷ nc
+    return CBCell(cx, rem % nc, rem ÷ nc, cell_linear)
+end
+
+@inline function cb_in_cell(
+        x1::Float64, x2::Float64, x3::Float64,
+        ξ::NTuple{3, Float64}, halfL::Float64, L::Float64, inv_cell::Float64,
+        nc::Int, cell::CBCell, ::Val{D},
+    ) where {D}
+    cb_cell_coord(x1, ξ[1], halfL, L, inv_cell, nc) == cell.cx || return false
+    if D >= 2
+        cb_cell_coord(x2, ξ[2], halfL, L, inv_cell, nc) == cell.cy || return false
+    end
+    if D == 3
+        cb_cell_coord(x3, ξ[3], halfL, L, inv_cell, nc) == cell.cz || return false
+    end
+    return true
+end
+
+# Pure value-passing 3^D periodic neighbor-cell accumulation with -Inf short-circuit.
+# Callers pass pure values and return the updated accumulator (no captured mutable locals).
+@inline function cb_sum_neighbor_cells(f::F, cell::CBCell, grid::CBGrid{D}, init::Float64) where {F, D}
+    nc = grid.ncells
+    acc = init
+    dx_range = -1:1
+    dy_range = D >= 2 ? (-1:1) : (0:0)
+    dz_range = D == 3 ? (-1:1) : (0:0)
+    for dz in dz_range
+        nz = D == 3 ? wrap_cell(cell.cz + dz, nc) : 0
+        for dy in dy_range
+            ny = D >= 2 ? wrap_cell(cell.cy + dy, nc) : 0
+            for dx in dx_range
+                nx = wrap_cell(cell.cx + dx, nc)
+                nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
+                acc = f(nidx, acc)
+                acc == -Inf && return -Inf
+            end
+        end
+    end
+    return acc
 end
 
 @inline function cb_reg_sqdist(a::RegVec3, b::RegVec3, L::Float64, ::Val{1})
@@ -467,7 +561,7 @@ end
 @inline function cb_bead_pair_delta(
         s::System, head, next, j::Int, c::Int, p::Int,
         x_old::RegVec3, x_new::RegVec3, a::RegVec3, b::RegVec3,
-        cx::Int, cy::Int, cz::Int, nc::Int, r_cut2::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D},
     ) where {D}
     interacting(s.interaction) || return 0.0
     L = s.L
@@ -477,84 +571,74 @@ end
     r = s.r
     j_prev = j == 1 ? M : j - 1
     j_next = j == M ? 1 : j + 1
-    is_prim = has_bead_terms(U)
-    logratio = 0.0
-    dx_range = -1:1
-    dy_range = D >= 2 ? (-1:1) : (0:0)
-    dz_range = D == 3 ? (-1:1) : (0:0)
-    # bounds: nidx ∈ 1:nc^D by wrap_cell, head/next indices ∈ 0:N by cell-list construction,
-    # j, j_prev, j_next ∈ 1:M, p, q, q_prev, q_next ∈ 1:N under the System shape invariant
-    @inbounds for dz in dz_range
-        nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
-        for dy in dy_range
-            ny = D >= 2 ? wrap_cell(cy + dy, nc) : 0
-            for dx in dx_range
-                nx = wrap_cell(cx + dx, nc)
-                nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                q = Int(head[nidx, j, c])
-                while q != 0
-                    if q != p
-                        qj = cb_load_vec(r, j, q, Val(D))
-                        rr_old = cb_reg_sqdist(x_old, qj, L, Val(D))
-                        rr_new = cb_reg_sqdist(x_new, qj, L, Val(D))
-                        if rr_old <= r_cut2 || rr_new <= r_cut2
-                            if is_prim
-                                g_new = bead_term(U, rr_new)
-                                g_new == Inf && return -Inf
-                                g_old = bead_term(U, rr_old)
-                                logratio -= τ * (g_new - g_old)
-                            else
-                                q_next = j == M ? s.next[q] : q
-                                q_jnext = cb_load_vec(r, j_next, q_next, Val(D))
-                                if M == 1
-                                    b_old = s.next[p] == p ? x_old : b
-                                    b_new = s.next[p] == p ? x_new : b
-                                    u_new = pair_link(s, x_new, b_new, qj, q_jnext, j)
-                                    u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, x_old, b_old, qj, q_jnext, j)
-                                    logratio += u_new - u_old
-                                    if s.prev[p] != p
-                                        q_prev = s.prev[q]
-                                        q_jprev = cb_load_vec(r, 1, q_prev, Val(D))
-                                        u_new_p = pair_link(s, a, x_new, q_jprev, qj, 1)
-                                        u_new_p == -Inf && return -Inf
-                                        u_old_p = pair_link(s, a, x_old, q_jprev, qj, 1)
-                                        logratio += u_new_p - u_old_p
-                                    end
-                                else
-                                    u_new = pair_link(s, x_new, b, qj, q_jnext, j)
-                                    u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, x_old, b, qj, q_jnext, j)
-                                    logratio += u_new - u_old
-
-                                    q_prev = j == 1 ? s.prev[q] : q
-                                    q_jprev = cb_load_vec(r, j_prev, q_prev, Val(D))
-                                    u_new_p = pair_link(s, a, x_new, q_jprev, qj, j_prev)
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc^D by wrap_cell, head/next indices ∈ 0:N by cell-list construction,
+        # j, j_prev, j_next ∈ 1:M, p, q, q_prev, q_next ∈ 1:N under the System shape invariant
+        @inbounds begin
+            q = Int(head[nidx, j, c])
+            while q != 0
+                if q != p
+                    qj = cb_load_vec(r, j, q, Val(D))
+                    rr_old = cb_reg_sqdist(x_old, qj, L, Val(D))
+                    rr_new = cb_reg_sqdist(x_new, qj, L, Val(D))
+                    if rr_old <= r_cut2 || rr_new <= r_cut2
+                        if has_bead_terms(U)
+                            g_new = bead_term(U, rr_new)
+                            g_new == Inf && return -Inf
+                            g_old = bead_term(U, rr_old)
+                            acc -= τ * (g_new - g_old)
+                        else
+                            q_next = j == M ? s.next[q] : q
+                            q_jnext = cb_load_vec(r, j_next, q_next, Val(D))
+                            if M == 1
+                                b_old = s.next[p] == p ? x_old : b
+                                b_new = s.next[p] == p ? x_new : b
+                                u_new = pair_link(s, x_new, b_new, qj, q_jnext, j)
+                                u_new == -Inf && return -Inf
+                                u_old = pair_link(s, x_old, b_old, qj, q_jnext, j)
+                                acc += u_new - u_old
+                                if s.prev[p] != p
+                                    q_prev = s.prev[q]
+                                    q_jprev = cb_load_vec(r, 1, q_prev, Val(D))
+                                    u_new_p = pair_link(s, a, x_new, q_jprev, qj, 1)
                                     u_new_p == -Inf && return -Inf
-                                    u_old_p = pair_link(s, a, x_old, q_jprev, qj, j_prev)
-                                    logratio += u_new_p - u_old_p
+                                    u_old_p = pair_link(s, a, x_old, q_jprev, qj, 1)
+                                    acc += u_new_p - u_old_p
                                 end
+                            else
+                                u_new = pair_link(s, x_new, b, qj, q_jnext, j)
+                                u_new == -Inf && return -Inf
+                                u_old = pair_link(s, x_old, b, qj, q_jnext, j)
+                                acc += u_new - u_old
+
+                                q_prev = j == 1 ? s.prev[q] : q
+                                q_jprev = cb_load_vec(r, j_prev, q_prev, Val(D))
+                                u_new_p = pair_link(s, a, x_new, q_jprev, qj, j_prev)
+                                u_new_p == -Inf && return -Inf
+                                u_old_p = pair_link(s, a, x_old, q_jprev, qj, j_prev)
+                                acc += u_new_p - u_old_p
                             end
                         end
                     end
-                    q = Int(next[q, j, c])
                 end
+                q = Int(next[q, j, c])
             end
         end
+        return acc
     end
-    return logratio
 end
 
 @inline function cb_update_bead_cell!(
         s::System, head, next, j::Int, c::Int,
-        cx::Int, cy::Int, cz::Int, nc::Int,
-        ξ1::Float64, ξ2::Float64, ξ3::Float64,
-        r_cut2::Float64, key::NTuple{2, UInt32}, sweep_idx::Int, step::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D}, ξ::NTuple{3, Float64},
+        stream::CBStream, step::Float64,
     ) where {D}
-    cell_linear = cb_linear_cell(cx, cy, cz, nc, Val(D))
+    cell_linear = cell.linear
     # bounds: cell_linear ∈ 1:nc^D, j ∈ 1:M, c ∈ 1:R
     @inbounds p = Int(head[cell_linear, j, c])
     p == 0 && return (0, 0)
+    nc = grid.ncells
     L = s.L
     halfL = 0.5 * L
     inv_cell = nc / L
@@ -567,7 +651,6 @@ end
     c_img = 1.0 / (8.0 * λ * τ)
     σ = sqrt(λ * τ)
     c1 = UInt32(cell_linear) | (UInt32(j) << 17)
-    c2 = UInt32(sweep_idx)
     c3 = UInt32(c)
     ctr = UInt32(0)
     attempted = 0
@@ -582,53 +665,46 @@ end
         b = cb_load_vec(r, j_next, p_next, Val(D))
         if M >= 2
             Δ1 = min_image(b.x1 - a.x1, L)
-            k1, ctr = cb_draw_image(Δ1, L, c_img, key, c1, c2, c3, ctr)
-            z1, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+            k1, ctr = cb_draw_image(Δ1, L, c_img, stream, c1, c3, ctr)
+            z1, ctr = cb_philox_normal(stream, c1, c3, ctr)
             nx1 = wrap(a.x1 + 0.5 * (Δ1 + L * k1) + σ * z1, L)
             nx2 = 0.0
             nx3 = 0.0
             if D >= 2
                 Δ2 = min_image(b.x2 - a.x2, L)
-                k2, ctr = cb_draw_image(Δ2, L, c_img, key, c1, c2, c3, ctr)
-                z2, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+                k2, ctr = cb_draw_image(Δ2, L, c_img, stream, c1, c3, ctr)
+                z2, ctr = cb_philox_normal(stream, c1, c3, ctr)
                 nx2 = wrap(a.x2 + 0.5 * (Δ2 + L * k2) + σ * z2, L)
             end
             if D == 3
                 Δ3 = min_image(b.x3 - a.x3, L)
-                k3, ctr = cb_draw_image(Δ3, L, c_img, key, c1, c2, c3, ctr)
-                z3, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+                k3, ctr = cb_draw_image(Δ3, L, c_img, stream, c1, c3, ctr)
+                z3, ctr = cb_philox_normal(stream, c1, c3, ctr)
                 nx3 = wrap(a.x3 + 0.5 * (Δ3 + L * k3) + σ * z3, L)
             end
         else
-            u1, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+            u1, ctr = cb_philox_uniform(stream, c1, c3, ctr)
             nx1 = wrap(x_old.x1 + step * (2.0 * u1 - 1.0), L)
             nx2 = 0.0
             nx3 = 0.0
             if D >= 2
-                u2, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u2, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 nx2 = wrap(x_old.x2 + step * (2.0 * u2 - 1.0), L)
             end
             if D == 3
-                u3, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u3, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 nx3 = wrap(x_old.x3 + step * (2.0 * u3 - 1.0), L)
             end
         end
-        # Symmetric boundary-rejection rule: reject immediately if proposal leaves cell (cx, cy, cz).
-        in_cell = cb_cell_coord(nx1, ξ1, halfL, L, inv_cell, nc) == cx
-        if in_cell && D >= 2
-            in_cell = cb_cell_coord(nx2, ξ2, halfL, L, inv_cell, nc) == cy
-        end
-        if in_cell && D == 3
-            in_cell = cb_cell_coord(nx3, ξ3, halfL, L, inv_cell, nc) == cz
-        end
-        if in_cell
+        # Symmetric boundary-rejection rule: reject immediately if proposal leaves cell.
+        if cb_in_cell(nx1, nx2, nx3, ξ, halfL, L, inv_cell, nc, cell, Val(D))
             x_new = RegVec3(nx1, nx2, nx3, D)
             v_new = bead_potential(s, x_new, j)
             logratio = -τ * (v_new - s.pot[j, p])
-            logratio += cb_bead_pair_delta(s, head, next, j, c, p, x_old, x_new, a, b, cx, cy, cz, nc, r_cut2, Val(D))
+            logratio += cb_bead_pair_delta(s, head, next, j, c, p, x_old, x_new, a, b, cell, grid)
             acc = logratio >= 0.0
             if !acc && isfinite(logratio)
-                u_acc, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u_acc, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 acc = u_acc < exp(logratio)
             end
             if acc
@@ -657,7 +733,7 @@ end
 @inline function cb_wl_pair_delta(
         s::System, wl_head, wl_next, c::Int, p::Int,
         δ::RegVec3, xc_old::RegVec3, xc_new::RegVec3,
-        cx::Int, cy::Int, cz::Int, nc_wl::Int, r_cut::Float64, r_cut2::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D},
     ) where {D}
     interacting(s.interaction) || return 0.0
     L = s.L
@@ -666,83 +742,72 @@ end
     U = s.interaction
     r = s.r
     jc = centre_slice(s)
-    rp = s.radius[p]
-    r_pad = r_cut * (1.0 + 1.0e-9)
-    is_prim = has_bead_terms(U)
-    logratio = 0.0
-    dx_range = -1:1
-    dy_range = D >= 2 ? (-1:1) : (0:0)
-    dz_range = D == 3 ? (-1:1) : (0:0)
-    # bounds: nidx ∈ 1:nc_wl^D, q ∈ 0:N, j ∈ 1:M under the System shape invariant
-    @inbounds for dz in dz_range
-        nz = D == 3 ? wrap_cell(cz + dz, nc_wl) : 0
-        for dy in dy_range
-            ny = D >= 2 ? wrap_cell(cy + dy, nc_wl) : 0
-            for dx in dx_range
-                nx = wrap_cell(cx + dx, nc_wl)
-                nidx = cb_linear_cell(nx, ny, nz, nc_wl, Val(D))
-                q = Int(wl_head[nidx, c])
-                while q != 0
-                    if q != p
-                        qc = cb_load_vec(r, jc, q, Val(D))
-                        bound = r_pad + rp + s.radius[q]
-                        bound2 = bound * bound
-                        if cb_reg_sqdist(xc_old, qc, L, Val(D)) <= bound2 ||
-                                cb_reg_sqdist(xc_new, qc, L, Val(D)) <= bound2
-                            if is_prim
-                                for j in 1:M
-                                    pj = cb_load_vec(r, j, p, Val(D))
-                                    qj = cb_load_vec(r, j, q, Val(D))
-                                    pj_new = RegVec3(
-                                        wrap(pj.x1 + δ.x1, L),
-                                        D >= 2 ? wrap(pj.x2 + δ.x2, L) : 0.0,
-                                        D == 3 ? wrap(pj.x3 + δ.x3, L) : 0.0,
-                                        D,
-                                    )
-                                    rr_old = cb_reg_sqdist(pj, qj, L, Val(D))
-                                    rr_new = cb_reg_sqdist(pj_new, qj, L, Val(D))
-                                    if rr_old <= r_cut2 || rr_new <= r_cut2
-                                        g_new = bead_term(U, rr_new)
-                                        g_new == Inf && return -Inf
-                                        g_old = bead_term(U, rr_old)
-                                        logratio -= τ * (g_new - g_old)
-                                    end
+    @inbounds rp = s.radius[p] # bounds: p ∈ 1:N under the System shape invariant
+    r_pad = grid.r_cut * (1.0 + 1.0e-9)
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc_wl^D, q ∈ 0:N, j ∈ 1:M under the System shape invariant
+        @inbounds begin
+            q = Int(wl_head[nidx, c])
+            while q != 0
+                if q != p
+                    qc = cb_load_vec(r, jc, q, Val(D))
+                    bound = r_pad + rp + s.radius[q]
+                    bound2 = bound * bound
+                    if cb_reg_sqdist(xc_old, qc, L, Val(D)) <= bound2 ||
+                            cb_reg_sqdist(xc_new, qc, L, Val(D)) <= bound2
+                        if has_bead_terms(U)
+                            for j in 1:M
+                                pj = cb_load_vec(r, j, p, Val(D))
+                                qj = cb_load_vec(r, j, q, Val(D))
+                                pj_new = RegVec3(
+                                    wrap(pj.x1 + δ.x1, L),
+                                    D >= 2 ? wrap(pj.x2 + δ.x2, L) : 0.0,
+                                    D == 3 ? wrap(pj.x3 + δ.x3, L) : 0.0,
+                                    D,
+                                )
+                                rr_old = cb_reg_sqdist(pj, qj, L, Val(D))
+                                rr_new = cb_reg_sqdist(pj_new, qj, L, Val(D))
+                                if rr_old <= r_cut2 || rr_new <= r_cut2
+                                    g_new = bead_term(U, rr_new)
+                                    g_new == Inf && return -Inf
+                                    g_old = bead_term(U, rr_old)
+                                    acc -= τ * (g_new - g_old)
                                 end
-                            else
-                                for j in 1:M
-                                    j_next = j == M ? 1 : j + 1
-                                    q_next = j == M ? s.next[q] : q
-                                    pj = cb_load_vec(r, j, p, Val(D))
-                                    pj_next = cb_load_vec(r, j_next, p, Val(D))
-                                    qj = cb_load_vec(r, j, q, Val(D))
-                                    qj_next = cb_load_vec(r, j_next, q_next, Val(D))
-                                    u_new = pair_link(s, pj, pj_next, qj, qj_next, j, δ)
-                                    u_new == -Inf && return -Inf
-                                    u_old = pair_link(s, pj, pj_next, qj, qj_next, j)
-                                    logratio += u_new - u_old
-                                end
+                            end
+                        else
+                            for j in 1:M
+                                j_next = j == M ? 1 : j + 1
+                                q_next = j == M ? s.next[q] : q
+                                pj = cb_load_vec(r, j, p, Val(D))
+                                pj_next = cb_load_vec(r, j_next, p, Val(D))
+                                qj = cb_load_vec(r, j, q, Val(D))
+                                qj_next = cb_load_vec(r, j_next, q_next, Val(D))
+                                u_new = pair_link(s, pj, pj_next, qj, qj_next, j, δ)
+                                u_new == -Inf && return -Inf
+                                u_old = pair_link(s, pj, pj_next, qj, qj_next, j)
+                                acc += u_new - u_old
                             end
                         end
                     end
-                    q = Int(wl_next[q, c])
                 end
+                q = Int(wl_next[q, c])
             end
         end
+        return acc
     end
-    return logratio
 end
 
 @inline function cb_update_wl_cell!(
         s::System, wl_head, wl_next, c::Int,
-        cx::Int, cy::Int, cz::Int, nc_wl::Int,
-        ξ1::Float64, ξ2::Float64, ξ3::Float64,
-        r_cut::Float64, r_cut2::Float64, key::NTuple{2, UInt32}, sweep_idx::Int,
-        pass_idx::Int, step::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D}, ξ::NTuple{3, Float64},
+        stream::CBStream, pass_idx::Int, step::Float64,
     ) where {D}
-    cell_linear = cb_linear_cell(cx, cy, cz, nc_wl, Val(D))
+    cell_linear = cell.linear
     # bounds: cell_linear ∈ 1:nc_wl^D, c ∈ 1:R
     @inbounds p = Int(wl_head[cell_linear, c])
     p == 0 && return (0, 0)
+    nc_wl = grid.ncells
     L = s.L
     halfL = 0.5 * L
     inv_cell = nc_wl / L
@@ -751,7 +816,6 @@ end
     r = s.r
     jc = centre_slice(s)
     c1 = UInt32(cell_linear) | (UInt32(pass_idx) << 17)
-    c2 = UInt32(sweep_idx)
     c3 = UInt32(c) | (UInt32(1) << 28)
     ctr = UInt32(0)
     attempted = 0
@@ -760,30 +824,23 @@ end
     @inbounds while p != 0
         if s.next[p] == p
             attempted += 1
-            u1, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+            u1, ctr = cb_philox_uniform(stream, c1, c3, ctr)
             δ1 = step * (2.0 * u1 - 1.0)
             δ2 = 0.0
             δ3 = 0.0
             if D >= 2
-                u2, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u2, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 δ2 = step * (2.0 * u2 - 1.0)
             end
             if D == 3
-                u3, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u3, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 δ3 = step * (2.0 * u3 - 1.0)
             end
             xc_old = cb_load_vec(r, jc, p, Val(D))
             nx1 = wrap(xc_old.x1 + δ1, L)
             nx2 = D >= 2 ? wrap(xc_old.x2 + δ2, L) : 0.0
             nx3 = D == 3 ? wrap(xc_old.x3 + δ3, L) : 0.0
-            in_cell = cb_cell_coord(nx1, ξ1, halfL, L, inv_cell, nc_wl) == cx
-            if in_cell && D >= 2
-                in_cell = cb_cell_coord(nx2, ξ2, halfL, L, inv_cell, nc_wl) == cy
-            end
-            if in_cell && D == 3
-                in_cell = cb_cell_coord(nx3, ξ3, halfL, L, inv_cell, nc_wl) == cz
-            end
-            if in_cell
+            if cb_in_cell(nx1, nx2, nx3, ξ, halfL, L, inv_cell, nc_wl, cell, Val(D))
                 δ = RegVec3(δ1, δ2, δ3, D)
                 xc_new = RegVec3(nx1, nx2, nx3, D)
                 logratio = 0.0
@@ -797,10 +854,10 @@ end
                     )
                     logratio -= τ * (bead_potential(s, pj_new, j) - s.pot[j, p])
                 end
-                logratio += cb_wl_pair_delta(s, wl_head, wl_next, c, p, δ, xc_old, xc_new, cx, cy, cz, nc_wl, r_cut, r_cut2, Val(D))
+                logratio += cb_wl_pair_delta(s, wl_head, wl_next, c, p, δ, xc_old, xc_new, cell, grid)
                 acc = logratio >= 0.0
                 if !acc && isfinite(logratio)
-                    u_acc, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                    u_acc, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                     acc = u_acc < exp(logratio)
                 end
                 if acc
@@ -863,18 +920,18 @@ end
 
 @inline function cb_perm_eligible(
         r, p::Int, j0::Int, M::Int,
-        cx::Int, cy::Int, cz::Int, nc::Int,
-        ξ1::Float64, ξ2::Float64, ξ3::Float64,
-        halfL::Float64, L::Float64, inv_cell::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D}, ξ::NTuple{3, Float64},
+        halfL::Float64, L::Float64, inv_cell::Float64,
     ) where {D}
+    nc = grid.ncells
     # bounds: p ∈ 1:N, j ∈ (j0+1):M ⊆ 1:M under the System shape invariant
     @inbounds for j in (j0 + 1):M
-        cb_cell_coord(r[1, j, p], ξ1, halfL, L, inv_cell, nc) == cx || return false
+        cb_cell_coord(r[1, j, p], ξ[1], halfL, L, inv_cell, nc) == cell.cx || return false
         if D >= 2
-            cb_cell_coord(r[2, j, p], ξ2, halfL, L, inv_cell, nc) == cy || return false
+            cb_cell_coord(r[2, j, p], ξ[2], halfL, L, inv_cell, nc) == cell.cy || return false
         end
         if D == 3
-            cb_cell_coord(r[3, j, p], ξ3, halfL, L, inv_cell, nc) == cz || return false
+            cb_cell_coord(r[3, j, p], ξ[3], halfL, L, inv_cell, nc) == cell.cz || return false
         end
     end
     return true
@@ -882,23 +939,26 @@ end
 
 @inline function cb_propose_perm_bridge!(
         perm_buf, slot_offset::Int, cell_in_col::Int, c::Int,
-        a::RegVec3, b::RegVec3, m::Int,
-        L::Float64, halfL::Float64, inv_cell::Float64, nc::Int,
-        cx::Int, cy::Int, cz::Int, ξ1::Float64, ξ2::Float64, ξ3::Float64,
-        τ::Float64, λ::Float64,
-        key::NTuple{2, UInt32}, c1::UInt32, c2::UInt32, c3::UInt32, ctr::UInt32,
-        ::Val{D},
+        s::System, a::RegVec3, b::RegVec3, m::Int,
+        cell::CBCell, grid::CBGrid{D}, ξ::NTuple{3, Float64},
+        stream::CBStream, c1::UInt32, c3::UInt32, ctr::UInt32,
     ) where {D}
+    L = s.L
+    halfL = 0.5 * L
+    nc = grid.ncells
+    inv_cell = nc / L
+    τ = s.τ
+    λ = s.λ
     c_img = 1.0 / (4.0 * λ * τ * m)
     Δ1 = min_image(b.x1 - a.x1, L)
-    k1, ctr = cb_draw_image(Δ1, L, c_img, key, c1, c2, c3, ctr)
+    k1, ctr = cb_draw_image(Δ1, L, c_img, stream, c1, c3, ctr)
     end1 = a.x1 + Δ1 + L * k1
     cur1 = a.x1
     end2 = 0.0
     cur2 = 0.0
     if D >= 2
         Δ2 = min_image(b.x2 - a.x2, L)
-        k2, ctr = cb_draw_image(Δ2, L, c_img, key, c1, c2, c3, ctr)
+        k2, ctr = cb_draw_image(Δ2, L, c_img, stream, c1, c3, ctr)
         end2 = a.x2 + Δ2 + L * k2
         cur2 = a.x2
     end
@@ -906,7 +966,7 @@ end
     cur3 = 0.0
     if D == 3
         Δ3 = min_image(b.x3 - a.x3, L)
-        k3, ctr = cb_draw_image(Δ3, L, c_img, key, c1, c2, c3, ctr)
+        k3, ctr = cb_draw_image(Δ3, L, c_img, stream, c1, c3, ctr)
         end3 = a.x3 + Δ3 + L * k3
         cur3 = a.x3
     end
@@ -915,23 +975,23 @@ end
         K = m - i + 1
         α = (K - 1) / K
         σ = sqrt(2.0 * λ * τ * α)
-        z1, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+        z1, ctr = cb_philox_normal(stream, c1, c3, ctr)
         cur1 = α * cur1 + (1.0 - α) * end1 + σ * z1
         w1 = wrap(cur1, L)
-        cb_cell_coord(w1, ξ1, halfL, L, inv_cell, nc) == cx || return false, ctr
+        cb_cell_coord(w1, ξ[1], halfL, L, inv_cell, nc) == cell.cx || return false, ctr
         w2 = 0.0
         if D >= 2
-            z2, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+            z2, ctr = cb_philox_normal(stream, c1, c3, ctr)
             cur2 = α * cur2 + (1.0 - α) * end2 + σ * z2
             w2 = wrap(cur2, L)
-            cb_cell_coord(w2, ξ2, halfL, L, inv_cell, nc) == cy || return false, ctr
+            cb_cell_coord(w2, ξ[2], halfL, L, inv_cell, nc) == cell.cy || return false, ctr
         end
         w3 = 0.0
         if D == 3
-            z3, ctr = cb_philox_normal(key, c1, c2, c3, ctr)
+            z3, ctr = cb_philox_normal(stream, c1, c3, ctr)
             cur3 = α * cur3 + (1.0 - α) * end3 + σ * z3
             w3 = wrap(cur3, L)
-            cb_cell_coord(w3, ξ3, halfL, L, inv_cell, nc) == cz || return false, ctr
+            cb_cell_coord(w3, ξ[3], halfL, L, inv_cell, nc) == cell.cz || return false, ctr
         end
         col_idx = slot_offset + i
         perm_buf[1, col_idx, cell_in_col, c] = w1
@@ -941,10 +1001,96 @@ end
     return true, ctr
 end
 
+@inline function cb_permute_pair_prim_slice(
+        s::System, head, next, j::Int, c::Int, p::Int, q::Int,
+        xp_old::RegVec3, xq_old::RegVec3, xp_new::RegVec3, xq_new::RegVec3,
+        cell::CBCell, grid::CBGrid{D},
+    ) where {D}
+    U = s.interaction
+    L = s.L
+    τ = s.τ
+    r = s.r
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc^D, head/next ∈ 0:N, j ∈ 1:M, w ∈ 1:N
+        @inbounds begin
+            w = Int(head[nidx, j, c])
+            while w != 0
+                if w != p && w != q
+                    xw = cb_load_vec(r, j, w, Val(D))
+                    rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
+                    rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
+                    if rr_po <= r_cut2 || rr_pnew <= r_cut2
+                        g_new = bead_term(U, rr_pnew)
+                        g_new == Inf && return -Inf
+                        acc -= τ * (g_new - bead_term(U, rr_po))
+                    end
+                    rr_qo = cb_reg_sqdist(xq_old, xw, L, Val(D))
+                    rr_qn = cb_reg_sqdist(xq_new, xw, L, Val(D))
+                    if rr_qo <= r_cut2 || rr_qn <= r_cut2
+                        g_new = bead_term(U, rr_qn)
+                        g_new == Inf && return -Inf
+                        acc -= τ * (g_new - bead_term(U, rr_qo))
+                    end
+                end
+                w = Int(next[w, j, c])
+            end
+        end
+        return acc
+    end
+end
+
+@inline function cb_permute_pair_link_slice(
+        s::System, head, next, j::Int, j_next::Int, c::Int, p::Int, q::Int,
+        xp_old::RegVec3, xq_old::RegVec3, xp_new::RegVec3, xq_new::RegVec3,
+        xp_n_old::RegVec3, xq_n_old::RegVec3, xp_n_new::RegVec3, xq_n_new::RegVec3,
+        cell::CBCell, grid::CBGrid{D},
+    ) where {D}
+    L = s.L
+    M = s.M
+    r = s.r
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc^D, head/next ∈ 0:N, j/j_next ∈ 1:M, w/w_next ∈ 1:N
+        @inbounds begin
+            w = Int(head[nidx, j, c])
+            while w != 0
+                if w != p && w != q
+                    xw = cb_load_vec(r, j, w, Val(D))
+                    rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
+                    rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
+                    rr_qo = cb_reg_sqdist(xq_old, xw, L, Val(D))
+                    rr_qn = cb_reg_sqdist(xq_new, xw, L, Val(D))
+                    hit_p = rr_po <= r_cut2 || rr_pnew <= r_cut2
+                    hit_q = rr_qo <= r_cut2 || rr_qn <= r_cut2
+                    if hit_p || hit_q
+                        w_next = j == M ? s.next[w] : w
+                        xw_next = cb_load_vec(r, j_next, w_next, Val(D))
+                        if hit_p
+                            u_new = pair_link(s, xp_new, xp_n_new, xw, xw_next, j)
+                            u_new == -Inf && return -Inf
+                            u_old = pair_link(s, xp_old, xp_n_old, xw, xw_next, j)
+                            acc += u_new - u_old
+                        end
+                        if hit_q
+                            u_new = pair_link(s, xq_new, xq_n_new, xw, xw_next, j)
+                            u_new == -Inf && return -Inf
+                            u_old = pair_link(s, xq_old, xq_n_old, xw, xw_next, j)
+                            acc += u_new - u_old
+                        end
+                    end
+                end
+                w = Int(next[w, j, c])
+            end
+        end
+        return acc
+    end
+end
+
 @inline function cb_permute_pair_delta(
         s::System, head, next, perm_buf, cell_in_col::Int, c::Int,
         p::Int, q::Int, bp::RegVec3, bq::RegVec3, j0::Int, m::Int,
-        cx::Int, cy::Int, cz::Int, nc::Int, r_cut2::Float64, ::Val{D},
+        cell::CBCell, grid::CBGrid{D},
     ) where {D}
     U = s.interaction
     interacting(U) || return 0.0
@@ -954,13 +1100,10 @@ end
     M = s.M
     τ = s.τ
     r = s.r
+    r_cut2 = grid.r_cut2
     m1 = m - 1
     logratio = 0.0
-    dx_range = -1:1
-    dy_range = D >= 2 ? (-1:1) : (0:0)
-    dz_range = D == 3 ? (-1:1) : (0:0)
-    # bounds: nidx ∈ 1:nc^D by wrap_cell, head/next indices ∈ 0:N, j ∈ j0:M ⊆ 1:M,
-    # perm_buf columns ∈ 1:(2*(m-1)), cell_in_col ∈ 1:ncells_color, c ∈ 1:R
+    # bounds: j ∈ j0:M ⊆ 1:M, perm_buf columns ∈ 1:(2*(m-1)), cell_in_col ∈ 1:ncells_color, c ∈ 1:R
     @inbounds if is_prim
         for i in 1:m1
             j = j0 + i
@@ -975,37 +1118,9 @@ end
                 g_new == Inf && return -Inf
                 logratio -= τ * (g_new - bead_term(U, rr_old))
             end
-            for dz in dz_range
-                nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
-                for dy in dy_range
-                    ny = D >= 2 ? wrap_cell(cy + dy, nc) : 0
-                    for dx in dx_range
-                        nx = wrap_cell(cx + dx, nc)
-                        nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                        w = Int(head[nidx, j, c])
-                        while w != 0
-                            if w != p && w != q
-                                xw = cb_load_vec(r, j, w, Val(D))
-                                rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
-                                rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
-                                if rr_po <= r_cut2 || rr_pnew <= r_cut2
-                                    g_new = bead_term(U, rr_pnew)
-                                    g_new == Inf && return -Inf
-                                    logratio -= τ * (g_new - bead_term(U, rr_po))
-                                end
-                                rr_qo = cb_reg_sqdist(xq_old, xw, L, Val(D))
-                                rr_qn = cb_reg_sqdist(xq_new, xw, L, Val(D))
-                                if rr_qo <= r_cut2 || rr_qn <= r_cut2
-                                    g_new = bead_term(U, rr_qn)
-                                    g_new == Inf && return -Inf
-                                    logratio -= τ * (g_new - bead_term(U, rr_qo))
-                                end
-                            end
-                            w = Int(next[w, j, c])
-                        end
-                    end
-                end
-            end
+            δ_slice = cb_permute_pair_prim_slice(s, head, next, j, c, p, q, xp_old, xq_old, xp_new, xq_new, cell, grid)
+            δ_slice == -Inf && return -Inf
+            logratio += δ_slice
         end
     else
         for i in 0:m1
@@ -1030,45 +1145,14 @@ end
             u_mut_new == -Inf && return -Inf
             u_mut_old = pair_link(s, xp_old, xp_n_old, xq_old, xq_n_old, j)
             logratio += u_mut_new - u_mut_old
-            for dz in dz_range
-                nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
-                for dy in dy_range
-                    ny = D >= 2 ? wrap_cell(cy + dy, nc) : 0
-                    for dx in dx_range
-                        nx = wrap_cell(cx + dx, nc)
-                        nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                        w = Int(head[nidx, j, c])
-                        while w != 0
-                            if w != p && w != q
-                                xw = cb_load_vec(r, j, w, Val(D))
-                                rr_po = cb_reg_sqdist(xp_old, xw, L, Val(D))
-                                rr_pnew = cb_reg_sqdist(xp_new, xw, L, Val(D))
-                                rr_qo = cb_reg_sqdist(xq_old, xw, L, Val(D))
-                                rr_qn = cb_reg_sqdist(xq_new, xw, L, Val(D))
-                                hit_p = rr_po <= r_cut2 || rr_pnew <= r_cut2
-                                hit_q = rr_qo <= r_cut2 || rr_qn <= r_cut2
-                                if hit_p || hit_q
-                                    w_next = j == M ? s.next[w] : w
-                                    xw_next = cb_load_vec(r, j_next, w_next, Val(D))
-                                    if hit_p
-                                        u_new = pair_link(s, xp_new, xp_n_new, xw, xw_next, j)
-                                        u_new == -Inf && return -Inf
-                                        u_old = pair_link(s, xp_old, xp_n_old, xw, xw_next, j)
-                                        logratio += u_new - u_old
-                                    end
-                                    if hit_q
-                                        u_new = pair_link(s, xq_new, xq_n_new, xw, xw_next, j)
-                                        u_new == -Inf && return -Inf
-                                        u_old = pair_link(s, xq_old, xq_n_old, xw, xw_next, j)
-                                        logratio += u_new - u_old
-                                    end
-                                end
-                            end
-                            w = Int(next[w, j, c])
-                        end
-                    end
-                end
-            end
+            δ_slice = cb_permute_pair_link_slice(
+                s, head, next, j, j_next, c, p, q,
+                xp_old, xq_old, xp_new, xq_new,
+                xp_n_old, xq_n_old, xp_n_new, xq_n_new,
+                cell, grid,
+            )
+            δ_slice == -Inf && return -Inf
+            logratio += δ_slice
         end
     end
     return logratio
@@ -1076,16 +1160,16 @@ end
 
 @inline function cb_update_permute_cell!(
         s::System, head, next, perm_buf, perm_pot, cell_in_col::Int, c::Int,
-        cx::Int, cy::Int, cz::Int, nc::Int, m::Int,
-        ξ1::Float64, ξ2::Float64, ξ3::Float64,
-        r_cut2::Float64, key::NTuple{2, UInt32}, sweep_idx::Int, pass_idx::Int, ::Val{D},
+        cell::CBCell, grid::CBGrid{D}, m::Int, ξ::NTuple{3, Float64},
+        stream::CBStream, pass_idx::Int,
     ) where {D}
     M = s.M
     j0 = M - m + 1
-    cell_linear = cb_linear_cell(cx, cy, cz, nc, Val(D))
+    cell_linear = cell.linear
     # bounds: cell_linear ∈ 1:nc^D, j0 ∈ 1:M, c ∈ 1:R
     @inbounds first_p = Int(head[cell_linear, j0, c])
     first_p == 0 && return nothing
+    nc = grid.ncells
     L = s.L
     halfL = 0.5 * L
     inv_cell = nc / L
@@ -1095,25 +1179,23 @@ end
     cur = first_p
     # bounds: cur ∈ 0:N
     @inbounds while cur != 0
-        if m == 1 || cb_perm_eligible(r, cur, j0, M, cx, cy, cz, nc, ξ1, ξ2, ξ3, halfL, L, inv_cell, Val(D))
+        if m == 1 || cb_perm_eligible(r, cur, j0, M, cell, grid, ξ, halfL, L, inv_cell)
             k += 1
         end
         cur = Int(next[cur, j0, c])
     end
     k < 2 && return nothing
     τ = s.τ
-    λ = s.λ
     t = m * τ
     m1 = m - 1
     c1 = UInt32(cell_linear) | (UInt32(pass_idx) << 17)
-    c2 = UInt32(sweep_idx)
     c3 = UInt32(c) | (UInt32(3) << 28)
     ctr = UInt32(0)
     # bounds: p, q, p_next, q_next ∈ 1:N, j ∈ j0:M ⊆ 1:M, perm_buf/perm_pot sized for m1
     @inbounds for _ in 1:k
-        u1, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+        u1, ctr = cb_philox_uniform(stream, c1, c3, ctr)
         i1 = clamp(floor(Int, u1 * k) + 1, 1, k)
-        u2, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+        u2, ctr = cb_philox_uniform(stream, c1, c3, ctr)
         i2 = clamp(floor(Int, u2 * (k - 1)) + 1, 1, k - 1)
         i2 >= i1 && (i2 += 1)
         p = 0
@@ -1121,7 +1203,7 @@ end
         seen = 0
         cur = first_p
         while cur != 0
-            if m == 1 || cb_perm_eligible(r, cur, j0, M, cx, cy, cz, nc, ξ1, ξ2, ξ3, halfL, L, inv_cell, Val(D))
+            if m == 1 || cb_perm_eligible(r, cur, j0, M, cell, grid, ξ, halfL, L, inv_cell)
                 seen += 1
                 seen == i1 && (p = cur)
                 seen == i2 && (q = cur)
@@ -1138,15 +1220,13 @@ end
         in_cell = true
         if m >= 2
             in_cell, ctr = cb_propose_perm_bridge!(
-                perm_buf, 0, cell_in_col, c, ap, bq, m,
-                L, halfL, inv_cell, nc, cx, cy, cz, ξ1, ξ2, ξ3, τ, λ,
-                key, c1, c2, c3, ctr, Val(D),
+                perm_buf, 0, cell_in_col, c, s, ap, bq, m,
+                cell, grid, ξ, stream, c1, c3, ctr,
             )
             if in_cell
                 in_cell, ctr = cb_propose_perm_bridge!(
-                    perm_buf, m1, cell_in_col, c, aq, bp, m,
-                    L, halfL, inv_cell, nc, cx, cy, cz, ξ1, ξ2, ξ3, τ, λ,
-                    key, c1, c2, c3, ctr, Val(D),
+                    perm_buf, m1, cell_in_col, c, s, aq, bp, m,
+                    cell, grid, ξ, stream, c1, c3, ctr,
                 )
             end
         end
@@ -1167,11 +1247,11 @@ end
             end
             logratio += cb_permute_pair_delta(
                 s, head, next, perm_buf, cell_in_col, c, p, q, bp, bq, j0, m,
-                cx, cy, cz, nc, r_cut2, Val(D),
+                cell, grid,
             )
             acc = logratio >= 0.0
             if !acc && isfinite(logratio)
-                u_acc, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
+                u_acc, ctr = cb_philox_uniform(stream, c1, c3, ctr)
                 acc = u_acc < exp(logratio)
             end
             if acc
@@ -1302,25 +1382,49 @@ end
     return nothing
 end
 
-@inline function cb_cv_cell!(
-        cv_pot, s::System, o::CentroidVirialEnergy, head, next,
-        j::Int, c::Int, cx::Int, cy::Int, cz::Int, nc::Int, r_cut2::Float64,
-        g_buf::AbstractVector{Float64}, ::Val{D},
+@inline function cb_cv_pair_delta(
+        s::System, delta, head, next, j::Int, c::Int, p::Int, pj::RegVec3,
+        invL::Float64, cell::CBCell, grid::CBGrid{D},
     ) where {D}
-    cell_linear = cb_linear_cell(cx, cy, cz, nc, Val(D))
     L = s.L
-    invL = inv(L)
+    M = s.M
     τ = s.τ
     λ = s.λ
+    U = s.interaction
+    r = s.r
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc^D, j ∈ 1:M, p/q ∈ 1:N under the System shape invariant
+        @inbounds begin
+            q = Int(head[nidx, j, c])
+            while q != 0
+                if q > p
+                    qj = cb_load_vec(r, j, q, Val(D))
+                    if cb_reg_sqdist(pj, qj, L, Val(D)) <= r_cut2
+                        acc += centroid_pair_virial_term(U, r, s.next, delta, p, q, j, M, D, L, invL, τ, λ)
+                    end
+                end
+                q = Int(next[q, j, c])
+            end
+        end
+        return acc
+    end
+end
+
+@inline function cb_cv_cell!(
+        cv_pot, s::System, o::CentroidVirialEnergy, head, next,
+        j::Int, c::Int, cell::CBCell, grid::CBGrid{D},
+        g_buf::AbstractVector{Float64},
+    ) where {D}
+    cell_linear = cell.linear
+    L = s.L
+    invL = inv(L)
     U = s.interaction
     r = s.r
     delta = o.delta
     has_ext = !(s.potential isa NoPotential)
     is_inter = interacting(U)
     total = 0.0
-    dx_range = -1:1
-    dy_range = D >= 2 ? (-1:1) : (0:0)
-    dz_range = D == 3 ? (-1:1) : (0:0)
     # bounds: cell_linear ∈ 1:nc^D, j ∈ 1:M, p/q ∈ 1:N, g_buf has length D
     @inbounds begin
         p = Int(head[cell_linear, j, c])
@@ -1334,26 +1438,7 @@ end
             end
             if is_inter
                 pj = cb_load_vec(r, j, p, Val(D))
-                for dz in dz_range
-                    nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
-                    for dy in dy_range
-                        ny = D >= 2 ? wrap_cell(cy + dy, nc) : 0
-                        for dx in dx_range
-                            nx = wrap_cell(cx + dx, nc)
-                            nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                            q = Int(head[nidx, j, c])
-                            while q != 0
-                                if q > p
-                                    qj = cb_load_vec(r, j, q, Val(D))
-                                    if cb_reg_sqdist(pj, qj, L, Val(D)) <= r_cut2
-                                        total += centroid_pair_virial_bead(U, r, delta, p, q, j, D, L, invL, τ, λ)
-                                    end
-                                end
-                                q = Int(next[q, j, c])
-                            end
-                        end
-                    end
-                end
+                total += cb_cv_pair_delta(s, delta, head, next, j, c, p, pj, invL, cell, grid)
             end
             p = Int(next[p, j, c])
         end
@@ -1460,27 +1545,58 @@ end
 # ---------------------------------------------------------------------------------------------
 # Parallel O(N M) ThermodynamicEnergy accumulation using the per-slice checkerboard cell list.
 
-@inline function cb_energy_cell!(
-        e_kin, e_pot, e_pair, e_reach, s::System, head, next,
-        j::Int, c::Int, cx::Int, cy::Int, cz::Int, nc::Int, r_cut2::Float64, ::Val{D},
+@inline function cb_energy_pair_delta(
+        s::System, head, next, j::Int, j_next::Int, c::Int, p::Int,
+        pj::RegVec3, pj_next::RegVec3, cell::CBCell, grid::CBGrid{D},
     ) where {D}
-    cell_linear = cb_linear_cell(cx, cy, cz, nc, Val(D))
     L = s.L
     M = s.M
     τ = s.τ
     λ = s.λ
     U = s.interaction
     r = s.r
+    r_cut2 = grid.r_cut2
+    return cb_sum_neighbor_cells(cell, grid, 0.0) do nidx, acc
+        # bounds: nidx ∈ 1:nc^D, j/j_next ∈ 1:M, p/q ∈ 1:N under the System shape invariant
+        @inbounds begin
+            q = Int(head[nidx, j, c])
+            while q != 0
+                if q > p
+                    qj = cb_load_vec(r, j, q, Val(D))
+                    rr = cb_reg_sqdist(pj, qj, L, Val(D))
+                    if rr <= r_cut2
+                        if has_bead_terms(U)
+                            acc -= bead_term(U, rr)
+                        else
+                            q_next = j == M ? s.next[q] : q
+                            qj_next = cb_load_vec(r, j_next, q_next, Val(D))
+                            rr0, rr′, dd = link_geometry(U, pj, pj_next, qj, qj_next, NoShift(), L)
+                            acc += pair_action_derivative(U, rr0, rr′, dd, τ, λ)
+                        end
+                    end
+                end
+                q = Int(next[q, j, c])
+            end
+        end
+        return acc
+    end
+end
+
+@inline function cb_energy_cell!(
+        e_kin, e_pot, e_pair, e_reach, s::System, head, next,
+        j::Int, c::Int, cell::CBCell, grid::CBGrid{D},
+    ) where {D}
+    cell_linear = cell.linear
+    L = s.L
+    M = s.M
+    U = s.interaction
+    r = s.r
     j_next = j == M ? 1 : j + 1
     is_inter = interacting(U)
-    is_prim = has_bead_terms(U)
     kin = 0.0
     pot = 0.0
     pair = 0.0
     reach = 0.0
-    dx_range = -1:1
-    dy_range = D >= 2 ? (-1:1) : (0:0)
-    dz_range = D == 3 ? (-1:1) : (0:0)
     # bounds: cell_linear ∈ 1:nc^D, j/j_next ∈ 1:M, p/q ∈ 1:N under the System shape invariant
     @inbounds begin
         p = Int(head[cell_linear, j, c])
@@ -1493,34 +1609,7 @@ end
             reach = ifelse(far > reach, far, reach)
             pot += s.pot[j, p]
             if is_inter
-                for dz in dz_range
-                    nz = D == 3 ? wrap_cell(cz + dz, nc) : 0
-                    for dy in dy_range
-                        ny = D >= 2 ? wrap_cell(cy + dy, nc) : 0
-                        for dx in dx_range
-                            nx = wrap_cell(cx + dx, nc)
-                            nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                            q = Int(head[nidx, j, c])
-                            while q != 0
-                                if q > p
-                                    qj = cb_load_vec(r, j, q, Val(D))
-                                    rr = cb_reg_sqdist(pj, qj, L, Val(D))
-                                    if rr <= r_cut2
-                                        if is_prim
-                                            pair -= bead_term(U, rr)
-                                        else
-                                            q_next = j == M ? s.next[q] : q
-                                            qj_next = cb_load_vec(r, j_next, q_next, Val(D))
-                                            rr0, rr′, dd = link_geometry(U, pj, pj_next, qj, qj_next, NoShift(), L)
-                                            pair += pair_action_derivative(U, rr0, rr′, dd, τ, λ)
-                                        end
-                                    end
-                                end
-                                q = Int(next[q, j, c])
-                            end
-                        end
-                    end
-                end
+                pair += cb_energy_pair_delta(s, head, next, j, j_next, c, p, pj, pj_next, cell, grid)
             end
             p = Int(next[p, j, c])
         end
@@ -1561,15 +1650,14 @@ end
     return M
 end
 
-@inline function cb_draw_shifts!(shifts, key::NTuple{2, UInt32}, sweep_idx::Int, pass_tag::Int, L::Float64, R::Int)
+@inline function cb_draw_shifts!(shifts, stream::CBStream, pass_tag::Int, L::Float64, R::Int)
     c1 = UInt32(pass_tag)
-    c2 = UInt32(sweep_idx)
     # bounds: shifts has size (3, R)
     @inbounds for c in 1:R
         c3 = UInt32(c) | (UInt32(2) << 28)
-        u1, ctr = cb_philox_uniform(key, c1, c2, c3, UInt32(0))
-        u2, ctr = cb_philox_uniform(key, c1, c2, c3, ctr)
-        u3, _ = cb_philox_uniform(key, c1, c2, c3, ctr)
+        u1, ctr = cb_philox_uniform(stream, c1, c3, UInt32(0))
+        u2, ctr = cb_philox_uniform(stream, c1, c3, ctr)
+        u3, _ = cb_philox_uniform(stream, c1, c3, ctr)
         shifts[1, c] = u1 * L
         shifts[2, c] = u2 * L
         shifts[3, c] = u3 * L
@@ -1649,139 +1737,176 @@ function cb_build_wl_cells_host!(b::Chains, cb::CheckerboardState, ::Val{D}) whe
     return nothing
 end
 
-function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
-    R = nchains(b)
-    M = b.setup.M
-    L = b.setup.L
+function cb_observe_host_one!(
+        o::ThermodynamicEnergy, s::System, cb::CheckerboardState, c::Int,
+        ::Vector{Float64}, ::Val{D},
+    ) where {D}
+    M = s.M
+    L = s.L
+    N = nparticles(s)
+    grid = cb_grid(cb, Val(D))
+    nc = grid.ncells
+    ntotal = nc^D
+    # Use the exact same cell-based energy evaluation as the GPU kernel.
+    kin, pot, pair, reach = 0.0, 0.0, 0.0, 0.0
+    for j in 1:M
+        for cell_linear in 1:ntotal
+            cell = cb_cell_from_linear(cell_linear, nc, Val(D))
+            cb_energy_cell!(cb.e_kin, cb.e_pot, cb.e_pair, cb.e_reach, s, cb.head, cb.next, j, c, cell, grid)
+            # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R
+            @inbounds begin
+                kin += cb.e_kin[cell_linear, j, c]
+                pot += cb.e_pot[cell_linear, j, c]
+                pair += cb.e_pair[cell_linear, j, c]
+                rk = cb.e_reach[cell_linear, j, c]
+                reach = ifelse(rk > reach, rk, reach)
+            end
+        end
+    end
+    images_vanish(reach, L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = link_image_sums(s)[1])
+    E = D * N / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
+    push!(o.acc, E)
+    return nothing
+end
+
+function cb_observe_winding_host!(o, s::System, cb::CheckerboardState, c::Int, ::Val{D}) where {D}
+    N = nparticles(s)
+    s1, s2, s3, reach = 0.0, 0.0, 0.0, 0.0
+    for p in 1:N
+        cb_winding_particle!(cb.w_buf, s, p, c, Val(D))
+        # bounds: p ∈ 1:N, c ∈ 1:R on w_buf
+        @inbounds begin
+            s1 += cb.w_buf[1, p, c]
+            s2 += cb.w_buf[2, p, c]
+            s3 += cb.w_buf[3, p, c]
+            rk = cb.w_buf[4, p, c]
+            reach = ifelse(rk > reach, rk, reach)
+        end
+    end
+    cb_finish_winding!(o, s, s1, s2, s3, reach, Val(D))
+    return nothing
+end
+
+cb_observe_host_one!(o::WindingNumber, s::System, cb::CheckerboardState, c::Int, ::Vector{Float64}, ::Val{D}) where {D} =
+    cb_observe_winding_host!(o, s, cb, c, Val(D))
+
+cb_observe_host_one!(o::WindingSuperfluidFraction{GlobalWinding}, s::System, cb::CheckerboardState, c::Int, ::Vector{Float64}, ::Val{D}) where {D} =
+    cb_observe_winding_host!(o, s, cb, c, Val(D))
+
+function cb_observe_host_one!(
+        o::CentroidVirialEnergy, s::System, cb::CheckerboardState, c::Int,
+        g_buf::Vector{Float64}, ::Val{D},
+    ) where {D}
+    M = s.M
+    N = nparticles(s)
+    grid = cb_grid(cb, Val(D))
+    nc = grid.ncells
+    ntotal = nc^D
+    kin = centroid_cycle_kinetic!(o, s)
+    pot = 0.0
+    for j in 1:M
+        for cell_linear in 1:ntotal
+            cell = cb_cell_from_linear(cell_linear, nc, Val(D))
+            cb_cv_cell!(cb.cv_pot, s, o, cb.head, cb.next, j, c, cell, grid, g_buf)
+            # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R
+            @inbounds pot += cb.cv_pot[cell_linear, j, c]
+        end
+    end
+    push!(o.acc, N == 0 ? 0.0 : kin + pot / M)
+    return nothing
+end
+
+function cb_observe_host_one!(
+        o::PairCorrelation, s::System, cb::CheckerboardState, c::Int,
+        ::Vector{Float64}, ::Val{D},
+    ) where {D}
+    M = s.M
+    L = s.L
+    N = nparticles(s)
     nc = cb.ncells
     ntotal = nc^D
-    g_buf = zeros(Float64, D)
-    for c in 1:R
-        s = chain(b, c)
-        N = nparticles(s)
-        has_cb_fallback_observable(b.observables) && cells_active(s) && sync_bounds_and_cells!(s)
-        for o in chain_observables(b, c)
-            if o isa ThermodynamicEnergy
-                # Use the exact same cell-based energy evaluation as the GPU kernel.
-                kin, pot, pair, reach = 0.0, 0.0, 0.0, 0.0
-                for j in 1:M
-                    for cell_linear in 1:ntotal
-                        k = cell_linear - 1
-                        cx = k % nc
-                        cy = D >= 2 ? (k ÷ nc) % nc : 0
-                        cz = D == 3 ? (k ÷ (nc * nc)) : 0
-                        cb_energy_cell!(cb.e_kin, cb.e_pot, cb.e_pair, cb.e_reach, s, cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, Val(D))
-                        # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R
-                        @inbounds begin
-                            kin += cb.e_kin[cell_linear, j, c]
-                            pot += cb.e_pot[cell_linear, j, c]
-                            pair += cb.e_pair[cell_linear, j, c]
-                            rk = cb.e_reach[cell_linear, j, c]
-                            reach = ifelse(rk > reach, rk, reach)
-                        end
-                    end
-                end
-                images_vanish(reach, L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = link_image_sums(s)[1])
-                E = D * N / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
-                push!(o.acc, E)
-            elseif o isa WindingSuperfluidFraction{GlobalWinding} || o isa WindingNumber
-                s1, s2, s3, reach = 0.0, 0.0, 0.0, 0.0
-                for p in 1:N
-                    cb_winding_particle!(cb.w_buf, s, p, c, Val(D))
-                    # bounds: p ∈ 1:N, c ∈ 1:R on w_buf
-                    @inbounds begin
-                        s1 += cb.w_buf[1, p, c]
-                        s2 += cb.w_buf[2, p, c]
-                        s3 += cb.w_buf[3, p, c]
-                        rk = cb.w_buf[4, p, c]
-                        reach = ifelse(rk > reach, rk, reach)
-                    end
-                end
-                cb_finish_winding!(o, s, s1, s2, s3, reach, Val(D))
-            elseif o isa CentroidVirialEnergy
-                kin = centroid_cycle_kinetic!(o, s)
-                pot = 0.0
-                for j in 1:M
-                    for cell_linear in 1:ntotal
-                        k = cell_linear - 1
-                        cx = k % nc
-                        cy = D >= 2 ? (k ÷ nc) % nc : 0
-                        cz = D == 3 ? (k ÷ (nc * nc)) : 0
-                        cb_cv_cell!(cb.cv_pot, s, o, cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, g_buf, Val(D))
-                        # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, c ∈ 1:R
-                        @inbounds pot += cb.cv_pot[cell_linear, j, c]
-                    end
-                end
-                push!(o.acc, N == 0 ? 0.0 : kin + pot / M)
-            elseif o isa PairCorrelation
-                nbins = npoints(o.profile)
-                Δ = o.rmax / nbins
-                rmax2 = nextfloat(o.rmax * o.rmax)
-                twoV = 2.0 * L^D
-                k_span, full_box = cb_gr_span(o.rmax, L, nc)
-                # bounds: 1:nbins ⊆ size(cb.gr_hist, 1), slot 1 on c ∈ 1:R
-                @inbounds for i in 1:nbins
-                    cb.gr_hist[i, 1, c] = Int32(0)
-                end
-                if N >= 2
-                    dx_lo, dx_hi = full_box ? (0, nc - 1) : (-k_span, k_span)
-                    dy_lo, dy_hi = D >= 2 ? (dx_lo, dx_hi) : (0, 0)
-                    dz_lo, dz_hi = D == 3 ? (dx_lo, dx_hi) : (0, 0)
-                    # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, p, q ∈ 1:N, i ∈ 1:nbins checked
-                    @inbounds for j in 1:M
-                        for cell_linear in 1:ntotal
-                            p = Int(cb.head[cell_linear, j, c])
-                            p == 0 && continue
-                            k = cell_linear - 1
-                            cx = k % nc
-                            cy = D >= 2 ? (k ÷ nc) % nc : 0
-                            cz = D == 3 ? (k ÷ (nc * nc)) : 0
-                            while p != 0
-                                pj = cb_load_vec(s.r, j, p, Val(D))
-                                for dz in dz_lo:dz_hi
-                                    nz = D == 3 ? (full_box ? dz : mod(cz + dz, nc)) : 0
-                                    for dy in dy_lo:dy_hi
-                                        ny = D >= 2 ? (full_box ? dy : mod(cy + dy, nc)) : 0
-                                        for dx in dx_lo:dx_hi
-                                            nx = full_box ? dx : mod(cx + dx, nc)
-                                            nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
-                                            q = Int(cb.head[nidx, j, c])
-                                            while q != 0
-                                                if q > p
-                                                    qj = cb_load_vec(s.r, j, q, Val(D))
-                                                    rr = cb_reg_sqdist(pj, qj, L, Val(D))
-                                                    if rr <= rmax2
-                                                        i = floor(Int, sqrt(rr) / Δ) + 1
-                                                        if i <= nbins
-                                                            cb.gr_hist[i, 1, c] += Int32(1)
-                                                        end
-                                                    end
-                                                end
-                                                q = Int(cb.next[q, j, c])
+    nbins = npoints(o.profile)
+    Δ = o.rmax / nbins
+    rmax2 = nextfloat(o.rmax * o.rmax)
+    twoV = 2.0 * L^D
+    k_span, full_box = cb_gr_span(o.rmax, L, nc)
+    # bounds: 1:nbins ⊆ size(cb.gr_hist, 1), slot 1 on c ∈ 1:R
+    @inbounds for i in 1:nbins
+        cb.gr_hist[i, 1, c] = Int32(0)
+    end
+    if N >= 2
+        dx_lo, dx_hi = full_box ? (0, nc - 1) : (-k_span, k_span)
+        dy_lo, dy_hi = D >= 2 ? (dx_lo, dx_hi) : (0, 0)
+        dz_lo, dz_hi = D == 3 ? (dx_lo, dx_hi) : (0, 0)
+        # bounds: cell_linear ∈ 1:ntotal, j ∈ 1:M, p, q ∈ 1:N, i ∈ 1:nbins checked
+        @inbounds for j in 1:M
+            for cell_linear in 1:ntotal
+                p = Int(cb.head[cell_linear, j, c])
+                p == 0 && continue
+                cell = cb_cell_from_linear(cell_linear, nc, Val(D))
+                while p != 0
+                    pj = cb_load_vec(s.r, j, p, Val(D))
+                    for dz in dz_lo:dz_hi
+                        nz = D == 3 ? (full_box ? dz : mod(cell.cz + dz, nc)) : 0
+                        for dy in dy_lo:dy_hi
+                            ny = D >= 2 ? (full_box ? dy : mod(cell.cy + dy, nc)) : 0
+                            for dx in dx_lo:dx_hi
+                                nx = full_box ? dx : mod(cell.cx + dx, nc)
+                                nidx = cb_linear_cell(nx, ny, nz, nc, Val(D))
+                                q = Int(cb.head[nidx, j, c])
+                                while q != 0
+                                    if q > p
+                                        qj = cb_load_vec(s.r, j, q, Val(D))
+                                        rr = cb_reg_sqdist(pj, qj, L, Val(D))
+                                        if rr <= rmax2
+                                            i = floor(Int, sqrt(rr) / Δ) + 1
+                                            if i <= nbins
+                                                cb.gr_hist[i, 1, c] += Int32(1)
                                             end
                                         end
                                     end
+                                    q = Int(cb.next[q, j, c])
                                 end
-                                p = Int(cb.next[p, j, c])
                             end
                         end
                     end
-                    # bounds: i ∈ 1:nbins <= size(cb.gr_hist, 1), c ∈ 1:R
-                    @inbounds for i in 1:nbins
-                        cnt = cb.gr_hist[i, 1, c]
-                        if cnt != 0
-                            add_numerator!(o.profile, i, Float64(cnt) * (twoV / radial_shell_volume(D, Δ, i)))
-                        end
-                    end
+                    p = Int(cb.next[p, j, c])
                 end
-                add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
-                end_sample!(o.profile)
-            elseif o isa DensityITCF
-                cb_observe_itcf_host!(o, s, Val(D))
-            else
-                observe!(o, s)
             end
         end
+        # bounds: i ∈ 1:nbins <= size(cb.gr_hist, 1), c ∈ 1:R
+        @inbounds for i in 1:nbins
+            cnt = cb.gr_hist[i, 1, c]
+            if cnt != 0
+                add_numerator!(o.profile, i, Float64(cnt) * (twoV / radial_shell_volume(D, Δ, i)))
+            end
+        end
+    end
+    add_denominator!(o.profile, 1, Float64(M * N * (N - 1)))
+    end_sample!(o.profile)
+    return nothing
+end
+
+cb_observe_host_one!(o::DensityITCF, s::System, ::CheckerboardState, ::Int, ::Vector{Float64}, ::Val{D}) where {D} =
+    cb_observe_itcf_host!(o, s, Val(D))
+
+cb_observe_host_one!(o, s::System, ::CheckerboardState, ::Int, ::Vector{Float64}, ::Val) =
+    observe!(o, s)
+
+cb_observe_host_tuple!(::Tuple{}, ::System, ::CheckerboardState, ::Int, ::Vector{Float64}, ::Val{D}) where {D} = nothing
+function cb_observe_host_tuple!(obs::Tuple, s::System, cb::CheckerboardState, c::Int, g_buf::Vector{Float64}, ::Val{D}) where {D}
+    cb_observe_host_one!(first(obs), s, cb, c, g_buf, Val(D))
+    return cb_observe_host_tuple!(Base.tail(obs), s, cb, c, g_buf, Val(D))
+end
+
+function cb_observe_host!(b::Chains, cb::CheckerboardState, ::Val{D}) where {D}
+    R = nchains(b)
+    g_buf = zeros(Float64, D)
+    need_fallback = has_cb_fallback_observable(b.observables)
+    for c in 1:R
+        s = chain(b, c)
+        need_fallback && cells_active(s) && sync_bounds_and_cells!(s)
+        cb_observe_host_tuple!(chain_observables(b, c), s, cb, c, g_buf, Val(D))
     end
     return nothing
 end
@@ -1793,7 +1918,8 @@ function sweep_checkerboard_host!(
     R = nchains(b)
     M = b.setup.M
     L = b.setup.L
-    nc = cb.ncells
+    grid = cb_grid(cb, Val(D))
+    nc = grid.ncells
     ncolors = cb.ncolors
     ncells_color = cb.ncells_color
     key = split64(b.key)
@@ -1801,7 +1927,8 @@ function sweep_checkerboard_host!(
     step_max = 0.5 * L / nc
     step_min = 1.0e-3 * step_max
     for sw in 1:steps
-        cb_draw_shifts!(cb.shifts, key, sw, 0, L, R)
+        stream = CBStream(key, sw)
+        cb_draw_shifts!(cb.shifts, stream, 0, L, R)
         cb_build_slice_cells_host!(b, cb, Val(D))
         rev = iseven(sw)
         for g in 1:ngroups
@@ -1815,13 +1942,13 @@ function sweep_checkerboard_host!(
                     k_slice = tmp % glen + 1
                     c = tmp ÷ glen + 1
                     j = cb_slice_in_group(M, g, k_slice)
-                    cx, cy, cz = cb_color_cell_coords(cell_in_col, col, nc, Val(D))
+                    cell = cb_color_cell(cell_in_col, col, nc, Val(D))
                     # bounds: shifts has size (3, R), step has length R
                     @inbounds begin
-                        ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                        ξ = cb_load_shift(cb.shifts, c)
                         st = cb.step[c]
                     end
-                    att, acc = cb_update_bead_cell!(chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, ξ1, ξ2, ξ3, cb.r_cut2, key, sw, st, Val(D))
+                    att, acc = cb_update_bead_cell!(chain(b, c), cb.head, cb.next, j, c, cell, grid, ξ, stream, st)
                     if tune && M == 1
                         # bounds: cell_in_col ∈ 1:ncells_color, c ∈ 1:R; for M == 1, glen == 1 so (cell_in_col, c) is unique
                         @inbounds begin
@@ -1851,7 +1978,7 @@ function sweep_checkerboard_host!(
                 end
             end
             for wpass in 1:executor.worldline_sweeps
-                cb_draw_shifts!(cb.shifts, key, sw, wpass, L, R)
+                cb_draw_shifts!(cb.shifts, stream, wpass, L, R)
                 cb_build_wl_cells_host!(b, cb, Val(D))
                 for ci in 0:(ncolors - 1)
                     col = rev ? (ncolors - 1 - ci) : ci
@@ -1864,15 +1991,15 @@ function sweep_checkerboard_host!(
                         nc_wl < 4 && continue
                         ncells_wl_col = (nc_wl^D) ÷ ncolors
                         cell_in_col > ncells_wl_col && continue
-                        cx, cy, cz = cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+                        wl_grid = cb_wl_grid(nc_wl, cb, Val(D))
+                        cell = cb_color_cell(cell_in_col, col, nc_wl, Val(D))
                         # bounds: shifts has size (3, R), step has length R
                         @inbounds begin
-                            ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                            ξ = cb_load_shift(cb.shifts, c)
                             st = cb.step[c]
                         end
                         att, acc = cb_update_wl_cell!(
-                            chain(b, c), cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl,
-                            ξ1, ξ2, ξ3, cb.r_cut, cb.r_cut2, key, sw, wpass, st, Val(D),
+                            chain(b, c), cb.wl_head, cb.wl_next, c, cell, wl_grid, ξ, stream, wpass, st,
                         )
                         if tune
                             # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
@@ -1891,7 +2018,7 @@ function sweep_checkerboard_host!(
         if executor.permute_sweeps > 0
             pm = cb.permute_m
             for ppass in 1:executor.permute_sweeps
-                cb_draw_shifts!(cb.shifts, key, sw, 1000 + ppass, L, R)
+                cb_draw_shifts!(cb.shifts, stream, 1000 + ppass, L, R)
                 cb_build_slice_cells_host!(b, cb, Val(D))
                 for ci in 0:(ncolors - 1)
                     col = rev ? (ncolors - 1 - ci) : ci
@@ -1899,13 +2026,12 @@ function sweep_checkerboard_host!(
                         tmp = idx - 1
                         cell_in_col = tmp % ncells_color + 1
                         c = tmp ÷ ncells_color + 1
-                        cx, cy, cz = cb_color_cell_coords(cell_in_col, col, nc, Val(D))
+                        cell = cb_color_cell(cell_in_col, col, nc, Val(D))
                         # bounds: shifts has size (3, R)
-                        @inbounds ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                        @inbounds ξ = cb_load_shift(cb.shifts, c)
                         cb_update_permute_cell!(
                             chain(b, c), cb.head, cb.next, cb.perm_buf, cb.perm_pot,
-                            cell_in_col, c, cx, cy, cz, nc, pm, ξ1, ξ2, ξ3,
-                            cb.r_cut2, key, sw, ppass, Val(D),
+                            cell_in_col, c, cell, grid, pm, ξ, stream, ppass,
                         )
                     end
                 end

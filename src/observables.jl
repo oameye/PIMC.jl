@@ -850,20 +850,24 @@ Base.@propagate_inbounds @inline function centroid_pair_virial_link(
     return -du_dτ - grad_dot / (2 * τ)
 end
 
+Base.@propagate_inbounds @inline function centroid_pair_virial_term(
+        U::AbstractInteraction, r::AbstractArray{Float64, 3}, next::AbstractVector{Int},
+        delta::AbstractArray{Float64, 3}, p::Int, q::Int, j::Int, M::Int, dim::Int,
+        L::Float64, invL::Float64, τ::Float64, λ::Float64,
+    )
+    if has_pair_action_gradients(U)
+        return centroid_pair_virial_link(U, r, next, delta, p, q, j, M, dim, L, invL, τ, λ)
+    end
+    return centroid_pair_virial_bead(U, r, delta, p, q, j, dim, L, invL, τ, λ)
+end
+
 function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
     U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
     invL = inv(L)
     checkbounds(delta, 1:dim, 1:M, 1:nparticles(s))
-    if has_pair_action_gradients(U)
-        # bounds: delta checked above; s.r and s.next follow the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
-        @inbounds for j in 1:M
-            total += centroid_pair_virial_link(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
-        end
-    else
-        # bounds: delta checked above; s.r follows the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
-        @inbounds for j in 1:M
-            total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
-        end
+    # bounds: delta checked above; s.r and s.next follow the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
+    @inbounds for j in 1:M
+        total += centroid_pair_virial_term(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
     end
     return total
 end

@@ -48,6 +48,11 @@ include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 
     # Explicit permute_slices >= M is rejected
     @test_throws ArgumentError thermalise!(r_ok; steps = 2, executor = CheckerboardEx(HostLoop(); permute_sweeps = 1, permute_slices = 6))
+
+    # Non-HostLoop backend without loaded extension throws ArgumentError (not MethodError)
+    ex_dummy = CheckerboardEx(:fake_backend)
+    @test_throws ArgumentError thermalise!(r_ok; steps = 2, executor = ex_dummy)
+    @test_throws ArgumentError measure!(r_ok, (ThermodynamicEnergy(s_ok),); steps = 2, every = 1, executor = ex_dummy)
 end
 
 @testset "CheckerboardEx(HostLoop()) exact finite-M harmonic trap" begin
@@ -106,4 +111,68 @@ end
     @test estimate(o_t[1]).mean != estimate(o_fr[1]).mean
     @test check_invariants(r_t)
     @test check_invariants(r_fr)
+end
+
+@testset "CheckerboardEx(HostLoop()) CentroidVirialEnergy on exact pair propagators" begin
+    ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1)
+    ref_ex = ThreadedEx()
+
+    # 2D ContactInteraction
+    U_c = ContactInteraction(1.5; rmax = 2.0, ngrid = 48)
+    s_cb = System(NoPotential(), U_c; N = 6, M = 16, β = 0.8, L = 9.0, dim = 2, λ = 0.5, seed = 701, cache_pairs = false)
+    s_rf = System(NoPotential(), U_c; N = 6, M = 16, β = 0.8, L = 9.0, dim = 2, λ = 0.5, seed = 801, cache_pairs = false)
+    r_cb = Replicas(s_cb, (Displace(0.5), Reshape(4)); count = 8, executor = ex)
+    r_rf = Replicas(s_rf, (Displace(0.5), Reshape(4)); count = 8, executor = ref_ex)
+    thermalise!(r_cb; steps = 150, executor = ex)
+    thermalise!(r_rf; steps = 3_000, executor = ref_ex)
+    o_cb = (ThermodynamicEnergy(s_cb), CentroidVirialEnergy(s_cb))
+    o_rf = (ThermodynamicEnergy(s_rf), CentroidVirialEnergy(s_rf))
+    measure!(r_cb, o_cb; steps = 500, every = 2, executor = ex)
+    measure!(r_rf, o_rf; steps = 12_000, every = 16, executor = ref_ex)
+    ec_cb, ec_rf = estimate(o_cb[2]), estimate(o_rf[2])
+    et_cb = estimate(o_cb[1])
+    @test isfinite(ec_cb.mean)
+    @test abs(ec_cb.mean - ec_rf.mean) < 4 * hypot(max(ec_cb.error, replica_error(o_cb[2])), max(ec_rf.error, replica_error(o_rf[2])))
+    @test abs(ec_cb.mean - et_cb.mean) < 4 * hypot(max(ec_cb.error, replica_error(o_cb[2])), max(et_cb.error, replica_error(o_cb[1])))
+    @test check_invariants(r_cb)
+
+    # 3D PairPotentialInteraction (ShiftedForce AzizPotential)
+    U_p = PairPotentialInteraction(AzizPotential(); rmax = 3.5, ngrid = 32, nangle = 12, nsquare = 6, cutoff = CutoffMode.ShiftedForce)
+    s_pcb = System(NoPotential(), U_p; N = 6, M = 8, β = 0.25, L = 16.0, dim = 3, λ = 6.0596, seed = 702, cache_pairs = false)
+    s_prf = System(NoPotential(), U_p; N = 6, M = 8, β = 0.25, L = 16.0, dim = 3, λ = 6.0596, seed = 802, cache_pairs = false)
+    r_pcb = Replicas(s_pcb, (Displace(0.5), Reshape(3)); count = 8, executor = ex)
+    r_prf = Replicas(s_prf, (Displace(0.5), Reshape(3)); count = 8, executor = ref_ex)
+    thermalise!(r_pcb; steps = 150, executor = ex)
+    thermalise!(r_prf; steps = 3_000, executor = ref_ex)
+    o_pcb = (ThermodynamicEnergy(s_pcb), CentroidVirialEnergy(s_pcb))
+    o_prf = (ThermodynamicEnergy(s_prf), CentroidVirialEnergy(s_prf))
+    measure!(r_pcb, o_pcb; steps = 500, every = 2, executor = ex)
+    measure!(r_prf, o_prf; steps = 12_000, every = 16, executor = ref_ex)
+    epc_cb, epc_rf = estimate(o_pcb[2]), estimate(o_prf[2])
+    ept_cb = estimate(o_pcb[1])
+    @test isfinite(epc_cb.mean)
+    @test abs(epc_cb.mean - epc_rf.mean) < 4 * hypot(max(epc_cb.error, replica_error(o_pcb[2])), max(epc_rf.error, replica_error(o_prf[2])))
+    @test abs(epc_cb.mean - ept_cb.mean) < 4 * hypot(max(epc_cb.error, replica_error(o_pcb[2])), max(ept_cb.error, replica_error(o_pcb[1])))
+    @test check_invariants(r_pcb)
+end
+
+@testset "CheckerboardEx(HostLoop()) ScaledInteraction(PrimitivePairInteraction)" begin
+    ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1)
+    ref_ex = ThreadedEx()
+    U_sc = ScaledInteraction(PrimitivePairInteraction(AzizPotential(); rmax = 4.5, cutoff = CutoffMode.ShiftedForce), 0.5)
+    s_cb = System(NoPotential(), U_sc; N = 8, M = 6, β = 0.25, L = 19.0, dim = 3, λ = 6.0596, seed = 703, cache_pairs = false)
+    s_rf = System(NoPotential(), U_sc; N = 8, M = 6, β = 0.25, L = 19.0, dim = 3, λ = 6.0596, seed = 803, cache_pairs = false)
+    r_cb = Replicas(s_cb, (Displace(0.5), Reshape(2)); count = 8, executor = ex)
+    r_rf = Replicas(s_rf, (Displace(0.5), Reshape(2)); count = 8, executor = ref_ex)
+    thermalise!(r_cb; steps = 150, executor = ex)
+    thermalise!(r_rf; steps = 3_000, executor = ref_ex)
+    o_cb = (ThermodynamicEnergy(s_cb), CentroidVirialEnergy(s_cb))
+    o_rf = (ThermodynamicEnergy(s_rf), CentroidVirialEnergy(s_rf))
+    measure!(r_cb, o_cb; steps = 500, every = 2, executor = ex)
+    measure!(r_rf, o_rf; steps = 12_000, every = 16, executor = ref_ex)
+    et_cb, et_rf = estimate(o_cb[1]), estimate(o_rf[1])
+    ec_cb = estimate(o_cb[2])
+    @test abs(et_cb.mean - et_rf.mean) < 4 * hypot(max(et_cb.error, replica_error(o_cb[1])), max(et_rf.error, replica_error(o_rf[1])))
+    @test abs(et_cb.mean - ec_cb.mean) < 4 * hypot(max(et_cb.error, replica_error(o_cb[1])), max(ec_cb.error, replica_error(o_cb[2])))
+    @test check_invariants(r_cb)
 end

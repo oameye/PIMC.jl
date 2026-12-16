@@ -6,15 +6,13 @@ PathIntegralMonteCarlo.to_host(::CheckerboardEx{<:Backend}, b::Chains) = adapt(A
 PathIntegralMonteCarlo.to_device(executor::CheckerboardEx{<:Backend}, cb::PathIntegralMonteCarlo.CheckerboardState) = adapt(executor.backend, cb)
 PathIntegralMonteCarlo.to_host(::CheckerboardEx{<:Backend}, cb::PathIntegralMonteCarlo.CheckerboardState) = adapt(Array, cb)
 
-@kernel function cb_draw_shifts_kernel!(shifts, k0::UInt32, k1::UInt32, sweep_idx::Int, pass_tag::Int, L::Float64)
+@kernel function cb_draw_shifts_kernel!(shifts, stream::PathIntegralMonteCarlo.CBStream, pass_tag::Int, L::Float64)
     c = @index(Global, Linear)
-    key = (k0, k1)
     c1 = UInt32(pass_tag)
-    c2 = UInt32(sweep_idx)
     c3 = UInt32(c) | (UInt32(2) << 28)
-    u1, ctr = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, UInt32(0))
-    u2, ctr = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, ctr)
-    u3, _ = PathIntegralMonteCarlo.cb_philox_uniform(key, c1, c2, c3, ctr)
+    u1, ctr = PathIntegralMonteCarlo.cb_philox_uniform(stream, c1, c3, UInt32(0))
+    u2, ctr = PathIntegralMonteCarlo.cb_philox_uniform(stream, c1, c3, ctr)
+    u3, _ = PathIntegralMonteCarlo.cb_philox_uniform(stream, c1, c3, ctr)
     # bounds: shifts has size (3, R) and c ∈ 1:R
     @inbounds begin
         shifts[1, c] = u1 * L
@@ -58,7 +56,7 @@ end
 end
 
 @kernel function cb_bead_color_kernel!(
-        b, cb, g::Int, glen::Int, col::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, tune::Bool, ::Val{D},
+        b, cb, g::Int, glen::Int, col::Int, stream::PathIntegralMonteCarlo.CBStream, tune::Bool, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     ncells_color = cb.ncells_color
@@ -69,15 +67,15 @@ end
     c = tmp ÷ glen + 1
     s = PathIntegralMonteCarlo.chain(b, c)
     j = PathIntegralMonteCarlo.cb_slice_in_group(s.M, g, k_slice)
-    cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    grid = PathIntegralMonteCarlo.cb_grid(cb, Val(D))
+    cell = PathIntegralMonteCarlo.cb_color_cell(cell_in_col, col, grid.ncells, Val(D))
     # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
     @inbounds begin
-        ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+        ξ = PathIntegralMonteCarlo.cb_load_shift(cb.shifts, c)
         st = cb.step[c]
     end
     att, acc = PathIntegralMonteCarlo.cb_update_bead_cell!(
-        s, cb.head, cb.next, j, c, cx, cy, cz, cb.ncells, ξ1, ξ2, ξ3,
-        cb.r_cut2, (k0, k1), sweep_idx, st, Val(D),
+        s, cb.head, cb.next, j, c, cell, grid, ξ, stream, st,
     )
     if tune && s.M == 1
         # bounds: cell_in_col ∈ 1:ncells_color, c ∈ 1:R; when M == 1, glen == 1 so (cell_in_col, c) is unique
@@ -158,7 +156,7 @@ end
 
 @kernel function cb_wl_color_kernel!(
         b, cb, col::Int,
-        k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, tune::Bool, ::Val{D},
+        stream::PathIntegralMonteCarlo.CBStream, pass_idx::Int, tune::Bool, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     tmp = idx - 1
@@ -171,15 +169,15 @@ end
     if nc_wl >= 4
         ncells_wl_col = (nc_wl^D) ÷ cb.ncolors
         if cell_in_col <= ncells_wl_col
-            cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, nc_wl, Val(D))
+            wl_grid = PathIntegralMonteCarlo.cb_wl_grid(nc_wl, cb, Val(D))
+            cell = PathIntegralMonteCarlo.cb_color_cell(cell_in_col, col, nc_wl, Val(D))
             # bounds: shifts has size (3, R), step has length R, c ∈ 1:R
             @inbounds begin
-                ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+                ξ = PathIntegralMonteCarlo.cb_load_shift(cb.shifts, c)
                 st = cb.step[c]
             end
             att, acc = PathIntegralMonteCarlo.cb_update_wl_cell!(
-                s, cb.wl_head, cb.wl_next, c, cx, cy, cz, nc_wl, ξ1, ξ2, ξ3,
-                cb.r_cut, cb.r_cut2, (k0, k1), sweep_idx, pass_idx, st, Val(D),
+                s, cb.wl_head, cb.wl_next, c, cell, wl_grid, ξ, stream, pass_idx, st,
             )
             if tune
                 # bounds: cell_in_col ∈ 1:ncells_wl_col ≤ ncells_color, c ∈ 1:R; unique per launch
@@ -231,14 +229,11 @@ end
     tmp ÷= ntotal
     j = tmp % M + 1
     c = tmp ÷ M + 1
-    nc = cb.ncells
-    k = cell_linear - 1
-    cx = k % nc
-    cy = D >= 2 ? (k ÷ nc) % nc : 0
-    cz = D == 3 ? (k ÷ (nc * nc)) : 0
+    grid = PathIntegralMonteCarlo.cb_grid(cb, Val(D))
+    cell = PathIntegralMonteCarlo.cb_cell_from_linear(cell_linear, grid.ncells, Val(D))
     PathIntegralMonteCarlo.cb_energy_cell!(
         cb.e_kin, cb.e_pot, cb.e_pair, cb.e_reach,
-        PathIntegralMonteCarlo.chain(b, c), cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2, Val(D),
+        PathIntegralMonteCarlo.chain(b, c), cb.head, cb.next, j, c, cell, grid,
     )
 end
 
@@ -275,7 +270,7 @@ end
 end
 
 @kernel function cb_permute_color_kernel!(
-        b, cb, col::Int, pm::Int, k0::UInt32, k1::UInt32, sweep_idx::Int, pass_idx::Int, ::Val{D},
+        b, cb, col::Int, pm::Int, stream::PathIntegralMonteCarlo.CBStream, pass_idx::Int, ::Val{D},
     ) where {D}
     idx = @index(Global, Linear)
     ncells_color = cb.ncells_color
@@ -283,13 +278,13 @@ end
     cell_in_col = tmp % ncells_color + 1
     c = tmp ÷ ncells_color + 1
     s = PathIntegralMonteCarlo.chain(b, c)
-    cx, cy, cz = PathIntegralMonteCarlo.cb_color_cell_coords(cell_in_col, col, cb.ncells, Val(D))
+    grid = PathIntegralMonteCarlo.cb_grid(cb, Val(D))
+    cell = PathIntegralMonteCarlo.cb_color_cell(cell_in_col, col, grid.ncells, Val(D))
     # bounds: shifts has size (3, R), c ∈ 1:R
-    @inbounds ξ1, ξ2, ξ3 = cb.shifts[1, c], cb.shifts[2, c], cb.shifts[3, c]
+    @inbounds ξ = PathIntegralMonteCarlo.cb_load_shift(cb.shifts, c)
     PathIntegralMonteCarlo.cb_update_permute_cell!(
         s, cb.head, cb.next, cb.perm_buf, cb.perm_pot,
-        cell_in_col, c, cx, cy, cz, cb.ncells, pm, ξ1, ξ2, ξ3,
-        cb.r_cut2, (k0, k1), sweep_idx, pass_idx, Val(D),
+        cell_in_col, c, cell, grid, pm, ξ, stream, pass_idx,
     )
 end
 
@@ -345,16 +340,13 @@ end
     tmp ÷= ntotal
     j = tmp % M + 1
     c = tmp ÷ M + 1
-    nc = cb.ncells
-    k = cell_linear - 1
-    cx = k % nc
-    cy = D >= 2 ? (k ÷ nc) % nc : 0
-    cz = D == 3 ? (k ÷ (nc * nc)) : 0
+    grid = PathIntegralMonteCarlo.cb_grid(cb, Val(D))
+    cell = PathIntegralMonteCarlo.cb_cell_from_linear(cell_linear, grid.ncells, Val(D))
     s = PathIntegralMonteCarlo.chain(b, c)
     o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     PathIntegralMonteCarlo.cb_cv_cell!(
-        cb.cv_pot, s, o, cb.head, cb.next, j, c, cx, cy, cz, nc, cb.r_cut2,
-        view(g_smem, 1:D, lane), Val(D),
+        cb.cv_pot, s, o, cb.head, cb.next, j, c, cell, grid,
+        view(g_smem, 1:D, lane),
     )
 end
 
@@ -420,18 +412,15 @@ end
             @inbounds for cell_linear in start_cell:stride:ntotal
                 p = Int(cb.head[cell_linear, j, c])
                 p == 0 && continue
-                k = cell_linear - 1
-                cx = k % nc
-                cy = D >= 2 ? (k ÷ nc) % nc : 0
-                cz = D == 3 ? (k ÷ (nc * nc)) : 0
+                cell = PathIntegralMonteCarlo.cb_cell_from_linear(cell_linear, nc, Val(D))
                 while p != 0
                     pj = PathIntegralMonteCarlo.cb_load_vec(s.r, j, p, Val(D))
                     for dz in dz_lo:dz_hi
-                        nz = D == 3 ? (full_box ? dz : mod(cz + dz, nc)) : 0
+                        nz = D == 3 ? (full_box ? dz : mod(cell.cz + dz, nc)) : 0
                         for dy in dy_lo:dy_hi
-                            ny = D >= 2 ? (full_box ? dy : mod(cy + dy, nc)) : 0
+                            ny = D >= 2 ? (full_box ? dy : mod(cell.cy + dy, nc)) : 0
                             for dx in dx_lo:dx_hi
-                                nx = full_box ? dx : mod(cx + dx, nc)
+                                nx = full_box ? dx : mod(cell.cx + dx, nc)
                                 nidx = PathIntegralMonteCarlo.cb_linear_cell(nx, ny, nz, nc, Val(D))
                                 q = Int(cb.head[nidx, j, c])
                                 while q != 0
@@ -578,39 +567,81 @@ end
     PathIntegralMonteCarlo.cells_active(s) && PathIntegralMonteCarlo.sync_bounds_and_cells!(s)
 end
 
+function cb_launch_observable!(
+        backend, b_state, cb, obs::ThermodynamicEnergy,
+        R::Int, ::Int, M::Int, ntotal::Int, ::Float64, ::Val{D},
+    ) where {D}
+    cb_energy_cell_kernel!(backend)(b_state, cb, ntotal, M, Val(D); ndrange = R * M * ntotal)
+    cb_energy_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
+    return nothing
+end
+
+function cb_launch_winding!(backend, b_state, cb, obs, R::Int, N::Int, ::Val{D}) where {D}
+    cb_winding_particle_kernel!(backend)(b_state, cb, N, Val(D); ndrange = R * N)
+    cb_winding_reduce_kernel!(backend, 64)(b_state, cb, obs, N, Val(D), Val(64); ndrange = R * 64)
+    return nothing
+end
+
+cb_launch_observable!(
+    backend, b_state, cb, obs::WindingSuperfluidFraction{PathIntegralMonteCarlo.GlobalWinding},
+    R::Int, N::Int, ::Int, ::Int, ::Float64, ::Val{D},
+) where {D} = cb_launch_winding!(backend, b_state, cb, obs, R, N, Val(D))
+
+cb_launch_observable!(
+    backend, b_state, cb, obs::WindingNumber,
+    R::Int, N::Int, ::Int, ::Int, ::Float64, ::Val{D},
+) where {D} = cb_launch_winding!(backend, b_state, cb, obs, R, N, Val(D))
+
+function cb_launch_observable!(
+        backend, b_state, cb, obs::CentroidVirialEnergy,
+        R::Int, ::Int, M::Int, ntotal::Int, ::Float64, ::Val{D},
+    ) where {D}
+    cb_cv_unwrap_kernel!(backend)(b_state, cb, obs; ndrange = R)
+    cb_cv_cell_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(D), Val(64); ndrange = R * M * ntotal)
+    cb_cv_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
+    return nothing
+end
+
+function cb_launch_observable!(
+        backend, b_state, cb, obs::PairCorrelation,
+        R::Int, ::Int, M::Int, ntotal::Int, L::Float64, ::Val{D},
+    ) where {D}
+    gr_tiles = cb.gr_tiles
+    k_span, full_box = PathIntegralMonteCarlo.cb_gr_span(obs.rmax, L, cb.ncells)
+    cb_gr_tile_kernel!(backend, 64)(
+        b_state, cb, obs, ntotal, M, gr_tiles, k_span, full_box, Val(D), Val(64), Val(64);
+        ndrange = R * M * gr_tiles * 64,
+    )
+    cb_gr_reduce_kernel!(backend, 64)(b_state, cb, obs, M * gr_tiles, Val(D), Val(64); ndrange = R * 64)
+    return nothing
+end
+
+function cb_launch_observable!(
+        backend, b_state, cb, obs::DensityITCF,
+        R::Int, N::Int, M::Int, ::Int, ::Float64, ::Val{D},
+    ) where {D}
+    V = size(obs.vectors, 2)
+    rows = length(obs.multiplicity)
+    lags = M ÷ 2 + 1
+    if N > 0
+        cb_itcf_rho_kernel!(backend, 64)(b_state, obs, N, M, V, Val(D), Val(64); ndrange = R * M * V * 64)
+        cb_itcf_corr_kernel!(backend, 64)(b_state, obs, M, V, rows, lags, Val(64); ndrange = R * lags * 64)
+    end
+    cb_itcf_finish_kernel!(backend)(b_state, obs, N; ndrange = R)
+    return nothing
+end
+
+function cb_launch_observable!(
+        backend, b_state, cb, obs,
+        R::Int, ::Int, ::Int, ::Int, ::Float64, ::Val{D},
+    ) where {D}
+    observe_kernel!(backend)(b_state, obs; ndrange = R)
+    return nothing
+end
+
 cb_launch_observables!(backend, b_state, cb, ::Tuple{}, ::Int, ::Int, ::Int, ::Int, ::Float64, ::Val{D}) where {D} = nothing
 function cb_launch_observables!(backend, b_state, cb, observables::Tuple, R::Int, N::Int, M::Int, ntotal::Int, L::Float64, ::Val{D}) where {D}
-    obs = first(observables)
-    if obs isa ThermodynamicEnergy
-        cb_energy_cell_kernel!(backend)(b_state, cb, ntotal, M, Val(D); ndrange = R * M * ntotal)
-        cb_energy_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
-    elseif obs isa WindingSuperfluidFraction{PathIntegralMonteCarlo.GlobalWinding} || obs isa WindingNumber
-        cb_winding_particle_kernel!(backend)(b_state, cb, N, Val(D); ndrange = R * N)
-        cb_winding_reduce_kernel!(backend, 64)(b_state, cb, obs, N, Val(D), Val(64); ndrange = R * 64)
-    elseif obs isa CentroidVirialEnergy
-        cb_cv_unwrap_kernel!(backend)(b_state, cb, obs; ndrange = R)
-        cb_cv_cell_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(D), Val(64); ndrange = R * M * ntotal)
-        cb_cv_reduce_kernel!(backend, 64)(b_state, cb, obs, ntotal, M, Val(64); ndrange = R * 64)
-    elseif obs isa PairCorrelation
-        gr_tiles = cb.gr_tiles
-        k_span, full_box = PathIntegralMonteCarlo.cb_gr_span(obs.rmax, L, cb.ncells)
-        cb_gr_tile_kernel!(backend, 64)(
-            b_state, cb, obs, ntotal, M, gr_tiles, k_span, full_box, Val(D), Val(64), Val(64);
-            ndrange = R * M * gr_tiles * 64,
-        )
-        cb_gr_reduce_kernel!(backend, 64)(b_state, cb, obs, M * gr_tiles, Val(D), Val(64); ndrange = R * 64)
-    elseif obs isa DensityITCF
-        V = size(obs.vectors, 2)
-        rows = length(obs.multiplicity)
-        lags = M ÷ 2 + 1
-        if N > 0
-            cb_itcf_rho_kernel!(backend, 64)(b_state, obs, N, M, V, Val(D), Val(64); ndrange = R * M * V * 64)
-            cb_itcf_corr_kernel!(backend, 64)(b_state, obs, M, V, rows, lags, Val(64); ndrange = R * lags * 64)
-        end
-        cb_itcf_finish_kernel!(backend)(b_state, obs, N; ndrange = R)
-    else
-        observe_kernel!(backend)(b_state, obs; ndrange = R)
-    end
+    cb_launch_observable!(backend, b_state, cb, first(observables), R, N, M, ntotal, L, Val(D))
     return cb_launch_observables!(backend, b_state, cb, Base.tail(observables), R, N, M, ntotal, L, Val(D))
 end
 
@@ -627,7 +658,7 @@ function sweep_checkerboard_backend!(
     ntotal = nc^D
     ncolors = cb.ncolors
     ncells_color = cb.ncells_color
-    k0, k1 = PathIntegralMonteCarlo.split64(b.key)
+    key = PathIntegralMonteCarlo.split64(b.key)
     ngroups = PathIntegralMonteCarlo.cb_slice_group_count(M)
     b_state = PathIntegralMonteCarlo.without_observables(b)
     need_sys_cells = observe && PathIntegralMonteCarlo.has_cb_fallback_observable(b.observables)
@@ -649,7 +680,8 @@ function sweep_checkerboard_backend!(
     step_min = 1.0e-3 * step_max
 
     for sw in 1:steps
-        draw_shifts!(cb.shifts, k0, k1, sw, 0, L; ndrange = R)
+        stream = PathIntegralMonteCarlo.CBStream(key, sw)
+        draw_shifts!(cb.shifts, stream, 0, L; ndrange = R)
         assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
         fill!(cb.head, Int32(0))
         link_slice!(cb, N, M; ndrange = R * M)
@@ -658,7 +690,7 @@ function sweep_checkerboard_backend!(
             glen = PathIntegralMonteCarlo.cb_slice_group_len(M, g)
             for ci in 0:(ncolors - 1)
                 col = rev ? (ncolors - 1 - ci) : ci
-                bead_color!(b_state, cb, g, glen, col, k0, k1, sw, tune, Val(D); ndrange = R * glen * ncells_color)
+                bead_color!(b_state, cb, g, glen, col, stream, tune, Val(D); ndrange = R * glen * ncells_color)
             end
         end
         if tune && M == 1
@@ -668,13 +700,13 @@ function sweep_checkerboard_backend!(
             refresh_radii!(b_state, N; ndrange = R * N)
             max_rad!(b_state, cb, N; ndrange = R)
             for wpass in 1:executor.worldline_sweeps
-                draw_shifts!(cb.shifts, k0, k1, sw, wpass, L; ndrange = R)
+                draw_shifts!(cb.shifts, stream, wpass, L; ndrange = R)
                 assign_wl!(b_state, cb, N, Val(D); ndrange = R * N)
                 link_wl!(cb, N, L, Val(D); ndrange = R)
                 for ci in 0:(ncolors - 1)
                     col = rev ? (ncolors - 1 - ci) : ci
                     wl_color!(
-                        b_state, cb, col, k0, k1, sw, wpass, tune, Val(D);
+                        b_state, cb, col, stream, wpass, tune, Val(D);
                         ndrange = R * ncells_color,
                     )
                 end
@@ -686,13 +718,13 @@ function sweep_checkerboard_backend!(
         if executor.permute_sweeps > 0
             pm = cb.permute_m
             for ppass in 1:executor.permute_sweeps
-                draw_shifts!(cb.shifts, k0, k1, sw, 1000 + ppass, L; ndrange = R)
+                draw_shifts!(cb.shifts, stream, 1000 + ppass, L; ndrange = R)
                 assign_slice!(b_state, cb, N, M, Val(D); ndrange = R * M * N)
                 fill!(cb.head, Int32(0))
                 link_slice!(cb, N, M; ndrange = R * M)
                 for ci in 0:(ncolors - 1)
                     col = rev ? (ncolors - 1 - ci) : ci
-                    perm_color!(b_state, cb, col, pm, k0, k1, sw, ppass, Val(D); ndrange = R * ncells_color)
+                    perm_color!(b_state, cb, col, pm, stream, ppass, Val(D); ndrange = R * ncells_color)
                 end
             end
         end
