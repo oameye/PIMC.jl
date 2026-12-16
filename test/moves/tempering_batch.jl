@@ -79,9 +79,6 @@ struct UnknownTemperingObservable end
     @test_throws ArgumentError TemperingBatch(g, (Displace(1.0),), [0.5, 1.0])
     # unsupported (worm) moves
     @test_throws ArgumentError TemperingBatch(s, (Displace(1.0), OpenClose(4)), [0.5, 1.0])
-    # unsupported Chin action
-    s_chin = System(HarmonicTrap(1.0), HarmonicInteraction(1.0); N = 2, M = 8, β = 1.0, L = 16.0, action = Chin(), seed = 47)
-    @test_throws ArgumentError TemperingBatch(s_chin, canonical_moves(s_chin), [0.8, 1.2])
     # unsupported non-KernelEx executor
     @test_throws ArgumentError TemperingBatch(s, moves, [0.8, 1.2]; executor = SerialEx())
     # tabulated propagator tied to a single τ
@@ -109,4 +106,22 @@ end
         @test check_invariants(chain(tb, c))
     end
     @test all(>(0.0), swap_rates(tb))
+end
+
+@testset "Chin action TemperingBatch (uncoupled and coupled)" begin
+    ex = KernelEx(HostLoop())
+    for (label, U, N) in (("uncoupled", NoInteraction(), 1), ("coupled", HarmonicInteraction(0.5), 2))
+        @testset "$label" begin
+            s = System(HarmonicTrap(1.0), U; N, M = 6, β = 0.8, L = 20.0, dim = 1, action = Chin(), seed = 49)
+            tb = TemperingBatch(s, canonical_moves(s), [0.8, 1.0, 1.2]; ladders = 2)
+            thermalise!(tb; steps = 80, swap_every = 10, executor = ex)
+            obs = [(ThermodynamicEnergy(chain(tb, k)),) for k in 1:3]
+            measure!(tb, obs; steps = 160, every = 10, swap_every = 10, executor = ex)
+            for c in 1:nchains(tb)
+                @test check_invariants(chain(tb, c))
+            end
+            @test all(>(0.0), swap_rates(tb))
+            @test all(o -> isfinite(estimate(o[1]).mean), obs)
+        end
+    end
 end

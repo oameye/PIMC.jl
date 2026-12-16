@@ -41,91 +41,6 @@ function with_temperature(b::Chains, β::Float64, τ::Float64)
     return Chains(b.layout, setup, b.arrays, b.work, b.forces, b.cells, b.counters, b.key, b.shared, b.moves, b.observables)
 end
 
-# Change in potential (and Takahashi-Imada gradient or total-force) log-weight when changing
-# the time step from `s.τ` to `τ_new` at fixed configuration.
-function potential_log_weight_ratio(::Primitive, s::System, τ_new::Float64)
-    n = nparticles(s)
-    vsum = 0.0
-    for p in 1:n, j in 1:s.M
-        vsum += s.pot[j, p]
-    end
-    return -(τ_new - s.τ) * vsum
-end
-
-function potential_log_weight_ratio(::TakahashiImada, s::System, τ_new::Float64)
-    n = nparticles(s)
-    τ_old = s.τ
-    if coupled_forces(s)
-        vsum = 0.0
-        for p in 1:n, j in 1:s.M
-            vsum += s.pot[j, p]
-        end
-        fsum = 0.0
-        for j in 1:s.M
-            fsum += force_sum(s, j)
-        end
-        return -(τ_new - τ_old) * vsum - ((τ_new^3 - τ_old^3) * s.λ / 12) * fsum
-    else
-        v_self = interaction_self_energy(s.interaction)
-        Δ = 0.0
-        c_new = τ_new^2 * s.λ / 12
-        for p in 1:n, j in 1:s.M
-            v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-            w_new = v + v_self + c_new * sum_abs2(s.work.gradient)
-            Δ += τ_old * s.pot[j, p] - τ_new * w_new
-        end
-        return Δ
-    end
-end
-
-# Exact finite-M importance log-weight ln(W_M(X; τ_new) / W_M(X; s.τ)) for a closed canonical
-# configuration, including the free-particle propagator normalisation (4πλτ)^(-dNM/2) and
-# torus periodic images. Runs identically on a host `System` and on `chain(b, c)` in a kernel.
-function log_weight_ratio(s::System, τ_new::Float64)
-    n = nparticles(s)
-    M = s.M
-    τ_old = s.τ
-    # Free-particle propagator normalisation ratio: (4πλ τ_new)^(-dNM/2) / (4πλ τ_old)^(-dNM/2)
-    logw = 0.5 * s.dim * n * M * log(τ_old / τ_new)
-    for p in 1:n, j in 1:M
-        p′, j′ = successor(s, p, j)
-        x = view(s.r, :, j, p)
-        y = view(s.r, :, j′, p′)
-        logw += torus_log_propagator(x, y, s.L, s.λ, τ_new) - torus_log_propagator(x, y, s.L, s.λ, τ_old)
-    end
-    logw += potential_log_weight_ratio(s.action, s, τ_new)
-    if interacting(s.interaction)
-        for j in 1:M, p in 1:(n - 1), q in (p + 1):n
-            p′, j′ = successor(s, p, j)
-            q′, _ = successor(s, q, j)
-            u_new, u_old = if is_anisotropic(s.interaction)
-                g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
-                g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
-                (
-                    bead_pair_action(s.interaction, g, g′, τ_new),
-                    pair_cached(s) ? s.pairs[q, p, j] : bead_pair_action(s.interaction, g, g′, τ_old),
-                )
-            else
-                rr, rr′, dd = link_geometry(
-                    s.interaction,
-                    view(s.r, :, j, p), view(s.r, :, j′, p′),
-                    view(s.r, :, j, q), view(s.r, :, j′, q′),
-                    NoShift(), s.L,
-                )
-                (
-                    pair_action(s.interaction, rr, rr′, dd, τ_new, s.λ),
-                    pair_cached(s) ? s.pairs[q, p, j] : pair_action(s.interaction, rr, rr′, dd, τ_old, s.λ),
-                )
-            end
-            u_new == -Inf && return -Inf
-            if u_new != u_old
-                logw += u_new - u_old
-            end
-        end
-    end
-    return logw
-end
-
 # Log-sum-exp normalisation, systematic resampling with one uniform draw, and ancestral
 # family-size diagnostics. Overwrites `logw` with shifted weights and writes `parents`.
 function pa_resample_step!(
@@ -226,7 +141,6 @@ function check_anneal(r::Replicas, sched::Vector{Float64}, steps_per_stage::Int,
     thermalise_initial >= 0 || throw(ArgumentError("thermalise_initial must be non-negative, got $thermalise_initial"))
     s = first(r.systems)
     s.ensemble isa Canonical || throw(ArgumentError("population annealing supports canonical systems only"))
-    s.action isa Chin && throw(ArgumentError("population annealing does not support the Chin action"))
     all(sys -> sector(sys) == Sector.Z, r.systems) || throw(ArgumentError("population annealing requires all replicas to be in Sector.Z"))
     any(m -> m isa OpenClose || m isa AdvanceRecede || m isa Swap, first(r.moves)) &&
         throw(ArgumentError("population annealing requires canonical moves only (worm moves are not supported)"))

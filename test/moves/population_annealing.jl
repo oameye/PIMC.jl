@@ -177,11 +177,6 @@ end
     rw = Replicas(sw, wm; count = 2, executor = SerialEx())
     @test_throws ArgumentError anneal!(rw, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
 
-    # Chin action rejected
-    s_chin = System(HarmonicTrap(1.0); N = 1, M = 8, β = 0.5, L = 24.0, dim = 1, action = Chin(), seed = 705)
-    r_chin = Replicas(s_chin, (Displace(1.0), Reshape(4)); count = 2, executor = SerialEx())
-    @test_throws ArgumentError anneal!(r_chin, [0.5, 1.0]; steps_per_stage = 10, executor = SerialEx())
-
     # Unsupported executors rejected
     @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = MPIEx(nothing))
     @test_throws ArgumentError anneal!(r, [0.5, 1.0]; steps_per_stage = 10, executor = DistributedEx())
@@ -203,4 +198,21 @@ end
     res = anneal!(r, [0.4, 0.6, 0.8]; steps_per_stage = 20, thermalise_initial = 20, executor = SerialEx())
     @test isfinite(res.log_Z_ratio)
     @test check_invariants(r)
+end
+
+@testset "Chin action annealing (uncoupled and coupled)" begin
+    for (label, U, N) in (("uncoupled", NoInteraction(), 1), ("coupled", HarmonicInteraction(0.5), 2))
+        @testset "$label" begin
+            s = System(HarmonicTrap(1.0), U; N, M = 6, β = 0.5, L = 24.0, dim = 1, action = Chin(), seed = 707)
+            moves = canonical_moves(s)
+            r = Replicas(s, moves; count = 8, executor = SerialEx())
+            res = anneal!(r, [0.5, 0.75, 1.0]; steps_per_stage = 40, thermalise_initial = 40, executor = SerialEx())
+            @test isfinite(res.log_Z_ratio)
+            @test check_invariants(r)
+            rk = Replicas(s, moves; count = 8, executor = SerialEx())
+            res_k = anneal!(rk, [0.5, 0.75, 1.0]; steps_per_stage = 40, thermalise_initial = 40, executor = KernelEx(HostLoop()))
+            @test isfinite(res_k.log_Z_ratio)
+            @test check_invariants(rk)
+        end
+    end
 end

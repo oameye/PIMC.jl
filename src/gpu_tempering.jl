@@ -68,7 +68,6 @@ function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64
     K >= 2 || throw(ArgumentError("tempering needs at least two inverse temperatures, got $K"))
     L >= 1 || throw(ArgumentError("ladders must be positive, got $L"))
     s.ensemble isa Canonical || throw(ArgumentError("a tempering batch holds canonical systems only"))
-    s.action isa Chin && throw(ArgumentError("a tempering batch does not support the Chin action"))
     worm_open(s) && throw(ArgumentError("a tempering batch requires closed configurations (Sector.Z)"))
     cumulative_weights(moves)
     all(m -> m isa Displace || m isa Reshape || m isa Permute, moves) ||
@@ -153,75 +152,6 @@ end
 # ---------------------------------------------------------------------------------------------
 # Exact canonical log-weight, in-place configuration swap, and cache refresh
 
-function potential_action(::Primitive, s::System, τ::Float64)
-    n = nparticles(s)
-    vsum = 0.0
-    for p in 1:n, j in 1:(s.M)
-        vsum += s.pot[j, p]
-    end
-    return τ * vsum
-end
-
-function potential_action(::TakahashiImada, s::System, τ::Float64)
-    n = nparticles(s)
-    if coupled_forces(s)
-        vsum = 0.0
-        for p in 1:n, j in 1:(s.M)
-            vsum += s.pot[j, p]
-        end
-        fsum = 0.0
-        for j in 1:(s.M)
-            fsum += force_sum(s, j)
-        end
-        return τ * vsum + (τ^3 * s.λ / 12) * fsum
-    else
-        v_self = interaction_self_energy(s.interaction)
-        wsum = 0.0
-        for p in 1:n, j in 1:(s.M)
-            v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-            wsum += v + v_self + τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
-        end
-        return τ * wsum
-    end
-end
-
-# Configuration log-weight ln W(X; τ) up to the configuration-independent kinetic
-# normalisation (4πλτ)^(-dNM/2), which cancels identically in canonical swaps at fixed N, M.
-function config_log_weight(s::System, τ::Float64)
-    n = nparticles(s)
-    M = s.M
-    lw = 0.0
-    for p in 1:n, j in 1:M
-        p′, j′ = successor(s, p, j)
-        lw += torus_log_propagator(view(s.r, :, j, p), view(s.r, :, j′, p′), s.L, s.λ, τ)
-    end
-    lw -= potential_action(s.action, s, τ)
-    if interacting(s.interaction)
-        for j in 1:M, p in 1:(n - 1)
-            p′, j′ = successor(s, p, j)
-            for q in (p + 1):n
-                q′, _ = successor(s, q, j)
-                u = if is_anisotropic(s.interaction)
-                    g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
-                    g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
-                    bead_pair_action(s.interaction, g, g′, τ)
-                else
-                    rr, rr′, dd = link_geometry(
-                        s.interaction,
-                        view(s.r, :, j, p), view(s.r, :, j′, p′),
-                        view(s.r, :, j, q), view(s.r, :, j′, q′),
-                        NoShift(), s.L,
-                    )
-                    pair_action(s.interaction, rr, rr′, dd, τ, s.λ)
-                end
-                u == -Inf && return -Inf
-                lw += u
-            end
-        end
-    end
-    return lw
-end
-
 # Number of active disjoint pairs per ladder in a DEO round of given parity:
 # parity == 0 proposes odd pairs k = 1, 3, ...; parity == 1 proposes even pairs k = 2, 4, ...
 @inline deo_pair_count(K::Int, parity::Int) = parity == 0 ? (K ÷ 2) : ((K - 1) ÷ 2)
@@ -238,8 +168,8 @@ function deo_swap_pair!(b::Chains, ts::TemperingState, l::Int, k::Int)
     s1 = chain(b, c1)
     s2 = chain(b, c2)
     τ1, τ2 = s1.τ, s2.τ
-    Δ = config_log_weight(s2, τ1) + config_log_weight(s1, τ2) -
-        config_log_weight(s1, τ1) - config_log_weight(s2, τ2)
+    Δ1 = log_weight_ratio(s1, τ2, false)
+    Δ = Δ1 == -Inf ? -Inf : Δ1 + log_weight_ratio(s2, τ1, false)
     stream_id = UInt64((l - 1) * (ts.K - 1) + k)
     rng = PhiloxStream(ts.swap_key, stream_id, view(ts.swap_counters, k, l))
     u = uniform(rng)
