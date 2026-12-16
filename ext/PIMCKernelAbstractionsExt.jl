@@ -56,6 +56,7 @@ Adapt.@adapt_structure RotationalSuperfluidFraction
 Adapt.@adapt_structure ParticleNumber
 Adapt.@adapt_structure Compressibility
 Adapt.@adapt_structure FreeEnergyDerivative
+Adapt.@adapt_structure PathIntegralMonteCarlo.CentroidVirialTarget
 Adapt.@adapt_structure ParameterDerivative
 Adapt.@adapt_structure CondensateFraction
 Adapt.@adapt_structure OneBodyDensityMatrix

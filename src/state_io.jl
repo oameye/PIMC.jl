@@ -3,7 +3,7 @@
 # byte order with zero external dependencies so it remains trim-safe under `juliac --trim=safe`.
 
 const STATE_MAGIC = (0x50, 0x49, 0x4d, 0x43, 0x53, 0x54, 0x41, 0x54) # "PIMCSTAT"
-const STATE_VERSION = UInt32(1)
+const STATE_VERSION = UInt32(2)
 
 const SECTION_SYSTEM = UInt32(1)
 const SECTION_MOVES = UInt32(2)
@@ -593,6 +593,7 @@ end
 write_obs_field(io::IO, acc::BinningAccumulator) = (write_binning(io, acc); nothing)
 write_obs_field(io::IO, acc::RatioAccumulator) = (write_ratio(io, acc); nothing)
 write_obs_field(io::IO, acc::HistogramAccumulator) = (write_histogram(io, acc); nothing)
+write_obs_field(io::IO, d::ParameterDerivative) = (write_histogram(io, d.moments); nothing)
 write_obs_field(::IO, ::AbstractArray) = nothing
 write_obs_field(::IO, ::OpenClose) = nothing
 @generated function write_obs_field(io::IO, x::T) where {T}
@@ -606,6 +607,7 @@ end
 read_obs_field!(io::IO, acc::BinningAccumulator) = (read_binning!(io, acc); nothing)
 read_obs_field!(io::IO, acc::RatioAccumulator) = (read_ratio!(io, acc); nothing)
 read_obs_field!(io::IO, acc::HistogramAccumulator) = (read_histogram!(io, acc); nothing)
+read_obs_field!(io::IO, d::ParameterDerivative) = (read_histogram!(io, d.moments); nothing)
 read_obs_field!(::IO, ::AbstractArray) = nothing
 read_obs_field!(::IO, ::OpenClose) = nothing
 @generated function read_obs_field!(io::IO, x::T) where {T}
@@ -634,6 +636,7 @@ function pool_obs_field!(io::IO, acc::HistogramAccumulator)
     pool!(acc, tmp)
     return nothing
 end
+pool_obs_field!(io::IO, d::ParameterDerivative) = pool_obs_field!(io, d.moments)
 pool_obs_field!(::IO, ::AbstractArray) = nothing
 pool_obs_field!(::IO, ::OpenClose) = nothing
 @generated function pool_obs_field!(io::IO, x::T) where {T}

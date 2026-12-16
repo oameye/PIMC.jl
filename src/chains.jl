@@ -222,17 +222,19 @@ is_batchable_move(m) =
     m isa Displace || m isa MultiTryDisplace || m isa EventChainDisplace || m isa Reshape || m isa Permute ||
     m isa OpenClose || m isa AdvanceRecede || m isa Swap
 
+is_batchable_target(t) = t isa ObservableTag || t isa CentroidVirialTarget
+
 is_batchable_observable(o) =
     o isa ThermodynamicEnergy || o isa VirialEnergy || o isa CentroidVirialEnergy || o isa Density || o isa PairDistance || o isa PairCorrelation ||
     o isa PermutationCycles || o isa WindingNumber || o isa WindingSuperfluidFraction ||
     o isa RotationalSuperfluidFraction || o isa ParticleNumber || o isa Compressibility ||
     o isa CondensateFraction || o isa OneBodyDensityMatrix || o isa GreensFunction ||
     o isa DensityITCF || o isa StructureFactor || o isa RegionDensityMatrix ||
-    o isa FreeEnergyDerivative || (o isa ParameterDerivative && is_batchable_observable(o.observable))
+    o isa FreeEnergyDerivative || (o isa ParameterDerivative && is_batchable_target(o.target))
 
 is_gpu_adaptable_observable(o) = is_batchable_observable(o)
 is_gpu_adaptable_observable(o::RegionDensityMatrix) = o.regions isa Cells
-is_gpu_adaptable_observable(o::ParameterDerivative) = is_gpu_adaptable_observable(o.observable)
+is_gpu_adaptable_observable(o::ParameterDerivative) = is_batchable_target(o.target)
 
 function check_gpu_observables(observables::Tuple, backend)
     backend isa HostLoop && return nothing
@@ -474,10 +476,25 @@ batched(o::FreeEnergyDerivative, layout::ChainLayout, R::Int) = FreeEnergyDeriva
 
 batched(o, layout::ChainLayout, R::Int, ::Tuple) = batched(o, layout, R)
 
-batched(o::ParameterDerivative, layout::ChainLayout, R::Int, moves::Tuple) =
-    ParameterDerivative(o.parameter, batched(o.observable, layout, R, moves), batched(o.moments, layout, R))
+batched_target(t::ObservableTag, ::ChainLayout, ::Int) = t
+@inline chain_target(t::ObservableTag, ::ChainLayout, ::Int) = t
+
+function batched_target(t::CentroidVirialTarget, layout::ChainLayout, R::Int)
+    return CentroidVirialTarget(
+        batched(layout, zero(t.visited), R), batched(layout, zero(t.delta), R),
+        batched(layout, zero(t.pos), R), batched(layout, zero(t.mean_u), R),
+        t.window,
+    )
+end
+@inline function chain_target(t::CentroidVirialTarget, layout::ChainLayout, c::Int)
+    v = a -> chain_view(layout, a, c)
+    return CentroidVirialTarget(v(t.visited), v(t.delta), v(t.pos), v(t.mean_u), t.window)
+end
+
+batched(o::ParameterDerivative, layout::ChainLayout, R::Int, ::Tuple) =
+    ParameterDerivative(o.parameter, batched_target(o.target, layout, R), batched(o.moments, layout, R))
 @inline chain_observable(o::ParameterDerivative, layout::ChainLayout, c::Int) =
-    ParameterDerivative(o.parameter, chain_observable(o.observable, layout, c), chain_view(o.moments, layout, c))
+    ParameterDerivative(o.parameter, chain_target(o.target, layout, c), chain_view(o.moments, layout, c))
 
 function batched(c::EndCandidates, layout::ChainLayout, R::Int)
     return EndCandidates(

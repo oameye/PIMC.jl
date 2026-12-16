@@ -3327,7 +3327,7 @@ region_axis(shells::AbstractVector{<:Shell}, ::Float64) = [Shell(a.centre; a.rmi
 region_axis(p::PreparedOscillator, ::Float64) = copy(p.basis.quantum_numbers)
 
 """
-    distribution(ρ::RegionDensityMatrix) -> (; axis, overlap, mean, error)
+    distribution(ρ::RegionDensityMatrix) -> (; axis, mean, error, overlap)
 
 The one-body density matrix per particle ρ_kl/⟨N⟩ in a symmetric K × K matrix, with the error
 of each element, a ratio of the G-sector sum to the particle number summed over the closed
@@ -3339,7 +3339,7 @@ Throws an
 function distribution(o::RegionDensityMatrix)
     mean, error = estimate(o.matrix)
     K = length(o.scale)
-    return (; axis = region_axis(o.regions, o.L), overlap = basis_overlap(o.regions, K), mean = unpacked(mean, K), error = unpacked(error, K))
+    return (; axis = region_axis(o.regions, o.L), mean = unpacked(mean, K), error = unpacked(error, K), overlap = basis_overlap(o.regions, K))
 end
 
 # Indicator functions are orthonormal; the oscillator functions restricted to the box have the

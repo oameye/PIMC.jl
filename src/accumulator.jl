@@ -170,8 +170,9 @@ end
 Mean of all samples, its standard error corrected for autocorrelation by blocking, and the
 effective sample size, the number of independent samples that error stands for. For an
 observable it is the estimate of its scalar: the energy, the mean square pair distance, the
-exchange fraction. The estimate of a [`HistogramAccumulator`](@ref) is the exception: it
-returns `(; mean, error)` as vectors over the points, without an effective sample size.
+exchange fraction. [`HistogramAccumulator`](@ref) and [`ParameterDerivative`](@ref) are the
+exceptions: they return `(; mean, error)` without an effective sample size (as vectors over
+the points for a histogram, and as jackknife scalars for a parameter derivative).
 
 The error is the largest standard error over the levels that hold at least 32 blocks, and
 never less than the naive error σ/√n of the n samples, σ² their sample variance. The

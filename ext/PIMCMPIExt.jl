@@ -4,7 +4,7 @@
 module PIMCMPIExt
 
 using MPI: MPI
-using PathIntegralMonteCarlo: PathIntegralMonteCarlo, BinningAccumulator, HistogramAccumulator, MPIEx, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, BinningAccumulator, HistogramAccumulator, MPIEx, ParameterDerivative, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
 using Random: Xoshiro
 
 # ---------------------------------------------------------------------------------------------
@@ -79,6 +79,8 @@ function unpack_accumulators!(io::IOBuffer, acc::HistogramAccumulator)
     return nothing
 end
 
+pack_accumulators!(io::IOBuffer, d::ParameterDerivative) = (pack_accumulators!(io, d.moments); nothing)
+unpack_accumulators!(io::IOBuffer, d::ParameterDerivative) = (unpack_accumulators!(io, d.moments); nothing)
 pack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
 pack_accumulators!(::IOBuffer, ::PathIntegralMonteCarlo.OpenClose) = nothing
 unpack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
