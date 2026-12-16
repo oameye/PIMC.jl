@@ -822,7 +822,22 @@ end
         p′, j′ = successor(s, p, j)
         q′, _ = successor(s, q, j)
         x0_min, rperp0_2 = ray_coords(s.r, j, p, q, α, dir, L, invL, s.dim)
-        _, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        x1_min, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        # Hard-core exclusion applies to each bead independently, even when the other end of the
+        # link lies beyond `rmax` (`pair_action` still returns `-Inf` via `inside_core`).
+        if a > 0.0
+            a2 = a * a
+            if rperp0_2 < a2
+                sc0 = -sqrt(a2 - rperp0_2) - x0_min
+                sc0 < 0.0 && (sc0 += L)
+                sc0 < s_best && (s_best = sc0)
+            end
+            if rperp1_2 < a2
+                sc1 = -sqrt(a2 - rperp1_2) - x1_min
+                sc1 < 0.0 && (sc1 += L)
+                sc1 < s_best && (s_best = sc1)
+            end
+        end
         R2 = R * R
         (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
 
@@ -1037,7 +1052,20 @@ end
         p′, j′ = successor(s, p, j)
         q′, _ = successor(s, q, j)
         x0_min, rperp0_2 = ray_coords(s.r, j, p, q, α, dir, L, invL, s.dim)
-        _, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        x1_min, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
+        if a > 0.0
+            a2 = a * a
+            if rperp0_2 < a2
+                sc0 = -sqrt(a2 - rperp0_2) - x0_min
+                sc0 < 0.0 && (sc0 += L)
+                sc0 < s_best && (s_best = sc0)
+            end
+            if rperp1_2 < a2
+                sc1 = -sqrt(a2 - rperp1_2) - x1_min
+                sc1 < 0.0 && (sc1 += L)
+                sc1 < s_best && (s_best = sc1)
+            end
+        end
         R2 = U.grid.rmax2
         (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
 
