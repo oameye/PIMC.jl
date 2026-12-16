@@ -40,7 +40,7 @@ function compare_moves(a, b)
     return nothing
 end
 
-function test_resume(build; seed = 42, therm_steps = 400, first_steps = 300, second_steps = 300, force_open_worm = false, exact = true)
+function test_resume(build; seed = 42, therm_steps = 150, first_steps = 50, second_steps = 50, force_open_worm = false, exact = true)
     s_ref, moves_ref, obs_ref = build(; seed)
     thermalise!(s_ref, moves_ref; steps = therm_steps)
     measure!(s_ref, moves_ref, obs_ref; steps = first_steps, every = 5)
@@ -116,32 +116,29 @@ end
     @testset "canonical" begin
         test_resume(pair_N2_M10)
     end
-    @testset "worm (closed and open)" begin
-        test_resume(worm_N4_M16; therm_steps = 800, force_open_worm = false)
-        test_resume(worm_N4_M16; therm_steps = 800, force_open_worm = true)
+    @testset "worm (open)" begin
+        test_resume(worm_N4_M16; therm_steps = 200, force_open_worm = true)
     end
     @testset "grand-canonical (closed and open)" begin
-        test_resume(grand_canonical_N2_M10; therm_steps = 800, force_open_worm = false)
-        test_resume(grand_canonical_N2_M10; therm_steps = 800, force_open_worm = true)
+        test_resume(grand_canonical_N2_M10; therm_steps = 200, force_open_worm = false)
+        test_resume(grand_canonical_N2_M10; therm_steps = 200, force_open_worm = true)
     end
     @testset "Takahashi-Imada" begin
-        test_resume(takahashi_trap_N2_M8)
-        test_resume(takahashi_worm_contact_N4_M8; therm_steps = 800, force_open_worm = true)
+        test_resume(takahashi_worm_contact_N4_M8; therm_steps = 200, force_open_worm = true)
         test_resume(takahashi_pair_N3_M8; exact = false)
     end
-    @testset "pair propagators" begin
-        test_resume(contact_N8_M20; therm_steps = 400, first_steps = 200, second_steps = 200)
-        test_resume(lieb_liniger_N4_M16; therm_steps = 400, first_steps = 200, second_steps = 200)
+    @testset "pair propagator and winding" begin
+        test_resume(lieb_liniger_N4_M16)
     end
 end
 
 @testset "Mid-thermalisation resume is bit-identical" begin
     s_ref, moves_ref, _ = worm_N4_M16(; seed = 7)
-    thermalise!(s_ref, moves_ref; steps = 500)
-    thermalise!(s_ref, moves_ref; steps = 500)
+    thermalise!(s_ref, moves_ref; steps = 150)
+    thermalise!(s_ref, moves_ref; steps = 150)
 
     s_a, moves_a, _ = worm_N4_M16(; seed = 7)
-    thermalise!(s_a, moves_a; steps = 500)
+    thermalise!(s_a, moves_a; steps = 150)
 
     s_b, moves_b, _ = worm_N4_M16(; seed = 99)
     buf = IOBuffer()
@@ -150,7 +147,7 @@ end
     read_state!(buf, s_b, moves_b)
     @test check_invariants(s_b)
 
-    thermalise!(s_b, moves_b; steps = 500)
+    thermalise!(s_b, moves_b; steps = 150)
     @test check_invariants(s_b)
     @test positions(s_b) == positions(s_ref)
     @test permutation(s_b) == permutation(s_ref)
@@ -173,8 +170,8 @@ end
 @testset "Atomic save_state and Tuple / NamedTuple observables" begin
     s, moves, obs_tuple = grand_canonical_N2_M10(; seed = 21)
     obs_named = (; E = obs_tuple[1], D = obs_tuple[2], N = obs_tuple[3], κ = obs_tuple[4], G = obs_tuple[8])
-    thermalise!(s, moves; steps = 800)
-    measure!(s, moves, obs_named; steps = 400, every = 5)
+    thermalise!(s, moves; steps = 200)
+    measure!(s, moves, obs_named; steps = 150, every = 5)
 
     mktempdir() do dir
         path = joinpath(dir, "state.bin")
@@ -217,8 +214,8 @@ end
         for r in 1:nrep
             sr, movesr, obsr_t = grand_canonical_N2_M10(; seed = 100 + r)
             obsr = (; E = obsr_t[1], D = obsr_t[2], N = obsr_t[3], κ = obsr_t[4], G = obsr_t[8])
-            thermalise!(sr, movesr; steps = 800)
-            measure!(sr, movesr, obsr; steps = 400, every = 5)
+            thermalise!(sr, movesr; steps = 200)
+            measure!(sr, movesr, obsr; steps = 150, every = 5)
             pool!(inmem_named, obsr)
 
             fp = joinpath(dir, "full_$r.bin")

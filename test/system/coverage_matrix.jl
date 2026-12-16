@@ -3,15 +3,15 @@
 #   1. (action, ensemble, interaction, cache_pairs) System construction + check_invariants
 #   2. (move, action, ensemble, interaction) thermalise! + check_invariants across all 8 moves
 #   3. (observable, action, ensemble, interaction) construct + observe!/measure! + readout across all 17 observables
-#   4. (executor, cache_pairs) across SerialEx, ThreadedEx, KernelEx(HostLoop()), KernelEx(CPU()),
-#      KernelEx(CPU(); lanes_per_chain = 4), CheckerboardEx(HostLoop()), CheckerboardEx(CPU()),
-#      Tempering, TemperingBatch, and anneal!
+#   4. (executor, cache_pairs) across SerialEx, ThreadedEx, KernelEx(HostLoop()),
+#      CheckerboardEx(HostLoop()), Tempering, TemperingBatch, and anneal!
+#      (KernelAbstractions.CPU() backend parity is tested in moves/gpu_smoke.jl and test/gpu/.)
 #
 # Every cell must either succeed cleanly with valid invariants or throw ArgumentError at the
 # API boundary. MethodError, BoundsError, UndefVarError, InexactError, or invariant failures
 # are always test failures. Public API only.
 
-using PIMC, Test, KernelAbstractions
+using PIMC, Test
 using PIMC: HostLoop, check_invariants, observe!, pair_potential, prepare_interaction
 
 const ACTIONS = (
@@ -47,9 +47,10 @@ const MATRIX_INTERACTIONS = let
     )
 end
 
-# Representative interactions exercised across all 4 (action x ensemble) combinations with
-# every move and observable: periodic non-interacting and trapped coupled-force interacting.
+# Representative interactions exercised across all (action x ensemble) combinations and both
+# cache_pairs settings with every move: periodic non-interacting, trapped coupled-force, and short-range.
 const FULL_AXES_INTERACTIONS = Set(("NoInteraction", "HarmonicInteraction"))
+const BOTH_CACHE_INTERACTIONS = Set(("NoInteraction", "HarmonicInteraction", "ContactInteraction"))
 
 const M_MATRIX = 6
 const N_MATRIX = 3
@@ -143,7 +144,8 @@ end
         for ((aname, action), (ename, ensemble)) in ae_pairs
             base_ok = classify(() -> build_system(spec, Up, action, ensemble; seed = 23))
             base_ok === :ok || continue
-            for cache_pairs in (true, false), (mname, mk_move) in moves_spec
+            cp_list = spec.name in BOTH_CACHE_INTERACTIONS ? (true, false) : (true,)
+            for cache_pairs in cp_list, (mname, mk_move) in moves_spec
                 res = classify() do
                     s = build_system(spec, Up, action, ensemble; cache_pairs, seed = 23)
                     m = mk_move()
@@ -226,10 +228,7 @@ end
         ("SerialEx", SerialEx()),
         ("ThreadedEx", ThreadedEx()),
         ("KernelEx_HostLoop", KernelEx(HostLoop())),
-        ("KernelEx_CPU", KernelEx(CPU())),
-        ("KernelEx_CPU_lanes4", KernelEx(CPU(); lanes_per_chain = 4)),
         ("CheckerboardEx_HostLoop", CheckerboardEx(HostLoop(); ncells = 4)),
-        ("CheckerboardEx_CPU", CheckerboardEx(CPU(); ncells = 4)),
     )
 
     for cache_pairs in (true, false)
@@ -290,8 +289,8 @@ end
             @test res === :ok || res === :argerr
         end
 
-        # TemperingBatch (KernelEx HostLoop & CPU)
-        for (exname, ex) in (("KernelEx_HostLoop", KernelEx(HostLoop())), ("KernelEx_CPU", KernelEx(CPU())))
+        # TemperingBatch (KernelEx HostLoop)
+        for (exname, ex) in (("KernelEx_HostLoop", KernelEx(HostLoop())),)
             res = classify() do
                 s = System(NoPotential(), NoInteraction(); N = 3, M = M_MATRIX, β = 1.0, L = 6.0, dim = 2, cache_pairs, seed = 53)
                 tb = TemperingBatch(s, moves, [0.8, 1.2]; ladders = 2, executor = ex)
@@ -307,8 +306,8 @@ end
             @test res === :ok || res === :argerr
         end
 
-        # anneal! (KernelEx HostLoop & CPU)
-        for (exname, ex) in (("KernelEx_HostLoop", KernelEx(HostLoop())), ("KernelEx_CPU", KernelEx(CPU())))
+        # anneal! (KernelEx HostLoop)
+        for (exname, ex) in (("KernelEx_HostLoop", KernelEx(HostLoop())),)
             res = classify() do
                 s = System(NoPotential(), NoInteraction(); N = 3, M = M_MATRIX, β = 1.0, L = 6.0, dim = 2, cache_pairs, seed = 55)
                 r = Replicas(s, moves; count = 4, executor = ex)

@@ -62,3 +62,48 @@ end
     @test abs(e.mean - exact_ho) < 4 * max(e.error, replica_error(o[1]))
     @test check_invariants(r)
 end
+
+@testset "CheckerboardEx(HostLoop()) bosonic permutations and superfluidity" begin
+    N_id, M_id, β_id, L_id, λ_id = 4, 8, 2.0, 4.0, 0.5
+    bos_ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1, permute_sweeps = 2, permute_slices = 2)
+    s_id = System(NoPotential(), NoInteraction(); N = N_id, M = M_id, β = β_id, L = L_id, λ = λ_id, dim = 2, seed = 401, cache_pairs = false)
+    r_id = Replicas(s_id, (Displace(0.5), Reshape(3), Permute(3)); count = 8, executor = bos_ex)
+    thermalise!(r_id; steps = 300, executor = bos_ex)
+    o_id = (
+        ThermodynamicEnergy(s_id),
+        CentroidVirialEnergy(s_id),
+        WindingSuperfluidFraction(s_id),
+        WindingNumber(s_id; wmax = 3),
+        PermutationCycles(s_id),
+    )
+    measure!(r_id, o_id; steps = 1_500, every = 2, executor = bos_ex)
+    w2_exact, _ = free_boson_winding(β_id, L_id, λ_id, 2, N_id; wmax = 3)
+    rho_s_exact = L_id^2 * w2_exact / (2 * 2 * λ_id * β_id * N_id)
+    @test rho_s_exact > 0.3
+    rs_cb = estimate(o_id[3])
+    w2_cb = estimate(o_id[4])
+    et_cb = estimate(o_id[1])
+    ec_cb = estimate(o_id[2])
+    @test abs(rs_cb.mean - rho_s_exact) < 4 * max(rs_cb.error, replica_error(o_id[3]))
+    @test abs(w2_cb.mean - w2_exact) < 4 * max(w2_cb.error, replica_error(o_id[4]))
+    @test abs(et_cb.mean - ec_cb.mean) < 4 * hypot(max(et_cb.error, replica_error(o_id[1])), max(ec_cb.error, replica_error(o_id[2])))
+    @test estimate(o_id[5]).mean > 0.2
+    @test check_invariants(r_id)
+end
+
+@testset "CheckerboardEx(HostLoop()) adaptive step tuning freezes during measure!" begin
+    host_ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1)
+    s_t = System(HarmonicTrap(1.0), NoInteraction(); N = 8, M = 4, β = 1.0, L = 16.0, dim = 2, seed = 610, initial_extent = 1.5, cache_pairs = false)
+    s_fr = System(HarmonicTrap(1.0), NoInteraction(); N = 8, M = 4, β = 1.0, L = 16.0, dim = 2, seed = 610, initial_extent = 1.5, cache_pairs = false)
+    r_t = Replicas(s_t, (Displace(0.01), Reshape(2)); count = 2, executor = host_ex)
+    r_fr = Replicas(s_fr, (Displace(0.01), Reshape(2)); count = 2, executor = host_ex)
+    thermalise!(r_t; steps = 60, executor = host_ex)
+    measure!(r_fr, (ThermodynamicEnergy(s_fr),); steps = 60, every = 60, executor = host_ex)
+    o_t = (ThermodynamicEnergy(s_t),)
+    o_fr = (ThermodynamicEnergy(s_fr),)
+    measure!(r_t, o_t; steps = 20, every = 2, executor = host_ex)
+    measure!(r_fr, o_fr; steps = 20, every = 2, executor = host_ex)
+    @test estimate(o_t[1]).mean != estimate(o_fr[1]).mean
+    @test check_invariants(r_t)
+    @test check_invariants(r_fr)
+end

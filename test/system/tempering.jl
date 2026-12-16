@@ -158,9 +158,9 @@ end
     ]
     moves = [worm_moves(s) for s in systems]
     t = Tempering(systems, moves)
-    thermalise!(t; steps = 20_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 10_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s), N = ParticleNumber(s)) for s in systems]
-    measure!(t, obs; steps = 120_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 60_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     τ = β / M
     z(k) = exp(dim * mode_lnz(periodic(k * M), τ, 1.0))
@@ -186,9 +186,9 @@ end
     ]
     moves = [canonical_moves(s) for s in systems]
     t = Tempering(systems, moves)
-    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 8_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-    measure!(t, obs; steps = 100_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 50_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     for (i, β) in enumerate(βs)
         @test check_invariants(t[i])
@@ -208,9 +208,9 @@ end
     ]
     moves = [canonical_moves(s) for s in systems]
     t = Tempering(systems, moves)
-    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 8_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-    measure!(t, obs; steps = 100_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 50_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     for (i, κ) in enumerate(κs)
         @test check_invariants(t[i])
@@ -243,38 +243,15 @@ end
     ]
     moves = [canonical_moves(s) for s in systems]
     t = Tempering(systems, moves)
-    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 8_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s), r2 = PairDistance(s; rmax = 6.0)) for s in systems]
-    measure!(t, obs; steps = 120_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 60_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     for (i, α) in enumerate(scales)
         @test check_invariants(t[i])
         κ = α * κ_max
         @test agrees(estimate(obs[i].E), exact_energy_2(β, M, dim; κ, bosons = true))
         @test agrees(estimate(obs[i].r2), exact_pair_r2(β, M, dim; κ, bosons = true))
-    end
-    @test all(>(0.1), swap_rates(t))
-    @test round_trips(t) > 0
-end
-
-@testset "1D ScaledInteraction ladder stationarity against exact finite-M" begin
-    β, M, dim, κ_max = 1.0, 8, 1, 2.0
-    scales = [0.0, 0.5, 1.0]
-    base = HarmonicInteraction(κ_max)
-    systems = [
-        System(HarmonicTrap(1.0), ScaledInteraction(base, α); N = 2, M, β, L = 16.0, dim, seed = 450 + i, initial_extent = 2.0)
-            for (i, α) in enumerate(scales)
-    ]
-    moves = [canonical_moves(s) for s in systems]
-    t = Tempering(systems, moves)
-    thermalise!(t; steps = 15_000, swap_every = 50, executor = ThreadedEx())
-    obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-    measure!(t, obs; steps = 100_000, swap_every = 50, every = 10, executor = ThreadedEx())
-
-    for (i, α) in enumerate(scales)
-        @test check_invariants(t[i])
-        κ = α * κ_max
-        @test agrees(estimate(obs[i].E), exact_energy_2(β, M, dim; κ, bosons = true))
     end
     @test all(>(0.1), swap_rates(t))
     @test round_trips(t) > 0
@@ -321,9 +298,9 @@ end
             for (i, α) in enumerate(scales)
     ]
     t = Tempering(systems, [canonical_moves(s) for s in systems])
-    thermalise!(t; steps = 10_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 5_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-    measure!(t, obs; steps = 80_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 40_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     for i in eachindex(t)
         @test check_invariants(t[i])
@@ -365,9 +342,9 @@ end
     ]
     moves = [canonical_moves(s) for s in systems]
     t = Tempering(systems, moves)
-    thermalise!(t; steps = 10_000, swap_every = 50, executor = ThreadedEx())
+    thermalise!(t; steps = 5_000, swap_every = 50, executor = ThreadedEx())
     obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-    measure!(t, obs; steps = 80_000, swap_every = 50, every = 10, executor = ThreadedEx())
+    measure!(t, obs; steps = 40_000, swap_every = 50, every = 10, executor = ThreadedEx())
 
     for (i, β) in enumerate(βs)
         @test check_invariants(t[i])

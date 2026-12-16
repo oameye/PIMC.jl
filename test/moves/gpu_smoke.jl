@@ -1,7 +1,8 @@
 # Compact smoke test for PIMCKernelAbstractionsExt on KernelAbstractions.CPU():
-# exercises every GPU extension entry point (1-lane canonical, 1-lane GrandCanonical worm +
-# RegionDensityMatrix, W=4 workgroup-per-chain, CheckerboardEx, and TemperingBatch) against
-# HostLoop. Exhaustive multi-model GPU tests live under test/gpu/ (`make test-gpu`).
+# exercises every fast 1-lane GPU extension entry point (canonical, GrandCanonical worm +
+# RegionDensityMatrix, CheckerboardEx + DensityITCF, TemperingBatch, and anneal!) against
+# HostLoop. Exhaustive multi-model and W > 1 workgroup-per-chain GPU tests live under
+# test/gpu/ (`make test-gpu`).
 using PIMC, Test, Adapt, KernelAbstractions
 using PIMC: ChainLast, HostLoop, chain, nchains, check_invariants
 
@@ -17,20 +18,26 @@ using PIMC: ChainLast, HostLoop, chain, nchains, check_invariants
     obs_host = (
         energy = ThermodynamicEnergy(s),
         virial = VirialEnergy(s),
+        centroid = CentroidVirialEnergy(s),
         pair = PairDistance(s; nbins = 8),
+        gr = PairCorrelation(s; nbins = 16, rmax = 4.0),
         cycles = PermutationCycles(s),
     )
     obs_ka = (
         energy = ThermodynamicEnergy(s),
         virial = VirialEnergy(s),
+        centroid = CentroidVirialEnergy(s),
         pair = PairDistance(s; nbins = 8),
+        gr = PairCorrelation(s; nbins = 16, rmax = 4.0),
         cycles = PermutationCycles(s),
     )
     measure!(r_host, obs_host; steps = 200, every = 10, executor = host_ex)
     measure!(r_ka, obs_ka; steps = 200, every = 10, executor = ka_ex)
     @test isapprox(estimate(obs_host.energy).mean, estimate(obs_ka.energy).mean; rtol = 1.0e-10)
     @test isapprox(estimate(obs_host.virial).mean, estimate(obs_ka.virial).mean; rtol = 1.0e-10)
+    @test isapprox(estimate(obs_host.centroid).mean, estimate(obs_ka.centroid).mean; rtol = 1.0e-10)
     @test isapprox(estimate(obs_host.pair).mean, estimate(obs_ka.pair).mean; rtol = 1.0e-10)
+    @test isapprox(distribution(obs_host.gr).mean, distribution(obs_ka.gr).mean; rtol = 1.0e-10, atol = 1.0e-12)
     @test isapprox(estimate(obs_host.cycles).mean, estimate(obs_ka.cycles).mean; rtol = 1.0e-10)
     @test check_invariants(r_ka)
 end
@@ -67,25 +74,6 @@ end
     @test_throws ArgumentError measure!(r_ka, (RegionDensityMatrix(s, moves, [Shell([0.0, 0.0]; rmax = 1.0)]),); steps = 10, every = 5, executor = ka_ex)
 end
 
-@testset "KernelEx(CPU; lanes_per_chain = 4) workgroup-per-chain matches HostLoop" begin
-    s_h = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 4, M = 8, β = 1.0, L = 16.0, seed = 71, initial_extent = 2.0, cache_pairs = false)
-    s_w = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 4, M = 8, β = 1.0, L = 16.0, seed = 71, initial_extent = 2.0, cache_pairs = false)
-    moves = (Displace(1.0), Reshape(4), Permute(4))
-    host_ex = KernelEx(HostLoop(); layout = ChainLast())
-    ka4_ex = KernelEx(KernelAbstractions.CPU(); layout = ChainLast(), lanes_per_chain = 4)
-    r_h = Replicas(s_h, moves; count = 4, executor = host_ex)
-    r_w = Replicas(s_w, moves; count = 4, executor = ka4_ex)
-    thermalise!(r_h; steps = 100, executor = host_ex)
-    thermalise!(r_w; steps = 100, executor = ka4_ex)
-    o_h = (ThermodynamicEnergy(s_h), CentroidVirialEnergy(s_h))
-    o_w = (ThermodynamicEnergy(s_w), CentroidVirialEnergy(s_w))
-    measure!(r_h, o_h; steps = 200, every = 10, executor = host_ex)
-    measure!(r_w, o_w; steps = 200, every = 10, executor = ka4_ex)
-    @test isapprox(estimate(o_h[1]).mean, estimate(o_w[1]).mean; rtol = 1.0e-12)
-    @test isapprox(estimate(o_h[2]).mean, estimate(o_w[2]).mean; rtol = 1.0e-12)
-    @test check_invariants(r_w)
-end
-
 @testset "CheckerboardEx(CPU) matches HostLoop" begin
     host_ex = CheckerboardEx(HostLoop(); ncells = 4, worldline_sweeps = 1)
     ka_ex = CheckerboardEx(KernelAbstractions.CPU(); ncells = 4, worldline_sweeps = 1)
@@ -96,12 +84,13 @@ end
     r_k = Replicas(s_k, (Displace(0.4), Reshape(2)); count = 2, executor = ka_ex)
     thermalise!(r_h; steps = 10, executor = host_ex)
     thermalise!(r_k; steps = 10, executor = ka_ex)
-    o_h = (ThermodynamicEnergy(s_h), PairCorrelation(s_h; rmax = 4.0, nbins = 16))
-    o_k = (ThermodynamicEnergy(s_k), PairCorrelation(s_k; rmax = 4.0, nbins = 16))
+    o_h = (ThermodynamicEnergy(s_h), PairCorrelation(s_h; rmax = 4.0, nbins = 16), DensityITCF(s_h; nmax = 1))
+    o_k = (ThermodynamicEnergy(s_k), PairCorrelation(s_k; rmax = 4.0, nbins = 16), DensityITCF(s_k; nmax = 1))
     measure!(r_h, o_h; steps = 20, every = 2, executor = host_ex)
     measure!(r_k, o_k; steps = 20, every = 2, executor = ka_ex)
     @test isapprox(estimate(o_h[1]).mean, estimate(o_k[1]).mean; rtol = 1.0e-12)
     @test isapprox(distribution(o_h[2]).mean, distribution(o_k[2]).mean; rtol = 1.0e-12)
+    @test isapprox(distribution(o_h[3]).mean, distribution(o_k[3]).mean; rtol = 1.0e-12)
     @test check_invariants(r_k)
 end
 
@@ -128,4 +117,19 @@ end
     for c in 1:nchains(tb_ka)
         @test check_invariants(chain(tb_ka, c))
     end
+end
+
+@testset "Population annealing (anneal!) on KernelEx(CPU) matches HostLoop" begin
+    schedule = [0.6, 1.0, 1.4]
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 0.6, L = 16.0, seed = 401, initial_extent = 2.0)
+    moves = (Displace(1.0), Reshape(4), Permute(4))
+    host_ex = KernelEx(HostLoop(); layout = ChainLast())
+    ka_ex = KernelEx(KernelAbstractions.CPU(); layout = ChainLast())
+    r_host = Replicas(s, moves; count = 8, executor = host_ex)
+    r_ka = Replicas(s, moves; count = 8, executor = ka_ex)
+    res_host = anneal!(r_host, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = host_ex)
+    res_ka = anneal!(r_ka, schedule; steps_per_stage = 50, thermalise_initial = 100, executor = ka_ex)
+    @test isapprox(res_host.log_Z_ratio, res_ka.log_Z_ratio; rtol = 1.0e-10)
+    @test res_host.entropic_family_size == res_ka.entropic_family_size
+    @test check_invariants(r_ka)
 end

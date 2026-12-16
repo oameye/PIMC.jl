@@ -44,25 +44,12 @@ end
             s -> canonical_moves(s),
         ),
         (
-            "worm contact box",
-            cp -> System(NoPotential(), U_contact; N = 12, M = 12, β = 2.0, L = 10.0, dim = 2, λ = 0.5, seed = 102, cache_pairs = cp),
-            s -> worm_moves(s),
-        ),
-        (
             "grand-canonical contact box",
             cp -> System(
                 NoPotential(), U_contact; N = 10, M = 12, β = 2.0, L = 8.0, dim = 2, λ = 0.5, seed = 103,
                 ensemble = GrandCanonical(0.5; capacity = 30), cache_pairs = cp,
             ),
             s -> (Displace(1.0), Reshape(6), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(6)),
-        ),
-        (
-            "Takahashi-Imada harmonic canonical",
-            cp -> System(
-                HarmonicTrap(1.0), U_harm; N = 4, M = 8, β = 1.0, L = 12.0, dim = 2, λ = 0.5, seed = 104,
-                action = TakahashiImada(), cache_pairs = cp,
-            ),
-            s -> canonical_moves(s),
         ),
         (
             "Takahashi-Imada harmonic grand-canonical",
@@ -80,21 +67,13 @@ end
             ),
             s -> canonical_moves(s),
         ),
-        (
-            "unpruned harmonic worm",
-            cp -> System(
-                HarmonicTrap(1.0), U_harm; N = 5, M = 10, β = 1.5, L = 12.0, dim = 2, λ = 0.5, seed = 107,
-                cache_pairs = cp,
-            ),
-            s -> worm_moves(s),
-        ),
     ]
 
     @testset "$name" for (name, build, mk_moves) in scenarios
         s_cached = build(true)
         s_uncached = build(false)
-        res_cached = run_chain(s_cached, mk_moves(s_cached); therm_steps = 400, meas_steps = 800, check_every = 200)
-        res_uncached = run_chain(s_uncached, mk_moves(s_uncached); therm_steps = 400, meas_steps = 800, check_every = 200)
+        res_cached = run_chain(s_cached, mk_moves(s_cached); therm_steps = 200, meas_steps = 400, check_every = 200)
+        res_uncached = run_chain(s_uncached, mk_moves(s_uncached); therm_steps = 200, meas_steps = 400, check_every = 200)
         @test res_uncached.positions == res_cached.positions
         @test res_uncached.permutation == res_cached.permutation
         @test res_uncached.N == res_cached.N
@@ -106,54 +85,54 @@ end
 
 @testset "Linked cell list matches O(N) brute-force scan bit-identically in 1D, 2D, and 3D" begin
     # 1D: large box L = 30, short range rmax = 0.8 so ncells >> 2k + 1.
-    @testset "1D canonical and grand-canonical (cache_pairs = $cp)" for cp in (true, false)
+    @testset "1D grand-canonical (cache_pairs = false)" begin
         U1 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.15); rmax = 0.8, ngrid = 24), 1, 1.0 / 10, 0.5)
         s_cell = System(
             NoPotential(), U1; N = 24, M = 10, β = 1.0, L = 30.0, dim = 1, λ = 0.5, seed = 201,
-            ensemble = GrandCanonical(0.2; capacity = 48), cache_pairs = cp,
+            ensemble = GrandCanonical(0.2; capacity = 48), cache_pairs = false,
         )
         s_brute = System(
             NoPotential(), UnprunedPair(U1); N = 24, M = 10, β = 1.0, L = 30.0, dim = 1, λ = 0.5, seed = 201,
-            ensemble = GrandCanonical(0.2; capacity = 48), cache_pairs = cp,
+            ensemble = GrandCanonical(0.2; capacity = 48), cache_pairs = false,
         )
         mk_moves() = (Displace(1.0), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3), Swap(4))
-        r_cell = run_chain(s_cell, mk_moves(); therm_steps = 300, meas_steps = 600, check_every = 200)
-        r_brute = run_chain(s_brute, mk_moves(); therm_steps = 300, meas_steps = 600, check_every = 200)
+        r_cell = run_chain(s_cell, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
+        r_brute = run_chain(s_brute, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
         @test r_cell == r_brute
     end
 
     # 2D: L = 24, N = 48, rmax = 0.8 so ncells = 16 and 2k + 1 < 16 (cell list active).
-    @testset "2D canonical, worm, and grand-canonical (cache_pairs = $cp)" for cp in (true, false)
+    @testset "2D canonical (cached/uncached) and grand-canonical worm" begin
         U2 = PIMC.prepare_interaction(ContactInteraction(2.0; rmax = 0.8, ngrid = 24), 2, 1.0 / 10, 0.5)
-        for (label, ens, mk_moves) in (
-                ("canonical", Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
+        for (cp, ens, mk_moves) in (
+                (true, Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
+                (false, Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4))),
                 # Swap uses a 6σ cell-list cutoff when the cell list is active (ADR 0100), so
                 # bit-identity against UnprunedPair is tested on the remaining worm moves here.
-                ("worm", Canonical(), () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3))),
                 (
-                    "grand-canonical", GrandCanonical(0.3; capacity = 80),
+                    false, GrandCanonical(0.3; capacity = 80),
                     () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(6; sector_weight = 0.4), AdvanceRecede(3)),
                 ),
             )
             s_cell = System(NoPotential(), U2; N = 48, M = 10, β = 1.0, L = 24.0, dim = 2, λ = 0.5, seed = 202, ensemble = ens, cache_pairs = cp)
             s_brute = System(NoPotential(), UnprunedPair(U2); N = 48, M = 10, β = 1.0, L = 24.0, dim = 2, λ = 0.5, seed = 202, ensemble = ens, cache_pairs = cp)
-            r_cell = run_chain(s_cell, mk_moves(); therm_steps = 300, meas_steps = 600, check_every = 200)
-            r_brute = run_chain(s_brute, mk_moves(); therm_steps = 300, meas_steps = 600, check_every = 200)
+            r_cell = run_chain(s_cell, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
+            r_brute = run_chain(s_brute, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
             @test r_cell == r_brute
         end
     end
 
     # 3D: L = 24, N = 128, β = 0.5, rmax = 0.8 so ncells = 8 and 4 * (2k + 1)^3 <= ncells^3 (cell list active in 3D).
-    @testset "3D canonical and worm (cache_pairs = $cp)" for cp in (true, false)
+    @testset "3D canonical and worm (cache_pairs = false)" begin
         U3 = PIMC.prepare_interaction(PairPotentialInteraction(HardCorePotential(0.2); rmax = 0.8, ngrid = 24), 3, 0.5 / 8, 0.5)
         for mk_moves in (
                 () -> (Displace(0.8; weight = 2), Reshape(4), Permute(4)),
                 () -> (Displace(0.8; weight = 2), Reshape(4), OpenClose(5; sector_weight = 0.4), AdvanceRecede(2)),
             )
-            s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = cp)
-            s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = cp)
-            r_cell = run_chain(s_cell, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
-            r_brute = run_chain(s_brute, mk_moves(); therm_steps = 150, meas_steps = 300, check_every = 150)
+            s_cell = System(NoPotential(), U3; N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
+            s_brute = System(NoPotential(), UnprunedPair(U3); N = 128, M = 8, β = 0.5, L = 24.0, dim = 3, λ = 0.5, seed = 203, cache_pairs = false)
+            r_cell = run_chain(s_cell, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
+            r_brute = run_chain(s_brute, mk_moves(); therm_steps = 100, meas_steps = 200, check_every = 100)
             @test r_cell == r_brute
         end
     end

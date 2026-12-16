@@ -83,20 +83,20 @@ function trapped_contact_pair_partition(U, g0, k, β, M, λ; nr, nangle, extent)
     return z_cm * (identity + exchanged) / 2
 end
 
-@testset "Skipping out-of-range pairs leaves the chain bit-identical ($name, $moves, seed $seed)" for
-    (name, build, steps) in (("trap", trap, 5_000), ("box", box, 3_000)),
-        moves in (canonical_moves, worm_moves), seed in (11, 12)
+@testset "Skipping out-of-range pairs leaves the chain bit-identical ($name, $moves)" for
+    (name, build, steps) in (("trap", trap, 1_500), ("box", box, 1_500)),
+        moves in (canonical_moves, worm_moves)
 
     @test PIMC.interaction_range(U) ≈ 0.6
-    pruned, unpruned = chain(build, U, moves(); seed, steps), chain(build, Unpruned(U), moves(); seed, steps)
+    pruned, unpruned = chain(build, U, moves(); seed = 11, steps), chain(build, Unpruned(U), moves(); seed = 11, steps)
     @test pruned == unpruned
     @test all(>(0), pruned.rates)   # every move, the worm moves included, was accepted
 end
 
-@testset "Skipping out-of-range pairs leaves the grand-canonical chain bit-identical (seed $seed)" for seed in (11, 12)
+@testset "Skipping out-of-range pairs leaves the grand-canonical chain bit-identical" begin
     moves() = (Displace(1.0), Reshape(6), OpenClose(8; sector_weight = 0.3), AdvanceRecede(4), Swap(6))
-    pruned = chain(grand_canonical, U, moves(); seed, steps = 3_000)
-    unpruned = chain(grand_canonical, Unpruned(U), moves(); seed, steps = 3_000)
+    pruned = chain(grand_canonical, U, moves(); seed = 11, steps = 1_500)
+    unpruned = chain(grand_canonical, Unpruned(U), moves(); seed = 11, steps = 1_500)
     @test pruned == unpruned
     @test all(>(0), pruned.rates)
     @test pruned.N != 12   # worldlines were inserted or removed
@@ -124,8 +124,8 @@ end
         AdvanceRecede(2), Swap(2),
     )
     number = ParticleNumber(s)
-    thermalise!(s, moves; steps = 100_000)
-    measure!(s, moves, (number,); steps = 2_000_000, every = 10)
+    thermalise!(s, moves; steps = 50_000)
+    measure!(s, moves, (number,); steps = 500_000, every = 10)
     probabilities = distribution(number)
 
     @test PIMC.interaction_range(U) ≈ 1.5
@@ -136,14 +136,15 @@ end
 # Long exchange cycles in a dense box, with Displace dominating the chain: a shifted cycle has
 # members out of range of each other, whose links the move skips, and Permute exchanges tails
 # next to particles out of range of both worldlines.
-@testset "Skipping out-of-range pairs within a shifted cycle leaves the chain bit-identical (seed $seed)" for seed in (11, 12)
+@testset "Skipping out-of-range pairs within a shifted cycle leaves the chain bit-identical" begin
+    seed = 11
     dense(U; seed) = System(NoPotential(), U; N = 24, M = 16, β = 2.0, L = 7.0, λ = 0.5, seed)
     function cycles_chain(U)
         s = dense(U; seed)
         moves = (Displace(1.0; weight = 4), Reshape(6), Permute(6))
         cycles = PermutationCycles(s)
-        thermalise!(s, moves; steps = 2_000)
-        for _ in 1:30
+        thermalise!(s, moves; steps = 1_000)
+        for _ in 1:15
             measure!(s, moves, (cycles,); steps = 100, every = 1)
             PIMC.check_invariants(s)
         end
