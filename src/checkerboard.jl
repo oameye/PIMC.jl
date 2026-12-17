@@ -1266,55 +1266,14 @@ function cb_winding_sum(s::System, ::Val{D}) where {D}
     return s1, s2, s3, reach
 end
 
-@inline function cb_mean_square_winding!(
-        total::AbstractVector{Float64}, s::System,
-        s1::Float64, s2::Float64, s3::Float64, reach::Float64, ::Val{D},
-    ) where {D}
-    L = s.L
-    # bounds: total has length D
+@inline function cb_finish_winding!(o, s::System, s1::Float64, s2::Float64, s3::Float64, reach::Float64, ::Val{D}) where {D}
+    # bounds: o.total has length D
     @inbounds begin
-        total[1] = s1
-        D >= 2 && (total[2] = s2)
-        D == 3 && (total[3] = s3)
+        o.total[1] = s1
+        D >= 2 && (o.total[2] = s2)
+        D == 3 && (o.total[3] = s3)
     end
-    if images_vanish(reach, L, 1.0 / (4.0 * s.λ * s.τ))
-        n1 = round(Int, s1 / L)
-        sq = Float64(n1 * n1)
-        if D >= 2
-            n2 = round(Int, s2 / L)
-            sq += Float64(n2 * n2)
-        end
-        if D == 3
-            n3 = round(Int, s3 / L)
-            sq += Float64(n3 * n3)
-        end
-        return sq, true
-    end
-    return mean_square_winding(GlobalWinding(), total, s, reach), false
-end
-
-@inline function cb_finish_winding!(o::WindingSuperfluidFraction{GlobalWinding}, s::System, s1::Float64, s2::Float64, s3::Float64, reach::Float64, ::Val{D}) where {D}
-    sq, _ = cb_mean_square_winding!(o.total, s, s1, s2, s3, reach, Val(D))
-    push_ratio!(o.acc, s.L * s.L * sq, 2.0 * D * s.λ * s.β * nparticles(s))
-    return nothing
-end
-
-@inline function cb_finish_winding!(o::WindingNumber, s::System, s1::Float64, s2::Float64, s3::Float64, reach::Float64, ::Val{D}) where {D}
-    L = s.L
-    sq, exact = cb_mean_square_winding!(o.total, s, s1, s2, s3, reach, Val(D))
-    push!(o.acc, sq)
-    counted = 0.0
-    for d in 1:D
-        @inbounds nearest = round(Int, o.total[d] / L) # bounds: o.total has length D
-        if !exact
-            counted += count_windings!(o, s, d, nearest)
-        elseif abs(nearest) <= o.wmax
-            add_numerator!(o.profile, nearest + o.wmax + 1, 1.0)
-            counted += 1.0
-        end
-    end
-    add_denominator!(o.profile, 1, counted)
-    end_sample!(o.profile)
+    record_winding!(o, s, reach)
     return nothing
 end
 
@@ -1621,8 +1580,6 @@ function cb_observe_host_one!(
         o::ThermodynamicEnergy, s::System, cb::CheckerboardState, c::Int, ::Val{D},
     ) where {D}
     M = s.M
-    L = s.L
-    N = nparticles(s)
     grid = CheckerboardGrid{D}(cb)
     nc = grid.ncells
     ntotal = nc^D
@@ -1642,9 +1599,7 @@ function cb_observe_host_one!(
             end
         end
     end
-    images_vanish(reach, L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = link_image_sums(s)[1])
-    E = D * N / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
-    push!(o.acc, E)
+    push!(o.acc, assemble_thermodynamic_energy(s, kin, pot, pair, reach))
     return nothing
 end
 

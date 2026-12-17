@@ -148,7 +148,7 @@ function round_trips(tb::TemperingBatch)
 end
 
 # ---------------------------------------------------------------------------------------------
-# Exact canonical log-weight, in-place configuration swap, and cache refresh
+# DEO swap moves
 
 # Number of active disjoint pairs per ladder in a DEO round of given parity:
 # parity == 0 proposes odd pairs k = 1, 3, ...; parity == 1 proposes even pairs k = 2, 4, ...

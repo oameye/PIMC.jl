@@ -1242,14 +1242,7 @@ function attempt!(move::EventChainDisplace, s::System)
     # Single cycle (N == 1 or all N particles in one permutation cycle): pure rigid translation.
     if ncycles == 1 || !interacting(s.interaction)
         start_rep = @inbounds w.cycle[ec_rand_int(rng, ncycles)] # bounds: 1 ≤ idx ≤ ncycles ≤ N
-        ncycle = 0
-        q = start_rep
-        @inbounds while true # bounds: permutation is a bijection on 1:N
-            ncycle += 1
-            w.cycle[ncycle] = q
-            q = s.next[q]
-            q == start_rep && break
-        end
+        ncycle = collect_cycle!(w, s, start_rep, false)
         ec_advance_cycle!(s, ncycle, α, dir * move.chain_length)
         return true
     end
@@ -1263,15 +1256,7 @@ function attempt!(move::EventChainDisplace, s::System)
 
     while ℓ_rem > ℓ_tol
         # Collect the active permutation cycle into w.cycle[1:ncycle] and mark w.incycle.
-        ncycle = 0
-        q = active_rep
-        @inbounds while true # bounds: permutation is a bijection on 1:N
-            ncycle += 1
-            w.cycle[ncycle] = q
-            w.incycle[q] = true
-            q = s.next[q]
-            q == active_rep && break
-        end
+        ncycle = collect_cycle!(w, s, active_rep, true)
 
         # Cap each ray segment at L/2 so every bead wraps across ±L/2 at most once; by
         # memorylessness of the inhomogeneous Poisson event process this is exact.
@@ -1284,9 +1269,7 @@ function attempt!(move::EventChainDisplace, s::System)
 
         ec_advance_cycle!(s, ncycle, α, dir * s_best)
 
-        @inbounds for c in 1:ncycle # bounds: 1 ≤ c ≤ ncycle ≤ N
-            w.incycle[w.cycle[c]] = false
-        end
+        clear_cycle!(w, ncycle)
 
         ℓ_rem -= s_best
         if winner != 0

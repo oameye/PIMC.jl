@@ -483,12 +483,18 @@ function thermodynamic_energy(s::System)
         reach = ifelse(far > reach, far, reach) # as in squared_distance_and_reach
         pot += energy_potential(s.action, s, j, p)
     end
-    # the links are longer than their minimum image when another image has weight
-    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
     pot += force_energy(s)
     pair = fold_interacting_pairs(s, 0.0) do acc, p, q
         add_pair_derivatives(s, p, q, acc)
     end
+    return assemble_thermodynamic_energy(s, kinetic, pot, pair, reach)
+end
+
+# The energy from the sums over the configuration: squared minimum-image links, potential and
+# pair-action derivatives, with longest link coordinate `reach`.
+@inline function assemble_thermodynamic_energy(s::System, kinetic::Float64, pot::Float64, pair::Float64, reach::Float64)
+    # the links are longer than their minimum image when another image has weight
+    images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
     return s.dim * nparticles(s) / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
 end
 
@@ -1552,8 +1558,10 @@ function check_observable(w::WindingNumber, s::System)
     return nothing
 end
 
-function observe!(w::WindingNumber, s::System)
-    reach = winding_sum!(w.total, s)
+observe!(w::WindingNumber, s::System) = record_winding!(w, s, winding_sum!(w.total, s))
+
+# Record the sample whose link displacement sums are in `w.total`, with longest link `reach`.
+function record_winding!(w::WindingNumber, s::System, reach::Float64)
     push!(w.acc, mean_square_winding(GlobalWinding(), w.total, s, reach))
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     counted = 0.0
@@ -1726,8 +1734,10 @@ fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
     h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)
 
-function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
-    square = mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s))
+observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System) = record_winding!(f, s, winding_sum!(f.total, s))
+
+function record_winding!(f::WindingSuperfluidFraction{GlobalWinding}, s::System, reach::Float64)
+    square = mean_square_winding(GlobalWinding(), f.total, s, reach)
     push_ratio!(f.acc, s.L^2 * square, 2 * s.dim * s.λ * s.β * nparticles(s))
     return nothing
 end

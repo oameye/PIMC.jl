@@ -259,9 +259,7 @@ end
     if lane == 1
         s = PathIntegralMonteCarlo.chain(b, c)
         o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
-        PathIntegralMonteCarlo.images_vanish(reach, s.L, 1.0 / (4.0 * s.λ * s.τ)) || (kin = PathIntegralMonteCarlo.link_image_sums(s)[1])
-        E = s.dim * PathIntegralMonteCarlo.nparticles(s) / (2.0 * s.τ) - kin / (4.0 * s.λ * s.τ^2 * M) + pot / M - pair / M
-        push!(o.acc, E)
+        push!(o.acc, PathIntegralMonteCarlo.assemble_thermodynamic_energy(s, kin, pot, pair, reach))
     end
 end
 

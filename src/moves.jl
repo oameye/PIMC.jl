@@ -446,6 +446,45 @@ function normalise_weights!(lw::AbstractVector{Float64}, n::Int)
     return maxw, total
 end
 
+# Index k ∈ 1:n drawn with probability weights[k] / total. `skip` is an index of zero weight, never
+# returned; the last line covers a draw beyond the rounded total.
+@inline function draw_categorical(rng, weights::AbstractVector{Float64}, n::Int, total::Float64, skip::Int = 0)
+    u = uniform(rng) * total
+    acc = 0.0
+    # bounds: k ∈ 1:n ≤ length(weights)
+    @inbounds for k in 1:n
+        acc += weights[k]
+        if u <= acc && k != skip
+            return k
+        end
+    end
+    return skip == n ? n - 1 : n
+end
+
+# The particles of the permutation cycle of `start` go to `w.cycle`, flagged in `w.incycle` when
+# `mark`; `clear_cycle!` resets the flags.
+@inline function collect_cycle!(w, s, start::Int, mark::Bool)
+    ncycle = 0
+    q = start
+    # bounds: permutation is a bijection on 1:N, so ncycle ≤ N and q ∈ 1:N
+    @inbounds while true
+        ncycle += 1
+        w.cycle[ncycle] = q
+        mark && (w.incycle[q] = true)
+        q = s.next[q]
+        q == start && break
+    end
+    return ncycle
+end
+
+@inline function clear_cycle!(w, ncycle::Int)
+    # bounds: c ∈ 1:ncycle ≤ N and w.cycle[c] ∈ 1:N
+    @inbounds for c in 1:ncycle
+        w.incycle[w.cycle[c]] = false
+    end
+    return nothing
+end
+
 """
 Change of the potential action -τ Σ V over the interior beads 2..m of the chain starting at
 particle `p0`, slice `j0`, when they move to the columns of `new`. The new values are stored
@@ -868,15 +907,8 @@ end
 function attempt!(move::Displace, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
-    ncycle = 0
     p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
-    while true
-        ncycle += 1
-        w.cycle[ncycle] = p
-        w.incycle[p] = true
-        p = s.next[p]
-        p == w.cycle[1] && break
-    end
+    ncycle = collect_cycle!(w, s, p, true)
     for d in 1:s.dim
         w.shift[d] = move.step[] * (2 * uniform(rng) - 1)
     end
@@ -976,9 +1008,7 @@ function attempt!(move::Displace, s::System)
         end
     end
     finish_force_proposal!(s, accepted)
-    @inbounds for c in 1:ncycle # bounds: see above
-        w.incycle[w.cycle[c]] = false
-    end
+    clear_cycle!(w, ncycle)
     return accepted
 end
 
@@ -1222,17 +1252,8 @@ end
 function attempt!(move::MultiTryDisplace, s::System)
     nparticles(s) >= 1 || return false
     rng, w = s.rng, s.work
-    ncycle = 0
     p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
-    while true
-        ncycle += 1
-        @inbounds begin # bounds: ncycle ≤ N and p ∈ 1:N by the System shape invariant
-            w.cycle[ncycle] = p
-            w.incycle[p] = true
-            p = s.next[p]
-            p == w.cycle[1] && break
-        end
-    end
+    ncycle = collect_cycle!(w, s, p, true)
     step = move.step[]
     K = move.trials
     chosen = view(w.old_a, :, 1)
@@ -1256,9 +1277,7 @@ function attempt!(move::MultiTryDisplace, s::System)
         end
     end
     if log_sum_y == -Inf
-        @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-            w.incycle[w.cycle[c]] = false
-        end
+        clear_cycle!(w, ncycle)
         return false
     end
 
@@ -1278,9 +1297,7 @@ function attempt!(move::MultiTryDisplace, s::System)
     if accepted
         commit_multitry_displace!(s, ncycle, chosen, step)
     end
-    @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-        w.incycle[w.cycle[c]] = false
-    end
+    clear_cycle!(w, ncycle)
     return accepted
 end
 
@@ -1446,16 +1463,7 @@ function attempt!(move::Permute, s::System)
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
     maxw, total = normalise_weights!(w.logweights, nparticles(s))
-    u = uniform(rng) * total
-    n2 = nparticles(s)
-    acc = 0.0
-    for k in 1:nparticles(s)
-        acc += w.logweights[k]
-        if u <= acc
-            n2 = k
-            break
-        end
-    end
+    n2 = draw_categorical(rng, w.logweights, nparticles(s), total)
     n2 == n1 && return false
     logΣ = maxw + log(total)
 
@@ -2299,17 +2307,7 @@ function attempt!(move::Swap, s::System)
         ncand = collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0)
         ncand == 0 && return false
         maxw, total = normalise_weights!(w.logweights, ncand)
-        u = uniform(rng) * total
-        idx = 0
-        acc = 0.0
-        @inbounds for i in 1:ncand # bounds: ncand ≤ N ≤ capacity = length(w.logweights)
-            acc += w.logweights[i]
-            if u <= acc
-                idx = i
-                break
-            end
-        end
-        idx == 0 && (idx = ncand)   # u beyond the rounded total
+        idx = draw_categorical(rng, w.logweights, ncand, total)
         d = @inbounds w.near[idx] # bounds: idx ∈ 1:ncand ⊆ 1:capacity
         logΣ = maxw + log(total)
 
@@ -2327,17 +2325,7 @@ function attempt!(move::Swap, s::System)
             w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
         end
         maxw, total = normalise_weights!(w.logweights, nparticles(s))
-        u = uniform(rng) * total
-        d = 0
-        acc = 0.0
-        for k in 1:nparticles(s)
-            acc += w.logweights[k]
-            if u <= acc && k != p
-                d = k
-                break
-            end
-        end
-        d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
+        d = draw_categorical(rng, w.logweights, nparticles(s), total, p)
         logΣ = maxw + log(total)
 
         # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d

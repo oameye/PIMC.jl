@@ -121,8 +121,6 @@ enabling [`CentroidVirialEnergy`](@ref). Default `false`.
 """
 has_vector_gradient(::AbstractInteraction) = false
 
-function pair_value_and_gradient end
-
 """
     pair_value_and_gradient_vec(U::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) -> NTuple{4, Float64}
 
