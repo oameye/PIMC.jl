@@ -1887,7 +1887,7 @@ end
                     @synchronize()
                     wp = PathIntegralMonteCarlo.slice_position_weight(s, parity)
                     wg_flush_hist_tile!(o.profile, hist_smem, lane, Val(W), bin_lo, tile_len, dim, Δ, wp, twoV)
-                    (parity == 1 || bin_lo + B <= nbins) && @synchronize()
+                    @synchronize()
                 end
             end
         else
@@ -1942,7 +1942,7 @@ end
             if active
                 wg_flush_hist_tile!(o.profile, hist_smem, lane, Val(W), bin_lo, tile_len, dim, Δ, 1.0, twoV)
             end
-            bin_lo + B <= nbins && @synchronize()
+            @synchronize() # every lane has flushed before lane 1 ends the sample
         end
         bin_lo += B
     end

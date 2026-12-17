@@ -2105,11 +2105,13 @@ function copy_system!(dst::System, src::System)
     return dst
 end
 
-# Copy physical configuration (`r`, `next`, `state`) into `dst` and refresh all caches.
+# Copy the physical configuration (`r`, `next`, particle count and worm) into `dst` and refresh all
+# caches. The sampling interval is tuned per system and stays with `dst`.
 function copy_configuration!(dst::System, src::System)
     copyto!(dst.r, src.r)
     copyto!(dst.next, src.next)
-    copy_state!(dst.state, src.state)
+    set_state_count!(dst.state, state_count(src.state))
+    set_state_worm!(dst.state, state_head(src.state), state_slice(src.state), state_gap(src.state), state_limit(src.state))
     return refresh_caches!(dst)
 end
 
