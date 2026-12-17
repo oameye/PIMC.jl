@@ -1762,13 +1762,17 @@ function force_term_scale(s::System)
     return scale
 end
 
+# Rounding allowed in a cached bead potential, relative to the largest one of the configuration.
+const POTENTIAL_CACHE_RTOL = 1.0e-12
+
 # Cached scalar entries may originate on a device backend (OpenCL/CUDA/ROCm) whose libm
-# transcendental functions differ by a few ULPs from host libm, while zero and non-finite
-# entries must still match bit-for-bit.
-@inline function cache_matches(cached::Float64, expected::Float64)
+# transcendental functions differ by a few ULPs from host libm. An entry that is a small remainder
+# of larger terms, such as a lattice potential near a node, carries the rounding of those terms,
+# which `atol` allows for. Non-finite entries, and zero without `atol`, must match bit-for-bit.
+@inline function cache_matches(cached::Float64, expected::Float64, atol::Float64 = 0.0)
     cached === expected && return true
     (isfinite(cached) && isfinite(expected)) || return false
-    return abs(cached - expected) <= 16 * eps(max(abs(cached), abs(expected)))
+    return abs(cached - expected) <= max(16 * eps(max(abs(cached), abs(expected))), atol)
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -2490,7 +2494,8 @@ end
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead agrees with its
-recomputed value within device-libm rounding (16 ULPs, exact for zero and non-finite values),
+recomputed value within device-libm rounding (16 ULPs, or 10⁻¹² of the largest finite cached
+potential of the configuration; exact for non-finite values),
 the cached forces of every slice not marked stale agree with
 a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
 of unused particle slots are zero, the cached pair action of every pair of present links is
@@ -2516,8 +2521,9 @@ function check_invariants(s::System)
     else
         1 <= head <= nparticles(s) && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
+    largest = maximum(v -> isfinite(v) ? abs(v) : 0.0, view(s.pot, :, 1:nparticles(s)); init = 0.0)
     for p in 1:nparticles(s), j in 1:s.M
-        cache_matches(s.pot[j, p], bead_potential(s, view(s.r, :, j, p), j)) ||
+        cache_matches(s.pot[j, p], bead_potential(s, view(s.r, :, j, p), j), POTENTIAL_CACHE_RTOL * largest) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if coupled_forces(s)
