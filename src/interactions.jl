@@ -121,14 +121,14 @@ enabling [`CentroidVirialEnergy`](@ref). Default `false`.
 """
 has_vector_gradient(::AbstractInteraction) = false
 
+function pair_value_and_gradient end
+
 """
     pair_value_and_gradient_vec(U::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) -> NTuple{4, Float64}
 
 Fused pair potential and 3D spatial gradient `(V, ∂V/∂x, ∂V/∂y, ∂V/∂z)` at minimum-image
 separation `(dx, dy, dz)` for an anisotropic interaction with `has_vector_gradient(U) = true`.
 """
-function pair_value_and_gradient end
-
 function pair_value_and_gradient_vec end
 
 """

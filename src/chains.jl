@@ -138,8 +138,8 @@ function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirs
     return KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain), MultiDevice(activate, devs))
 end
 
-const SingleDeviceKernelEx{B, L} = KernelEx{B, L, SingleDevice}
-const MultiDeviceKernelEx{B, L, F, D} = KernelEx{B, L, MultiDevice{F, D}}
+const SingleDeviceKernelEx{B, L <: ChainLayout} = KernelEx{B, L, SingleDevice}
+const MultiDeviceKernelEx{B, L <: ChainLayout, F, D} = KernelEx{B, L, MultiDevice{F, D}}
 
 """The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
 struct HostLoop end

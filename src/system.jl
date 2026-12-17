@@ -1771,22 +1771,6 @@ end
     return abs(cached - expected) <= 16 * eps(max(abs(cached), abs(expected)))
 end
 
-"""
-    check_invariants(s::System) -> true
-
-Verify the internal consistency of a configuration without changing it: every coordinate
-lies in the box [-L/2, L/2), the
-permutation is a bijection, the cached external potential of every bead agrees with its
-recomputed value within device-libm rounding (16 ULPs, exact for zero and non-finite values),
-the cached forces of every slice not marked stale agree with
-a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
-of unused particle slots are zero, the cached pair action of every pair of present links is
-symmetric bit for bit and agrees with its recomputed value within 16 ULPs,
-a pair with an absent link holds zero,
-the worldline bounds used for pair pruning agree within 16 ULPs, and a
-worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
-checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
-"""
 # ---------------------------------------------------------------------------------------------
 # Worldline bounds and linked cell-list ownership (mutations & invariants).
 
@@ -2498,6 +2482,22 @@ function log_weight_ratio(s::System, τ_new::Float64, include_norm::Bool = true)
     return logw
 end
 
+"""
+    check_invariants(s::System) -> true
+
+Verify the internal consistency of a configuration without changing it: every coordinate
+lies in the box [-L/2, L/2), the
+permutation is a bijection, the cached external potential of every bead agrees with its
+recomputed value within device-libm rounding (16 ULPs, exact for zero and non-finite values),
+the cached forces of every slice not marked stale agree with
+a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
+of unused particle slots are zero, the cached pair action of every pair of present links is
+symmetric bit for bit and agrees with its recomputed value within 16 ULPs,
+a pair with an absent link holds zero,
+the worldline bounds used for pair pruning agree within 16 ULPs, and a
+worm, if open, has a head inside the system and a gap of at most its limit, which is below M. Positions and potentials are
+checked in the worm's gap too, where they are stale but consistent. Throws an `ErrorException` naming the first violation. Intended for tests and debugging.
+"""
 function check_invariants(s::System)
     all(x -> -s.L / 2 <= x < s.L / 2, s.r) || error("a bead lies outside the box [-L/2, L/2)")
     check_state(s.state)
