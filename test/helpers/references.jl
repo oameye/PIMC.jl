@@ -480,6 +480,24 @@ function chin_pair_r2(β, M, d, α; κ, bosons::Bool)
     return (1 - p) * x2_per + p * d * chin_shifted_x2(chin_cell_angles(M, false), τ, ω, M, α, 0.5)
 end
 
+"""
+Exact finite-M `PairCorrelation` of two particles in the 2D trap with pair potential κ r²/2
+under Chin, on bins of width `Δ` centred at `rs` in a box of side `L`. On the slices of each
+parity the shifted relative coordinate is a Gaussian with the variance s_j² ⟨x_j²⟩ of each
+component, so the radial bin probability is exp(-a²/2v) - exp(-b²/2v), and the estimator weighs
+the parities by c_j: g = L² (c₁ P₁ + c₂ P₂) / (2 V_shell).
+"""
+function chin_pair_correlation_2d(rs, Δ, L, β, M, α; κ, bosons::Bool)
+    τ, ω = β / M, relative_ω(κ)
+    (c₁, s₁), (c₂, s₂) = chin_shift_scales(τ, ω, α)
+    p = bosons ? chin_pair_exchange_probability(β, M, 2, α, κ) : 0.0
+    v(closed) = (s₁^2, s₂^2) .* chin_mode_x2(chin_cell_angles(M, closed), τ, ω, M, α, 0.5)
+    vper, vanti = v(true), v(false)
+    shell(r, w) = exp(-(r - Δ / 2)^2 / 2w) - exp(-(r + Δ / 2)^2 / 2w)
+    P(r, j) = (1 - p) * shell(r, vper[j]) + p * shell(r, vanti[j])
+    return [L^2 * (c₁ * P(r, 1) + c₂ * P(r, 2)) / (2π * ((r + Δ / 2)^2 - (r - Δ / 2)^2)) for r in rs]
+end
+
 function chin_pair_modes(β, M, d, N, α; κ)
     τ, ω = β / M, sqrt(1 + N * κ)
     z(k) = exp(d * chin_mode_lnz(chin_cell_angles(k * M, true), τ, ω, α))

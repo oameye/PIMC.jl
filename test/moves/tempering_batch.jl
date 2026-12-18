@@ -111,20 +111,29 @@ end
     @test all(>(0.0), swap_rates(tb))
 end
 
-@testset "Chin action TemperingBatch (uncoupled and coupled)" begin
+# Under Chin a swap of β between two chains changes τ, and with it the parity-dependent
+# potential term of every slice, so each rung is compared with the exact Chin energy
+# (docs/derivations.md §23), which lies 0.02 to 0.13 above the primitive one on this ladder.
+@testset "Chin action ladder matches exact finite-M energies" begin
+    M, κ, α = 6, 2.0, 0.3
+    betas = [0.6, 0.9, 1.3, 1.8]
+    L = 16
+    s = System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β = 1.0, L = 16.0, action = Chin(; α), seed = 49, initial_extent = 2.0)
     ex = KernelEx(HostLoop())
-    for (label, U, N) in (("uncoupled", NoInteraction(), 1), ("coupled", HarmonicInteraction(0.5), 2))
-        @testset "$label" begin
-            s = System(HarmonicTrap(1.0), U; N, M = 6, β = 0.8, L = 20.0, dim = 1, action = Chin(), seed = 49)
-            tb = TemperingBatch(s, canonical_moves(s), [0.8, 1.0, 1.2]; ladders = 2)
-            thermalise!(tb; steps = 80, swap_every = 10, executor = ex)
-            obs = [(ThermodynamicEnergy(chain(tb, k)),) for k in 1:3]
-            measure!(tb, obs; steps = 160, every = 10, swap_every = 10, executor = ex)
-            for c in 1:nchains(tb)
-                @test check_invariants(chain(tb, c))
-            end
-            @test all(>(0.0), swap_rates(tb))
-            @test all(o -> isfinite(estimate(o[1]).mean), obs)
-        end
+    tb = TemperingBatch(s, canonical_moves(s), betas; ladders = L)
+    thermalise!(tb; steps = 5_000, swap_every = 10, executor = ex)
+    obs = [(ThermodynamicEnergy(s), VirialEnergy(s)) for _ in eachindex(betas)]
+    measure!(tb, obs; steps = 20_000, every = 10, swap_every = 10, executor = ex)
+    @test all(r -> 0.05 < r < 1.0, swap_rates(tb))
+    @test round_trips(tb) > 0
+    for (k, β) in enumerate(betas)
+        exact = chin_energy_2(β, M, 2, α; κ, bosons = true)
+        e_th, e_vi = estimate(obs[k][1]), estimate(obs[k][2])
+        @info "TemperingBatch Chin, β = $β" exact e_th e_vi
+        @test abs(e_th.mean - exact) < 4 * max(e_th.error, replica_error(obs[k][1]))
+        @test abs(e_vi.mean - exact) < 4 * max(e_vi.error, replica_error(obs[k][2]))
+    end
+    for c in 1:nchains(tb)
+        @test check_invariants(chain(tb, c))
     end
 end

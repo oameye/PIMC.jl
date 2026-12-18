@@ -202,19 +202,32 @@ end
     @test check_invariants(r)
 end
 
-@testset "Chin action annealing (uncoupled and coupled)" begin
-    for (label, U, N) in (("uncoupled", NoInteraction(), 1), ("coupled", HarmonicInteraction(0.5), 2))
-        @testset "$label" begin
-            s = System(HarmonicTrap(1.0), U; N, M = 6, β = 0.5, L = 24.0, dim = 1, action = Chin(), seed = 707)
-            moves = canonical_moves(s)
-            r = Replicas(s, moves; count = 8, executor = SerialEx())
-            res = anneal!(r, [0.5, 0.75, 1.0]; steps_per_stage = 40, thermalise_initial = 40, executor = SerialEx())
-            @test isfinite(res.log_Z_ratio)
-            @test check_invariants(r)
-            rk = Replicas(s, moves; count = 8, executor = SerialEx())
-            res_k = anneal!(rk, [0.5, 0.75, 1.0]; steps_per_stage = 40, thermalise_initial = 40, executor = KernelEx(HostLoop()))
-            @test isfinite(res_k.log_Z_ratio)
-            @test check_invariants(rk)
-        end
+# Under Chin the incremental weight of a stage carries the parity-dependent potential term of
+# every slice, so Δ(βF) is compared with the exact Chin partition function (docs/derivations.md
+# §23). On four beads from β = 1 to 4 it lies 0.15 (one particle, about four standard errors)
+# and 0.80 (the pair, about fifteen) above the primitive one.
+@testset "Chin action: exact finite-M Δ(βF), $label" for (label, U, N, moves, executor) in (
+        ("one particle, HostLoop", NoInteraction(), 1, () -> (Displace(1.0), Reshape(3)), KernelEx(HostLoop())),
+        ("interacting boson pair, HostLoop", HarmonicInteraction(1.0), 2, () -> (Displace(1.0), Reshape(3), Permute(3)), KernelEx(HostLoop())),
+        ("interacting boson pair, SerialEx", HarmonicInteraction(1.0), 2, () -> (Displace(1.0), Reshape(3), Permute(3)), SerialEx()),
+    )
+    M, d, α, κ = 4, 2, 0.3, 1.0
+    β0, βf = 1.0, 4.0
+    schedule = collect(range(β0, βf; length = 13))
+    lnZ(β) = N == 1 ? d * chin_mode_lnz(chin_cell_angles(M, true), β / M, 1.0, α) :
+        log(chin_pair_ladder(β, M, d, 2, α; κ)[1][3])
+    exact_dβF = -(lnZ(βf) - lnZ(β0))
+    nruns = 8
+    dβFs = Float64[]
+    for run in 1:nruns
+        s = System(HarmonicTrap(1.0), U; N, M, β = β0, L = 20.0, dim = d, action = Chin(; α), seed = 700 + run, initial_extent = 2.0)
+        r = Replicas(s, moves(); count = 64, executor = SerialEx())
+        res = anneal!(r, schedule; steps_per_stage = 250, thermalise_initial = 800, executor)
+        @test check_invariants(r)
+        push!(dβFs, res.free_energy_diff)
     end
+    mean_dβF = sum(dβFs) / nruns
+    se_dβF = sqrt(sum(x -> (x - mean_dβF)^2, dβFs) / (nruns * (nruns - 1)))
+    @info "PA Chin Δ(βF), $label" exact_dβF mean_dβF se_dβF
+    @test abs(mean_dβF - exact_dβF) < 4 * max(se_dβF, 1.0e-3)
 end
