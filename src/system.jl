@@ -2372,14 +2372,6 @@ end
 
 function cross_weighted_force_sum(s_eval::System, s_cfg::System)
     total = 0.0
-    if s_eval.potential == s_cfg.potential && s_eval.interaction == s_cfg.interaction
-        for j in 1:s_cfg.M
-            w = force_weight(s_eval, j)
-            w == 0.0 && continue
-            total += w * force_sum(s_cfg, j)
-        end
-        return total
-    end
     for j in 1:s_cfg.M
         w = force_weight(s_eval, j)
         w == 0.0 && continue
