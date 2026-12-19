@@ -280,6 +280,13 @@ systematic resampling, caches are refreshed for `τ_k`, and `steps_per_stage` eq
 sweeps are run with frozen move sizes. On completion, `r` is updated in place to the final
 inverse temperature `β_K`, ready for [`measure!`](@ref).
 
+The estimate is unbiased only if every stage brings the resampled population back to
+equilibrium at `β_k`: `steps_per_stage` must exceed the autocorrelation time, in sweeps, of
+the given moves at every `β_k`. Below that, `log_Z_ratio` carries a bias that the spread of
+independent runs does not show, because every run is biased the same way. Moves that update
+only a few beads at a time, such as a short [`Reshape`](@ref), need more steps per stage than a
+whole-worldline [`Displace`](@ref) plus a longer `Reshape`.
+
 Returns an [`AnnealingResult`](@ref) containing `log_Z_ratio`, `free_energy_diff`,
 per-stage `stage_log_Q`, and ancestral family-size diagnostics (`entropic_family_size`,
 `mean_square_family_size`). Works with [`KernelEx`](@ref) (on `HostLoop()` or any
