@@ -193,7 +193,8 @@ pair_action_virial_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ
 has_centroid_virial_parameter_derivative(::AbstractInteraction) = false
 pair_value_and_gradient_parameter_derivative(::AbstractInteraction, rr, τ, λ) = (0.0, 0.0)
 pair_value_and_gradient_vec_parameter_derivative(::AbstractInteraction, dx::Float64, dy::Float64, dz::Float64) = (0.0, 0.0, 0.0, 0.0)
-pair_action_derivative_and_gradients_parameter_derivative(::AbstractInteraction, rr, rr′, dd, τ, λ) = (0.0, 0.0, 0.0, 0.0)
+has_linear_parameter_derivative(::AbstractInteraction) = false
+function derivative_interaction end
 
 """
     bead_term(U::AbstractInteraction, rr) -> Float64
@@ -302,6 +303,11 @@ interaction_range(::AbstractInteraction) = Inf
 # unless that range is infinite only because a one-dimensional core forbids crossing at any
 # separation.
 potential_range(U::AbstractInteraction) = interaction_range(U)
+
+# Finite interaction cutoff on a single time slice: exact zero beyond this distance. Differs
+# from `interaction_range` for finite-range primitive pair potentials (`U.rmax`), whose link
+# action stays nonzero when only one end is within `rmax`.
+pair_cutoff(U::AbstractInteraction) = interaction_range(U)
 
 """
     has_pair_action_virial(U::AbstractInteraction) -> Bool
@@ -564,6 +570,7 @@ end
 struct NoInteraction <: AbstractInteraction end
 
 interacting(::NoInteraction) = false
+pair_cutoff(::NoInteraction) = 0.0
 pair_action(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 pair_action_derivative(::NoInteraction, rr, rr′, dd, τ, λ) = 0.0
 has_virial(::NoInteraction) = true
@@ -1385,6 +1392,8 @@ check_virial_boundary(S::ScaledInteraction) = S.scale == 0.0 ? nothing : check_v
 has_gradient(S::ScaledInteraction) = has_gradient(S.interaction)
 has_hessian(S::ScaledInteraction) = has_hessian(S.interaction)
 has_parameter_derivative(S::ScaledInteraction) = interacting(S.interaction)
+has_linear_parameter_derivative(S::ScaledInteraction) = interacting(S.interaction)
+@inline derivative_interaction(S::ScaledInteraction) = (S.interaction, 1.0)
 has_pair_action_mixed_derivative(S::ScaledInteraction) = interacting(S.interaction)
 has_pair_virial_parameter_derivative(S::ScaledInteraction) = has_virial(S.interaction)
 has_centroid_virial_parameter_derivative(S::ScaledInteraction) =
@@ -1392,6 +1401,7 @@ has_centroid_virial_parameter_derivative(S::ScaledInteraction) =
 interaction_self_energy_parameter_derivative(S::ScaledInteraction) = interaction_self_energy(S.interaction)
 interaction_range(S::ScaledInteraction) = interaction_range(S.interaction)
 potential_range(S::ScaledInteraction) = potential_range(S.interaction)
+pair_cutoff(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : pair_cutoff(S.interaction)
 core_radius(S::ScaledInteraction) = S.scale == 0.0 ? 0.0 : core_radius(S.interaction)
 
 function prepare_interaction(S::ScaledInteraction, dim::Int, τ::Float64, λ::Float64)
@@ -1488,6 +1498,3 @@ end
 
 @inline pair_value_and_gradient_vec_parameter_derivative(S::ScaledInteraction, dx::Float64, dy::Float64, dz::Float64) =
     pair_value_and_gradient_vec(S.interaction, dx, dy, dz)
-
-@inline pair_action_derivative_and_gradients_parameter_derivative(S::ScaledInteraction, rr, rr′, dd, τ, λ) =
-    pair_action_derivative_and_gradients(S.interaction, rr, rr′, dd, τ, λ)

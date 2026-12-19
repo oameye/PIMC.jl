@@ -1,24 +1,6 @@
-# Pair pruning. Every bead of worldline p lies within torus distance radius[p] of its centre
-# bead (maintained by refresh_bounds! in system.jl). By the triangle inequality on the torus,
-# two bead sets whose centres are farther apart than the sum of their radii plus the
-# interaction range have no pair within range. Every link of p against q then starts out of
-# range (the link from slice M ends on the next particle of the permutation, which the bounds
-# do not cover, but its start is bounded), so by the interaction_range contract (zero when
-# either end is beyond R) its pair action is exactly zero and can be skipped.
-
-# The relative margin covers rounding in the bound; skipped terms must be exact zeros.
-@inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
-
-@inline torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}) =
-    sqrt(squared_distance(x, y, s.L))
-
-"""Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
-@inline function apart(s::System, p::Int, q::Int, δ::Float64)
-    pruned(s) || return false   # an infinite range never prunes; skip the distance
-    jc = centre_slice(s)
-    gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
-    return beyond_range(s, gap)
-end
+# Read-only pair-pruning queries over worldline bounds and the linked cell list.
+# Worldline bounds (`refresh_bounds!`), `apart`, and `CellList` state mutations and invariants
+# are owned by `system.jl`.
 
 """
 Bound on the change of the torus distance between two beads that one common shift of at most
@@ -102,96 +84,7 @@ function mark_within!(s::System, centre::AbstractVector{Float64}, R::Float64)
 end
 
 # ---------------------------------------------------------------------------------------------
-# Linked cell list over worldline centre beads (1 to 3 dimensions).
-
-@inline function cell_coord(x::Float64, halfL::Float64, inv_cell::Float64, ncells::Int)
-    c = floor(Int, (x + halfL) * inv_cell)
-    return clamp(c, 0, ncells - 1)
-end
-
-@inline function wrap_cell(c::Int, ncells::Int)
-    c < 0 && return c + ncells
-    c >= ncells && return c - ncells
-    return c
-end
-
-@inline function cell_index(s::System, x::AbstractVector{Float64})
-    cl = s.cells
-    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
-    checkbounds(x, 1:s.dim)
-    # bounds: x has s.dim entries by the check above, and s.dim ∈ 1:3 whenever cells_active(s)
-    @inbounds begin
-        cx = cell_coord(x[1], halfL, inv_c, nc)
-        s.dim == 1 && return cx + 1
-        cy = cell_coord(x[2], halfL, inv_c, nc)
-        s.dim == 2 && return cx + nc * cy + 1
-        cz = cell_coord(x[3], halfL, inv_c, nc)
-        return cx + nc * (cy + nc * cz) + 1
-    end
-end
-
-@inline function cell_insert!(cl::CellList, p::Int, idx::Int)
-    # bounds: idx ∈ 1:ncells^dim and p ∈ 1:capacity
-    @inbounds begin
-        h = cl.head[idx]
-        cl.prev[p] = 0
-        cl.next[p] = h
-        h != 0 && (cl.prev[h] = p)
-        cl.head[idx] = p
-        cl.cell[p] = idx
-    end
-    return nothing
-end
-
-@inline function cell_remove!(cl::CellList, p::Int)
-    # bounds: p ∈ 1:capacity and cl.cell[p] ∈ 0:ncells^dim
-    @inbounds begin
-        idx = cl.cell[p]
-        idx == 0 && return nothing
-        pr = cl.prev[p]
-        nx = cl.next[p]
-        if pr != 0
-            cl.next[pr] = nx
-        else
-            cl.head[idx] = nx
-        end
-        nx != 0 && (cl.prev[nx] = pr)
-        cl.prev[p] = 0
-        cl.next[p] = 0
-        cl.cell[p] = 0
-    end
-    return nothing
-end
-
-function cell_update!(s::System, p::Int)
-    cl = s.cells
-    new_idx = cell_index(s, view(s.r, :, centre_slice(s), p))
-    @inbounds cl.cell[p] == new_idx && return nothing # bounds: p ∈ 1:capacity
-    cell_remove!(cl, p)
-    cell_insert!(cl, p, new_idx)
-    return nothing
-end
-
-function cell_relabel_last!(s::System, p::Int, last::Int)
-    cl = s.cells
-    cell_remove!(cl, p)
-    if p != last
-        @inbounds idx = cl.cell[last] # bounds: last ∈ 1:capacity
-        cell_remove!(cl, last)
-        idx != 0 && cell_insert!(cl, p, idx)
-    end
-    return nothing
-end
-
-function recompute_max_radius!(s::System)
-    m = 0.0
-    # bounds: 1:nparticles(s) ⊆ 1:capacity(s)
-    @inbounds for q in 1:nparticles(s)
-        m = max(m, s.radius[q])
-    end
-    s.cells.max_radius[] = m
-    return nothing
-end
+# Read-only cell-list queries over worldline centre beads (1 to 3 dimensions).
 
 @inline function insertion_sort!(a::AbstractVector{Int}, n::Int)
     checkbounds(a, 1:n)
@@ -258,19 +151,20 @@ end
     return n
 end
 
-function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float64, k::Int)
+@inline function fold_neighbor_cells(
+        f::F, s::System, centre::AbstractVector{Float64}, k::Int, init,
+    ) where {F}
     cl = s.cells
-    nc, inv_c, halfL, invL = cl.ncells, cl.inv_cell, s.L / 2, inv(s.L)
-    jc = centre_slice(s)
-    n = 0
+    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
+    acc = init
     checkbounds(centre, 1:s.dim)
-    # bounds: centre has s.dim entries by the check above, s.dim ∈ 1:3 when cells_active(s),
+    # bounds: centre has s.dim entries by checkbounds above, s.dim ∈ 1:3 when cells_active(s),
     # and wrap_cell keeps every cell coordinate in 0:(nc - 1) since 2k + 1 < nc
     @inbounds if s.dim == 1
         cx0 = cell_coord(centre[1], halfL, inv_c, nc)
         for dx in -k:k
             wx = wrap_cell(cx0 + dx, nc)
-            n = visit_cell!(s, wx + 1, centre, R, jc, invL, n, Val(1))
+            acc = f(acc, wx + 1, Val(1))
         end
     elseif s.dim == 2
         cx0 = cell_coord(centre[1], halfL, inv_c, nc)
@@ -280,7 +174,7 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
             base = nc * wy + 1
             for dx in -k:k
                 wx = wrap_cell(cx0 + dx, nc)
-                n = visit_cell!(s, wx + base, centre, R, jc, invL, n, Val(2))
+                acc = f(acc, wx + base, Val(2))
             end
         end
     else
@@ -294,10 +188,18 @@ function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float
                 base = nc * (wy + nc * wz) + 1
                 for dx in -k:k
                     wx = wrap_cell(cx0 + dx, nc)
-                    n = visit_cell!(s, wx + base, centre, R, jc, invL, n, Val(3))
+                    acc = f(acc, wx + base, Val(3))
                 end
             end
         end
+    end
+    return acc
+end
+
+function mark_within_cells!(s::System, centre::AbstractVector{Float64}, R::Float64, k::Int)
+    jc, invL = centre_slice(s), inv(s.L)
+    n = fold_neighbor_cells(s, centre, k, 0) do acc, idx, valD
+        visit_cell!(s, idx, centre, R, jc, invL, acc, valD)
     end
     n > 1 && insertion_sort!(s.work.near, n)
     s.work.nnear[] = n
@@ -363,80 +265,12 @@ Collect into `s.work.near[1:n]` every particle `q > p` whose worldline can have 
 torus distance `rmax` of a bead of particle `p` on any slice, returning `n`.
 """
 function collect_pairs_within_cells!(s::System, p::Int, rmax::Float64, k::Int)
-    cl = s.cells
-    nc, inv_c, halfL, invL = cl.ncells, cl.inv_cell, s.L / 2, inv(s.L)
-    jc = centre_slice(s)
+    jc, invL = centre_slice(s), inv(s.L)
     centre = view(s.r, :, jc, p)
     R_pad = rmax * (1 + 1.0e-9) + @inbounds(s.radius[p]) # bounds: p ∈ 1:N
-    n = 0
-    # bounds: centre has s.dim entries (System shape invariant), s.dim ∈ 1:3 when cells_active(s),
-    # and wrap_cell keeps every cell coordinate in 0:(nc - 1) since 2k + 1 < nc
-    @inbounds if s.dim == 1
-        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
-        for dx in -k:k
-            wx = wrap_cell(cx0 + dx, nc)
-            n = visit_pair_cell!(s, wx + 1, p, centre, R_pad, jc, invL, n, Val(1))
-        end
-    elseif s.dim == 2
-        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
-        cy0 = cell_coord(centre[2], halfL, inv_c, nc)
-        for dy in -k:k
-            wy = wrap_cell(cy0 + dy, nc)
-            base = nc * wy + 1
-            for dx in -k:k
-                wx = wrap_cell(cx0 + dx, nc)
-                n = visit_pair_cell!(s, wx + base, p, centre, R_pad, jc, invL, n, Val(2))
-            end
-        end
-    else
-        cx0 = cell_coord(centre[1], halfL, inv_c, nc)
-        cy0 = cell_coord(centre[2], halfL, inv_c, nc)
-        cz0 = cell_coord(centre[3], halfL, inv_c, nc)
-        for dz in -k:k
-            wz = wrap_cell(cz0 + dz, nc)
-            for dy in -k:k
-                wy = wrap_cell(cy0 + dy, nc)
-                base = nc * (wy + nc * wz) + 1
-                for dx in -k:k
-                    wx = wrap_cell(cx0 + dx, nc)
-                    n = visit_pair_cell!(s, wx + base, p, centre, R_pad, jc, invL, n, Val(3))
-                end
-            end
-        end
+    return fold_neighbor_cells(s, centre, k, 0) do acc, idx, valD
+        visit_pair_cell!(s, idx, p, centre, R_pad, jc, invL, acc, valD)
     end
-    return n
-end
-
-function check_cells_invariants(s::System)
-    cl = s.cells
-    N = nparticles(s)
-    jc = centre_slice(s)
-    expected_max = N == 0 ? 0.0 : maximum(view(s.radius, 1:N))
-    cl.max_radius[] === expected_max || error("cell list max_radius $(cl.max_radius[]) does not match maximum worldline bound $expected_max")
-    for p in 1:N
-        expected_cell = cell_index(s, view(s.r, :, jc, p))
-        cl.cell[p] == expected_cell || error("particle $p is in cell $(cl.cell[p]), expected $expected_cell")
-    end
-    for p in (N + 1):capacity(s)
-        (cl.cell[p] == 0 && cl.prev[p] == 0 && cl.next[p] == 0) ||
-            error("unused particle slot $p has stale cell-list links")
-    end
-    seen = 0
-    for idx in eachindex(cl.head)
-        prev_p = 0
-        p = cl.head[idx]
-        while p != 0
-            seen += 1
-            seen <= N || error("cell list contains more than N = $N entries (cycle or duplicate)")
-            1 <= p <= N || error("cell $idx references absent particle $p")
-            cl.cell[p] == idx || error("particle $p in cell $idx records cell $(cl.cell[p])")
-            cl.prev[p] == prev_p || error("particle $p in cell $idx has prev $(cl.prev[p]), expected $prev_p")
-            prev_p = p
-            p = cl.next[p]
-        end
-    end
-    seen == N || error("cell list contains $seen particles, expected N = $N")
-    return nothing
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -503,51 +337,18 @@ function collect_swap_candidates!(
     slice_α = wrap_slice ? jm - s.M : jm
     R_sq = R_swap * R_swap
     cl = s.cells
-    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
-    n = n0
+    nc, inv_c = cl.ncells, cl.inv_cell
     checkbounds(origin, 1:s.dim)
     checkbounds(s.r, :, slice_α, :)
     D = R_swap * (1 + 1.0e-9) + cl.max_radius[]
     k = D * inv_c < nc / 2 ? floor(Int, D * inv_c * (1 + 1.0e-9)) + 1 : nc
     span = 2k + 1
     if span < nc && 4 * span^s.dim <= length(cl.head)
-        # bounds: origin has s.dim entries by checkbounds above, s.dim ∈ 1:3 when cells_active(s),
-        # and wrap_cell keeps every cell coordinate in 0:(nc - 1) since 2k + 1 < nc
-        @inbounds if s.dim == 1
-            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
-            for dx in -k:k
-                wx = wrap_cell(cx0 + dx, nc)
-                n = visit_swap_cell!(s, wx + 1, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
-            end
-        elseif s.dim == 2
-            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
-            cy0 = cell_coord(origin[2], halfL, inv_c, nc)
-            for dy in -k:k
-                wy = wrap_cell(cy0 + dy, nc)
-                base = nc * wy + 1
-                for dx in -k:k
-                    wx = wrap_cell(cx0 + dx, nc)
-                    n = visit_swap_cell!(s, wx + base, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
-                end
-            end
-        else
-            cx0 = cell_coord(origin[1], halfL, inv_c, nc)
-            cy0 = cell_coord(origin[2], halfL, inv_c, nc)
-            cz0 = cell_coord(origin[3], halfL, inv_c, nc)
-            for dz in -k:k
-                wz = wrap_cell(cz0 + dz, nc)
-                for dy in -k:k
-                    wy = wrap_cell(cy0 + dy, nc)
-                    base = nc * (wy + nc * wz) + 1
-                    for dx in -k:k
-                        wx = wrap_cell(cx0 + dx, nc)
-                        n = visit_swap_cell!(s, wx + base, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, n)
-                    end
-                end
-            end
+        return fold_neighbor_cells(s, origin, k, n0) do acc, idx, _
+            visit_swap_cell!(s, idx, origin, slice_α, wrap_slice, t, R_sq, skip1, skip2, acc)
         end
-        return n
     end
+    n = n0
     near = s.work.near
     logw = s.work.logweights
     # bounds: q ∈ 1:N ⊆ 1:capacity, slice_α checked above, and n ≤ N
@@ -563,4 +364,42 @@ function collect_swap_candidates!(
         end
     end
     return n
+end
+
+"""
+Fold `f(acc, p, q)` over all unordered particle pairs `1 ≤ p < q ≤ nparticles(s)` whose
+worldlines may interact, using the linked cell list when active and `apart` pruning otherwise.
+"""
+@inline function fold_interacting_pairs(f::F, s::System, init) where {F}
+    interacting(s.interaction) || return init
+    acc = init
+    n = nparticles(s)
+    if cells_active(s)
+        jc = centre_slice(s)
+        near = s.work.near
+        # bounds: p ∈ 1:n ≤ capacity and near[1:nnear[]] ⊆ 1:n under the System shape invariant
+        @inbounds for p in 1:(n - 1)
+            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
+            for k in 1:s.work.nnear[]
+                q = near[k]
+                q > p || continue
+                acc = f(acc, p, q)
+            end
+        end
+    else
+        # bounds: p, q ∈ 1:n ≤ capacity under the System shape invariant
+        @inbounds for p in 1:(n - 1), q in (p + 1):n
+            apart(s, p, q, 0.0) && continue
+            acc = f(acc, p, q)
+        end
+    end
+    return acc
+end
+
+@inline function foreach_interacting_pair(f::F, s::System) where {F}
+    fold_interacting_pairs(s, nothing) do _, p, q
+        f(p, q)
+        nothing
+    end
+    return nothing
 end

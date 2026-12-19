@@ -2,6 +2,32 @@
 # Lane 1 draws from the chain's PhiloxStreams and writes state updates; all `W` lanes split the
 # O(N) / O(nnear * M) particle and pair-action loops and reduce via `@localmem` + `@synchronize()`.
 
+# Workgroup scratch bundle for `move_workgroup_kernel!`: holds the lane index and the 9 `@localmem`
+# buffers allocated for a workgroup of `W` lanes. On GPU backends where `@localmem` yields `isbits`
+# device views, `WorkgroupScratch` is `isbits`; on `KernelAbstractions.CPU()`, it is fully concrete
+# and scalar-replaced with zero boxing.
+struct WorkgroupScratch{W, SM, IM, IS, FS, TS, TU, TL, LC, U6}
+    lane::Int
+    smem::SM
+    imem::IM
+    iscratch::IS
+    fscratch::FS
+    trial_shifts::TS
+    trial_u::TU
+    trial_lw::TL
+    lane_ctr::LC
+    u64scratch::U6
+end
+
+@inline function WorkgroupScratch(
+        ::Val{W}, lane::Int, smem::SM, imem::IM, iscratch::IS, fscratch::FS,
+        trial_shifts::TS, trial_u::TU, trial_lw::TL, lane_ctr::LC, u64scratch::U6,
+    ) where {W, SM, IM, IS, FS, TS, TU, TL, LC, U6}
+    return WorkgroupScratch{W, SM, IM, IS, FS, TS, TU, TL, LC, U6}(
+        lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch,
+    )
+end
+
 @inline function wg_sum(smem, val::T, lane::Int, ::Val{W}) where {T <: Real, W}
     # bounds: smem has W entries and lane ∈ 1:W from workgroupsize = W
     @inbounds smem[lane] = val
@@ -74,7 +100,95 @@ end
     return res_val, res_idx
 end
 
-function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+@inline wg_sum(wg::WorkgroupScratch{W}, val::T) where {W, T <: Real} = wg_sum(wg.smem, val, wg.lane, Val(W))
+@inline wg_max(wg::WorkgroupScratch{W}, val::Float64) where {W} = wg_max(wg.smem, val, wg.lane, Val(W))
+@inline wg_argmin(wg::WorkgroupScratch{W}, val::Float64, idx::Int) where {W} = wg_argmin(wg.smem, wg.imem, val, idx, wg.lane, Val(W))
+
+# Single-barrier lane-1 → all-lanes broadcasts over `wg.iscratch` (8 Int slots) and `wg.fscratch`
+# (4 Float64 slots). Each call uses one `@synchronize()`: consecutive broadcasts without an
+# intervening barrier must use disjoint slots. Slot layout:
+# - `fscratch[1]`: reserved for `move_workgroup_kernel!`'s move-selection draw `u`.
+# - `fscratch[2:3]`: move float broadcasts (default `slot = 2`); `MultiTryDisplace` puts `δ_max`
+#   in `fscratch[3]` so it is disjoint from `log_sum_y` in `fscratch[2]`.
+# - `iscratch[1:7]`: move integer broadcasts; `EventChainDisplace` puts its inner `ncycle` in
+#   `iscratch[5]` (disjoint from its outer 4-tuple in `iscratch[1:4]`).
+@inline function wg_store_tuple!(buf, vals::NTuple{N, T}, offset::Int = 0) where {N, T}
+    # bounds: iscratch has 8 slots (offset + N ≤ 7); fscratch has 4 slots (offset + N ≤ 4)
+    @inbounds for i in 1:N
+        buf[offset + i] = vals[i]
+    end
+    return nothing
+end
+
+@inline function lane_broadcast(wg::WorkgroupScratch, val::Int, slot::Int = 1)
+    if wg.lane == 1
+        @inbounds wg.iscratch[slot] = val # bounds: iscratch has 8 entries, slot ∈ 1:8
+    end
+    @synchronize()
+    @inbounds return wg.iscratch[slot] # bounds: iscratch has 8 entries, slot ∈ 1:8
+end
+
+@inline function lane_broadcast(wg::WorkgroupScratch, val::Float64, slot::Int = 2)
+    if wg.lane == 1
+        @inbounds wg.fscratch[slot] = val # bounds: fscratch has 4 entries, slot ∈ 1:4
+    end
+    @synchronize()
+    @inbounds return wg.fscratch[slot] # bounds: fscratch has 4 entries, slot ∈ 1:4
+end
+
+@inline function lane_broadcast(wg::WorkgroupScratch, ivals::NTuple{NI, Int}) where {NI}
+    if wg.lane == 1
+        wg_store_tuple!(wg.iscratch, ivals)
+    end
+    @synchronize()
+    # bounds: iscratch has 8 entries and NI ≤ 7 at all call sites
+    return ntuple(i -> @inbounds(wg.iscratch[i]), Val(NI))
+end
+
+@inline function lane_broadcast(wg::WorkgroupScratch, ivals::NTuple{NI, Int}, fvals::NTuple{NF, Float64}) where {NI, NF}
+    if wg.lane == 1
+        wg_store_tuple!(wg.iscratch, ivals)
+        wg_store_tuple!(wg.fscratch, fvals, 1)
+    end
+    @synchronize()
+    # bounds: iscratch has 8 entries (NI ≤ 7) and fscratch has 4 entries (1 + NF ≤ 4)
+    ires = ntuple(i -> @inbounds(wg.iscratch[i]), Val(NI))
+    fres = ntuple(i -> @inbounds(wg.fscratch[1 + i]), Val(NF))
+    return ires, fres
+end
+
+# Workgroup log-sum-exp over `lw[1:n]` given per-lane `local_max` (or scanning `lw[1:n]` first).
+# When `write_exp` is true, overwrites `lw[1:n]` in place with `exp(lw[i] - maxw)` for sampling.
+@inline function wg_logsumexp(
+        wg::WorkgroupScratch{W}, lw::AbstractVector{Float64}, n::Int,
+        local_max::Float64, write_exp::Bool,
+    ) where {W}
+    maxw = wg_max(wg, local_max)
+    local_tot = 0.0
+    # bounds: i ∈ 1:n ≤ length(lw)
+    @inbounds for i in wg.lane:W:n
+        ew = exp(lw[i] - maxw)
+        write_exp && (lw[i] = ew)
+        local_tot += ew
+    end
+    total = wg_sum(wg, local_tot)
+    return maxw, total
+end
+
+@inline function wg_logsumexp(
+        wg::WorkgroupScratch{W}, lw::AbstractVector{Float64}, n::Int, write_exp::Bool,
+    ) where {W}
+    local_max = -Inf
+    # bounds: i ∈ 1:n ≤ length(lw)
+    @inbounds for i in wg.lane:W:n
+        v = lw[i]
+        local_max = ifelse(v > local_max, v, local_max)
+    end
+    return wg_logsumexp(wg, lw, n, local_max, write_exp)
+end
+
+function attempt_wg!(move::Displace, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if N < 1
         if lane == 1
@@ -85,24 +199,16 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
     end
     w = s.work
     M = s.M
+    ncycle = 0
+    lr = 0.0
+    δ = 0.0
     if lane == 1
-        ncycle = 0
         p = rand(PathIntegralMonteCarlo.fixed_particle_number(s) ? s.choices : s.rng, 1:N)
-        while true
-            ncycle += 1
-            # bounds: ncycle ≤ N and p ∈ 1:N by the System shape invariant
-            @inbounds begin
-                w.cycle[ncycle] = p
-                w.incycle[p] = true
-                p = s.next[p]
-                p == w.cycle[1] && break
-            end
-        end
+        ncycle = PathIntegralMonteCarlo.collect_cycle!(w, s, p, true)
         for d in 1:s.dim
             # bounds: d ∈ 1:s.dim on w.shift
             @inbounds w.shift[d] = move.step[] * (2 * PathIntegralMonteCarlo.uniform(s.rng) - 1)
         end
-        lr = 0.0
         # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, d ∈ 1:s.dim on System arrays
         @inbounds for c in 1:ncycle, j in 1:M
             pc = w.cycle[c]
@@ -116,20 +222,9 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
             PathIntegralMonteCarlo.bead_present(s, pc, j) && (lr -= s.τ * (v - s.pot[j, pc]))
         end
         lr += PathIntegralMonteCarlo.force_change_shifted(s, ncycle)
-        # bounds: iscratch has 4 entries, fscratch has 3 entries
-        @inbounds begin
-            iscratch[1] = ncycle
-            fscratch[2] = lr
-            fscratch[3] = sqrt(PathIntegralMonteCarlo.sum_abs2(w.shift))
-        end
+        δ = sqrt(PathIntegralMonteCarlo.sum_abs2(w.shift))
     end
-    @synchronize()
-    # bounds: iscratch has 4 entries, fscratch has 3 entries
-    @inbounds begin
-        ncycle = iscratch[1]
-        logratio = fscratch[2]
-        δ = fscratch[3]
-    end
+    (ncycle,), (logratio, δ) = lane_broadcast(wg, (ncycle,), (lr, δ))
 
     if PathIntegralMonteCarlo.interacting(s.interaction)
         cached = PathIntegralMonteCarlo.pair_cached(s)
@@ -144,14 +239,14 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                 if lane == 1
                     if use_cells
                         PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ))
-                        n_cand = w.nnear[]
+                        n_raw = w.nnear[]
                     else
-                        n_cand = N
+                        n_raw = N
                     end
                     # bounds: each partner q ∉ cycle is added at most once, so npartners[c] ≤ N - 1
                     @inbounds begin
                         w.npartners[c] = 0
-                        for k in 1:n_cand
+                        for k in 1:n_raw
                             q = use_cells ? w.near[k] : k
                             (w.incycle[q] || PathIntegralMonteCarlo.apart(s, p, q, δ)) && continue
                             w.npartners[c] += 1
@@ -160,70 +255,52 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                     end
                 end
                 @synchronize()
-                @inbounds np = w.npartners[c] # bounds: c ∈ 1:ncycle ≤ N
-                if local_sum != -Inf
-                    total_items = np * M
-                    # bounds: k ∈ 1:np, j ∈ 1:M, q ∈ 1:N
-                    @inbounds for idx in lane:W:total_items
-                        k = (idx - 1) ÷ M + 1
-                        j = idx - (k - 1) * M
-                        q = w.partners[k, c]
-                        present = PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j)
-                        j′, cj′ = j < M ? (j + 1, c) : (1, c′)
-                        q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
-                        a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
-                        b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                        u = PathIntegralMonteCarlo.pair_link(s, a, a′, b, b′, j)
-                        w.pair_trial[q, j, c] = present ? u : 0.0
-                        if present
-                            if u == -Inf
-                                local_sum = -Inf
-                                break
-                            end
-                            local_sum += u - s.pairs[q, p, j]
-                        end
-                    end
+                @inbounds n_cand = w.npartners[c] # bounds: c ∈ 1:ncycle ≤ N
+            elseif use_cells
+                c > 1 && @synchronize()
+                if lane == 1
+                    PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ))
                 end
                 @synchronize()
+                n_cand = w.nnear[]
             else
-                if use_cells
-                    c > 1 && @synchronize()
-                    if lane == 1
-                        PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, jc, p), nextfloat(s.radius[p] + δ))
+                n_cand = N
+            end
+            if local_sum != -Inf
+                total_items = n_cand * M
+                # bounds: k ∈ 1:n_cand, j ∈ 1:M, q ∈ 1:N
+                @inbounds for idx in lane:W:total_items
+                    k = (idx - 1) ÷ M + 1
+                    j = idx - (k - 1) * M
+                    q = cached ? w.partners[k, c] : (use_cells ? w.near[k] : k)
+                    !cached && (w.incycle[q] || PathIntegralMonteCarlo.apart(s, p, q, δ)) && continue
+                    if !(PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j))
+                        cached && (w.pair_trial[q, j, c] = 0.0)
+                        continue
                     end
-                    @synchronize()
-                    n_cand = w.nnear[]
-                else
-                    n_cand = N
-                end
-                if local_sum != -Inf
-                    total_items = n_cand * M
-                    # bounds: k ∈ 1:n_cand, j ∈ 1:M, q ∈ 1:N
-                    @inbounds for idx in lane:W:total_items
-                        k = (idx - 1) ÷ M + 1
-                        j = idx - (k - 1) * M
-                        q = use_cells ? w.near[k] : k
-                        (w.incycle[q] || PathIntegralMonteCarlo.apart(s, p, q, δ)) && continue
-                        present = PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j)
-                        present || continue
-                        j′, cj′ = j < M ? (j + 1, c) : (1, c′)
-                        q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
+                    j′, cj′ = j < M ? (j + 1, c) : (1, c′)
+                    q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
+                    a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
+                    b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
+                    u = PathIntegralMonteCarlo.pair_link(s, a, a′, b, b′, j)
+                    if u == -Inf
+                        local_sum = -Inf
+                        break
+                    end
+                    cached && (w.pair_trial[q, j, c] = u)
+                    u_old = if cached
+                        s.pairs[q, p, j]
+                    else
                         p′, _ = PathIntegralMonteCarlo.successor(s, p, j)
-                        a, a′ = view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′)
-                        b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-                        u = PathIntegralMonteCarlo.pair_link(s, a, a′, b, b′, j)
-                        if u == -Inf
-                            local_sum = -Inf
-                            break
-                        end
-                        u_old = PathIntegralMonteCarlo.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
-                        local_sum += u - u_old
+                        PathIntegralMonteCarlo.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
                     end
+                    local_sum += u - u_old
                 end
             end
         end
 
         if ncycle > 1
+            cached && @synchronize()
             ε = PathIntegralMonteCarlo.shift_rounding(s, move.step[])
             # bounds: c, e ∈ 1:ncycle ≤ N, j ∈ 1:M
             @inbounds for c in 1:(ncycle - 1), e in (c + 1):ncycle
@@ -238,41 +315,40 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
                 end
                 if local_sum != -Inf
                     for j in lane:W:M
-                        present = PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j)
-                        !cached && !present && continue
+                        if !(PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j))
+                            if cached
+                                w.pair_trial[q, j, c] = 0.0
+                                w.pair_trial[p, j, e] = 0.0
+                            end
+                            continue
+                        end
                         j′, cj′, ej′ = j < M ? (j + 1, c, e) : (1, c′, e′)
                         u = PathIntegralMonteCarlo.pair_link(
                             s, view(w.moved_cycle, :, j, c), view(w.moved_cycle, :, j′, cj′),
                             view(w.moved_cycle, :, j, e), view(w.moved_cycle, :, j′, ej′), j,
                         )
+                        if u == -Inf
+                            local_sum = -Inf
+                            break
+                        end
                         if cached
-                            w.pair_trial[q, j, c] = present ? u : 0.0
-                            w.pair_trial[p, j, e] = present ? u : 0.0
-                            if present
-                                if u == -Inf
-                                    local_sum = -Inf
-                                    break
-                                end
-                                local_sum += u - s.pairs[q, p, j]
-                            end
+                            w.pair_trial[q, j, c] = u
+                            w.pair_trial[p, j, e] = u
+                            u_old = s.pairs[q, p, j]
                         else
-                            if u == -Inf
-                                local_sum = -Inf
-                                break
-                            end
                             p′, _ = PathIntegralMonteCarlo.successor(s, p, j)
                             q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
                             u_old = PathIntegralMonteCarlo.pair_link(
                                 s, view(s.r, :, j, p), view(s.r, :, j′, p′),
                                 view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                             )
-                            local_sum += u - u_old
                         end
+                        local_sum += u - u_old
                     end
                 end
             end
         end
-        logratio += wg_sum(smem, local_sum, lane, Val(W))
+        logratio += wg_sum(wg, local_sum)
     end
 
     if lane == 1
@@ -286,17 +362,83 @@ function attempt_wg!(move::Displace, s, tune::Bool, lane::Int, smem, iscratch, f
             end
         end
         PathIntegralMonteCarlo.finish_force_proposal!(s, accepted)
-        # bounds: c ∈ 1:ncycle ≤ N
-        @inbounds for c in 1:ncycle
-            w.incycle[w.cycle[c]] = false
-        end
+        PathIntegralMonteCarlo.clear_cycle!(w, ncycle)
         PathIntegralMonteCarlo.record!(move.stats, accepted)
         tune && PathIntegralMonteCarlo.tune!(move, s)
     end
     return nothing
 end
 
-function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+# Parallel pair action (or action change when `subtract_old` is true) of `m` proposed links in
+# `window[:, 1:(m+1)]` against `w.near[1:w.nnear[]]`, writing layer 1 of `pair_trial` when
+# `pair_cached(s)` holds. When `skip_self` is true, link `i` sits on `(p, j) = chain_bead(s, p0, j0 + i - 1)`
+# and skips `p`; when false (new worldline), link `i` sits on `mod1(j0 + i - 1, M)` and skips none.
+@inline function wg_window_pairs!(
+        s, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int,
+        skip_self::Bool, subtract_old::Bool, wg::WorkgroupScratch{W},
+    ) where {W}
+    lane = wg.lane
+    w = s.work
+    near = w.near
+    nnear = w.nnear[]
+    cached = PathIntegralMonteCarlo.pair_cached(s)
+    open = PathIntegralMonteCarlo.worm_open(s)
+    total_items = m * nnear
+    local_sum = 0.0
+    # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
+    @inbounds for idx in lane:W:total_items
+        i = (idx - 1) ÷ nnear + 1
+        k = idx - (i - 1) * nnear
+        q = near[k]
+        p, j = skip_self ? PathIntegralMonteCarlo.chain_bead(s, p0, j0 + i - 1) : (0, mod1(j0 + i - 1, s.M))
+        if q == p || (open && !PathIntegralMonteCarlo.link_present(s, q, j))
+            cached && (w.pair_trial[q, i, 1] = 0.0)
+            continue
+        end
+        q′, j′ = PathIntegralMonteCarlo.successor(s, q, j)
+        b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
+        u_new = PathIntegralMonteCarlo.pair_link(s, view(window, :, i), view(window, :, i + 1), b, b′, j)
+        if u_new == -Inf
+            local_sum = -Inf
+            break
+        end
+        cached && (w.pair_trial[q, i, 1] = u_new)
+        if subtract_old
+            u_old = if cached
+                s.pairs[q, p, j]
+            else
+                p′, _ = PathIntegralMonteCarlo.successor(s, p, j)
+                PathIntegralMonteCarlo.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
+            end
+            local_sum += u_new - u_old
+        else
+            local_sum += u_new
+        end
+    end
+    return wg_sum(wg, local_sum)
+end
+
+@inline function wg_window_pair_delta!(
+        s, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int, wg::WorkgroupScratch{W},
+    ) where {W}
+    PathIntegralMonteCarlo.interacting(s.interaction) || return 0.0
+    return wg_window_pairs!(s, window, p0, j0, m, true, true, wg)
+end
+
+@inline function wg_window_pair_action!(
+        s, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int, skip_self::Bool,
+        wg::WorkgroupScratch{W},
+    ) where {W}
+    PathIntegralMonteCarlo.interacting(s.interaction) || return 0.0
+    if wg.lane == 1
+        PathIntegralMonteCarlo.mark_near!(s, view(window, :, 1), m, window)
+    end
+    @synchronize()
+    return wg_window_pairs!(s, window, p0, j0, m, skip_self, false, wg)
+end
+
+function attempt_wg!(move::Reshape, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if N < 1
         if lane == 1
@@ -306,26 +448,23 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
         return nothing
     end
     w = s.work
+    m = 0
+    p0 = 0
+    j0 = 0
+    ok = 0
+    lr = 0.0
     if lane == 1
         choice_rng = PathIntegralMonteCarlo.fixed_particle_number(s) ? s.choices : s.rng
         m = rand(choice_rng, 2:clamp(move.slices[], 2, s.M - 1))
         p0 = rand(choice_rng, 1:N)
         j0 = rand(choice_rng, 1:s.M)
         ok = PathIntegralMonteCarlo.window_present(s, p0, j0, m) ? 1 : 0
-        # bounds: iscratch has 4 entries
-        @inbounds begin
-            iscratch[1] = m
-            iscratch[2] = p0
-            iscratch[3] = j0
-            iscratch[4] = ok
-        end
         if ok == 1
             old, new = w.old_a, w.bridge_a
             PathIntegralMonteCarlo.gather_chain!(old, s, p0, j0, m)
             PathIntegralMonteCarlo.propose_bridge!(s, new, view(old, :, 1), view(old, :, m + 1), m)
             lr = PathIntegralMonteCarlo.interior_potential_change!(w.pot_a, s, new, p0, j0, m) +
                 PathIntegralMonteCarlo.force_change_placed(s, new, p0, j0, 2:m)
-            @inbounds fscratch[2] = lr # bounds: fscratch has 3 entries
             if PathIntegralMonteCarlo.interacting(s.interaction)
                 PathIntegralMonteCarlo.mark_near!(s, view(old, :, 1), m, new, old)
             end
@@ -334,52 +473,10 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
             tune && PathIntegralMonteCarlo.tune!(move, s)
         end
     end
-    @synchronize()
-    # bounds: iscratch has 4 entries
-    @inbounds begin
-        m = iscratch[1]
-        p0 = iscratch[2]
-        j0 = iscratch[3]
-        ok = iscratch[4]
-    end
+    (m, p0, j0, ok), (logratio,) = lane_broadcast(wg, (m, p0, j0, ok), (lr,))
     ok == 1 || return nothing
 
-    @inbounds logratio = fscratch[2] # bounds: fscratch has 3 entries
-    if PathIntegralMonteCarlo.interacting(s.interaction)
-        new = w.bridge_a
-        near = w.near
-        nnear = w.nnear[]
-        cached = PathIntegralMonteCarlo.pair_cached(s)
-        total_items = m * nnear
-        local_sum = 0.0
-        # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
-        @inbounds for idx in lane:W:total_items
-            i = (idx - 1) ÷ nnear + 1
-            k = idx - (i - 1) * nnear
-            q = near[k]
-            p, j = PathIntegralMonteCarlo.chain_bead(s, p0, j0 + i - 1)
-            if q == p || !PathIntegralMonteCarlo.link_present(s, q, j)
-                cached && (w.pair_trial[q, i, 1] = 0.0)
-                continue
-            end
-            q′, j′ = PathIntegralMonteCarlo.successor(s, q, j)
-            b, b′ = view(s.r, :, j, q), view(s.r, :, j′, q′)
-            u_new = PathIntegralMonteCarlo.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′, j)
-            if u_new == -Inf
-                local_sum = -Inf
-                break
-            end
-            cached && (w.pair_trial[q, i, 1] = u_new)
-            u_old = if cached
-                s.pairs[q, p, j]
-            else
-                p′, _ = PathIntegralMonteCarlo.successor(s, p, j)
-                PathIntegralMonteCarlo.pair_link(s, view(s.r, :, j, p), view(s.r, :, j′, p′), b, b′, j)
-            end
-            local_sum += u_new - u_old
-        end
-        logratio += wg_sum(smem, local_sum, lane, Val(W))
-    end
+    logratio += wg_window_pair_delta!(s, w.bridge_a, p0, j0, m, wg)
 
     if lane == 1
         accepted = PathIntegralMonteCarlo.metropolis(s.rng, logratio)
@@ -394,7 +491,8 @@ function attempt_wg!(move::Reshape, s, tune::Bool, lane::Int, smem, iscratch, fs
     return nothing
 end
 
-function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+function attempt_wg!(move::Permute, s, ::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if N < 2
         if lane == 1
@@ -404,19 +502,13 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
     end
     w = s.work
     m = clamp(move.slices, 2, s.M - 1)
+    n1 = 0
+    j0 = 0
     if lane == 1
-        # bounds: iscratch has 4 entries
-        @inbounds begin
-            iscratch[1] = rand(s.choices, 1:N)
-            iscratch[2] = rand(s.choices, 1:s.M)
-        end
+        n1 = rand(s.choices, 1:N)
+        j0 = rand(s.choices, 1:s.M)
     end
-    @synchronize()
-    # bounds: iscratch has 4 entries
-    @inbounds begin
-        n1 = iscratch[1]
-        j0 = iscratch[2]
-    end
+    n1, j0 = lane_broadcast(wg, (n1, j0))
     jm = j0 + m
     t = m * s.τ
     x1 = view(s.r, :, j0, n1)
@@ -431,33 +523,14 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
         w.logweights[k] = lw
         local_max = ifelse(lw > local_max, lw, local_max)
     end
-    maxw = wg_max(smem, local_max, lane, Val(W))
-    local_tot = 0.0
-    # bounds: k ∈ 1:N on w.logweights
-    @inbounds for k in lane:W:N
-        ew = exp(w.logweights[k] - maxw)
-        w.logweights[k] = ew
-        local_tot += ew
-    end
-    total = wg_sum(smem, local_tot, lane, Val(W))
+    maxw, total = wg_logsumexp(wg, w.logweights, N, local_max, true)
 
+    n2 = 0
     if lane == 1
-        u = PathIntegralMonteCarlo.uniform(s.rng) * total
-        n2 = N
-        acc = 0.0
-        # bounds: k ∈ 1:N on w.logweights
-        @inbounds for k in 1:N
-            acc += w.logweights[k]
-            if u <= acc
-                n2 = k
-                break
-            end
-        end
-        @inbounds iscratch[3] = n2 # bounds: iscratch has 4 entries
+        n2 = PathIntegralMonteCarlo.draw_categorical(s.rng, w.logweights, N, total)
         n2 == n1 && PathIntegralMonteCarlo.record!(move.stats, false)
     end
-    @synchronize()
-    @inbounds n2 = iscratch[3] # bounds: iscratch has 4 entries
+    n2 = lane_broadcast(wg, n2)
     n2 == n1 && return nothing
     logΣ = maxw + log(total)
 
@@ -472,15 +545,10 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
         w.logweights[k] = lw
         local_max′ = ifelse(lw > local_max′, lw, local_max′)
     end
-    maxw′ = wg_max(smem, local_max′, lane, Val(W))
-    local_tot′ = 0.0
-    # bounds: k ∈ 1:N on w.logweights
-    @inbounds for k in lane:W:N
-        local_tot′ += exp(w.logweights[k] - maxw′)
-    end
-    total′ = wg_sum(smem, local_tot′, lane, Val(W))
+    maxw′, total′ = wg_logsumexp(wg, w.logweights, N, local_max′, false)
     logΣ′ = maxw′ + log(total′)
 
+    lr = 0.0
     if lane == 1
         oldA = PathIntegralMonteCarlo.gather_chain!(w.old_a, s, n1, j0, m)
         oldB = PathIntegralMonteCarlo.gather_chain!(w.old_b, s, n2, j0, m)
@@ -503,10 +571,8 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
                 lr += u_mut - old_mut
             end
         end
-        @inbounds fscratch[2] = lr # bounds: fscratch has 3 entries
     end
-    @synchronize()
-    @inbounds logratio = fscratch[2] # bounds: fscratch has 3 entries
+    logratio = lane_broadcast(wg, lr)
 
     if PathIntegralMonteCarlo.interacting(s.interaction) && logratio != -Inf
         newA, newB = w.bridge_a, w.bridge_b
@@ -554,80 +620,27 @@ function attempt_wg!(move::Permute, s, ::Bool, lane::Int, smem, iscratch, fscrat
             end
             local_sum += (u_a - old_a) + (u_b - old_b)
         end
-        logratio += wg_sum(smem, local_sum, lane, Val(W))
+        logratio += wg_sum(wg, local_sum)
     end
 
     if lane == 1
         accepted = PathIntegralMonteCarlo.metropolis(s.rng, logratio)
-        if accepted
-            @inbounds succ1, succ2 = s.next[n1], s.next[n2] # bounds: n1, n2 ∈ 1:N
-            PathIntegralMonteCarlo.exchange_tails!(s, n1, n2, jm)
-            if jm > s.M
-                for j in 1:(jm - s.M - 1)
-                    PathIntegralMonteCarlo.exchange_proposal_force_columns!(s, j, succ1, succ2)
-                end
-            end
-            PathIntegralMonteCarlo.write_chain!(s, w.bridge_a, w.pot_a, n1, j0, m)
-            PathIntegralMonteCarlo.write_chain!(s, w.bridge_b, w.pot_b, n2, j0, m)
-            PathIntegralMonteCarlo.commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
-            PathIntegralMonteCarlo.commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
-            PathIntegralMonteCarlo.commit_mutual_pairs!(s, n1, n2, j0, m)
-        end
+        accepted && PathIntegralMonteCarlo.commit_permute!(s, n1, n2, j0, m)
         PathIntegralMonteCarlo.finish_force_proposal!(s, accepted)
         PathIntegralMonteCarlo.record!(move.stats, accepted)
     end
     return nothing
 end
 
-# Parallel pair action of `m` proposed links in `window[:, 1:(m+1)]` against near particles,
-# writing layer 1 of `pair_trial` when `pair_cached(s)` holds. When `skip_self` is true, link `i`
-# sits on `(p, j) = chain_bead(s, p0, j0 + i - 1)` and skips `p`; when false (new worldline),
-# link `i` sits on slice `mod1(j0 + i - 1, M)` and skips no existing particle.
-function wg_window_pair_action!(
-        s, window::AbstractMatrix{Float64}, p0::Int, j0::Int, m::Int, skip_self::Bool,
-        lane::Int, smem, ::Val{W},
-    ) where {W}
-    PathIntegralMonteCarlo.interacting(s.interaction) || return 0.0
-    w = s.work
-    if lane == 1
-        PathIntegralMonteCarlo.mark_near!(s, view(window, :, 1), m, window)
-    end
-    @synchronize()
-    near = w.near
-    nnear = w.nnear[]
-    cached = PathIntegralMonteCarlo.pair_cached(s)
-    open = PathIntegralMonteCarlo.worm_open(s)
-    total_items = m * nnear
-    local_sum = 0.0
-    # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
-    @inbounds for idx in lane:W:total_items
-        i = (idx - 1) ÷ nnear + 1
-        k = idx - (i - 1) * nnear
-        q = near[k]
-        p, j = skip_self ? PathIntegralMonteCarlo.chain_bead(s, p0, j0 + i - 1) : (0, mod1(j0 + i - 1, s.M))
-        if q == p || (open && !PathIntegralMonteCarlo.link_present(s, q, j))
-            cached && (w.pair_trial[q, i, 1] = 0.0)
-            continue
-        end
-        q′, j′ = PathIntegralMonteCarlo.successor(s, q, j)
-        u = PathIntegralMonteCarlo.pair_link(s, view(window, :, i), view(window, :, i + 1), view(s.r, :, j, q), view(s.r, :, j′, q′), j)
-        if u == -Inf
-            local_sum = -Inf
-            break
-        end
-        cached && (w.pair_trial[q, i, 1] = u)
-        local_sum += u
-    end
-    return wg_sum(smem, local_sum, lane, Val(W))
-end
-
 # Parallel cached/uncached pair action of `m` existing links along the chain from `(p0, j0)`.
 # Uses `CellList` via `mark_within!` when `pruned(s)` and `!pair_cached(s)`.
-function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, ::Val{W}) where {W}
+function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, wg::WorkgroupScratch{W}) where {W}
     PathIntegralMonteCarlo.interacting(s.interaction) || return 0.0
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     local_sum = 0.0
-    if PathIntegralMonteCarlo.pair_cached(s)
+    cached = PathIntegralMonteCarlo.pair_cached(s)
+    if cached || !PathIntegralMonteCarlo.pruned(s)
         total_items = m * N
         # bounds: i ∈ 1:m, q ∈ 1:N, chain_bead ∈ 1:N × 1:M
         @inbounds for idx in lane:W:total_items
@@ -635,88 +648,65 @@ function wg_cached_window_action(s, p0::Int, j0::Int, m::Int, lane::Int, smem, :
             q = idx - (i - 1) * N
             p, j = PathIntegralMonteCarlo.chain_bead(s, p0, j0 + i - 1)
             q == p && continue
-            local_sum += s.pairs[q, p, j]
+            if cached
+                local_sum += s.pairs[q, p, j]
+            elseif PathIntegralMonteCarlo.link_present(s, p, j) && PathIntegralMonteCarlo.link_present(s, q, j)
+                p′, j′ = PathIntegralMonteCarlo.successor(s, p, j)
+                q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
+                local_sum += PathIntegralMonteCarlo.pair_link(
+                    s, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
+                )
+            end
         end
-        return wg_sum(smem, local_sum, lane, Val(W))
-    elseif !PathIntegralMonteCarlo.pruned(s)
-        total_items = m * N
-        # bounds: i ∈ 1:m, q ∈ 1:N, chain_bead ∈ 1:N × 1:M
-        @inbounds for idx in lane:W:total_items
-            i = (idx - 1) ÷ N + 1
-            q = idx - (i - 1) * N
-            p, j = PathIntegralMonteCarlo.chain_bead(s, p0, j0 + i - 1)
-            (q == p || !PathIntegralMonteCarlo.link_present(s, p, j) || !PathIntegralMonteCarlo.link_present(s, q, j)) && continue
-            p′, j′ = PathIntegralMonteCarlo.successor(s, p, j)
-            q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
-            local_sum += PathIntegralMonteCarlo.pair_link(
-                s, view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
-            )
-        end
-        return wg_sum(smem, local_sum, lane, Val(W))
+        return wg_sum(wg, local_sum)
     else
         # A window of 1 ≤ m ≤ M links from (p0, j0) spans at most two particles: p0 on j0..M and
         # s.next[p0] on 1..(j0 + m - 1 - M).
         w = s.work
         m1 = min(m, s.M - j0 + 1)
-        if lane == 1
-            PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, PathIntegralMonteCarlo.centre_slice(s), p0), s.radius[p0])
-        end
-        @synchronize()
         near = w.near
-        nnear1 = w.nnear[]
-        # bounds: i ∈ 1:m1, k ∈ 1:nnear1, near[k] ∈ 1:N
-        @inbounds for idx in lane:W:(m1 * nnear1)
-            i = (idx - 1) ÷ nnear1 + 1
-            k = idx - (i - 1) * nnear1
-            q = near[k]
-            j = j0 + i - 1
-            (q == p0 || !PathIntegralMonteCarlo.link_present(s, p0, j) || !PathIntegralMonteCarlo.link_present(s, q, j)) && continue
-            p′, j′ = PathIntegralMonteCarlo.successor(s, p0, j)
-            q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
-            local_sum += PathIntegralMonteCarlo.pair_link(
-                s, view(s.r, :, j, p0), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
-            )
-        end
-        if m1 < m
-            @synchronize()
-            @inbounds p2 = s.next[p0] # bounds: p0 ∈ 1:N
+        jc = PathIntegralMonteCarlo.centre_slice(s)
+        for seg in 1:(m1 < m ? 2 : 1)
+            seg > 1 && @synchronize()
+            # bounds: p0 ∈ 1:N on s.next
+            p_seg, j_start, m_seg = seg == 1 ? (p0, j0, m1) : (@inbounds(s.next[p0]), 1, m - m1)
             if lane == 1
-                PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, PathIntegralMonteCarlo.centre_slice(s), p2), s.radius[p2])
+                PathIntegralMonteCarlo.mark_within!(s, view(s.r, :, jc, p_seg), s.radius[p_seg])
             end
             @synchronize()
-            nnear2 = w.nnear[]
-            m2 = m - m1
-            # bounds: i ∈ 1:m2, k ∈ 1:nnear2, near[k] ∈ 1:N
-            @inbounds for idx in lane:W:(m2 * nnear2)
-                i = (idx - 1) ÷ nnear2 + 1
-                k = idx - (i - 1) * nnear2
+            nnear = w.nnear[]
+            # bounds: i ∈ 1:m_seg, k ∈ 1:nnear, near[k] ∈ 1:N
+            @inbounds for idx in lane:W:(m_seg * nnear)
+                i = (idx - 1) ÷ nnear + 1
+                k = idx - (i - 1) * nnear
                 q = near[k]
-                j = i
-                (q == p2 || !PathIntegralMonteCarlo.link_present(s, p2, j) || !PathIntegralMonteCarlo.link_present(s, q, j)) && continue
-                p′, j′ = PathIntegralMonteCarlo.successor(s, p2, j)
+                j = j_start + i - 1
+                (q == p_seg || !PathIntegralMonteCarlo.link_present(s, p_seg, j) || !PathIntegralMonteCarlo.link_present(s, q, j)) && continue
+                p′, j′ = PathIntegralMonteCarlo.successor(s, p_seg, j)
                 q′, _ = PathIntegralMonteCarlo.successor(s, q, j)
                 local_sum += PathIntegralMonteCarlo.pair_link(
-                    s, view(s.r, :, j, p2), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
+                    s, view(s.r, :, j, p_seg), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), j,
                 )
             end
         end
-        return wg_sum(smem, local_sum, lane, Val(W))
+        return wg_sum(wg, local_sum)
     end
 end
 
-function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+function attempt_wg!(move::OpenClose, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     w = s.work
+    op = 0
+    p = 0
+    j = 0
+    m_links = 0
+    mbar = 0
+    g_worm = 0
+    lr = 0.0
     if lane == 1
         rng = s.rng
         worldline = s.ensemble isa PathIntegralMonteCarlo.GrandCanonical ? rand(rng, Bool) : false
         open = PathIntegralMonteCarlo.worm_open(s)
-        op = 0
-        p = 0
-        j = 0
-        m_links = 0
-        mbar = 0
-        g_worm = 0
-        lr = 0.0
         if open
             if worldline
                 # remove_worm! (GrandCanonical only)
@@ -779,40 +769,20 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                 end
             end
         end
-        # bounds: iscratch has 8 entries, fscratch has 4 entries
-        @inbounds begin
-            iscratch[1] = op
-            iscratch[2] = p
-            iscratch[3] = j
-            iscratch[4] = m_links
-            iscratch[5] = mbar
-            iscratch[6] = g_worm
-            fscratch[2] = lr
-        end
         if op == 0
             PathIntegralMonteCarlo.record!(move.stats, false)
             tune && PathIntegralMonteCarlo.tune!(move, s)
         end
     end
-    @synchronize()
-    # bounds: iscratch has 8 entries, fscratch has 4 entries
-    @inbounds begin
-        op = iscratch[1]
-        p = iscratch[2]
-        j = iscratch[3]
-        m_links = iscratch[4]
-        mbar = iscratch[5]
-        g_worm = iscratch[6]
-        logratio = fscratch[2]
-    end
+    (op, p, j, m_links, mbar, g_worm), (logratio,) = lane_broadcast(wg, (op, p, j, m_links, mbar, g_worm), (lr,))
     op == 0 && return nothing
 
     if op == 1 || op == 4
-        logratio -= wg_cached_window_action(s, p, j, m_links, lane, smem, Val(W))
+        logratio -= wg_cached_window_action(s, p, j, m_links, wg)
     elseif op == 2
-        logratio += wg_window_pair_action!(s, w.bridge_a, p, j, m_links, true, lane, smem, Val(W))
+        logratio += wg_window_pair_action!(s, w.bridge_a, p, j, m_links, true, wg)
     else
-        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j, m_links, false, lane, smem, Val(W))
+        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j, m_links, false, wg)
     end
 
     if lane == 1
@@ -826,10 +796,7 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
                 PathIntegralMonteCarlo.set_worm!(s, 0, 0, 0)
                 PathIntegralMonteCarlo.commit_pairs!(s, p, j, m_links, 1, 0, 0, 1)
             elseif op == 3
-                PathIntegralMonteCarlo.insert_worldline!(s, w.bridge_a, w.pot_a, j, m_links)
-                p_new = PathIntegralMonteCarlo.nparticles(s)
-                PathIntegralMonteCarlo.set_worm!(s, p_new, mod1(j + m_links, s.M), g_worm, mbar)
-                PathIntegralMonteCarlo.commit_pairs!(s, p_new, j, m_links, 1, 0, 0, 1)
+                PathIntegralMonteCarlo.commit_insert_worm!(s, j, m_links, g_worm, mbar)
             else
                 PathIntegralMonteCarlo.set_worm!(s, 0, 0, 0)
                 PathIntegralMonteCarlo.remove_worldline!(s, p)
@@ -842,72 +809,79 @@ function attempt_wg!(move::OpenClose, s, tune::Bool, lane::Int, smem, iscratch, 
     return nothing
 end
 
-function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+# Lane-1 proposal for partial worm advance/recede (1 ≤ k ≤ K), shared by GrandCanonical and Canonical.
+# Returns `(op, p0, j0, lr)` where `op == 0` marks an immediately rejected step (bounds violated),
+# `1` = head advance, `2` = head recede, `3` = tail advance, `4` = tail recede.
+function wg_propose_partial_worm!(
+        s, at_head::Bool, advance::Bool, k::Int, p_w::Int, j_w::Int, g_w::Int, limit_w::Int,
+    )
     w = s.work
+    rng = s.rng
+    return if at_head
+        if advance
+            k < g_w || return 0, 0, 0, 0.0
+            walk = view(w.bridge_a, :, 1:(k + 1))
+            for d in 1:s.dim
+                @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
+            end
+            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
+            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j_w, 2:(k + 1)) +
+                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
+            return 1, p_w, j_w, lr
+        else
+            g_w + k <= limit_w || return 0, 0, 0, 0.0
+            p0, j0 = j_w > k ? (p_w, j_w - k) : (PathIntegralMonteCarlo.predecessor(s, p_w), j_w - k + s.M)
+            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 2:(k + 1)) +
+                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 2:(k + 1))
+            return 2, p0, j0, lr
+        end
+    else
+        if advance
+            k < g_w || return 0, 0, 0, 0.0
+            walk = view(w.old_a, :, 1:(k + 1))
+            pt, jt = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
+            for d in 1:s.dim
+                @inbounds walk[d, 1] = s.r[d, jt, pt] # bounds: d ∈ 1:s.dim
+            end
+            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
+            @inbounds for i in 1:(k + 1), d in 1:s.dim # bounds: i ∈ 1:(k+1) ≤ M, d ∈ 1:s.dim
+                w.bridge_a[d, i] = walk[d, k + 2 - i]
+            end
+            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w - k)
+            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) +
+                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
+            return 3, p0, j0, lr
+        else
+            g_w + k <= limit_w || return 0, 0, 0, 0.0
+            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
+            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 1:k) +
+                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 1:k)
+            return 4, p0, j0, lr
+        end
+    end
+end
+
+function attempt_wg!(move::AdvanceRecede, s, ::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
+    w = s.work
+    op = 0
+    p0 = 0
+    j0 = 0
+    k_links = 0
+    aux1 = 0
+    aux2 = 0
+    aux3 = 0
+    lr = 0.0
     if lane == 1
         rng = s.rng
         p_w, j_w, g_w, limit_w = PathIntegralMonteCarlo.worm_state(s)
         K = min(move.slices, limit_w - 1)
-        op = 0
-        p0 = 0
-        j0 = 0
-        k_links = 0
-        aux1 = 0
-        aux2 = 0
-        aux3 = 0
-        lr = 0.0
         if s.ensemble isa PathIntegralMonteCarlo.GrandCanonical
             at_head, advance = rand(rng, Bool), rand(rng, Bool)
             k = rand(rng, 1:(K + 1))
             if k <= K
                 k_links = k
-                if at_head
-                    if advance
-                        if k < g_w
-                            op = 1
-                            p0, j0 = p_w, j_w
-                            walk = view(w.bridge_a, :, 1:(k + 1))
-                            for d in 1:s.dim
-                                @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
-                            end
-                            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j_w, 2:(k + 1)) +
-                                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
-                        end
-                    else
-                        if g_w + k <= limit_w
-                            op = 2
-                            p0, j0 = j_w > k ? (p_w, j_w - k) : (PathIntegralMonteCarlo.predecessor(s, p_w), j_w - k + s.M)
-                            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 2:(k + 1)) +
-                                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 2:(k + 1))
-                        end
-                    end
-                else
-                    if advance
-                        if k < g_w
-                            op = 3
-                            walk = view(w.old_a, :, 1:(k + 1))
-                            pt, jt = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
-                            for d in 1:s.dim
-                                @inbounds walk[d, 1] = s.r[d, jt, pt] # bounds: d ∈ 1:s.dim
-                            end
-                            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            @inbounds for i in 1:(k + 1), d in 1:s.dim # bounds: i ∈ 1:(k+1) ≤ M, d ∈ 1:s.dim
-                                w.bridge_a[d, i] = walk[d, k + 2 - i]
-                            end
-                            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w - k)
-                            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) +
-                                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
-                        end
-                    else
-                        if g_w + k <= limit_w
-                            op = 4
-                            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
-                            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 1:k) +
-                                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 1:k)
-                        end
-                    end
-                end
+                op, p0, j0, lr = wg_propose_partial_worm!(s, at_head, advance, k, p_w, j_w, g_w, limit_w)
             else
                 # Whole worldline advance or recede (GrandCanonical)
                 if advance
@@ -952,94 +926,24 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
                     end
                 end
             end
-        else
+        elseif K >= 1
             # Canonical
-            if K >= 1
-                at_head, advance = rand(rng, Bool), rand(rng, Bool)
-                k = rand(rng, 1:K)
-                k_links = k
-                if at_head
-                    if advance
-                        if k < g_w
-                            op = 1
-                            p0, j0 = p_w, j_w
-                            walk = view(w.bridge_a, :, 1:(k + 1))
-                            for d in 1:s.dim
-                                @inbounds walk[d, 1] = s.r[d, j_w, p_w] # bounds: d ∈ 1:s.dim
-                            end
-                            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j_w, 2:(k + 1)) +
-                                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p_w, j_w, 2:(k + 1))
-                        end
-                    else
-                        if g_w + k <= limit_w
-                            op = 2
-                            p0, j0 = j_w > k ? (p_w, j_w - k) : (PathIntegralMonteCarlo.predecessor(s, p_w), j_w - k + s.M)
-                            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 2:(k + 1)) +
-                                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 2:(k + 1))
-                        end
-                    end
-                else
-                    if advance
-                        if k < g_w
-                            op = 3
-                            walk = view(w.old_a, :, 1:(k + 1))
-                            pt, jt = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
-                            for d in 1:s.dim
-                                @inbounds walk[d, 1] = s.r[d, jt, pt] # bounds: d ∈ 1:s.dim
-                            end
-                            PathIntegralMonteCarlo.free_walk!(rng, walk, s.L, s.τ, s.λ)
-                            @inbounds for i in 1:(k + 1), d in 1:s.dim # bounds: i ∈ 1:(k+1) ≤ M, d ∈ 1:s.dim
-                                w.bridge_a[d, i] = walk[d, k + 2 - i]
-                            end
-                            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w - k)
-                            lr = PathIntegralMonteCarlo.new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) +
-                                PathIntegralMonteCarlo.force_change_placed(s, w.bridge_a, p0, j0, 1:k)
-                        end
-                    else
-                        if g_w + k <= limit_w
-                            op = 4
-                            p0, j0 = PathIntegralMonteCarlo.chain_bead(s, p_w, j_w + g_w)
-                            lr = s.τ * PathIntegralMonteCarlo.cached_potential(s, p0, j0, 1:k) +
-                                PathIntegralMonteCarlo.force_change_removed(s, p0, j0, 1:k)
-                        end
-                    end
-                end
-            end
-        end
-        # bounds: iscratch has 8 entries, fscratch has 4 entries
-        @inbounds begin
-            iscratch[1] = op
-            iscratch[2] = p0
-            iscratch[3] = j0
-            iscratch[4] = k_links
-            iscratch[5] = aux1
-            iscratch[6] = aux2
-            iscratch[7] = aux3
-            fscratch[2] = lr
+            at_head, advance = rand(rng, Bool), rand(rng, Bool)
+            k = rand(rng, 1:K)
+            k_links = k
+            op, p0, j0, lr = wg_propose_partial_worm!(s, at_head, advance, k, p_w, j_w, g_w, limit_w)
         end
         op == 0 && PathIntegralMonteCarlo.record!(move.stats, false)
     end
-    @synchronize()
-    # bounds: iscratch has 8 entries, fscratch has 4 entries
-    @inbounds begin
-        op = iscratch[1]
-        p0 = iscratch[2]
-        j0 = iscratch[3]
-        k_links = iscratch[4]
-        aux1 = iscratch[5]
-        aux2 = iscratch[6]
-        aux3 = iscratch[7]
-        logratio = fscratch[2]
-    end
+    (op, p0, j0, k_links, aux1, aux2, aux3), (logratio,) = lane_broadcast(wg, (op, p0, j0, k_links, aux1, aux2, aux3), (lr,))
     op == 0 && return nothing
 
     if op == 1 || op == 3
-        logratio += wg_window_pair_action!(s, w.bridge_a, p0, j0, k_links, true, lane, smem, Val(W))
+        logratio += wg_window_pair_action!(s, w.bridge_a, p0, j0, k_links, true, wg)
     elseif op == 5
-        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j0, k_links, false, lane, smem, Val(W))
+        logratio += wg_window_pair_action!(s, w.bridge_a, 0, j0, k_links, false, wg)
     else
-        logratio -= wg_cached_window_action(s, p0, j0, k_links, lane, smem, Val(W))
+        logratio -= wg_cached_window_action(s, p0, j0, k_links, wg)
     end
 
     if lane == 1
@@ -1047,32 +951,19 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
         if accepted
             p_w, j_w, g_w = PathIntegralMonteCarlo.worm_state(s)
             if op == 1
-                PathIntegralMonteCarlo.write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k_links + 1)
-                p′, j′ = PathIntegralMonteCarlo.chain_bead(s, p0, j0 + k_links)
-                PathIntegralMonteCarlo.set_worm!(s, p′, j′, g_w - k_links)
-                PathIntegralMonteCarlo.commit_pairs!(s, p0, j0, k_links, 1, 0, 0, 1)
+                PathIntegralMonteCarlo.commit_advance_worm!(s, p0, j0, k_links, g_w)
             elseif op == 2
                 PathIntegralMonteCarlo.set_worm!(s, p0, j0, g_w + k_links)
                 PathIntegralMonteCarlo.clear_links!(s, p0, j0, k_links)
             elseif op == 3
-                PathIntegralMonteCarlo.write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k_links, 1:k_links)
-                PathIntegralMonteCarlo.set_worm!(s, p_w, j_w, g_w - k_links)
-                PathIntegralMonteCarlo.commit_pairs!(s, p0, j0, k_links, 1, 0, 0, 1)
+                PathIntegralMonteCarlo.commit_advance_tail!(s, p_w, j_w, p0, j0, k_links, g_w)
             elseif op == 4
                 PathIntegralMonteCarlo.set_worm!(s, p_w, j_w, g_w + k_links)
                 PathIntegralMonteCarlo.clear_links!(s, p0, j0, k_links)
             elseif op == 5
-                a, σ, at_head = aux1, aux2, aux3 == 1
-                new_range = at_head ? (2:(s.M + 1)) : (1:s.M)
-                j_raw = at_head ? σ - 1 : σ
-                q = PathIntegralMonteCarlo.splice_worldline!(s, a, σ, view(w.bridge_a, :, new_range), view(w.pot_a, new_range))
-                at_head && PathIntegralMonteCarlo.set_worm!(s, q, σ - 1, PathIntegralMonteCarlo.worm_gap(s))
-                p0′, j0′ = PathIntegralMonteCarlo.chain_bead(s, a, j_raw)
-                PathIntegralMonteCarlo.commit_pairs!(s, p0′, j0′, s.M, 1, a, q, σ)
+                PathIntegralMonteCarlo.commit_advance_worldline!(s, aux1, aux2, aux3 == 1)
             else
-                a, σ, at_head = aux1, aux2, aux3 == 1
-                PathIntegralMonteCarlo.excise_worldline!(s, a, σ)
-                at_head && PathIntegralMonteCarlo.clear_links!(s, PathIntegralMonteCarlo.worm_state(s).head, PathIntegralMonteCarlo.worm_state(s).slice, 1)
+                PathIntegralMonteCarlo.commit_recede_worldline!(s, aux1, aux2, aux3 == 1)
             end
         end
         PathIntegralMonteCarlo.finish_force_proposal!(s, accepted)
@@ -1081,7 +972,8 @@ function attempt_wg!(move::AdvanceRecede, s, ::Bool, lane::Int, smem, iscratch, 
     return nothing
 end
 
-function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch, ::Val{W}) where {W}
+function attempt_wg!(move::Swap, s, ::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if N < 2
         if lane == 1
@@ -1098,74 +990,35 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
     R_swap = PathIntegralMonteCarlo.swap_cutoff(s, t)
 
     if PathIntegralMonteCarlo.swap_uses_cutoff(s, R_swap)
+        ncand = 0
         if lane == 1
-            @inbounds iscratch[1] = PathIntegralMonteCarlo.collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0) # bounds: iscratch has 8 entries
-            @inbounds iscratch[1] == 0 && PathIntegralMonteCarlo.record!(move.stats, false)
+            ncand = PathIntegralMonteCarlo.collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0)
+            ncand == 0 && PathIntegralMonteCarlo.record!(move.stats, false)
         end
-        @synchronize()
-        @inbounds ncand = iscratch[1] # bounds: iscratch has 8 entries
+        ncand = lane_broadcast(wg, ncand)
         ncand == 0 && return nothing
 
-        local_max = -Inf
-        # bounds: i ∈ 1:ncand ≤ N on w.logweights
-        @inbounds for i in lane:W:ncand
-            lw = w.logweights[i]
-            local_max = ifelse(lw > local_max, lw, local_max)
-        end
-        maxw = wg_max(smem, local_max, lane, Val(W))
-        local_tot = 0.0
-        # bounds: i ∈ 1:ncand ≤ N on w.logweights
-        @inbounds for i in lane:W:ncand
-            ew = exp(w.logweights[i] - maxw)
-            w.logweights[i] = ew
-            local_tot += ew
-        end
-        total = wg_sum(smem, local_tot, lane, Val(W))
+        maxw, total = wg_logsumexp(wg, w.logweights, ncand, true)
 
+        d = 0
+        ncand′ = 0
         if lane == 1
-            u = PathIntegralMonteCarlo.uniform(s.rng) * total
-            idx = 0
-            acc = 0.0
-            # bounds: i ∈ 1:ncand ≤ N on w.logweights
-            @inbounds for i in 1:ncand
-                acc += w.logweights[i]
-                if u <= acc
-                    idx = i
-                    break
-                end
-            end
-            idx == 0 && (idx = ncand)
-            @inbounds d = w.near[idx] # bounds: idx ∈ 1:ncand
-            xδ, Eα = view(s.r, :, j, d), PathIntegralMonteCarlo.chain_end(s, d, jm)
+            idx = PathIntegralMonteCarlo.draw_categorical(s.rng, w.logweights, ncand, total)
+            @inbounds d_cand = w.near[idx] # bounds: idx ∈ 1:ncand
+            xδ, Eα = view(s.r, :, j, d_cand), PathIntegralMonteCarlo.chain_end(s, d_cand, jm)
             if PathIntegralMonteCarlo.squared_distance(xδ, Eα, s.L) <= R_swap * R_swap
                 @inbounds w.logweights[1] = PathIntegralMonteCarlo.free_log_propagator(s, xδ, Eα, t) # bounds: N ≥ 2
-                ncand′ = PathIntegralMonteCarlo.collect_swap_candidates!(s, xδ, jm, t, R_swap, d, p, 1)
-                @inbounds iscratch[2] = d # bounds: iscratch has 8 entries
-                @inbounds iscratch[3] = ncand′
+                ncand′ = PathIntegralMonteCarlo.collect_swap_candidates!(s, xδ, jm, t, R_swap, d_cand, p, 1)
+                d = d_cand
             else
-                @inbounds iscratch[2] = 0 # bounds: iscratch has 8 entries
                 PathIntegralMonteCarlo.record!(move.stats, false)
             end
         end
-        @synchronize()
-        @inbounds d = iscratch[2] # bounds: iscratch has 8 entries
+        d, ncand′ = lane_broadcast(wg, (d, ncand′))
         d == 0 && return nothing
-        @inbounds ncand′ = iscratch[3]
         logΣ = maxw + log(total)
 
-        local_max′ = -Inf
-        # bounds: i ∈ 1:ncand′ ≤ N on w.logweights
-        @inbounds for i in lane:W:ncand′
-            lw = w.logweights[i]
-            local_max′ = ifelse(lw > local_max′, lw, local_max′)
-        end
-        maxw′ = wg_max(smem, local_max′, lane, Val(W))
-        local_tot′ = 0.0
-        # bounds: i ∈ 1:ncand′ ≤ N on w.logweights
-        @inbounds for i in lane:W:ncand′
-            local_tot′ += exp(w.logweights[i] - maxw′)
-        end
-        total′ = wg_sum(smem, local_tot′, lane, Val(W))
+        maxw′, total′ = wg_logsumexp(wg, w.logweights, ncand′, false)
         logΣ′ = maxw′ + log(total′)
     else
         local_max = -Inf
@@ -1175,33 +1028,13 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
             w.logweights[k] = lw
             local_max = ifelse(lw > local_max, lw, local_max)
         end
-        maxw = wg_max(smem, local_max, lane, Val(W))
-        local_tot = 0.0
-        # bounds: k ∈ 1:N on w.logweights
-        @inbounds for k in lane:W:N
-            ew = exp(w.logweights[k] - maxw)
-            w.logweights[k] = ew
-            local_tot += ew
-        end
-        total = wg_sum(smem, local_tot, lane, Val(W))
+        maxw, total = wg_logsumexp(wg, w.logweights, N, local_max, true)
 
+        d = 0
         if lane == 1
-            u = PathIntegralMonteCarlo.uniform(s.rng) * total
-            d = 0
-            acc = 0.0
-            # bounds: k ∈ 1:N on w.logweights
-            @inbounds for k in 1:N
-                acc += w.logweights[k]
-                if u <= acc && k != p
-                    d = k
-                    break
-                end
-            end
-            d == 0 && (d = p == N ? N - 1 : N)
-            @inbounds iscratch[2] = d # bounds: iscratch has 8 entries
+            d = PathIntegralMonteCarlo.draw_categorical(s.rng, w.logweights, N, total, p)
         end
-        @synchronize()
-        @inbounds d = iscratch[2] # bounds: iscratch has 8 entries
+        d = lane_broadcast(wg, d)
         logΣ = maxw + log(total)
 
         xδ, Eα = view(s.r, :, j, d), PathIntegralMonteCarlo.chain_end(s, d, jm)
@@ -1212,74 +1045,26 @@ function attempt_wg!(move::Swap, s, ::Bool, lane::Int, smem, iscratch, fscratch,
             w.logweights[k] = lw
             local_max′ = ifelse(lw > local_max′, lw, local_max′)
         end
-        maxw′ = wg_max(smem, local_max′, lane, Val(W))
-        local_tot′ = 0.0
-        # bounds: k ∈ 1:N on w.logweights
-        @inbounds for k in lane:W:N
-            local_tot′ += exp(w.logweights[k] - maxw′)
-        end
-        total′ = wg_sum(smem, local_tot′, lane, Val(W))
+        maxw′, total′ = wg_logsumexp(wg, w.logweights, N, local_max′, false)
         logΣ′ = maxw′ + log(total′)
     end
 
+    lr = 0.0
     if lane == 1
         old = PathIntegralMonteCarlo.gather_chain!(w.old_a, s, d, j, m)
         new = PathIntegralMonteCarlo.propose_bridge!(s, w.bridge_a, xh, view(old, :, m + 1), m)
         lr = logΣ - logΣ′ + PathIntegralMonteCarlo.interior_potential_change!(w.pot_a, s, new, d, j, m) +
             PathIntegralMonteCarlo.force_change_placed(s, new, d, j, 2:m)
-        @inbounds fscratch[2] = lr # bounds: fscratch has 4 entries
         if PathIntegralMonteCarlo.interacting(s.interaction)
             PathIntegralMonteCarlo.mark_near!(s, view(old, :, 1), m, new, old)
         end
     end
-    @synchronize()
-    @inbounds logratio = fscratch[2] # bounds: fscratch has 4 entries
-
-    if PathIntegralMonteCarlo.interacting(s.interaction)
-        new = w.bridge_a
-        near = w.near
-        nnear = w.nnear[]
-        cached = PathIntegralMonteCarlo.pair_cached(s)
-        total_items = m * nnear
-        local_sum = 0.0
-        # bounds: i ∈ 1:m, k ∈ 1:nnear, near[k] ∈ 1:N
-        @inbounds for idx in lane:W:total_items
-            i = (idx - 1) ÷ nnear + 1
-            k = idx - (i - 1) * nnear
-            q = near[k]
-            qp, jj = PathIntegralMonteCarlo.chain_bead(s, d, j + i - 1)
-            if q == qp || !PathIntegralMonteCarlo.link_present(s, q, jj)
-                cached && (w.pair_trial[q, i, 1] = 0.0)
-                continue
-            end
-            q′, jj′ = PathIntegralMonteCarlo.successor(s, q, jj)
-            b, b′ = view(s.r, :, jj, q), view(s.r, :, jj′, q′)
-            u_new = PathIntegralMonteCarlo.pair_link(s, view(new, :, i), view(new, :, i + 1), b, b′, jj)
-            if u_new == -Inf
-                local_sum = -Inf
-                break
-            end
-            cached && (w.pair_trial[q, i, 1] = u_new)
-            u_old = if cached
-                s.pairs[q, qp, jj]
-            else
-                qp′, _ = PathIntegralMonteCarlo.successor(s, qp, jj)
-                PathIntegralMonteCarlo.pair_link(s, view(s.r, :, jj, qp), view(s.r, :, jj′, qp′), b, b′, jj)
-            end
-            local_sum += u_new - u_old
-        end
-        logratio += wg_sum(smem, local_sum, lane, Val(W))
-    end
+    logratio = lane_broadcast(wg, lr)
+    logratio += wg_window_pair_delta!(s, w.bridge_a, d, j, m, wg)
 
     if lane == 1
         accepted = PathIntegralMonteCarlo.metropolis(s.rng, logratio)
-        if accepted
-            PathIntegralMonteCarlo.exchange_tails!(s, p, d, j + 1)
-            PathIntegralMonteCarlo.write_chain!(s, w.bridge_a, w.pot_a, p, j, m)
-            PathIntegralMonteCarlo.set_worm!(s, d, j, g)
-            PathIntegralMonteCarlo.clear_links!(s, d, j, 1)
-            PathIntegralMonteCarlo.commit_pairs!(s, p, j, m, 1, p, d, j + 1)
-        end
+        accepted && PathIntegralMonteCarlo.commit_swap!(s, p, d, j, m, g)
         PathIntegralMonteCarlo.finish_force_proposal!(s, accepted)
         PathIntegralMonteCarlo.record!(move.stats, accepted)
     end
@@ -1288,7 +1073,7 @@ end
 
 # Evaluate a batch of `B <= W` Multi-Try Metropolis displacements in parallel across `W` lanes.
 # Lanes are partitioned into `B` groups of `g = W ÷ B` lanes; each group evaluates one trial's
-# potential and pair-action change (using `CellList` when active) and reduces into `trial_lw[1:B]`.
+# potential and pair-action change (using `CellList` when active) and reduces into `wg.trial_lw[1:B]`.
 @inline function wg_shifted_pos(
         r, j::Int, p::Int, from_chosen::Bool,
         c1::Float64, c2::Float64, c3::Float64,
@@ -1317,8 +1102,12 @@ end
 
 function wg_eval_multitry_batch!(
         s, ncycle::Int, B::Int, from_chosen::Bool, c1::Float64, c2::Float64, c3::Float64,
-        δ_chosen::Float64, trial_shifts, δ_max::Float64, step::Float64, trial_lw, smem, lane::Int, ::Val{W},
+        δ_chosen::Float64, δ_max::Float64, step::Float64, wg::WorkgroupScratch{W},
     ) where {W}
+    lane = wg.lane
+    trial_shifts = wg.trial_shifts
+    trial_lw = wg.trial_lw
+    smem = wg.smem
     w = s.work
     M, L, τ, dim = s.M, s.L, s.τ, s.dim
     g = W ÷ B
@@ -1448,10 +1237,34 @@ function wg_eval_multitry_batch!(
     return nothing
 end
 
-function attempt_wg!(
-        move::MultiTryDisplace, s, tune::Bool, lane::Int, smem, iscratch, fscratch,
-        trial_shifts, trial_u, trial_lw, ::Val{W},
-    ) where {W}
+# Draw `B` Multi-Try shifts on lane 1 (plus reservoir uniforms when `draw_u` holds) and broadcast
+# `δ_max` in `fscratch[3]` (disjoint from `move_workgroup_kernel!`'s `u` in `fscratch[1]` and
+# `log_sum_y` in `fscratch[2]`).
+@inline function wg_draw_multitry_shifts!(
+        wg::WorkgroupScratch, rng, B::Int, dim::Int, step::Float64, draw_u::Bool,
+    )
+    δ_max = 0.0
+    if wg.lane == 1
+        trial_shifts = wg.trial_shifts
+        trial_u = wg.trial_u
+        # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
+        @inbounds for t in 1:B
+            r2 = 0.0
+            for d in 1:dim
+                sd = step * (2 * PathIntegralMonteCarlo.uniform(rng) - 1)
+                trial_shifts[d, t] = sd
+                r2 += sd * sd
+            end
+            draw_u && (trial_u[t] = PathIntegralMonteCarlo.uniform(rng))
+            r = sqrt(r2)
+            δ_max = ifelse(r > δ_max, r, δ_max)
+        end
+    end
+    return lane_broadcast(wg, δ_max, 3)
+end
+
+function attempt_wg!(move::MultiTryDisplace, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if N < 1
         if lane == 1
@@ -1473,52 +1286,28 @@ function attempt_wg!(
     w = s.work
     dim = s.dim
     K = move.trials
+    trial_shifts = wg.trial_shifts
+    trial_u = wg.trial_u
+    trial_lw = wg.trial_lw
+
+    ncycle = 0
     if lane == 1
-        ncycle = 0
         p = rand(PathIntegralMonteCarlo.fixed_particle_number(s) ? s.choices : s.rng, 1:N)
-        while true
-            ncycle += 1
-            @inbounds begin # bounds: ncycle ≤ N and p ∈ 1:N
-                w.cycle[ncycle] = p
-                w.incycle[p] = true
-                p = s.next[p]
-                p == w.cycle[1] && break
-            end
-        end
-        @inbounds iscratch[1] = ncycle # bounds: iscratch has 8 entries
-        @inbounds fscratch[2] = -Inf   # log_sum_y
+        ncycle = PathIntegralMonteCarlo.collect_cycle!(w, s, p, true)
     end
-    @synchronize()
-    @inbounds ncycle = iscratch[1] # bounds: iscratch has 8 entries
+    ncycle = lane_broadcast(wg, ncycle)
     step = move.step[]
 
     # Step 1: forward trials in batches of B = min(K - k0, W)
+    log_sum_y = -Inf
     k0 = 0
     while k0 < K
         B = min(K - k0, W)
-        if lane == 1
-            δ_max = 0.0
-            # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
-            @inbounds for t in 1:B
-                r2 = 0.0
-                for d in 1:dim
-                    sd = step * (2 * PathIntegralMonteCarlo.uniform(s.rng) - 1)
-                    trial_shifts[d, t] = sd
-                    r2 += sd * sd
-                end
-                trial_u[t] = PathIntegralMonteCarlo.uniform(s.rng)
-                r = sqrt(r2)
-                δ_max = ifelse(r > δ_max, r, δ_max)
-            end
-            @inbounds fscratch[3] = δ_max # bounds: fscratch has 4 entries
-        end
-        @synchronize()
-        @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
+        δ_max = wg_draw_multitry_shifts!(wg, s.rng, B, dim, step, true)
 
-        wg_eval_multitry_batch!(s, ncycle, B, false, 0.0, 0.0, 0.0, 0.0, trial_shifts, δ_max, step, trial_lw, smem, lane, Val(W))
+        wg_eval_multitry_batch!(s, ncycle, B, false, 0.0, 0.0, 0.0, 0.0, δ_max, step, wg)
 
         if lane == 1
-            @inbounds log_sum_y = fscratch[2] # bounds: fscratch has 4 entries
             chosen = view(w.old_a, :, 1)
             # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
             @inbounds for t in 1:B
@@ -1533,18 +1322,15 @@ function attempt_wg!(
                     end
                 end
             end
-            @inbounds fscratch[2] = log_sum_y # bounds: fscratch has 4 entries
         end
-        @synchronize()
         k0 += B
+        k0 < K && @synchronize()
     end
 
-    @inbounds log_sum_y = fscratch[2] # bounds: fscratch has 4 entries
+    log_sum_y = lane_broadcast(wg, log_sum_y)
     if log_sum_y == -Inf
         if lane == 1
-            @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-                w.incycle[w.cycle[c]] = false
-            end
+            PathIntegralMonteCarlo.clear_cycle!(w, ncycle)
             PathIntegralMonteCarlo.record!(move.stats, false)
             tune && PathIntegralMonteCarlo.tune!(move, s)
         end
@@ -1561,54 +1347,30 @@ function attempt_wg!(
     δ_chosen = sqrt(c1 * c1 + c2 * c2 + c3 * c3)
 
     # Step 2: K - 1 reference points around y_j, plus x_K* = x (lw = 0.0)
-    if lane == 1
-        @inbounds fscratch[4] = 0.0 # bounds: fscratch has 4 entries (log_sum_x)
-    end
-    @synchronize()
+    log_sum_x = 0.0
     m0 = 0
     while m0 < K - 1
         B = min(K - 1 - m0, W)
-        if lane == 1
-            δ_max = 0.0
-            # bounds: t ∈ 1:B ≤ W, d ∈ 1:dim ≤ 3
-            @inbounds for t in 1:B
-                r2 = 0.0
-                for d in 1:dim
-                    sd = step * (2 * PathIntegralMonteCarlo.uniform(s.rng) - 1)
-                    trial_shifts[d, t] = sd
-                    r2 += sd * sd
-                end
-                r = sqrt(r2)
-                δ_max = ifelse(r > δ_max, r, δ_max)
-            end
-            @inbounds fscratch[3] = δ_max # bounds: fscratch has 4 entries
-        end
-        @synchronize()
-        @inbounds δ_max = fscratch[3] # bounds: fscratch has 4 entries
+        δ_max = wg_draw_multitry_shifts!(wg, s.rng, B, dim, step, false)
 
-        wg_eval_multitry_batch!(s, ncycle, B, true, c1, c2, c3, δ_chosen, trial_shifts, δ_max, step, trial_lw, smem, lane, Val(W))
+        wg_eval_multitry_batch!(s, ncycle, B, true, c1, c2, c3, δ_chosen, δ_max, step, wg)
 
         if lane == 1
-            @inbounds log_sum_x = fscratch[4] # bounds: fscratch has 4 entries
             @inbounds for t in 1:B # bounds: t ∈ 1:B ≤ W
                 log_sum_x = PathIntegralMonteCarlo.logaddexp_exact(log_sum_x, trial_lw[t])
             end
-            @inbounds fscratch[4] = log_sum_x # bounds: fscratch has 4 entries
         end
-        @synchronize()
         m0 += B
+        m0 < K - 1 && @synchronize()
     end
 
     # Step 3: accept/reject and commit on lane 1
     if lane == 1
-        @inbounds log_sum_x = fscratch[4] # bounds: fscratch has 4 entries
         accepted = PathIntegralMonteCarlo.metropolis(s.rng, log_sum_y - log_sum_x)
         if accepted
             PathIntegralMonteCarlo.commit_multitry_displace!(s, ncycle, view(w.old_a, :, 1), step)
         end
-        @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-            w.incycle[w.cycle[c]] = false
-        end
+        PathIntegralMonteCarlo.clear_cycle!(w, ncycle)
         PathIntegralMonteCarlo.record!(move.stats, accepted)
         tune && PathIntegralMonteCarlo.tune!(move, s)
     end
@@ -1618,9 +1380,8 @@ end
 # Workgroup-per-chain rejection-free EventChainDisplace: all `W` lanes evaluate candidate
 # inter-cycle partner collision distances in parallel using independent per-lane Philox4x32
 # streams seeded from one block of `s.rng` per event segment, then reduce via `wg_argmin`.
-function attempt_wg!(
-        move::EventChainDisplace, s, ::Bool, lane::Int, smem, imem, iscratch, lane_ctr, u64scratch, ::Val{W},
-    ) where {W}
+function attempt_wg!(move::EventChainDisplace, s, ::Bool, wg::WorkgroupScratch{W}) where {W}
+    lane = wg.lane
     N = PathIntegralMonteCarlo.nparticles(s)
     if PathIntegralMonteCarlo.sector(s) != PathIntegralMonteCarlo.Sector.Z || N < 1
         if lane == 1
@@ -1629,10 +1390,13 @@ function attempt_wg!(
         return nothing
     end
     w = s.work
+    α = 0
+    dir_sign = 0
+    ncycles = 0
+    active_rep = 0
     if lane == 1
         α = PathIntegralMonteCarlo.ec_rand_int(s.rng, s.dim)
         dir_sign = PathIntegralMonteCarlo.uniform(s.rng) < 0.5 ? 1 : -1
-        ncycles = 0
         # bounds: p ∈ 1:N ⊆ 1:capacity
         @inbounds for p in 1:N
             w.incycle[p] && continue
@@ -1648,34 +1412,13 @@ function attempt_wg!(
             w.incycle[p] = false
         end
         active_rep = @inbounds w.cycle[PathIntegralMonteCarlo.ec_rand_int(s.rng, ncycles)] # bounds: 1 ≤ idx ≤ ncycles ≤ N
-        # bounds: iscratch has 8 entries
-        @inbounds begin
-            iscratch[1] = α
-            iscratch[2] = dir_sign
-            iscratch[3] = ncycles
-            iscratch[4] = active_rep
-        end
     end
-    @synchronize()
-    # bounds: iscratch has 8 entries
-    @inbounds begin
-        α = iscratch[1]
-        dir_sign = iscratch[2]
-        ncycles = iscratch[3]
-        active_rep = iscratch[4]
-    end
+    α, dir_sign, ncycles, active_rep = lane_broadcast(wg, (α, dir_sign, ncycles, active_rep))
     dir = Float64(dir_sign)
 
     if ncycles == 1 || !PathIntegralMonteCarlo.interacting(s.interaction)
         if lane == 1
-            ncycle = 0
-            q = active_rep
-            @inbounds while true # bounds: permutation is a bijection on 1:N
-                ncycle += 1
-                w.cycle[ncycle] = q
-                q = s.next[q]
-                q == active_rep && break
-            end
+            ncycle = PathIntegralMonteCarlo.collect_cycle!(w, s, active_rep, false)
             PathIntegralMonteCarlo.ec_advance_cycle!(s, ncycle, α, dir * move.chain_length)
             PathIntegralMonteCarlo.record!(move.stats, true)
         end
@@ -1696,32 +1439,25 @@ function attempt_wg!(
 
     while ℓ_rem > ℓ_tol
         if lane == 1
-            ncycle = 0
-            q = active_rep
-            @inbounds while true # bounds: permutation is a bijection on 1:N
-                ncycle += 1
-                w.cycle[ncycle] = q
-                w.incycle[q] = true
-                q = s.next[q]
-                q == active_rep && break
-            end
+            ncycle = PathIntegralMonteCarlo.collect_cycle!(w, s, active_rep, true)
             blk = PathIntegralMonteCarlo.next_block!(s.rng)
-            # bounds: iscratch has 8 entries, u64scratch has 2 entries
+            # bounds: iscratch has 8 entries (slot 5 disjoint from outer 1:4); u64scratch has 2 entries when EC is active
             @inbounds begin
-                iscratch[5] = ncycle
-                u64scratch[1] = PathIntegralMonteCarlo.join64(blk[1], blk[2])
-                u64scratch[2] = PathIntegralMonteCarlo.join64(blk[3], blk[4])
+                wg.iscratch[5] = ncycle
+                wg.u64scratch[1] = PathIntegralMonteCarlo.join64(blk[1], blk[2])
+                wg.u64scratch[2] = PathIntegralMonteCarlo.join64(blk[3], blk[4])
             end
         end
         @synchronize()
-        # bounds: iscratch has 8 entries, u64scratch has 2 entries, lane_ctr has W entries
+        # bounds: iscratch has 8 entries; u64scratch has 2 entries when EC is active
         @inbounds begin
-            ncycle = iscratch[5]
-            sub_key = u64scratch[1]
-            sub_stream = u64scratch[2] ⊻ UInt64(lane)
-            lane_ctr[lane] = UInt64(0)
+            ncycle = wg.iscratch[5]
+            sub_key = wg.u64scratch[1]
+            sub_stream_base = wg.u64scratch[2]
         end
-        lane_rng = PathIntegralMonteCarlo.PhiloxStream(sub_key, sub_stream, view(lane_ctr, lane))
+        sub_stream = sub_stream_base ⊻ UInt64(lane)
+        @inbounds wg.lane_ctr[lane] = UInt64(0) # bounds: lane_ctr has W entries when EventChainDisplace is active
+        lane_rng = PathIntegralMonteCarlo.PhiloxStream(sub_key, sub_stream, view(wg.lane_ctr, lane))
 
         local_s_best = min(ℓ_rem, halfL)
         local_winner = 0
@@ -1739,7 +1475,7 @@ function attempt_wg!(
             end
         end
 
-        s_best, winner = wg_argmin(smem, imem, local_s_best, local_winner, lane, Val(W))
+        s_best, winner = wg_argmin(wg, local_s_best, local_winner)
         delta = dir * s_best
         if delta != 0.0
             if cached
@@ -1747,6 +1483,7 @@ function attempt_wg!(
                     PathIntegralMonteCarlo.ec_advance_cycle!(s, ncycle, α, delta)
                 end
             else
+                # Parallelize uncached worldline coordinate updates across lanes for GPU throughput.
                 # bounds: c ∈ 1:ncycle ≤ N, j ∈ 1:M, α ∈ 1:dim
                 @inbounds for c in 1:ncycle
                     p = w.cycle[c]
@@ -1763,16 +1500,14 @@ function attempt_wg!(
             end
         end
         if lane == 1
-            @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-                w.incycle[w.cycle[c]] = false
-            end
+            PathIntegralMonteCarlo.clear_cycle!(w, ncycle)
         end
-        @synchronize()
 
         ℓ_rem -= s_best
         if winner != 0
             active_rep = winner
         end
+        ℓ_rem > ℓ_tol && @synchronize()
     end
 
     if lane == 1
@@ -1781,29 +1516,20 @@ function attempt_wg!(
     return nothing
 end
 
-@inline function step_wg!(
-        move, s, tune::Bool, lane::Int, smem, imem, iscratch, fscratch,
-        trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W},
-    ) where {W}
+@inline function step_wg!(move, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
     if PathIntegralMonteCarlo.is_applicable(move, PathIntegralMonteCarlo.sector(s))
-        if move isa MultiTryDisplace
-            attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, Val(W))
-        elseif move isa EventChainDisplace
-            attempt_wg!(move, s, tune, lane, smem, imem, iscratch, lane_ctr, u64scratch, Val(W))
-        else
-            attempt_wg!(move, s, tune, lane, smem, iscratch, fscratch, Val(W))
-        end
+        attempt_wg!(move, s, tune, wg)
     end
     @synchronize()
     return nothing
 end
 
-@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::Int, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W}) where {W} = nothing
-@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, lane::Int, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, ::Val{W}) where {W}
+@inline select_and_step_wg!(::Tuple{}, ::Tuple{}, ::Float64, s, ::Bool, ::WorkgroupScratch) = nothing
+@inline function select_and_step_wg!(moves::Tuple, cumulative::Tuple, u::Float64, s, tune::Bool, wg::WorkgroupScratch{W}) where {W}
     if u <= first(cumulative) || length(moves) == 1
-        step_wg!(first(moves), s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
+        step_wg!(first(moves), s, tune, wg)
     else
-        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
+        select_and_step_wg!(Base.tail(moves), Base.tail(cumulative), u, s, tune, wg)
     end
     return nothing
 end
@@ -1828,15 +1554,13 @@ end
     trial_lw = @localmem Float64 (MTR ? W : 1,)
     lane_ctr = @localmem UInt64 (EC ? W : 1,)
     u64scratch = @localmem UInt64 (EC ? 2 : 1,)
+    wg = WorkgroupScratch(Val(W), lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch)
     s = PathIntegralMonteCarlo.chain(b, c)
     moves = PathIntegralMonteCarlo.chain_moves(b, c)
     for _ in 1:steps
-        if lane == 1
-            @inbounds fscratch[1] = PathIntegralMonteCarlo.uniform(s.choices) # bounds: fscratch has 4 entries
-        end
-        @synchronize()
-        @inbounds u = fscratch[1] # bounds: fscratch has 4 entries
-        select_and_step_wg!(moves, cumulative, u, s, tune, lane, smem, imem, iscratch, fscratch, trial_shifts, trial_u, trial_lw, lane_ctr, u64scratch, Val(W))
+        u = lane == 1 ? PathIntegralMonteCarlo.uniform(s.choices) : 0.0
+        u = lane_broadcast(wg, u, 1)
+        select_and_step_wg!(moves, cumulative, u, s, tune, wg)
     end
 end
 
@@ -1896,10 +1620,8 @@ end
     pair = wg_sum(smem, local_pair, lane, Val(W))
 
     if lane == 1 && active
-        PathIntegralMonteCarlo.images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = PathIntegralMonteCarlo.link_image_sums(s)[1])
         pot += PathIntegralMonteCarlo.force_energy(s)
-        E = s.dim * N / (2 * s.τ) - kinetic / (4 * s.λ * s.τ^2 * M) + pot / M - pair / M
-        push!(o.acc, E)
+        push!(o.acc, PathIntegralMonteCarlo.assemble_thermodynamic_energy(s, kinetic, pot, pair, reach))
     end
 end
 
@@ -1978,15 +1700,7 @@ end
                     j = idx - (k - 1) * M
                     q = near[k]
                     q > p || continue
-                    if PathIntegralMonteCarlo.has_pair_action_gradients(s.interaction)
-                        local_pair += PathIntegralMonteCarlo.centroid_pair_virial_link(
-                            s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ,
-                        )
-                    else
-                        local_pair += PathIntegralMonteCarlo.centroid_pair_virial_bead(
-                            s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
-                        )
-                    end
+                    local_pair += PathIntegralMonteCarlo.centroid_pair_virial_term(s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ)
                 end
             end
         else
@@ -1999,15 +1713,7 @@ end
                     j = idx - k * M
                     q = p + 1 + k
                     PathIntegralMonteCarlo.apart(s, p, q, 0.0) && continue
-                    if PathIntegralMonteCarlo.has_pair_action_gradients(s.interaction)
-                        local_pair += PathIntegralMonteCarlo.centroid_pair_virial_link(
-                            s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ,
-                        )
-                    else
-                        local_pair += PathIntegralMonteCarlo.centroid_pair_virial_bead(
-                            s.interaction, s.r, delta, p, q, j, dim, L, invL, s.τ, s.λ,
-                        )
-                    end
+                    local_pair += PathIntegralMonteCarlo.centroid_pair_virial_term(s.interaction, s.r, s.next, delta, p, q, j, M, dim, L, invL, s.τ, s.λ)
                 end
             end
         end
@@ -2029,15 +1735,82 @@ function launch_wg_observable!(backend, b_state, obs::CentroidVirialEnergy, n::I
     return nothing
 end
 
+@inline function wg_zero_hist_tile!(hist_smem, lane::Int, tile_len::Int)
+    # bounds: lane ∈ 1:W, b_idx ∈ 1:tile_len ≤ B on (W, B) hist_smem
+    @inbounds for b_idx in 1:tile_len
+        hist_smem[lane, b_idx] = Int32(0)
+    end
+    return nothing
+end
+
+@inline function wg_hist_add!(
+        hist_smem, lane::Int, rr::Float64, rmax2::Float64, Δ::Float64, bin_lo::Int, bin_hi::Int,
+    )
+    rr <= rmax2 || return nothing
+    i = floor(Int, sqrt(rr) / Δ) + 1
+    if bin_lo <= i <= bin_hi
+        # bounds: lane ∈ 1:W and i - bin_lo + 1 ∈ 1:tile_len ≤ B on (W, B) hist_smem
+        @inbounds hist_smem[lane, i - bin_lo + 1] += Int32(1)
+    end
+    return nothing
+end
+
+@inline function wg_flush_hist_tile!(
+        profile, hist_smem, lane::Int, ::Val{W},
+        bin_lo::Int, tile_len::Int, dim::Int, Δ::Float64, weight::Float64, twoV::Float64,
+    ) where {W}
+    # bounds: l ∈ 1:W, b_idx ∈ 1:tile_len ≤ B; lanes own disjoint bins i ∈ bin_lo:bin_hi
+    @inbounds for b_idx in lane:W:tile_len
+        cnt = Int32(0)
+        for l in 1:W
+            cnt += hist_smem[l, b_idx]
+        end
+        if cnt != 0
+            i = bin_lo + b_idx - 1
+            PathIntegralMonteCarlo.add_numerator!(
+                profile, i,
+                Float64(cnt) * weight * (twoV / PathIntegralMonteCarlo.radial_shell_volume(dim, Δ, i)),
+            )
+        end
+    end
+    return nothing
+end
+
+@inline function wg_bin_observed_slices!(
+        hist_smem, s, N::Int, slices, lane::Int, ::Val{W},
+        bin_lo::Int, bin_hi::Int, Δ::Float64, rmax2::Float64, L::Float64, invL::Float64, dim::Int,
+    ) where {W}
+    first_slice = true
+    for j in slices
+        first_slice || @synchronize()
+        first_slice = false
+        if lane == 1
+            PathIntegralMonteCarlo.observed_slice(s, j)
+        end
+        @synchronize()
+        x = s.work.slice
+        # bounds: p, q ∈ 1:N on x
+        @inbounds for p in 1:(N - 1)
+            for q in (p + lane):W:N
+                rr = PathIntegralMonteCarlo.matrix_pair_squared_distance(x, p, q, L, invL, dim)
+                wg_hist_add!(hist_smem, lane, rr, rmax2, Δ, bin_lo, bin_hi)
+            end
+        end
+    end
+    return nothing
+end
+
 # Workgroup-per-chain PairCorrelation g(r) observable kernel: accumulates exact integer bin counts
 # per lane in bank-conflict-free `@localmem Int32 (W, B)` tiles (16 KB total, single pass for
 # `nbins <= B`, e.g. `B = 128` at `W = 32`), then reduces disjoint bins across lanes with zero
 # atomics and zero race conditions. Uses `CellList` when `pair_correlation_uses_cells(o, s)` holds.
+# Under `Chin`, `slice_position_weight(s, j)` depends only on `isodd(j)`, so odd and even slices
+# are accumulated in two parity passes and flushed once per parity.
 @kernel function observe_pair_correlation_workgroup_kernel!(b, observable, ::Val{W}, ::Val{B}) where {W, B}
     c = @index(Group, Linear)
     lane = @index(Local, Linear)
     hist_smem = @localmem Int32 (W, B)
-    iscratch = @localmem Int (2,)
+    iscratch = @localmem Int (1,)
     s = PathIntegralMonteCarlo.chain(b, c)
     o = PathIntegralMonteCarlo.chain_observable(observable, b.layout, c)
     active = PathIntegralMonteCarlo.observes(o, PathIntegralMonteCarlo.sector(s))
@@ -2056,98 +1829,71 @@ end
     while bin_lo <= nbins
         bin_hi = min(nbins, bin_lo + B - 1)
         tile_len = bin_hi - bin_lo + 1
-        # bounds: lane ∈ 1:W, b_idx ∈ 1:tile_len ≤ B on hist_smem
-        @inbounds for b_idx in 1:tile_len
-            hist_smem[lane, b_idx] = Int32(0)
-        end
-
-        if N >= 2
-            if use_cells
-                cl = s.cells
-                near = s.work.near
-                rmax_pad = o.rmax * (1 + 1.0e-9)
-                max_rad = cl.max_radius[]
-                inv_c_pad = cl.inv_cell * (1 + 1.0e-9)
-                for p in 1:(N - 1)
-                    p > 1 && @synchronize()
-                    if lane == 1
-                        # bounds: p ∈ 1:N on s.radius, iscratch has 2 entries
-                        @inbounds begin
-                            kp = floor(Int, (rmax_pad + s.radius[p] + max_rad) * inv_c_pad) + 1
-                            iscratch[1] = PathIntegralMonteCarlo.collect_pairs_within_cells!(s, p, o.rmax, kp)
-                        end
-                    end
+        if s.action isa PathIntegralMonteCarlo.Chin
+            if N >= 2
+                for parity in 1:2
+                    wg_zero_hist_tile!(hist_smem, lane, tile_len)
+                    wg_bin_observed_slices!(hist_smem, s, N, parity:2:M, lane, Val(W), bin_lo, bin_hi, Δ, rmax2, L, invL, dim)
                     @synchronize()
-                    @inbounds n_cand = iscratch[1] # bounds: iscratch has 2 entries
-                    total_items = n_cand * M
-                    # bounds: k ∈ 1:n_cand, j ∈ 1:M, near[k] ∈ 1:N, i - bin_lo + 1 ∈ 1:tile_len ≤ B
-                    @inbounds for idx in lane:W:total_items
-                        k = (idx - 1) ÷ M + 1
-                        j = idx - (k - 1) * M
-                        q = near[k]
-                        rr = PathIntegralMonteCarlo.bead_squared_distance(s.r, p, q, j, L, invL, dim)
-                        rr <= rmax2 || continue
-                        i = floor(Int, sqrt(rr) / Δ) + 1
-                        if bin_lo <= i <= bin_hi
-                            hist_smem[lane, i - bin_lo + 1] += Int32(1)
-                        end
-                    end
-                end
-            elseif s.action isa PathIntegralMonteCarlo.Primitive
-                # bounds: p, q ∈ 1:N, j ∈ 1:M, i - bin_lo + 1 ∈ 1:tile_len ≤ B
-                @inbounds for p in 1:(N - 1)
-                    n_q = N - p
-                    total_items = n_q * M
-                    for idx in lane:W:total_items
-                        k = (idx - 1) ÷ M
-                        j = idx - k * M
-                        q = p + 1 + k
-                        rr = PathIntegralMonteCarlo.bead_squared_distance(s.r, p, q, j, L, invL, dim)
-                        rr <= rmax2 || continue
-                        i = floor(Int, sqrt(rr) / Δ) + 1
-                        if bin_lo <= i <= bin_hi
-                            hist_smem[lane, i - bin_lo + 1] += Int32(1)
-                        end
-                    end
-                end
-            else
-                for j in 1:M
-                    j > 1 && @synchronize()
-                    if lane == 1
-                        PathIntegralMonteCarlo.observed_slice(s, j)
-                    end
+                    wp = PathIntegralMonteCarlo.slice_position_weight(s, parity)
+                    wg_flush_hist_tile!(o.profile, hist_smem, lane, Val(W), bin_lo, tile_len, dim, Δ, wp, twoV)
                     @synchronize()
-                    x = s.work.slice
-                    # bounds: p, q ∈ 1:N on x, i - bin_lo + 1 ∈ 1:tile_len ≤ B
-                    @inbounds for p in 1:(N - 1)
-                        for q in (p + lane):W:N
-                            rr = PathIntegralMonteCarlo.matrix_pair_squared_distance(x, p, q, L, invL, dim)
-                            rr <= rmax2 || continue
-                            i = floor(Int, sqrt(rr) / Δ) + 1
-                            if bin_lo <= i <= bin_hi
-                                hist_smem[lane, i - bin_lo + 1] += Int32(1)
+                end
+            end
+        else
+            wg_zero_hist_tile!(hist_smem, lane, tile_len)
+            if N >= 2
+                if use_cells
+                    cl = s.cells
+                    near = s.work.near
+                    rmax_pad = o.rmax * (1 + 1.0e-9)
+                    max_rad = cl.max_radius[]
+                    inv_c_pad = cl.inv_cell * (1 + 1.0e-9)
+                    for p in 1:(N - 1)
+                        p > 1 && @synchronize()
+                        if lane == 1
+                            # bounds: p ∈ 1:N on s.radius, iscratch has 1 entry
+                            @inbounds begin
+                                kp = floor(Int, (rmax_pad + s.radius[p] + max_rad) * inv_c_pad) + 1
+                                iscratch[1] = PathIntegralMonteCarlo.collect_pairs_within_cells!(s, p, o.rmax, kp)
                             end
                         end
+                        @synchronize()
+                        @inbounds n_cand = iscratch[1] # bounds: iscratch has 1 entry
+                        total_items = n_cand * M
+                        # bounds: k ∈ 1:n_cand, j ∈ 1:M, near[k] ∈ 1:N
+                        @inbounds for idx in lane:W:total_items
+                            k = (idx - 1) ÷ M + 1
+                            j = idx - (k - 1) * M
+                            q = near[k]
+                            rr = PathIntegralMonteCarlo.bead_squared_distance(s.r, p, q, j, L, invL, dim)
+                            wg_hist_add!(hist_smem, lane, rr, rmax2, Δ, bin_lo, bin_hi)
+                        end
                     end
+                elseif s.action isa PathIntegralMonteCarlo.Primitive
+                    # bounds: p, q ∈ 1:N, j ∈ 1:M
+                    @inbounds for p in 1:(N - 1)
+                        n_q = N - p
+                        total_items = n_q * M
+                        for idx in lane:W:total_items
+                            k = (idx - 1) ÷ M
+                            j = idx - k * M
+                            q = p + 1 + k
+                            rr = PathIntegralMonteCarlo.bead_squared_distance(s.r, p, q, j, L, invL, dim)
+                            wg_hist_add!(hist_smem, lane, rr, rmax2, Δ, bin_lo, bin_hi)
+                        end
+                    end
+                else
+                    wg_bin_observed_slices!(hist_smem, s, N, 1:M, lane, Val(W), bin_lo, bin_hi, Δ, rmax2, L, invL, dim)
                 end
             end
-        end
 
-        @synchronize()
-        if active
-            # bounds: l ∈ 1:W, b_idx ∈ 1:tile_len ≤ B; lanes own disjoint bins i ∈ bin_lo:bin_hi
-            @inbounds for b_idx in lane:W:tile_len
-                cnt = Int32(0)
-                for l in 1:W
-                    cnt += hist_smem[l, b_idx]
-                end
-                if cnt != 0
-                    i = bin_lo + b_idx - 1
-                    PathIntegralMonteCarlo.add_numerator!(o.profile, i, Float64(cnt) * (twoV / PathIntegralMonteCarlo.radial_shell_volume(dim, Δ, i)))
-                end
+            @synchronize()
+            if active
+                wg_flush_hist_tile!(o.profile, hist_smem, lane, Val(W), bin_lo, tile_len, dim, Δ, 1.0, twoV)
             end
+            @synchronize() # every lane has flushed before lane 1 ends the sample
         end
-        @synchronize()
         bin_lo += B
     end
 

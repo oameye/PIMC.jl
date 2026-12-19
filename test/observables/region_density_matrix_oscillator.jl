@@ -57,6 +57,9 @@ end
     observable = RegionDensityMatrix(s, mv, basis)
     measure!(s, mv, (observable,); steps = 20_000, every = 1)
     result = distribution(observable)
+    @test keys(result) == (:axis, :mean, :error, :overlap)
+    axis, mean, error, overlap = result
+    @test axis == result.axis && mean == result.mean && error == result.error && overlap == result.overlap
     orbital = natural_orbital(observable)
     @test result.overlap ≈ S atol = 2.0e-5
     @test size(result.mean) == (K, K)

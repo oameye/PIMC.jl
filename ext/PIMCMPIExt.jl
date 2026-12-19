@@ -4,7 +4,7 @@
 module PIMCMPIExt
 
 using MPI: MPI
-using PathIntegralMonteCarlo: PathIntegralMonteCarlo, BinningAccumulator, HistogramAccumulator, MPIEx, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, BinningAccumulator, HistogramAccumulator, MPIEx, ParameterDerivative, RatioAccumulator, SerialEx, Tempering, ThreadedEx, measure!, thermalise!
 using Random: Xoshiro
 
 # ---------------------------------------------------------------------------------------------
@@ -79,6 +79,8 @@ function unpack_accumulators!(io::IOBuffer, acc::HistogramAccumulator)
     return nothing
 end
 
+pack_accumulators!(io::IOBuffer, d::ParameterDerivative) = (pack_accumulators!(io, d.moments); nothing)
+unpack_accumulators!(io::IOBuffer, d::ParameterDerivative) = (unpack_accumulators!(io, d.moments); nothing)
 pack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
 pack_accumulators!(::IOBuffer, ::PathIntegralMonteCarlo.OpenClose) = nothing
 unpack_accumulators!(::IOBuffer, ::AbstractArray) = nothing
@@ -163,18 +165,9 @@ end
 
 function unpack_config_meta!(s::PathIntegralMonteCarlo.System, buf::Vector{Int})
     cap = length(s.next)
-    @inbounds for i in 1:cap # bounds: buf has length cap + 6
-        s.next[i] = buf[i]
-    end
-    n = buf[cap + 1]
-    PathIntegralMonteCarlo.set_state_count!(s.state, n)
-    for p in 1:n
-        s.prev[s.next[p]] = p
-    end
-    for p in (n + 1):cap
-        s.prev[p] = p
-    end
-    PathIntegralMonteCarlo.set_worm!(s, buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5])
+    PathIntegralMonteCarlo.set_topology!(
+        s, buf, buf[cap + 1], buf[cap + 2], buf[cap + 3], buf[cap + 4], buf[cap + 5],
+    )
     return Int8(buf[cap + 6])
 end
 
@@ -206,10 +199,7 @@ function mpi_swap_round!(
         pair_rng = Xoshiro(PathIntegralMonteCarlo.pair_swap_seed(t.seed, round_num, pair_idx))
         idx == pair_idx && (local_attempts_ref[] += 1)
         if PathIntegralMonteCarlo.metropolis(pair_rng, Δ)
-            copyto!(s_self.r, s_partner.r)
-            copyto!(s_self.next, s_partner.next)
-            copyto!(s_self.prev, s_partner.prev)
-            PathIntegralMonteCarlo.set_state_count!(s_self.state, PathIntegralMonteCarlo.nparticles(s_partner))
+            PathIntegralMonteCarlo.copy_configuration!(s_self, s_partner)
             if PathIntegralMonteCarlo.has_worm(m_self)
                 mbar = PathIntegralMonteCarlo.largest_gap(PathIntegralMonteCarlo.worm_move(m_self), s_self)
                 hb, sb, gb = PathIntegralMonteCarlo.worm_state(s_partner)
@@ -218,13 +208,6 @@ function mpi_swap_round!(
                 else
                     PathIntegralMonteCarlo.set_worm!(s_self, hb, sb, gb, mbar)
                 end
-            end
-            PathIntegralMonteCarlo.refresh_potential!(s_self)
-            PathIntegralMonteCarlo.refresh_bounds_and_cells!(s_self)
-            PathIntegralMonteCarlo.refresh_pairs!(s_self)
-            if PathIntegralMonteCarlo.coupled_forces(s_self)
-                PathIntegralMonteCarlo.invalidate_forces!(s_self)
-                fill!(s_self.force_cache.forces, 0.0)
             end
             dir_ref[] = partner_dir
             idx == pair_idx && (local_accepts_ref[] += 1)

@@ -79,6 +79,15 @@ struct Chains{L <: ChainLayout, S <: NamedTuple, T <: NamedTuple, W <: Tuple, F 
     observables::OB   # the observables, every accumulator with a chain index
 end
 
+abstract type DeviceTopology end
+
+struct SingleDevice <: DeviceTopology end
+
+struct MultiDevice{F, D} <: DeviceTopology
+    activate::F
+    devices::Vector{D}
+end
+
 """
     KernelEx(backend = HostLoop(); layout = ChainFirst(), shared_choices = true, lanes_per_chain = 1)
     KernelEx(backend, activate, devices; layout = ChainFirst(), shared_choices = true, lanes_per_chain = 1)
@@ -108,11 +117,12 @@ anything else throws an `ArgumentError`. The streams are [`PhiloxStream`](@ref)s
 the other executors within statistics, not to the bit, and are the same on every backend.
 `layout` and `shared_choices` are as for [`Chains`](@ref).
 """
-struct KernelEx{B, L <: ChainLayout} <: AbstractExecutor
+struct KernelEx{B, L <: ChainLayout, T <: DeviceTopology} <: AbstractExecutor
     backend::B
     layout::L
     shared_choices::Bool
     lanes_per_chain::Int
+    topology::T
 end
 function check_lanes_per_chain(lanes_per_chain::Integer)
     W = Int(lanes_per_chain)
@@ -120,41 +130,42 @@ function check_lanes_per_chain(lanes_per_chain::Integer)
     return W
 end
 KernelEx(backend = HostLoop(); layout::ChainLayout = ChainFirst(), shared_choices::Bool = true, lanes_per_chain::Integer = 1) =
-    KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain))
-
-struct MultiKernelEx{B, F, D, L <: ChainLayout} <: AbstractExecutor
-    backend::B
-    activate::F
-    devices::Vector{D}
-    layout::L
-    shared_choices::Bool
-    lanes_per_chain::Int
-end
+    KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain), SingleDevice())
 
 function KernelEx(backend, activate::F, devices; layout::ChainLayout = ChainFirst(), shared_choices::Bool = true, lanes_per_chain::Integer = 1) where {F}
     devs = collect(devices)
     isempty(devs) && throw(ArgumentError("KernelEx needs at least one device"))
-    return MultiKernelEx(backend, activate, devs, layout, shared_choices, check_lanes_per_chain(lanes_per_chain))
+    return KernelEx(backend, layout, shared_choices, check_lanes_per_chain(lanes_per_chain), MultiDevice(activate, devs))
 end
+
+const SingleDeviceKernelEx{B, L <: ChainLayout} = KernelEx{B, L, SingleDevice}
+const MultiDeviceKernelEx{B, L <: ChainLayout, F, D} = KernelEx{B, L, MultiDevice{F, D}}
 
 """The backend of a [`KernelEx`](@ref) that runs the batch on the threads of the host."""
 struct HostLoop end
 
 # The replicas are made on the host, one after the other.
 foreach_replica(f::F, ::KernelEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
-foreach_replica(f::F, ::MultiKernelEx, count::Int) where {F} = foreach_replica(f, SerialEx(), count)
+
+missing_extension(::KernelEx) =
+    ArgumentError("load Adapt and KernelAbstractions to use KernelEx with a device backend")
 
 # A backend moves the batch to its device and back; the host loop keeps it where it is.
-to_device(::KernelEx{HostLoop}, b::Chains) = b
-to_host(::KernelEx{HostLoop}, b::Chains) = b
+to_device(::SingleDeviceKernelEx{HostLoop}, b::Chains) = b
+to_host(::SingleDeviceKernelEx{HostLoop}, b::Chains) = b
+to_device(ex::MultiDeviceKernelEx, ::Any) =
+    throw(unsupported_executor("Single-device batch transfer", ex))
+to_host(ex::MultiDeviceKernelEx, ::Any) =
+    throw(unsupported_executor("Single-device batch transfer", ex))
+to_device(ex::KernelEx, ::Any) = throw(missing_extension(ex))
+to_host(ex::KernelEx, ::Any) = throw(missing_extension(ex))
 
-# The batch of the replicas `r`, each chain starting from its replica's configuration, with
-# empty observables like `observables`. The key of the streams is drawn from the generator of the
-# first replica, so that a second call starts new streams.
-function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
-    s = first(r.systems)
-    R, layout, n = length(r), executor.layout, capacity(s)
-    setup = (; s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
+function build_chains(
+        systems::Vector{<:System}, moves::Vector{<:Tuple}, observables::Tuple, executor::KernelEx, β, τ,
+    )
+    s = first(systems)
+    R, layout, n = length(systems), executor.layout, capacity(s)
+    setup = (; s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
     arrays = map(
         a -> batched(layout, a, R),
         (;
@@ -167,36 +178,24 @@ function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
     forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
     cells = batched(s.cells, layout, R)
     counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
-    batched_moves = map(m -> batched(m, layout, R), first(r.moves))
+    batched_moves = map(m -> batched(m, layout, R), first(moves))
     b = Chains(
         layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
         batched_moves, map(o -> batched(o, layout, R, batched_moves), observables),
     )
     for c in 1:R
-        copy_configuration!(chain(b, c), r.systems[c])
-        foreach(copy_move!, chain_moves(b, c), r.moves[c])
+        copy_system!(chain(b, c), systems[c])
+        foreach(copy_move!, chain_moves(b, c), moves[c])
     end
     return b
 end
 
-# The configuration of `src` in `dst`: the arrays of the positions, their caches and the forces.
-function copy_configuration!(dst::System, src::System)
-    copyto!(dst.r, src.r)
-    copyto!(dst.pot, src.pot)
-    copyto!(dst.radius, src.radius)
-    copyto!(dst.pairs, src.pairs)
-    copyto!(dst.next, src.next)
-    copyto!(dst.prev, src.prev)
-    copy_state!(dst.state, src.state)
-    cells_active(dst) && refresh_bounds_and_cells!(dst)
-    df, sf = dst.force_cache, src.force_cache
-    copyto!(df.forces, sf.forces)
-    copyto!(df.sums, sf.sums)
-    copyto!(df.stale, sf.stale)
-    copyto!(df.proposal_forces, sf.proposal_forces)
-    copyto!(df.proposal_sums, sf.proposal_sums)
-    copyto!(df.proposed, sf.proposed)
-    return dst
+# The batch of the replicas `r`, each chain starting from its replica's configuration, with
+# empty observables like `observables`. The key of the streams is drawn from the generator of the
+# first replica, so that a second call starts new streams.
+function Chains(r::Replicas, observables::Tuple, executor::KernelEx)
+    s = first(r.systems)
+    return build_chains(r.systems, r.moves, observables, executor, s.β, s.τ)
 end
 
 # The tuned size and the statistics of the move `src` in `dst`.
@@ -485,10 +484,15 @@ batched(o::FreeEnergyDerivative, layout::ChainLayout, R::Int) = FreeEnergyDeriva
 
 batched(o, layout::ChainLayout, R::Int, ::Tuple) = batched(o, layout, R)
 
+batched_derivative_observable(o, ::ChainLayout, ::Int, ::Tuple) = o
+batched_derivative_observable(o::CentroidVirialEnergy, layout::ChainLayout, R::Int, moves::Tuple) = batched(o, layout, R, moves)
+@inline chain_derivative_observable(o, ::ChainLayout, ::Int) = o
+@inline chain_derivative_observable(o::CentroidVirialEnergy, layout::ChainLayout, c::Int) = chain_observable(o, layout, c)
+
 batched(o::ParameterDerivative, layout::ChainLayout, R::Int, moves::Tuple) =
-    ParameterDerivative(o.parameter, batched(o.observable, layout, R, moves), batched(o.moments, layout, R))
+    ParameterDerivative(o.parameter, batched_derivative_observable(o.observable, layout, R, moves), batched(o.moments, layout, R))
 @inline chain_observable(o::ParameterDerivative, layout::ChainLayout, c::Int) =
-    ParameterDerivative(o.parameter, chain_observable(o.observable, layout, c), chain_view(o.moments, layout, c))
+    ParameterDerivative(o.parameter, chain_derivative_observable(o.observable, layout, c), chain_view(o.moments, layout, c))
 
 function batched(c::EndCandidates, layout::ChainLayout, R::Int)
     return EndCandidates(
@@ -511,9 +515,9 @@ batched(o::OneBodyDensityMatrix, layout::ChainLayout, R::Int, moves::Tuple) =
 @inline chain_observable(o::OneBodyDensityMatrix, layout::ChainLayout, c::Int) =
     OneBodyDensityMatrix(chain_move(o.worm, layout, c), o.dim, o.L, o.rmax, chain_view(o.ends, layout, c), chain_view(o.profile, layout, c))
 
-function batched(o::GreensFunction{S}, layout::ChainLayout, R::Int, moves::Tuple) where {S}
-    return GreensFunction{S}(
-        worm_move(moves), o.τ, o.L, o.volume,
+function batched(o::GreensFunction, layout::ChainLayout, R::Int, moves::Tuple)
+    return GreensFunction(
+        o.momenta, worm_move(moves), o.τ, o.L, o.volume,
         o.vectors, o.row, o.multiplicity, o.k,
         batched(o.ends, layout, R),
         batched(layout, zero(o.head_waves), R),
@@ -522,10 +526,10 @@ function batched(o::GreensFunction{S}, layout::ChainLayout, R::Int, moves::Tuple
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::GreensFunction{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::GreensFunction, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return GreensFunction{S}(
-        chain_move(o.worm, layout, c), o.τ, o.L, o.volume,
+    return GreensFunction(
+        o.momenta, chain_move(o.worm, layout, c), o.τ, o.L, o.volume,
         o.vectors, o.row, o.multiplicity, o.k,
         chain_view(o.ends, layout, c),
         v(o.head_waves), v(o.tail_waves), v(o.terms),
@@ -533,9 +537,9 @@ end
     )
 end
 
-function batched(o::DensityITCF{S}, layout::ChainLayout, R::Int) where {S}
-    return DensityITCF{S}(
-        o.M, o.τ, o.L,
+function batched(o::DensityITCF, layout::ChainLayout, R::Int)
+    return DensityITCF(
+        o.momenta, o.M, o.τ, o.L,
         o.vectors, o.row, o.multiplicity, o.q,
         batched(layout, zero(o.waves), R),
         batched(layout, zero(o.rho), R),
@@ -543,28 +547,28 @@ function batched(o::DensityITCF{S}, layout::ChainLayout, R::Int) where {S}
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::DensityITCF{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::DensityITCF, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return DensityITCF{S}(
-        o.M, o.τ, o.L,
+    return DensityITCF(
+        o.momenta, o.M, o.τ, o.L,
         o.vectors, o.row, o.multiplicity, o.q,
         v(o.waves), v(o.rho), v(o.terms),
         chain_view(o.profile, layout, c),
     )
 end
 
-function batched(o::StructureFactor{S}, layout::ChainLayout, R::Int) where {S}
-    return StructureFactor{S}(
-        o.L, o.M,
+function batched(o::StructureFactor, layout::ChainLayout, R::Int)
+    return StructureFactor(
+        o.momenta, o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
         o.partner, batched(layout, zero(o.modes), R), batched(layout, zero(o.waves), R),
         batched(o.profile, layout, R),
     )
 end
-@inline function chain_observable(o::StructureFactor{S}, layout::ChainLayout, c::Int) where {S}
+@inline function chain_observable(o::StructureFactor, layout::ChainLayout, c::Int)
     v = a -> chain_view(layout, a, c)
-    return StructureFactor{S}(
-        o.L, o.M,
+    return StructureFactor(
+        o.momenta, o.L, o.M,
         o.vectors, o.row, o.multiplicity, o.q,
         o.partner, v(o.modes), v(o.waves),
         chain_view(o.profile, layout, c),
@@ -605,19 +609,20 @@ end
 end
 
 # The loop over chains. On `HostLoop` every chain runs its sweep on a thread; a KernelAbstractions
-# backend adds a method for `KernelEx{<:Backend}` (in PIMCKernelAbstractionsExt). Either way the
-# chain is `chain(b, c)` and its sweep is `sweep!`.
-function sweep_chains!(::KernelEx{HostLoop}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+# backend adds a method for `KernelEx{<:Backend, <:ChainLayout, SingleDevice}` (in PIMCKernelAbstractionsExt).
+# Either way the chain is `chain(b, c)` and its sweep is `sweep!`.
+function sweep_chains!(::SingleDeviceKernelEx{HostLoop}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
     Threads.@threads for c in 1:nchains(b)
         observables = observe ? chain_observables(b, c) : ()
         sweep!(chain(b, c), chain_moves(b, c), cumulative, steps, observables, every, tune)
     end
     return nothing
 end
+sweep_chains!(ex::KernelEx, ::Chains, ::Tuple, ::Int, ::Int, ::Bool, ::Bool) = throw(missing_extension(ex))
 
 # The batch of `r` with `observables`, run for `steps` moves, and the replicas it came from
 # written back; returns the batch on the host.
-function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::Int, every::Int, tune::Bool)
+function run_batch!(r::Replicas, observables::Tuple, executor::SingleDeviceKernelEx, steps::Int, every::Int, tune::Bool)
     check_batchable(r, observables)
     check_gpu_observables(observables, executor.backend)
     if tune
@@ -629,16 +634,17 @@ function run_batch!(r::Replicas, observables::Tuple, executor::KernelEx, steps::
     sweep_chains!(executor, b, cumulative_weights(b.moves), steps, every, tune, !isempty(observables))
     h = to_host(executor, b)
     for c in 1:length(r)
-        copy_configuration!(r.systems[c], chain(h, c))
+        copy_system!(r.systems[c], chain(h, c))
         foreach(copy_move!, r.moves[c], chain_moves(h, c))
         tune && settle_all!(r.moves[c])
     end
     return h
 end
 
-thermalise_replicas!(r::Replicas, steps::Int, executor::KernelEx) = (run_batch!(r, (), executor, steps, typemax(Int), true); nothing)
+thermalise_replicas!(r::Replicas, steps::Int, executor::SingleDeviceKernelEx) =
+    (run_batch!(r, (), executor, steps, typemax(Int), true); nothing)
 
-function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::KernelEx)
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::SingleDeviceKernelEx)
     h = run_batch!(r, observables, executor, steps, every, false)
     for c in 1:length(r)
         pool!(observables, chain_observables(h, c))
@@ -657,15 +663,16 @@ function shard_range(R::Int, nshards::Int, k::Int)
     return lo:hi
 end
 
-function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiKernelEx)
+function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiDeviceKernelEx)
     check_batchable(r, ())
-    nshards = min(length(executor.devices), length(r))
+    (; activate, devices) = executor.topology
+    nshards = min(length(devices), length(r))
     single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices, lanes_per_chain = executor.lanes_per_chain)
     tasks = map(1:nshards) do k
         range = shard_range(length(r), nshards, k)
-        dev = executor.devices[k]
+        dev = devices[k]
         Threads.@spawn begin
-            executor.activate(dev)
+            activate(dev)
             sub = Replicas(r.systems[range], r.moves[range])
             thermalise_replicas!(sub, steps, single)
         end
@@ -674,16 +681,17 @@ function thermalise_replicas!(r::Replicas, steps::Int, executor::MultiKernelEx)
     return nothing
 end
 
-function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiKernelEx)
+function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::Int, executor::MultiDeviceKernelEx)
     check_batchable(r, observables)
     check_gpu_observables(observables, executor.backend)
-    nshards = min(length(executor.devices), length(r))
+    (; activate, devices) = executor.topology
+    nshards = min(length(devices), length(r))
     single = KernelEx(executor.backend; layout = executor.layout, shared_choices = executor.shared_choices, lanes_per_chain = executor.lanes_per_chain)
     tasks = map(1:nshards) do k
         range = shard_range(length(r), nshards, k)
-        dev = executor.devices[k]
+        dev = devices[k]
         Threads.@spawn begin
-            executor.activate(dev)
+            activate(dev)
             sub = Replicas(r.systems[range], r.moves[range])
             local_obs = fresh(observables, first(sub.moves))
             measure_replicas!(sub, local_obs, steps, every, single)
@@ -695,6 +703,3 @@ function measure_replicas!(r::Replicas, observables::Tuple, steps::Int, every::I
     end
     return nothing
 end
-
-measure_replicas!(r::Replicas, observables::NamedTuple, steps::Int, every::Int, executor::MultiKernelEx) =
-    measure_replicas!(r, values(observables), steps, every, executor)

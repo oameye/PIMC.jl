@@ -39,8 +39,8 @@ end
 
     # 2D PairDistance and RotationalSuperfluidFraction for 2 bosons
     s2 = System(HarmonicTrap(1.0); N = 2, M, β, L = 40.0, dim = 2, action = Chin(; α), seed = 2372, initial_extent = 2.0)
-    G, R = sample!(
-        s2, canonical_moves(s2), (PairDistance(s2; rmax = 6.0), RotationalSuperfluidFraction(s2; rmax = 6.0));
+    G, R, gr = sample!(
+        s2, canonical_moves(s2), (PairDistance(s2; rmax = 6.0), RotationalSuperfluidFraction(s2; rmax = 6.0), PairCorrelation(s2; nbins = 30, rmax = 6.0));
         thermalisation = 30_000, steps = 800_000,
     )
     exact_r2 = chin_pair_r2(β, M, 2, α; κ = 0.0, bosons = true)
@@ -49,6 +49,13 @@ end
     @test agrees(estimate(G), exact_r2)
     @test !agrees(estimate(G), exact_pair_r2(β, M, 2; κ = 0.0, bosons = true))
     @test agrees(estimate(R), exact_rot)
+    # PairCorrelation weighs the slices of each parity by c_j; the workgroup kernel is held to
+    # this host estimator bin by bin in test/gpu/centroid_virial_and_gr.jl
+    axis_g, mean_g, err_g = distribution(gr)
+    exact_g = chin_pair_correlation_2d(axis_g, 6.0 / 30, 40.0, β, M, α; κ = 0.0, bosons = true)
+    pulls_g = [(mean_g[i] - exact_g[i]) / err_g[i] for i in eachindex(axis_g) if axis_g[i] < 4.0 && err_g[i] > 0]
+    @info "Chin N=2 PairCorrelation" max_pull = maximum(abs, pulls_g) rms_pull = sqrt(sum(abs2, pulls_g) / length(pulls_g))
+    @test maximum(abs, pulls_g) < 4.0
 
     # StructureFactor on a torus: S(0) = N in canonical ensemble
     st = System(NoPotential(); N = 2, M = 6, β = 1.0, L = 4.0, dim = 2, action = Chin(; α), seed = 2373)

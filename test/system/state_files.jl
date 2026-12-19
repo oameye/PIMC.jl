@@ -289,7 +289,7 @@ end
 
     # Wrong version
     bad_ver = copy(full_bytes)
-    bad_ver[9] = 0x02
+    bad_ver[9] = bad_ver[9] + 0x01
     @test_throws ArgumentError read_state!(IOBuffer(bad_ver), s, moves, obs)
 
     # Unknown section flags

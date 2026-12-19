@@ -108,13 +108,6 @@ window_full(c::MoveStats) = @inbounds(c.counts[WINDOW_ATTEMPTED]) >= TUNE_EVERY 
 # ---------------------------------------------------------------------------------------------
 # Action pieces. All take bead positions as vectors and the system for L, τ, λ.
 
-"""
-ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to normalisation
-(see `torus_log_propagator`): the weight of all the paths a bridge from x to y can take.
-"""
-@inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
-    torus_log_propagator(x, y, s.L, s.λ, t)
-
 """Pair action of the link (a → a′) against (b → b′) leaving slice `j`, with a and a′ displaced by `δ`."""
 @inline function pair_link(
         s::System, a::AbstractVector{Float64}, a′::AbstractVector{Float64},
@@ -451,6 +444,45 @@ function normalise_weights!(lw::AbstractVector{Float64}, n::Int)
         total += lw[k]
     end
     return maxw, total
+end
+
+# Index k ∈ 1:n drawn with probability weights[k] / total. `skip` is an index of zero weight, never
+# returned; the last line covers a draw beyond the rounded total.
+@inline function draw_categorical(rng, weights::AbstractVector{Float64}, n::Int, total::Float64, skip::Int = 0)
+    u = uniform(rng) * total
+    acc = 0.0
+    # bounds: k ∈ 1:n ≤ length(weights)
+    @inbounds for k in 1:n
+        acc += weights[k]
+        if u <= acc && k != skip
+            return k
+        end
+    end
+    return skip == n ? n - 1 : n
+end
+
+# The particles of the permutation cycle of `start` go to `w.cycle`, flagged in `w.incycle` when
+# `mark`; `clear_cycle!` resets the flags.
+@inline function collect_cycle!(w, s, start::Int, mark::Bool)
+    ncycle = 0
+    q = start
+    # bounds: permutation is a bijection on 1:N, so ncycle ≤ N and q ∈ 1:N
+    @inbounds while true
+        ncycle += 1
+        w.cycle[ncycle] = q
+        mark && (w.incycle[q] = true)
+        q = s.next[q]
+        q == start && break
+    end
+    return ncycle
+end
+
+@inline function clear_cycle!(w, ncycle::Int)
+    # bounds: c ∈ 1:ncycle ≤ N and w.cycle[c] ∈ 1:N
+    @inbounds for c in 1:ncycle
+        w.incycle[w.cycle[c]] = false
+    end
+    return nothing
 end
 
 """
@@ -875,15 +907,8 @@ end
 function attempt!(move::Displace, s::System)
     nparticles(s) >= 1 || return false   # an empty grand-canonical system has nothing to move
     rng, w = s.rng, s.work
-    ncycle = 0
     p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
-    while true
-        ncycle += 1
-        w.cycle[ncycle] = p
-        w.incycle[p] = true
-        p = s.next[p]
-        p == w.cycle[1] && break
-    end
+    ncycle = collect_cycle!(w, s, p, true)
     for d in 1:s.dim
         w.shift[d] = move.step[] * (2 * uniform(rng) - 1)
     end
@@ -983,9 +1008,7 @@ function attempt!(move::Displace, s::System)
         end
     end
     finish_force_proposal!(s, accepted)
-    @inbounds for c in 1:ncycle # bounds: see above
-        w.incycle[w.cycle[c]] = false
-    end
+    clear_cycle!(w, ncycle)
     return accepted
 end
 
@@ -1229,17 +1252,8 @@ end
 function attempt!(move::MultiTryDisplace, s::System)
     nparticles(s) >= 1 || return false
     rng, w = s.rng, s.work
-    ncycle = 0
     p = rand(fixed_particle_number(s) ? s.choices : s.rng, 1:nparticles(s))
-    while true
-        ncycle += 1
-        @inbounds begin # bounds: ncycle ≤ N and p ∈ 1:N by the System shape invariant
-            w.cycle[ncycle] = p
-            w.incycle[p] = true
-            p = s.next[p]
-            p == w.cycle[1] && break
-        end
-    end
+    ncycle = collect_cycle!(w, s, p, true)
     step = move.step[]
     K = move.trials
     chosen = view(w.old_a, :, 1)
@@ -1263,9 +1277,7 @@ function attempt!(move::MultiTryDisplace, s::System)
         end
     end
     if log_sum_y == -Inf
-        @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-            w.incycle[w.cycle[c]] = false
-        end
+        clear_cycle!(w, ncycle)
         return false
     end
 
@@ -1285,9 +1297,7 @@ function attempt!(move::MultiTryDisplace, s::System)
     if accepted
         commit_multitry_displace!(s, ncycle, chosen, step)
     end
-    @inbounds for c in 1:ncycle # bounds: c ∈ 1:ncycle ≤ N
-        w.incycle[w.cycle[c]] = false
-    end
+    clear_cycle!(w, ncycle)
     return accepted
 end
 
@@ -1453,16 +1463,7 @@ function attempt!(move::Permute, s::System)
             free_log_propagator(s, view(s.r, :, j0, k), E1, t)
     end
     maxw, total = normalise_weights!(w.logweights, nparticles(s))
-    u = uniform(rng) * total
-    n2 = nparticles(s)
-    acc = 0.0
-    for k in 1:nparticles(s)
-        acc += w.logweights[k]
-        if u <= acc
-            n2 = k
-            break
-        end
-    end
+    n2 = draw_categorical(rng, w.logweights, nparticles(s), total)
     n2 == n1 && return false
     logΣ = maxw + log(total)
 
@@ -1502,24 +1503,29 @@ function attempt!(move::Permute, s::System)
     end
 
     accepted = metropolis(rng, logratio)
-    if accepted
-        # chains n₁ and n₂ continue along each other's old tails from the end bead onward
-        succ1, succ2 = s.next[n1], s.next[n2]
-        exchange_tails!(s, n1, n2, jm)
-        if jm > s.M
-            for j in 1:(jm - s.M - 1)
-                exchange_proposal_force_columns!(s, j, succ1, succ2)
-            end
-        end
-        write_chain!(s, newA, w.pot_a, n1, j0, m)
-        write_chain!(s, newB, w.pot_b, n2, j0, m)
-        # the window lies before slice jm, or past slice M on rows that were not exchanged
-        commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
-        commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
-        commit_mutual_pairs!(s, n1, n2, j0, m)
-    end
+    accepted && commit_permute!(s, n1, n2, j0, m)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_permute!(s::System, n1::Int, n2::Int, j0::Int, m::Int)
+    w = s.work
+    jm = j0 + m
+    # chains n₁ and n₂ continue along each other's old tails from the end bead onward
+    succ1, succ2 = s.next[n1], s.next[n2]
+    exchange_tails!(s, n1, n2, jm)
+    if jm > s.M
+        for j in 1:(jm - s.M - 1)
+            exchange_proposal_force_columns!(s, j, succ1, succ2)
+        end
+    end
+    write_chain!(s, w.bridge_a, w.pot_a, n1, j0, m)
+    write_chain!(s, w.bridge_b, w.pot_b, n2, j0, m)
+    # the window lies before slice jm, or past slice M on rows that were not exchanged
+    commit_pairs!(s, n1, j0, m, 1, 0, 0, 1)
+    commit_pairs!(s, n2, j0, m, 2, 0, 0, 1)
+    commit_mutual_pairs!(s, n1, n2, j0, m)
+    return nothing
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -1982,14 +1988,18 @@ function insert_worm!(move::OpenClose, s::System, ensemble::GrandCanonical)
     logratio = log_insert_weight(s, move, mbar, chemical_potential(ensemble), nparticles(s) + 1, q, tail) + new_potential!(w.pot_a, s, w.bridge_a, jt, 1:(links + 1)) +
         new_worldline_pair_action(s, w.bridge_a, jt, links) + force_change_inserted(s, w.bridge_a, jt, 1:(links + 1))
     accepted = metropolis(rng, logratio)
-    if accepted
-        insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
-        p = nparticles(s)
-        set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
-        commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
-    end
+    accepted && commit_insert_worm!(s, jt, links, g, mbar)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_insert_worm!(s::System, jt::Int, links::Int, g::Int, mbar::Int)
+    w = s.work
+    insert_worldline!(s, w.bridge_a, w.pot_a, jt, links)
+    p = nparticles(s)
+    set_worm!(s, p, mod1(jt + links, s.M), g, mbar)
+    commit_pairs!(s, p, jt, links, 1, 0, 0, 1)
+    return nothing
 end
 
 # Remove (G, N + 1 → Z, N), the inverse of insert: an open worldline of its own leaves with
@@ -2121,15 +2131,21 @@ function advance_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     logratio = s.β * chemical_potential(ensemble) + log(n / (n + 1)) + new_potential!(w.pot_a, s, w.bridge_a, j0, new) +
         new_worldline_pair_action(s, w.bridge_a, mod1(j0, M), M) + force_change_inserted(s, w.bridge_a, j0, new)
     accepted = metropolis(s.rng, logratio)
-    if accepted
-        q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
-        at_head && set_worm!(s, q, σ - 1, worm_gap(s))
-        p0, j0′ = chain_bead(s, a, j0)
-        # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
-        commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
-    end
+    accepted && commit_advance_worldline!(s, a, σ, at_head)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_advance_worldline!(s::System, a::Int, σ::Int, at_head::Bool)
+    M, w = s.M, s.work
+    new = at_head ? (2:(M + 1)) : (1:M)
+    j0 = at_head ? σ - 1 : σ
+    q = splice_worldline!(s, a, σ, view(w.bridge_a, :, new), view(w.pot_a, new))
+    at_head && set_worm!(s, q, σ - 1, worm_gap(s))
+    p0, j0′ = chain_bead(s, a, j0)
+    # the old links of `a` from slice σ on are now those of q, which the proposal saw as `a`
+    commit_pairs!(s, p0, j0′, M, 1, a, q, σ)
+    return nothing
 end
 
 # Recede by a whole worldline (G, n → G, n - 1), the inverse of the advance: the M links and
@@ -2152,12 +2168,15 @@ function recede_worldline!(s::System, ensemble::GrandCanonical, at_head::Bool)
     logratio = -s.β * chemical_potential(ensemble) + log(n / (n - 1)) + s.τ * cached_potential(s, a, σ, 1:s.M) -
         cached_window_action(s, p0, j0, s.M) + force_change_removed(s, a, σ, 1:s.M)
     accepted = metropolis(s.rng, logratio)
-    if accepted
-        excise_worldline!(s, a, σ)
-        at_head && clear_links!(s, worm_state(s).head, worm_state(s).slice, 1)   # the link out of the new head
-    end
+    accepted && commit_recede_worldline!(s, a, σ, at_head)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_recede_worldline!(s::System, a::Int, σ::Int, at_head::Bool)
+    excise_worldline!(s, a, σ)
+    at_head && clear_links!(s, worm_state(s).head, worm_state(s).slice, 1)   # the link out of the new head
+    return nothing
 end
 
 function advance_worm!(s::System, k::Int)
@@ -2172,14 +2191,18 @@ function advance_worm!(s::System, k::Int)
     logratio = new_potential!(w.pot_a, s, w.bridge_a, j, 2:(k + 1)) + window_pair_action(s, w.bridge_a, p, j, k) +
         force_change_placed(s, w.bridge_a, p, j, 2:(k + 1))
     accepted = metropolis(s.rng, logratio)
-    if accepted
-        write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
-        p′, j′ = chain_bead(s, p, j + k)
-        set_worm!(s, p′, j′, g - k)
-        commit_pairs!(s, p, j, k, 1, 0, 0, 1)
-    end
+    accepted && commit_advance_worm!(s, p, j, k, g)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_advance_worm!(s::System, p::Int, j::Int, k::Int, g::Int)
+    w = s.work
+    write_chain!(s, w.bridge_a, w.pot_a, p, j, k + 1)
+    p′, j′ = chain_bead(s, p, j + k)
+    set_worm!(s, p′, j′, g - k)
+    commit_pairs!(s, p, j, k, 1, 0, 0, 1)
+    return nothing
 end
 
 function recede_worm!(s::System, k::Int)
@@ -2218,13 +2241,17 @@ function advance_tail!(s::System, k::Int)
     logratio = new_potential!(w.pot_a, s, w.bridge_a, j0, 1:k) + window_pair_action(s, w.bridge_a, p0, j0, k) +
         force_change_placed(s, w.bridge_a, p0, j0, 1:k)
     accepted = metropolis(s.rng, logratio)
-    if accepted
-        write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
-        set_worm!(s, p, j, g - k)
-        commit_pairs!(s, p0, j0, k, 1, 0, 0, 1)
-    end
+    accepted && commit_advance_tail!(s, p, j, p0, j0, k, g)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_advance_tail!(s::System, p::Int, j::Int, p0::Int, j0::Int, k::Int, g::Int)
+    w = s.work
+    write_chain!(s, w.bridge_a, w.pot_a, p0, j0, k, 1:k)
+    set_worm!(s, p, j, g - k)
+    commit_pairs!(s, p0, j0, k, 1, 0, 0, 1)
+    return nothing
 end
 
 function recede_tail!(s::System, k::Int)
@@ -2280,17 +2307,7 @@ function attempt!(move::Swap, s::System)
         ncand = collect_swap_candidates!(s, xh, jm, t, R_swap, p, 0, 0)
         ncand == 0 && return false
         maxw, total = normalise_weights!(w.logweights, ncand)
-        u = uniform(rng) * total
-        idx = 0
-        acc = 0.0
-        @inbounds for i in 1:ncand # bounds: ncand ≤ N ≤ capacity = length(w.logweights)
-            acc += w.logweights[i]
-            if u <= acc
-                idx = i
-                break
-            end
-        end
-        idx == 0 && (idx = ncand)   # u beyond the rounded total
+        idx = draw_categorical(rng, w.logweights, ncand, total)
         d = @inbounds w.near[idx] # bounds: idx ∈ 1:ncand ⊆ 1:capacity
         logΣ = maxw + log(total)
 
@@ -2308,17 +2325,7 @@ function attempt!(move::Swap, s::System)
             w.logweights[k] = k == p ? -Inf : free_log_propagator(s, xh, chain_end(s, k, jm), t)
         end
         maxw, total = normalise_weights!(w.logweights, nparticles(s))
-        u = uniform(rng) * total
-        d = 0
-        acc = 0.0
-        for k in 1:nparticles(s)
-            acc += w.logweights[k]
-            if u <= acc && k != p
-                d = k
-                break
-            end
-        end
-        d == 0 && (d = p == nparticles(s) ? nparticles(s) - 1 : nparticles(s))   # u beyond the rounded total
+        d = draw_categorical(rng, w.logweights, nparticles(s), total, p)
         logΣ = maxw + log(total)
 
         # Σ′ around the new head δ: α′ₖ = αₖ except that the old head now ends at α_d
@@ -2347,17 +2354,21 @@ function attempt!(move::Swap, s::System)
     end
 
     accepted = metropolis(rng, logratio)
-    if accepted
-        # the head's chain takes over d's chain from slice j+1, d takes over the gap and the tail
-        exchange_tails!(s, p, d, j + 1)
-        write_chain!(s, new, w.pot_a, p, j, m)
-        set_worm!(s, d, j, g)
-        clear_links!(s, d, j, 1)   # the link out of the new head
-        # the proposal saw the head's tail as particle p and the window as particle d
-        commit_pairs!(s, p, j, m, 1, p, d, j + 1)
-    end
+    accepted && commit_swap!(s, p, d, j, m, g)
     finish_force_proposal!(s, accepted)
     return accepted
+end
+
+@inline function commit_swap!(s::System, p::Int, d::Int, j::Int, m::Int, g::Int)
+    w = s.work
+    # the head's chain takes over d's chain from slice j+1, d takes over the gap and the tail
+    exchange_tails!(s, p, d, j + 1)
+    write_chain!(s, w.bridge_a, w.pot_a, p, j, m)
+    set_worm!(s, d, j, g)
+    clear_links!(s, d, j, 1)   # the link out of the new head
+    # the proposal saw the head's tail as particle p and the window as particle d
+    commit_pairs!(s, p, j, m, 1, p, d, j + 1)
+    return nothing
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -2365,13 +2376,7 @@ end
 # right order of magnitude: a thermal wavelength and a quarter of the worldline.
 
 default_step(s::System) = clamp(sqrt(2 * s.λ * s.β), 1.0e-3 * (s.L / 2), s.L / 2)
-default_window(M::Int) = clamp(M ÷ 4, 2, M - 1)
 default_window(s::System) = default_window(s.M)
-
-# Steps in which the default window moves propose every bead of N worldlines of M beads once
-# on average: the cost of one sample of an observable that reads the whole configuration,
-# which evaluates every bead's terms once as a sweep does.
-sweep_steps(N::Int, M::Int) = max(1, N * M ÷ default_window(M))
 
 # Largest worm gap: half the worldline in a confining potential, where a worm short of most of
 # its worldline spreads beyond the thermal cloud and cannot close, and the whole worldline but

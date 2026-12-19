@@ -375,39 +375,17 @@ function slice_force_scaling(s::System)
             Q += x[a, p] * H[a, b] * F[b, p]
         end
     end
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        # bounds: see above; near[1:nnear[]] ⊆ 1:N ⊆ 1:capacity
-        @inbounds for p in 1:(n - 1)
-            present[p] || continue
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                (q > p && present[q]) || continue
-                rr, rF = 0.0, 0.0
-                for d in 1:dim
-                    Δ = min_image(x[d, p] - x[d, q], L)
-                    rr += Δ^2
-                    rF += Δ * (F[d, p] - F[d, q])
-                end
-                Q += pair_hessian(s.interaction, rr) * rF
-            end
-        end
-    else
+    Q = fold_interacting_pairs(s, Q) do acc, p, q
         # bounds: p, q ∈ 1:n ≤ capacity, d ∈ 1:dim on x, present, F by the System shape invariant
-        @inbounds for p in 1:(n - 1)
-            present[p] || continue
-            for q in (p + 1):n
-                present[q] || continue
-                rr, rF = 0.0, 0.0
-                for d in 1:dim
-                    Δ = min_image(x[d, p] - x[d, q], L)
-                    rr += Δ^2
-                    rF += Δ * (F[d, p] - F[d, q])
-                end
-                Q += pair_hessian(s.interaction, rr) * rF
+        @inbounds begin
+            (present[p] && present[q]) || return acc
+            rr, rF = 0.0, 0.0
+            for d in 1:dim
+                Δ = min_image(x[d, p] - x[d, q], L)
+                rr += Δ^2
+                rF += Δ * (F[d, p] - F[d, q])
             end
+            acc + pair_hessian(s.interaction, rr) * rF
         end
     end
     return Q
@@ -505,29 +483,18 @@ function thermodynamic_energy(s::System)
         reach = ifelse(far > reach, far, reach) # as in squared_distance_and_reach
         pot += energy_potential(s.action, s, j, p)
     end
+    pot += force_energy(s)
+    pair = fold_interacting_pairs(s, 0.0) do acc, p, q
+        add_pair_derivatives(s, p, q, acc)
+    end
+    return assemble_thermodynamic_energy(s, kinetic, pot, pair, reach)
+end
+
+# The energy from the sums over the configuration: squared minimum-image links, potential and
+# pair-action derivatives, with longest link coordinate `reach`.
+@inline function assemble_thermodynamic_energy(s::System, kinetic::Float64, pot::Float64, pair::Float64, reach::Float64)
     # the links are longer than their minimum image when another image has weight
     images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ)) || (kinetic = link_image_sums(s)[1])
-    pot += force_energy(s)
-    pair = 0.0
-    if interacting(s.interaction)
-        if cells_active(s)
-            jc = centre_slice(s)
-            near = s.work.near
-            @inbounds for p in 1:(nparticles(s) - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
-                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-                for k in 1:s.work.nnear[]
-                    q = near[k]
-                    q > p || continue
-                    pair = add_pair_derivatives(s, p, q, pair)
-                end
-            end
-        else
-            @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-                apart(s, p, q, 0.0) && continue
-                pair = add_pair_derivatives(s, p, q, pair)
-            end
-        end
-    end
     return s.dim * nparticles(s) / (2s.τ) - kinetic / (4 * s.λ * s.τ^2 * s.M) + pot / s.M - pair / s.M
 end
 
@@ -577,24 +544,8 @@ function virial_energy(s::System)
         _, far = squared_distance_and_reach(view(s.r, :, j′, p′), view(s.r, :, j, p), s.L)
         reach = ifelse(far > reach, far, reach)
     end
-    if interacting(s.interaction)
-        if cells_active(s)
-            jc = centre_slice(s)
-            near = s.work.near
-            @inbounds for p in 1:(nparticles(s) - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
-                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-                for k in 1:s.work.nnear[]
-                    q = near[k]
-                    q > p || continue
-                    total = add_pair_virials(s, p, q, total)
-                end
-            end
-        else
-            @inbounds for p in 1:(nparticles(s) - 1), q in (p + 1):nparticles(s) # bounds: see above
-                apart(s, p, q, 0.0) && continue
-                total = add_pair_virials(s, p, q, total)
-            end
-        end
+    total = fold_interacting_pairs(s, total) do acc, p, q
+        add_pair_virials(s, p, q, acc)
     end
     total += force_virial(s)
     # the virial of a link that another image can take falls short of its squared length
@@ -666,59 +617,23 @@ function centroid_slice_force_scaling(s::System, delta::AbstractArray{Float64, 3
             Q += delta[a, j, p] * H[a, b] * F[b, p]
         end
     end
-    if cells_active(s)
-        jc = centre_slice(s)
-        near = s.work.near
-        # bounds: see above; near[1:nnear[]] ⊆ 1:n ⊆ 1:capacity
-        @inbounds for p in 1:(n - 1)
-            present[p] || continue
-            mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-            for k in 1:s.work.nnear[]
-                q = near[k]
-                (q > p && present[q]) || continue
-                rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
-                for d in 1:dim
-                    r_d = min_image(x[d, p] - x[d, q], L)
-                    dR_d = delta[d, j, p] - delta[d, j, q]
-                    dF_d = F[d, p] - F[d, q]
-                    rr += r_d^2
-                    dRdF += dR_d * dF_d
-                    dRr += dR_d * r_d
-                    dFr += dF_d * r_d
-                end
-                g1 = pair_gradient(s.interaction, rr)
-                g2 = pair_hessian(s.interaction, rr)
-                if rr > 0.0
-                    Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
-                else
-                    Q += g1 * dRdF
-                end
-            end
-        end
-    else
+    Q = fold_interacting_pairs(s, Q) do acc, p, q
         # bounds: delta checked above; s buffers follow the System shape invariant with p, q ∈ 1:n ≤ capacity, d ∈ 1:dim
-        @inbounds for p in 1:(n - 1)
-            present[p] || continue
-            for q in (p + 1):n
-                present[q] || continue
-                rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
-                for d in 1:dim
-                    r_d = min_image(x[d, p] - x[d, q], L)
-                    dR_d = delta[d, j, p] - delta[d, j, q]
-                    dF_d = F[d, p] - F[d, q]
-                    rr += r_d^2
-                    dRdF += dR_d * dF_d
-                    dRr += dR_d * r_d
-                    dFr += dF_d * r_d
-                end
-                g1 = pair_gradient(s.interaction, rr)
-                g2 = pair_hessian(s.interaction, rr)
-                if rr > 0.0
-                    Q += g1 * dRdF + (g2 - g1) * (dRr * dFr / rr)
-                else
-                    Q += g1 * dRdF
-                end
+        @inbounds begin
+            (present[p] && present[q]) || return acc
+            rr, dRdF, dRr, dFr = 0.0, 0.0, 0.0, 0.0
+            for d in 1:dim
+                r_d = min_image(x[d, p] - x[d, q], L)
+                dR_d = delta[d, j, p] - delta[d, j, q]
+                dF_d = F[d, p] - F[d, q]
+                rr += r_d^2
+                dRdF += dR_d * dF_d
+                dRr += dR_d * r_d
+                dFr += dF_d * r_d
             end
+            g1 = pair_gradient(s.interaction, rr)
+            g2 = pair_hessian(s.interaction, rr)
+            acc + (rr > 0.0 ? g1 * dRdF + (g2 - g1) * (dRr * dFr / rr) : g1 * dRdF)
         end
     end
     return Q
@@ -850,20 +765,24 @@ Base.@propagate_inbounds @inline function centroid_pair_virial_link(
     return -du_dτ - grad_dot / (2 * τ)
 end
 
+Base.@propagate_inbounds @inline function centroid_pair_virial_term(
+        U::AbstractInteraction, r::AbstractArray{Float64, 3}, next::AbstractVector{Int},
+        delta::AbstractArray{Float64, 3}, p::Int, q::Int, j::Int, M::Int, dim::Int,
+        L::Float64, invL::Float64, τ::Float64, λ::Float64,
+    )
+    if has_pair_action_gradients(U)
+        return centroid_pair_virial_link(U, r, next, delta, p, q, j, M, dim, L, invL, τ, λ)
+    end
+    return centroid_pair_virial_bead(U, r, delta, p, q, j, dim, L, invL, τ, λ)
+end
+
 function add_centroid_pair_virials(s::System, delta::AbstractArray{Float64, 3}, p::Int, q::Int, total::Float64)
     U, M, dim, L, τ, λ = s.interaction, s.M, s.dim, s.L, s.τ, s.λ
     invL = inv(L)
     checkbounds(delta, 1:dim, 1:M, 1:nparticles(s))
-    if has_pair_action_gradients(U)
-        # bounds: delta checked above; s.r and s.next follow the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
-        @inbounds for j in 1:M
-            total += centroid_pair_virial_link(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
-        end
-    else
-        # bounds: delta checked above; s.r follows the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
-        @inbounds for j in 1:M
-            total += centroid_pair_virial_bead(U, s.r, delta, p, q, j, dim, L, invL, τ, λ)
-        end
+    # bounds: delta checked above; s.r and s.next follow the System shape invariant with p, q ∈ 1:N, j ∈ 1:M
+    @inbounds for j in 1:M
+        total += centroid_pair_virial_term(U, s.r, s.next, delta, p, q, j, M, dim, L, invL, τ, λ)
     end
     return total
 end
@@ -1020,24 +939,8 @@ function centroid_virial_energy(e::CentroidVirialEnergy, s::System)
             pot += centroid_virial_potential(s.action, s, delta, j, p)
         end
     end
-    if interacting(s.interaction)
-        if cells_active(s)
-            jc = centre_slice(s)
-            near = s.work.near
-            @inbounds for p in 1:(n - 1) # bounds: see above; near[1:nnear[]] ⊆ 1:N
-                mark_within!(s, view(s.r, :, jc, p), s.radius[p])
-                for k in 1:s.work.nnear[]
-                    q = near[k]
-                    q > p || continue
-                    pot = add_centroid_pair_virials(s, delta, p, q, pot)
-                end
-            end
-        else
-            @inbounds for p in 1:(n - 1), q in (p + 1):n # bounds: see above
-                apart(s, p, q, 0.0) && continue
-                pot = add_centroid_pair_virials(s, delta, p, q, pot)
-            end
-        end
+    pot = fold_interacting_pairs(s, pot) do acc, p, q
+        add_centroid_pair_virials(s, delta, p, q, acc)
     end
     pot += centroid_force_virial(s, delta)
     return kinetic + pot / M
@@ -1655,8 +1558,10 @@ function check_observable(w::WindingNumber, s::System)
     return nothing
 end
 
-function observe!(w::WindingNumber, s::System)
-    reach = winding_sum!(w.total, s)
+observe!(w::WindingNumber, s::System) = record_winding!(w, s, winding_sum!(w.total, s))
+
+# Record the sample whose link displacement sums are in `w.total`, with longest link `reach`.
+function record_winding!(w::WindingNumber, s::System, reach::Float64)
     push!(w.acc, mean_square_winding(GlobalWinding(), w.total, s, reach))
     exact = images_vanish(reach, s.L, 1 / (4 * s.λ * s.τ))
     counted = 0.0
@@ -1829,8 +1734,10 @@ fits(::GlobalWinding, ::System) = true
 fits(h::LocalWinding, s::System) =
     h.L == s.L && npoints(h.profile) == h.nbins^s.dim && size(h.first) == (s.dim, capacity(s) * s.M)
 
-function observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System)
-    square = mean_square_winding(GlobalWinding(), f.total, s, winding_sum!(f.total, s))
+observe!(f::WindingSuperfluidFraction{GlobalWinding}, s::System) = record_winding!(f, s, winding_sum!(f.total, s))
+
+function record_winding!(f::WindingSuperfluidFraction{GlobalWinding}, s::System, reach::Float64)
+    square = mean_square_winding(GlobalWinding(), f.total, s, reach)
     push_ratio!(f.acc, s.L^2 * square, 2 * s.dim * s.λ * s.β * nparticles(s))
     return nothing
 end
@@ -1993,7 +1900,7 @@ of the link that leaves it.
     return x, y, min_image(s.r[1, j′, p′] - x, s.L), min_image(s.r[2, j′, p′] - y, s.L)
 end
 
-function observe!(f::RotationalSuperfluidFraction, s::System)
+function rotational_superfluid_sample(s::System)
     checkbounds(s.r, 1:2, :, :)
     if s.action isa Chin
         links, area, radii, shift_diff = 0.0, 0.0, 0.0, 0.0
@@ -2010,9 +1917,26 @@ function observe!(f::RotationalSuperfluidFraction, s::System)
             end
         end
         area /= 2
-        push!(f.acc, links / (4 * s.λ * s.M) + shift_diff / (2 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M))
-        nbins = npoints(f.profile)
-        width = f.rmax / nbins
+        return links / (4 * s.λ * s.M) + shift_diff / (2 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M), area
+    end
+    links, area, radii = 0.0, 0.0, 0.0
+    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
+        x, y, Δx, Δy = plane_link(s, p, j)
+        links += Δx^2 + Δy^2
+        area += x * Δy - y * Δx
+        radii += x^2 + y^2
+    end
+    area /= 2
+    return links / (4 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M), area
+end
+
+function observe!(f::RotationalSuperfluidFraction, s::System)
+    num, den, area = rotational_superfluid_sample(s)
+    push!(f.acc, num, den)
+    # The profile checks its own indices.
+    nbins = npoints(f.profile)
+    width = f.rmax / nbins
+    if s.action isa Chin
         for j in 1:s.M
             x̃ = observed_slice(s, j)
             c = slice_position_weight(s, j)
@@ -2028,28 +1952,15 @@ function observe!(f::RotationalSuperfluidFraction, s::System)
                 add_denominator!(f.profile, i, c * r̃² / (2 * s.λ * s.M))
             end
         end
-        end_sample!(f.profile)
-        return nothing
-    end
-    links, area, radii = 0.0, 0.0, 0.0
-    @inbounds for p in 1:nparticles(s), j in 1:s.M # bounds: coordinates 1:2 checked above; p ∈ 1:N and j ∈ 1:M under the System shape invariant
-        x, y, Δx, Δy = plane_link(s, p, j)
-        links += Δx^2 + Δy^2
-        area += x * Δy - y * Δx
-        radii += x^2 + y^2
-    end
-    area /= 2
-    push!(f.acc, links / (4 * s.λ * s.M) + area^2 / (s.λ^2 * s.β), radii / (2 * s.λ * s.M))
-    # The profile checks its own indices.
-    nbins = npoints(f.profile)
-    width = f.rmax / nbins
-    for p in 1:nparticles(s), j in 1:s.M
-        x, y, Δx, Δy = plane_link(s, p, j)
-        r² = x^2 + y^2
-        i = floor(Int, sqrt(r²) / width) + 1
-        i <= nbins || continue
-        add_numerator!(f.profile, i, (Δx^2 + Δy^2) / (4 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β))
-        add_denominator!(f.profile, i, r² / (2 * s.λ * s.M))
+    else
+        for p in 1:nparticles(s), j in 1:s.M
+            x, y, Δx, Δy = plane_link(s, p, j)
+            r² = x^2 + y^2
+            i = floor(Int, sqrt(r²) / width) + 1
+            i <= nbins || continue
+            add_numerator!(f.profile, i, (Δx^2 + Δy^2) / (4 * s.λ * s.M) + area * (x * Δy - y * Δx) / (2 * s.λ^2 * s.β))
+            add_denominator!(f.profile, i, r² / (2 * s.λ * s.M))
+        end
     end
     end_sample!(f.profile)
     return nothing
@@ -2459,7 +2370,8 @@ struct GreensFunction{
         S <: AbstractMomenta, W <: OpenClose,
         ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
         E <: EndCandidates, CW <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64}, H <: HistogramAccumulator,
-    } <: GSectorEstimator   # S records what the rows of `distribution` are; no field holds it
+    } <: GSectorEstimator
+    momenta::S                      # 0-byte tag recording what the rows of `distribution` are
     worm::W
     τ::Float64
     L::Float64
@@ -2473,20 +2385,6 @@ struct GreensFunction{
     tail_waves::CW                  # the same for the tail candidates
     terms::FT                       # rows buffer: Σ over the row of the regrown cos(k·Δ)
     profile::H                      # rows × m̄ points, row fastest: the row mean of the regrown cos(k·Δ)/(C M L^d) of the G samples with gap g, over the Z samples
-end
-
-function GreensFunction{S}(
-        worm::W, τ::Float64, L::Float64, volume::Float64,
-        vectors::ZM, row::ZV, multiplicity::ZV, k::FK,
-        ends::E, head_waves::CW, tail_waves::CW, terms::FT, profile::H,
-    ) where {
-        S <: AbstractMomenta, W <: OpenClose,
-        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
-        E <: EndCandidates, CW <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64}, H <: HistogramAccumulator,
-    }
-    return GreensFunction{S, W, ZM, ZV, FK, E, CW, FT, H}(
-        worm, τ, L, volume, vectors, row, multiplicity, k, ends, head_waves, tail_waves, terms, profile,
-    )
 end
 
 """
@@ -2514,8 +2412,8 @@ function GreensFunction(
     )
     # the uniform mode does not depend on the ends, so it alone needs no candidates
     candidates = n == 0 ? 1 : Int(regrowths) + 1
-    return GreensFunction{typeof(momenta)}(
-        worm, s.τ, s.L, s.L^s.dim, vectors, row, multiplicity, k, EndCandidates(s.dim, candidates - 1),
+    return GreensFunction(
+        momenta, worm, s.τ, s.L, s.L^s.dim, vectors, row, multiplicity, k, EndCandidates(s.dim, candidates - 1),
         zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(ComplexF64, 2n + 1, s.dim, candidates), zeros(rows),
         HistogramAccumulator(rows * mbar),
     )
@@ -2676,7 +2574,8 @@ struct DensityITCF{
         ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
         CW <: AbstractArray{ComplexF64}, CR <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64},
         H <: HistogramAccumulator,
-    }   # S records what the rows of `distribution` are; no field holds it
+    }
+    momenta::S                      # 0-byte tag recording what the rows of `distribution` are
     M::Int                          # number of time slices
     τ::Float64                      # imaginary time step β / M
     L::Float64                      # box side
@@ -2688,21 +2587,6 @@ struct DensityITCF{
     rho::CR                         # V × M buffer: Fourier density modes ρ_j(q)
     terms::FT                       # rows buffer: row sums of Re[ρ_j(q) ρ*_{j+k}(q)]
     profile::H                      # rows × lags points (row fastest), shared denominator M * N
-end
-
-function DensityITCF{S}(
-        M::Int, τ::Float64, L::Float64,
-        vectors::ZM, row::ZV, multiplicity::ZV, q::FK,
-        waves::CW, rho::CR, terms::FT, profile::H,
-    ) where {
-        S <: AbstractMomenta,
-        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
-        CW <: AbstractArray{ComplexF64}, CR <: AbstractArray{ComplexF64}, FT <: AbstractArray{Float64},
-        H <: HistogramAccumulator,
-    }
-    return DensityITCF{S, ZM, ZV, FK, CW, CR, FT, H}(
-        M, τ, L, vectors, row, multiplicity, q, waves, rho, terms, profile,
-    )
 end
 
 function DensityITCF(s::System, momenta::AbstractMomenta = MomentumShells(); nmax::Integer = 1)
@@ -2718,8 +2602,8 @@ function DensityITCF(s::System, momenta::AbstractMomenta = MomentumShells(); nma
                 "of its histogram; lower nmax or M"
         ),
     )
-    o = DensityITCF{typeof(momenta)}(
-        s.M, s.τ, s.L, vectors, row, multiplicity, q,
+    o = DensityITCF(
+        momenta, s.M, s.τ, s.L, vectors, row, multiplicity, q,
         zeros(ComplexF64, 2n + 1, s.dim),
         zeros(ComplexF64, size(vectors, 2), s.M),
         zeros(rows),
@@ -3327,7 +3211,7 @@ region_axis(shells::AbstractVector{<:Shell}, ::Float64) = [Shell(a.centre; a.rmi
 region_axis(p::PreparedOscillator, ::Float64) = copy(p.basis.quantum_numbers)
 
 """
-    distribution(ρ::RegionDensityMatrix) -> (; axis, overlap, mean, error)
+    distribution(ρ::RegionDensityMatrix) -> (; axis, mean, error, overlap)
 
 The one-body density matrix per particle ρ_kl/⟨N⟩ in a symmetric K × K matrix, with the error
 of each element, a ratio of the G-sector sum to the particle number summed over the closed
@@ -3339,7 +3223,7 @@ Throws an
 function distribution(o::RegionDensityMatrix)
     mean, error = estimate(o.matrix)
     K = length(o.scale)
-    return (; axis = region_axis(o.regions, o.L), overlap = basis_overlap(o.regions, K), mean = unpacked(mean, K), error = unpacked(error, K))
+    return (; axis = region_axis(o.regions, o.L), mean = unpacked(mean, K), error = unpacked(error, K), overlap = basis_overlap(o.regions, K))
 end
 
 # Indicator functions are orthonormal; the oscillator functions restricted to the box have the
@@ -3501,6 +3385,7 @@ struct StructureFactor{
         ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
         CV <: AbstractArray{ComplexF64}, CW <: AbstractArray{ComplexF64}, H <: HistogramAccumulator,
     }
+    momenta::S                      # 0-byte tag recording what the rows of `distribution` are
     L::Float64
     M::Int
     vectors::ZM                     # d × vectors: the integer vectors n sampled
@@ -3511,17 +3396,6 @@ struct StructureFactor{
     modes::CV                       # vectors buffer: ρ_q of the slice
     waves::CW                       # (2nmax + 1) × d × capacity buffer: e^{2πi m x_a/L} of the slice, m = -nmax..nmax
     profile::H                      # 3 vectors + 1 points, each over its own denominator: |ρ_q|²/M over N, Re ρ_q/M and Im ρ_q/M over 1, then N over 1
-end
-function StructureFactor{S}(
-        L::Float64, M::Int,
-        vectors::ZM, row::ZV, multiplicity::ZV, q::FK,
-        partner::ZV, modes::CV, waves::CW, profile::H,
-    ) where {
-        S <: AbstractMomenta,
-        ZM <: AbstractArray{Int}, ZV <: AbstractArray{Int}, FK <: AbstractArray{Float64},
-        CV <: AbstractArray{ComplexF64}, CW <: AbstractArray{ComplexF64}, H <: HistogramAccumulator,
-    }
-    return StructureFactor{S, ZM, ZV, FK, CV, CW, H}(L, M, vectors, row, multiplicity, q, partner, modes, waves, profile)
 end
 
 function StructureFactor(s::System, momenta::AbstractMomenta = MomentumShells(); nmax::Integer = 4)
@@ -3537,8 +3411,8 @@ function StructureFactor(s::System, momenta::AbstractMomenta = MomentumShells();
             "StructureFactor at nmax = $n has $points points, more than the $MAX_POINTS of its histogram; lower nmax"
         ),
     )
-    return StructureFactor{typeof(momenta)}(
-        s.L, s.M, vectors, row, multiplicity, q, partner, zeros(ComplexF64, size(vectors, 2)), zeros(ComplexF64, 2n + 1, s.dim, capacity(s)),
+    return StructureFactor(
+        momenta, s.L, s.M, vectors, row, multiplicity, q, partner, zeros(ComplexF64, size(vectors, 2)), zeros(ComplexF64, 2n + 1, s.dim, capacity(s)),
         HistogramAccumulator(points; denominators = points),
     )
 end

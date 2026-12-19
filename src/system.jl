@@ -467,6 +467,65 @@ function System(
     return s
 end
 
+default_window(M::Int) = clamp(M ÷ 4, 2, M - 1)
+
+# Steps in which the default window moves propose every bead of N worldlines of M beads once
+# on average: the cost of one sample of an observable that reads the whole configuration,
+# which evaluates every bead's terms once as a sweep does.
+sweep_steps(N::Int, M::Int) = max(1, N * M ÷ default_window(M))
+
+"""
+ln of the free propagator over several links, ρ₀(x, y; t) on the torus up to normalisation
+(see `torus_log_propagator`): the weight of all the paths a bridge from x to y can take.
+"""
+@inline free_log_propagator(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}, t::Float64) =
+    torus_log_propagator(x, y, s.L, s.λ, t)
+
+# Deep copy of immutable-setup / mutable-buffer structures for independent replicas.
+duplicate(x::AbstractPotential) = x
+duplicate(x::AbstractInteraction) = x
+duplicate(x::AbstractAction) = x
+duplicate(x::AbstractEnsemble) = own(x)
+duplicate(x::Xoshiro) = copy(x)
+duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
+duplicate(x::Tuple) = map(duplicate, x)
+@generated function duplicate(x::T) where {T}
+    isbitstype(T) && return :x
+    return :($T($((:(duplicate(getfield(x, $i))) for i in 1:fieldcount(T))...)))
+end
+
+# The system `s` with the generator of `seed`, sharing nothing mutable with it.
+function reseeded(s::System, seed::Int128)
+    rng = Xoshiro(seed)
+    return System(
+        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
+        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
+        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), duplicate(s.force_cache), duplicate(s.cells),
+    )
+end
+
+# The system `s` copied at inverse temperature `β` with a fresh `Xoshiro(seed)` and rebuilt caches.
+function reseeded(s::System, β::Float64, seed::Int128)
+    τ = β / s.M
+    rng = Xoshiro(seed)
+    copy_s = System(
+        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
+        duplicate(s.r), zero(s.pot), duplicate(s.radius), zero(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
+        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
+        CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
+    )
+    refresh_caches!(copy_s)
+    return copy_s
+end
+
+# A `System` view sharing the mutable arrays and RNG of `s` at inverse temperature `β` and time step `τ`.
+function with_temperature(s::System, β::Float64, τ::Float64)
+    return System(
+        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble,
+        s.r, s.pot, s.radius, s.pairs, s.next, s.prev, s.state, s.seed, s.rng, s.choices, s.probe, s.work, s.force_cache, s.cells,
+    )
+end
+
 # bounds: `state` has STATE_ENTRIES entries (shape invariant below), and COUNT and GAP lie in
 # 1:STATE_ENTRIES
 """
@@ -589,6 +648,16 @@ function bead_potential(a::Chin, s::System, x::AbstractVector{Float64}, j::Int)
     return c * (v + v_self) + d * s.τ^2 * s.λ * sum_abs2(s.work.gradient)
 end
 
+function bead_potential_at(::TakahashiImada, s::System, x::AbstractVector{Float64}, ::Int, τ::Float64)
+    v = potential_and_gradient!(s.work.gradient, s.potential, x)
+    return v + interaction_self_energy(s.interaction) + τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
+end
+function bead_potential_at(a::Chin, s::System, x::AbstractVector{Float64}, j::Int, τ::Float64)
+    c, d = slice_weights(a, j)
+    v = potential_and_gradient!(s.work.gradient, s.potential, x)
+    return c * (v + interaction_self_energy(s.interaction)) + d * τ^2 * s.λ * sum_abs2(s.work.gradient)
+end
+
 """
 Whether the link from bead `j` of particle `q` to its successor is present. In the G sector
 the links at chain positions slice .. slice + gap - 1 from the head are absent; as gap < M
@@ -620,9 +689,9 @@ bead_present(s::System, q::Int, j::Int) = link_present(s, q, j) || (q == state_h
 coupled_forces(s::System) = coupled_forces(s.action, s.interaction)
 
 """The factor of the force sum on slice `j` in the action: ln π holds -Σ_j `force_weight(s, j)` Σ_p |F_p|²."""
-force_weight(s::System, j::Int) = force_weight(s.action, s, j)
-force_weight(::TakahashiImada, s::System, ::Int) = s.τ^3 * s.λ / 12
-force_weight(a::Chin, s::System, j::Int) = last(slice_weights(a, j)) * s.τ^3 * s.λ
+force_weight_at(::TakahashiImada, τ::Float64, λ::Float64, ::Int) = τ^3 * λ / 12
+force_weight_at(a::Chin, τ::Float64, λ::Float64, j::Int) = last(slice_weights(a, j)) * τ^3 * λ
+force_weight(s::System, j::Int) = force_weight_at(s.action, s.τ, s.λ, j)
 force_weight(s::System) = s.τ^3 * s.λ / 12
 
 """
@@ -631,16 +700,18 @@ relative displacement `dd`: for [`Chin`](@ref) with a primitive pair potential t
 the slice weights c_j and c_{j+1}, -τ/2 (c_j U(r) + c_{j+1} U(r′)); every other combination
 calls [`pair_action`](@ref PathIntegralMonteCarlo.pair_action) directly.
 """
-@inline function slice_pair_action(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int)
+@inline function slice_pair_action_at(s::System, rr::Float64, rr′::Float64, dd::Float64, τ::Float64, j::Int)
     if s.action isa Chin && coupled_forces(s)
         c1, _ = slice_weights(s.action, j)
         c2, _ = slice_weights(s.action, j + 1)
-        u1 = pair_action(s.interaction, rr, rr, 0.0, s.τ, s.λ)
-        u2 = pair_action(s.interaction, rr′, rr′, 0.0, s.τ, s.λ)
+        u1 = pair_action(s.interaction, rr, rr, 0.0, τ, s.λ)
+        u2 = pair_action(s.interaction, rr′, rr′, 0.0, τ, s.λ)
         return 0.5 * (c1 * u1 + c2 * u2)
     end
-    return pair_action(s.interaction, rr, rr′, dd, s.τ, s.λ)
+    return pair_action(s.interaction, rr, rr′, dd, τ, s.λ)
 end
+@inline slice_pair_action(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int) =
+    slice_pair_action_at(s, rr, rr′, dd, s.τ, j)
 
 """∂/∂τ of [`slice_pair_action`](@ref) for [`ThermodynamicEnergy`](@ref)."""
 @inline function slice_pair_action_derivative(s::System, rr::Float64, rr′::Float64, dd::Float64, j::Int)
@@ -654,17 +725,19 @@ end
     return pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
 end
 
-@inline function slice_bead_pair_action(s::System, g::Float64, g′::Float64, j::Int)
+@inline function slice_bead_pair_action_at(s::System, g::Float64, g′::Float64, τ::Float64, j::Int)
     if s.action isa Chin && coupled_forces(s)
         c1, _ = slice_weights(s.action, j)
         c2, _ = slice_weights(s.action, j + 1)
         return 0.5 * (
-            c1 * bead_pair_action(s.interaction, g, g, s.τ) +
-                c2 * bead_pair_action(s.interaction, g′, g′, s.τ)
+            c1 * bead_pair_action(s.interaction, g, g, τ) +
+                c2 * bead_pair_action(s.interaction, g′, g′, τ)
         )
     end
-    return bead_pair_action(s.interaction, g, g′, s.τ)
+    return bead_pair_action(s.interaction, g, g′, τ)
 end
+@inline slice_bead_pair_action(s::System, g::Float64, g′::Float64, j::Int) =
+    slice_bead_pair_action_at(s, g, g′, s.τ, j)
 
 @inline function slice_bead_pair_action_derivative(s::System, g::Float64, g′::Float64, j::Int)
     if s.action isa Chin && coupled_forces(s)
@@ -1107,7 +1180,7 @@ has_soft_core(s::System) = interacting(s.interaction) && !has_core(s) && exp(con
 
 function has_soft_overlap(s::System, loop::Matrix{Float64}, p::Int)
     threshold = SOFT_CORE_ACTION / s.M
-    R = checkerboard_cutoff(s.interaction)
+    R = pair_cutoff(s.interaction)
     R2 = isfinite(R) ? R * R : Inf
     a = view(loop, :, 1)
     for q in 1:(p - 1)
@@ -1689,13 +1762,722 @@ function force_term_scale(s::System)
     return scale
 end
 
+# Rounding allowed in a cached bead potential, relative to the largest one of the configuration.
+const POTENTIAL_CACHE_RTOL = 1.0e-12
+
 # Cached scalar entries may originate on a device backend (OpenCL/CUDA/ROCm) whose libm
-# transcendental functions differ by a few ULPs from host libm, while zero and non-finite
-# entries must still match bit-for-bit.
-@inline function cache_matches(cached::Float64, expected::Float64)
+# transcendental functions differ by a few ULPs from host libm. An entry that is a small remainder
+# of larger terms, such as a lattice potential near a node, carries the rounding of those terms,
+# which `atol` allows for. Non-finite entries, and zero without `atol`, must match bit-for-bit.
+@inline function cache_matches(cached::Float64, expected::Float64, atol::Float64 = 0.0)
     cached === expected && return true
     (isfinite(cached) && isfinite(expected)) || return false
-    return abs(cached - expected) <= 16 * eps(max(abs(cached), abs(expected)))
+    return abs(cached - expected) <= max(16 * eps(max(abs(cached), abs(expected))), atol)
+end
+
+# ---------------------------------------------------------------------------------------------
+# Worldline bounds and linked cell-list ownership (mutations & invariants).
+
+# The relative margin covers rounding in the bound; skipped terms must be exact zeros.
+@inline beyond_range(s::System, gap::Float64) = gap > interaction_range(s.interaction) * (1 + 1.0e-9)
+
+@inline torus_distance(s::System, x::AbstractVector{Float64}, y::AbstractVector{Float64}) =
+    sqrt(squared_distance(x, y, s.L))
+
+"""Whether worldlines p and q, with p displaced by at most `δ`, cannot interact."""
+@inline function apart(s::System, p::Int, q::Int, δ::Float64)
+    pruned(s) || return false   # an infinite range never prunes; skip the distance
+    jc = centre_slice(s)
+    gap = torus_distance(s, view(s.r, :, jc, p), view(s.r, :, jc, q)) - s.radius[p] - s.radius[q] - δ
+    return beyond_range(s, gap)
+end
+
+@inline function cell_coord(x::Float64, halfL::Float64, inv_cell::Float64, ncells::Int)
+    c = floor(Int, (x + halfL) * inv_cell)
+    return clamp(c, 0, ncells - 1)
+end
+
+@inline function wrap_cell(c::Int, ncells::Int)
+    c < 0 && return c + ncells
+    c >= ncells && return c - ncells
+    return c
+end
+
+@inline function cell_index(s::System, x::AbstractVector{Float64})
+    cl = s.cells
+    nc, inv_c, halfL = cl.ncells, cl.inv_cell, s.L / 2
+    checkbounds(x, 1:s.dim)
+    # bounds: x has s.dim entries by the check above, and s.dim ∈ 1:3 whenever cells_active(s)
+    @inbounds begin
+        cx = cell_coord(x[1], halfL, inv_c, nc)
+        s.dim == 1 && return cx + 1
+        cy = cell_coord(x[2], halfL, inv_c, nc)
+        s.dim == 2 && return cx + nc * cy + 1
+        cz = cell_coord(x[3], halfL, inv_c, nc)
+        return cx + nc * (cy + nc * cz) + 1
+    end
+end
+
+@inline function cell_insert!(cl::CellList, p::Int, idx::Int)
+    # bounds: idx ∈ 1:ncells^dim and p ∈ 1:capacity
+    @inbounds begin
+        h = cl.head[idx]
+        cl.prev[p] = 0
+        cl.next[p] = h
+        h != 0 && (cl.prev[h] = p)
+        cl.head[idx] = p
+        cl.cell[p] = idx
+    end
+    return nothing
+end
+
+@inline function cell_remove!(cl::CellList, p::Int)
+    # bounds: p ∈ 1:capacity and cl.cell[p] ∈ 0:ncells^dim
+    @inbounds begin
+        idx = cl.cell[p]
+        idx == 0 && return nothing
+        pr = cl.prev[p]
+        nx = cl.next[p]
+        if pr != 0
+            cl.next[pr] = nx
+        else
+            cl.head[idx] = nx
+        end
+        nx != 0 && (cl.prev[nx] = pr)
+        cl.prev[p] = 0
+        cl.next[p] = 0
+        cl.cell[p] = 0
+    end
+    return nothing
+end
+
+function cell_update!(s::System, p::Int)
+    cl = s.cells
+    new_idx = cell_index(s, view(s.r, :, centre_slice(s), p))
+    @inbounds cl.cell[p] == new_idx && return nothing # bounds: p ∈ 1:capacity
+    cell_remove!(cl, p)
+    cell_insert!(cl, p, new_idx)
+    return nothing
+end
+
+function cell_relabel_last!(s::System, p::Int, last::Int)
+    cl = s.cells
+    cell_remove!(cl, p)
+    if p != last
+        @inbounds idx = cl.cell[last] # bounds: last ∈ 1:capacity
+        cell_remove!(cl, last)
+        idx != 0 && cell_insert!(cl, p, idx)
+    end
+    return nothing
+end
+
+function recompute_max_radius!(s::System)
+    m = 0.0
+    # bounds: 1:nparticles(s) ⊆ 1:capacity(s)
+    @inbounds for q in 1:nparticles(s)
+        m = max(m, s.radius[q])
+    end
+    s.cells.max_radius[] = m
+    return nothing
+end
+
+function check_cells_invariants(s::System)
+    cl = s.cells
+    N = nparticles(s)
+    jc = centre_slice(s)
+    expected_max = N == 0 ? 0.0 : maximum(view(s.radius, 1:N))
+    cl.max_radius[] === expected_max || error("cell list max_radius $(cl.max_radius[]) does not match maximum worldline bound $expected_max")
+    for p in 1:N
+        expected_cell = cell_index(s, view(s.r, :, jc, p))
+        cl.cell[p] == expected_cell || error("particle $p is in cell $(cl.cell[p]), expected $expected_cell")
+    end
+    for p in (N + 1):capacity(s)
+        (cl.cell[p] == 0 && cl.prev[p] == 0 && cl.next[p] == 0) ||
+            error("unused particle slot $p has stale cell-list links")
+    end
+    seen = 0
+    for idx in eachindex(cl.head)
+        prev_p = 0
+        p = cl.head[idx]
+        while p != 0
+            seen += 1
+            seen <= N || error("cell list contains more than N = $N entries (cycle or duplicate)")
+            1 <= p <= N || error("cell $idx references absent particle $p")
+            cl.cell[p] == idx || error("particle $p in cell $idx records cell $(cl.cell[p])")
+            cl.prev[p] == prev_p || error("particle $p in cell $idx has prev $(cl.prev[p]), expected $prev_p")
+            prev_p = p
+            p = cl.next[p]
+        end
+    end
+    seen == N || error("cell list contains $seen particles, expected N = $N")
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------
+# Whole-configuration writers and canonical cache rebuilders (ADR 0005 single owner).
+
+function swap_arrays!(a::AbstractArray{T}, b::AbstractArray{T}) where {T}
+    @inbounds for i in eachindex(a, b) # bounds: eachindex checks matching axes
+        a[i], b[i] = b[i], a[i]
+    end
+    return nothing
+end
+
+function refresh_potential!(s::System)
+    n = nparticles(s)
+    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
+        s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
+    end
+    return nothing
+end
+
+function rebuild_cell_links!(s::System)
+    cl = s.cells
+    fill!(cl.head, 0)
+    fill!(cl.next, 0)
+    fill!(cl.prev, 0)
+    fill!(cl.cell, 0)
+    jc = centre_slice(s)
+    max_r = 0.0
+    @inbounds for p in 1:nparticles(s) # bounds: 1:N ⊆ 1:capacity
+        r = s.radius[p]
+        r > max_r && (max_r = r)
+        cell_insert!(cl, p, cell_index(s, view(s.r, :, jc, p)))
+    end
+    cl.max_radius[] = max_r
+    return nothing
+end
+
+function refresh_bounds_and_cells!(s::System)
+    pruned(s) || return nothing
+    n = nparticles(s)
+    if cells_active(s)
+        cl = s.cells
+        fill!(cl.head, 0)
+        fill!(cl.next, 0)
+        fill!(cl.prev, 0)
+        fill!(cl.cell, 0)
+        jc = centre_slice(s)
+        max_r = 0.0
+        @inbounds for p in 1:n # bounds: 1:n ⊆ 1:capacity
+            r = worldline_bound(s, p)
+            s.radius[p] = r
+            r > max_r && (max_r = r)
+            cell_insert!(cl, p, cell_index(s, view(s.r, :, jc, p)))
+        end
+        cl.max_radius[] = max_r
+    else
+        @inbounds for p in 1:n # bounds: 1:n ⊆ 1:capacity
+            s.radius[p] = worldline_bound(s, p)
+        end
+    end
+    return nothing
+end
+
+function refresh_pairs!(s::System)
+    pair_cached(s) || return nothing
+    if s.interaction isa ScaledInteraction && s.interaction.scale == 0.0
+        fill!(s.pairs, 0.0)
+        return nothing
+    end
+    n = nparticles(s)
+    cap = capacity(s)
+    n < cap && fill!(s.pairs, 0.0)
+    @inbounds for j in 1:s.M, p in 1:n # bounds: n <= capacity(s), pairs is capacity × capacity × M
+        s.pairs[p, p, j] = 0.0
+        lp = link_present(s, p, j)
+        for q in (p + 1):n
+            u = lp && link_present(s, q, j) ? link_action(s, p, q, j) : 0.0
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+# Single canonical cache rebuilder (GPU-safe positional form). Rebuilds `prev` from `next`,
+# refreshes `pot`, `radius`/`cells`, and `pairs`, and invalidates `force_cache` (zeroing
+# unused force columns and clearing `proposed`).
+function refresh_caches!(s::System)
+    n = nparticles(s)
+    cap = capacity(s)
+    @inbounds for p in 1:n # bounds: next[1:n] is a bijection on 1:n ≤ cap
+        s.prev[s.next[p]] = p
+    end
+    @inbounds for p in (n + 1):cap # bounds: (n+1):cap ⊆ 1:cap
+        s.prev[p] = p
+    end
+    refresh_potential!(s)
+    refresh_bounds_and_cells!(s)
+    refresh_pairs!(s)
+    if coupled_forces(s)
+        c = s.force_cache
+        invalidate_forces!(s)
+        fill!(c.forces, 0.0)
+        fill!(c.proposed, false)
+    end
+    return s
+end
+
+function set_rng_state!(s::System, s0::UInt64, s1::UInt64, s2::UInt64, s3::UInt64, s4::UInt64)
+    s.rng.s0 = s0
+    s.rng.s1 = s1
+    s.rng.s2 = s2
+    s.rng.s3 = s3
+    s.rng.s4 = s4
+    return nothing
+end
+
+# Write validated particle count, permutation (`next`/`prev`), and worm metadata without
+# touching positions or caches (used by MPI receive buffers and `load_configuration!`).
+function set_topology!(
+        s::System, next_src::AbstractVector{Int}, N::Int,
+        head::Int, slice::Int, gap::Int, limit::Int,
+    )
+    cap = capacity(s)
+    set_state_count!(s.state, N)
+    set_worm!(s, head, slice, gap, limit)
+    @inbounds for p in 1:N # bounds: N ≤ cap, next_src has at least N entries
+        q = next_src[p]
+        s.next[p] = q
+        s.prev[q] = p
+    end
+    @inbounds for p in (N + 1):cap # bounds: (N+1):cap ⊆ 1:cap
+        s.next[p] = p
+        s.prev[p] = p
+    end
+    return s
+end
+
+# Host bulk loader for validated state-file configurations: installs topology and positions,
+# zeroes unused slots `(N+1):capacity`, rebuilds all caches, and populates force slices.
+function load_configuration!(
+        s::System, r_src::AbstractArray{Float64, 3}, next_src::AbstractVector{Int},
+        N::Int, head::Int, slice::Int, gap::Int, limit::Int,
+    )
+    set_topology!(s, next_src, N, head, slice, gap, limit)
+    copyto!(view(s.r, :, :, 1:N), r_src)
+    cap = capacity(s)
+    @inbounds for p in (N + 1):cap # bounds: (N+1):cap ⊆ 1:cap
+        s.radius[p] = 0.0
+        for j in 1:s.M
+            s.pot[j, p] = 0.0
+            for d in 1:s.dim
+                s.r[d, j, p] = 0.0
+            end
+        end
+    end
+    refresh_caches!(s)
+    if coupled_forces(s)
+        c = s.force_cache
+        fill!(c.proposal_forces, 0.0)
+        fill!(c.proposal_sums, 0.0)
+        for j in 1:s.M
+            load_forces!(s, j)
+        end
+    end
+    return s
+end
+
+# Copy `src`'s configuration and derived caches into `dst` (matching Hamiltonians).
+function copy_system!(dst::System, src::System)
+    copyto!(dst.r, src.r)
+    copyto!(dst.pot, src.pot)
+    copyto!(dst.radius, src.radius)
+    copyto!(dst.pairs, src.pairs)
+    copyto!(dst.next, src.next)
+    copyto!(dst.prev, src.prev)
+    copy_state!(dst.state, src.state)
+    if cells_active(dst)
+        if cells_active(src) && dst.cells.ncells == src.cells.ncells
+            copyto!(dst.cells.head, src.cells.head)
+            copyto!(dst.cells.next, src.cells.next)
+            copyto!(dst.cells.prev, src.cells.prev)
+            copyto!(dst.cells.cell, src.cells.cell)
+            dst.cells.max_radius[] = src.cells.max_radius[]
+        else
+            rebuild_cell_links!(dst)
+        end
+    end
+    df, sf = dst.force_cache, src.force_cache
+    copyto!(df.forces, sf.forces)
+    copyto!(df.sums, sf.sums)
+    copyto!(df.stale, sf.stale)
+    copyto!(df.proposal_forces, sf.proposal_forces)
+    copyto!(df.proposal_sums, sf.proposal_sums)
+    copyto!(df.proposed, sf.proposed)
+    return dst
+end
+
+# Copy the physical configuration (`r`, `next`, particle count and worm) into `dst` and refresh all
+# caches. The sampling interval is tuned per system and stays with `dst`.
+function copy_configuration!(dst::System, src::System)
+    copyto!(dst.r, src.r)
+    copyto!(dst.next, src.next)
+    set_state_count!(dst.state, state_count(src.state))
+    set_state_worm!(dst.state, state_head(src.state), state_slice(src.state), state_gap(src.state), state_limit(src.state))
+    return refresh_caches!(dst)
+end
+
+function copy_configuration!(dst::System, r_src::AbstractArray{Float64, 3}, next_src::AbstractVector{Int})
+    copyto!(dst.r, r_src)
+    copyto!(dst.next, next_src)
+    return refresh_caches!(dst)
+end
+
+# Canonical configuration exchange between `s_a` and `s_b` (GPU-safe positional form).
+# Exchanges positions, permutations, particle counts, and worm state (applying `limit_a` /
+# `limit_b` when positive), then swaps matching caches or refreshes them.
+function swap_configurations!(
+        s_a::System, s_b::System,
+        limit_a::Int = 0, limit_b::Int = 0, same_pot::Bool = false, same_int::Bool = false,
+    )
+    swap_arrays!(s_a.r, s_b.r)
+    swap_arrays!(s_a.next, s_b.next)
+    swap_arrays!(s_a.prev, s_b.prev)
+    ca, cb = state_count(s_a.state), state_count(s_b.state)
+    ha, sa, ga, la = state_head(s_a.state), state_slice(s_a.state), state_gap(s_a.state), state_limit(s_a.state)
+    hb, sb, gb, lb = state_head(s_b.state), state_slice(s_b.state), state_gap(s_b.state), state_limit(s_b.state)
+    set_state_count!(s_a.state, cb)
+    set_state_count!(s_b.state, ca)
+    set_state_worm!(s_a.state, gb == 0 ? 0 : hb, gb == 0 ? 0 : sb, gb, gb == 0 ? 0 : (limit_a > 0 ? limit_a : lb))
+    set_state_worm!(s_b.state, ga == 0 ? 0 : ha, ga == 0 ? 0 : sa, ga, ga == 0 ? 0 : (limit_b > 0 ? limit_b : la))
+
+    if same_pot
+        swap_arrays!(s_a.pot, s_b.pot)
+    else
+        refresh_potential!(s_a)
+        refresh_potential!(s_b)
+    end
+
+    if pruned(s_a) && pruned(s_b)
+        swap_arrays!(s_a.radius, s_b.radius)
+        if cells_active(s_a) && cells_active(s_b) && s_a.cells.ncells == s_b.cells.ncells
+            swap_arrays!(s_a.cells.head, s_b.cells.head)
+            swap_arrays!(s_a.cells.next, s_b.cells.next)
+            swap_arrays!(s_a.cells.prev, s_b.cells.prev)
+            swap_arrays!(s_a.cells.cell, s_b.cells.cell)
+            s_a.cells.max_radius[], s_b.cells.max_radius[] = s_b.cells.max_radius[], s_a.cells.max_radius[]
+        else
+            cells_active(s_a) && rebuild_cell_links!(s_a)
+            cells_active(s_b) && rebuild_cell_links!(s_b)
+        end
+    else
+        refresh_bounds_and_cells!(s_a)
+        refresh_bounds_and_cells!(s_b)
+    end
+
+    if pair_cached(s_a) && pair_cached(s_b) && same_int
+        swap_arrays!(s_a.pairs, s_b.pairs)
+    else
+        refresh_pairs!(s_a)
+        refresh_pairs!(s_b)
+    end
+
+    if coupled_forces(s_a)
+        if same_pot && same_int
+            swap_arrays!(s_a.force_cache.forces, s_b.force_cache.forces)
+            swap_arrays!(s_a.force_cache.sums, s_b.force_cache.sums)
+            swap_arrays!(s_a.force_cache.stale, s_b.force_cache.stale)
+        else
+            invalidate_forces!(s_a)
+            fill!(s_a.force_cache.forces, 0.0)
+            fill!(s_a.force_cache.proposed, false)
+            invalidate_forces!(s_b)
+            fill!(s_b.force_cache.forces, 0.0)
+            fill!(s_b.force_cache.proposed, false)
+        end
+    end
+    return nothing
+end
+
+# Pair-cache helpers and axis-aligned rigid cycle shift for `EventChainDisplace`.
+function clear_particle_pairs!(s::System, p::Int, partners)
+    @inbounds for q in partners # bounds: partners ⊆ 1:N, p ∈ 1:N, j ∈ 1:M
+        q == p && continue
+        for j in 1:s.M
+            s.pairs[q, p, j] = 0.0
+            s.pairs[p, q, j] = 0.0
+        end
+    end
+    return nothing
+end
+
+function refresh_particle_pairs!(s::System, p::Int, partners)
+    @inbounds for q in partners # bounds: partners ⊆ 1:N, p ∈ 1:N, j ∈ 1:M
+        q == p && continue
+        for j in 1:s.M
+            u = link_action(s, p, q, j)
+            s.pairs[q, p, j] = u
+            s.pairs[p, q, j] = u
+        end
+    end
+    return nothing
+end
+
+function shift_cycle_positions!(s::System, ncycle::Int, α::Int, delta::Float64)
+    w = s.work
+    L = s.L
+    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N, j ∈ 1:M, α ∈ 1:dim
+        p = w.cycle[c]
+        for j in 1:s.M
+            s.r[α, j, p] = wrap(s.r[α, j, p] + delta, L)
+        end
+    end
+    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
+        refresh_bounds!(s, w.cycle[c])
+    end
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------
+# Exact finite-M configuration log-weight evaluation (shared by tempering, annealing, and GPU).
+
+present_links(s::System) = nparticles(s) * s.M - worm_gap(s)
+
+same_potential(s_a::System, s_b::System) =
+    s_a.τ == s_b.τ && s_a.potential == s_b.potential && s_a.action == s_b.action &&
+    interaction_self_energy(s_a.interaction) == interaction_self_energy(s_b.interaction)
+same_interaction(s_a::System, s_b::System) = s_a.τ == s_b.τ && s_a.interaction == s_b.interaction
+same_hamiltonian(s_a::System, s_b::System) = same_potential(s_a, s_b) && same_interaction(s_a, s_b)
+
+function kinetic_log_weight(s_cfg::System, τ::Float64)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for p in 1:n, j in 1:s_cfg.M
+        link_present(s_cfg, p, j) || continue
+        p′, j′ = successor(s_cfg, p, j)
+        total += torus_log_propagator(
+            view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′), s_cfg.L, s_cfg.λ, τ,
+        )
+    end
+    return total
+end
+
+function cached_potential_sum(s::System)
+    total = 0.0
+    n = nparticles(s)
+    @inbounds for p in 1:n, j in 1:s.M # bounds: n <= capacity(s), pot is M × capacity(s)
+        bead_present(s, p, j) || continue
+        total += s.pot[j, p]
+    end
+    return total
+end
+
+function cross_potential_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for p in 1:n, j in 1:s_cfg.M
+        bead_present(s_cfg, p, j) || continue
+        total += bead_potential(s_eval, view(s_cfg.r, :, j, p), j)
+    end
+    return total
+end
+
+function cached_pair_action_sum(s::System)
+    pair_cached(s) || return cross_pair_action_sum(s, s)
+    total = 0.0
+    n = nparticles(s)
+    @inbounds for j in 1:s.M, p in 1:(n - 1), q in (p + 1):n # bounds: pairs is capacity × capacity × M
+        total += s.pairs[q, p, j]
+    end
+    return total
+end
+
+function cross_pair_action_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    n = nparticles(s_cfg)
+    for j in 1:s_cfg.M, p in 1:(n - 1)
+        link_present(s_cfg, p, j) || continue
+        p′, j′ = successor(s_cfg, p, j)
+        for q in (p + 1):n
+            link_present(s_cfg, q, j) || continue
+            q′, _ = successor(s_cfg, q, j)
+            u = if is_anisotropic(s_eval.interaction)
+                g = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j, p), view(s_cfg.r, :, j, q), s_eval.L)
+                g′ = bead_term_at(s_eval.interaction, view(s_cfg.r, :, j′, p′), view(s_cfg.r, :, j′, q′), s_eval.L)
+                slice_bead_pair_action(s_eval, g, g′, j)
+            else
+                rr, rr′, dd = link_geometry(
+                    s_eval.interaction,
+                    view(s_cfg.r, :, j, p), view(s_cfg.r, :, j′, p′),
+                    view(s_cfg.r, :, j, q), view(s_cfg.r, :, j′, q′),
+                    NoShift(), s_eval.L,
+                )
+                slice_pair_action(s_eval, rr, rr′, dd, j)
+            end
+            u == -Inf && return -Inf
+            total += u
+        end
+    end
+    return total
+end
+
+function cached_weighted_force_sum(s::System)
+    total = 0.0
+    for j in 1:s.M
+        w = force_weight(s, j)
+        w == 0.0 && continue
+        total += w * force_sum(s, j)
+    end
+    return total
+end
+
+# Σ_p |F_p|² on slice `j` of `s_cfg` evaluated under the Hamiltonian of `s_eval`, using
+# `s_eval.work` as scratch space. Handles any particle count n <= capacity(s_eval).
+function cross_slice_force_sum(s_eval::System, s_cfg::System, j::Int)
+    x, present, F, g = s_eval.work.trial, s_eval.work.present, s_eval.work.forces, s_eval.work.gradient
+    n = nparticles(s_cfg)
+    dim = s_eval.dim
+    L = s_eval.L
+    @inbounds for p in 1:n # bounds: n <= capacity(s_cfg) == capacity(s_eval), j in 1:M, d in 1:dim
+        present[p] = bead_present(s_cfg, p, j)
+        for d in 1:dim
+            x[d, p] = s_cfg.r[d, j, p]
+        end
+    end
+    @inbounds for p in 1:n # bounds: n <= capacity(s_eval), g has length dim, F is dim × capacity(s_eval)
+        present[p] || continue
+        potential_and_gradient!(g, s_eval.potential, view(x, :, p))
+        for d in 1:dim
+            F[d, p] = g[d]
+        end
+    end
+    @inbounds for p in 1:(n - 1) # bounds: p < q <= n <= capacity(s_eval), x and F are dim × capacity(s_eval)
+        present[p] || continue
+        for q in (p + 1):n
+            present[q] || continue
+            rr = 0.0
+            for d in 1:dim
+                Δ = min_image(x[d, p] - x[d, q], L)
+                g[d] = Δ
+                rr += Δ^2
+            end
+            u = pair_gradient(s_eval.interaction, rr)
+            for d in 1:dim
+                F[d, p] += u * g[d]
+                F[d, q] -= u * g[d]
+            end
+        end
+    end
+    total = 0.0
+    @inbounds for p in 1:n # bounds: n <= capacity(s_eval), F is dim × capacity(s_eval)
+        present[p] || continue
+        for d in 1:dim
+            total += F[d, p]^2
+        end
+    end
+    return total
+end
+
+function cross_weighted_force_sum(s_eval::System, s_cfg::System)
+    total = 0.0
+    for j in 1:s_cfg.M
+        w = force_weight(s_eval, j)
+        w == 0.0 && continue
+        total += w * cross_slice_force_sum(s_eval, s_cfg, j)
+    end
+    return total
+end
+
+# Pair-action contribution u_a(X_b) + u_b(X_a) - u_a(X_a) - u_b(X_b) to the swap log ratio.
+# When both replicas wrap the same base interaction in `ScaledInteraction` at the same τ,
+# positive scales read the ratio directly from the cached pair sums without re-evaluating
+# `pair_action`, while a zero-scale ideal-gas rung skips its own zero cross sum and still
+# checks the interacting rung for hard-core overlaps.
+function pair_action_swap_delta(s_a::System, s_b::System)
+    u_a, u_b = s_a.interaction, s_b.interaction
+    if u_a isa ScaledInteraction && u_b isa ScaledInteraction &&
+            s_a.τ == s_b.τ && u_a.interaction == u_b.interaction
+        α_a, α_b = u_a.scale, u_b.scale
+        if α_a == 0.0 && α_b == 0.0
+            return 0.0
+        elseif α_a > 0.0 && α_b > 0.0
+            return (α_a / α_b - 1.0) * cached_pair_action_sum(s_b) +
+                (α_b / α_a - 1.0) * cached_pair_action_sum(s_a)
+        elseif α_a == 0.0
+            u_b_on_a = cross_pair_action_sum(s_b, s_a)
+            u_b_on_a == -Inf && return -Inf
+            return u_b_on_a - cached_pair_action_sum(s_b)
+        else
+            u_ab = cross_pair_action_sum(s_a, s_b)
+            u_ab == -Inf && return -Inf
+            return u_ab - cached_pair_action_sum(s_a)
+        end
+    end
+    u_ab = cross_pair_action_sum(s_a, s_b)
+    u_ab == -Inf && return -Inf
+    u_b_on_a = cross_pair_action_sum(s_b, s_a)
+    u_b_on_a == -Inf && return -Inf
+    return u_ab + u_b_on_a - cached_pair_action_sum(s_a) - cached_pair_action_sum(s_b)
+end
+
+# Exact finite-M importance log-weight ratio ln[W_M(X; τ_new) / W_M(X; s.τ)] at fixed
+# configuration for Primitive, TakahashiImada, and Chin actions. GPU-safe positional form;
+# avoids constructing a temporary `System`, fuses kinetic and uncached pair-action loops to
+# one geometry pass per pair, and reuses `s`'s cached potentials, pairs, and force sums.
+function log_weight_ratio(s::System, τ_new::Float64, include_norm::Bool = true)
+    τ_old = s.τ
+    τ_new == τ_old && return 0.0
+    n = nparticles(s)
+    M = s.M
+    logw = include_norm ? 0.5 * s.dim * present_links(s) * log(τ_old / τ_new) : 0.0
+    for p in 1:n, j in 1:M
+        link_present(s, p, j) || continue
+        p′, j′ = successor(s, p, j)
+        x = view(s.r, :, j, p)
+        y = view(s.r, :, j′, p′)
+        logw += torus_log_propagator(x, y, s.L, s.λ, τ_new) - torus_log_propagator(x, y, s.L, s.λ, τ_old)
+    end
+    if s.action isa Primitive || coupled_forces(s)
+        logw -= (τ_new - τ_old) * cached_potential_sum(s)
+    else
+        for p in 1:n, j in 1:M
+            bead_present(s, p, j) || continue
+            logw += τ_old * s.pot[j, p] - τ_new * bead_potential_at(s.action, s, view(s.r, :, j, p), j, τ_new)
+        end
+    end
+    if interacting(s.interaction)
+        cached = pair_cached(s)
+        U = s.interaction
+        for j in 1:M, p in 1:(n - 1)
+            link_present(s, p, j) || continue
+            p′, j′ = successor(s, p, j)
+            for q in (p + 1):n
+                link_present(s, q, j) || continue
+                q′, _ = successor(s, q, j)
+                u_new, u_old = if is_anisotropic(U)
+                    g = bead_term_at(U, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
+                    g′ = bead_term_at(U, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
+                    (
+                        slice_bead_pair_action_at(s, g, g′, τ_new, j),
+                        cached ? s.pairs[q, p, j] : slice_bead_pair_action_at(s, g, g′, τ_old, j),
+                    )
+                else
+                    rr, rr′, dd = link_geometry(
+                        U,
+                        view(s.r, :, j, p), view(s.r, :, j′, p′),
+                        view(s.r, :, j, q), view(s.r, :, j′, q′),
+                        NoShift(), s.L,
+                    )
+                    (
+                        slice_pair_action_at(s, rr, rr′, dd, τ_new, j),
+                        cached ? s.pairs[q, p, j] : slice_pair_action_at(s, rr, rr′, dd, τ_old, j),
+                    )
+                end
+                u_new == -Inf && return -Inf
+                logw += u_new - u_old
+            end
+        end
+    end
+    if coupled_forces(s)
+        for j in 1:M
+            dw = force_weight_at(s.action, τ_new, s.λ, j) - force_weight(s, j)
+            dw == 0.0 && continue
+            logw -= dw * force_sum(s, j)
+        end
+    end
+    return logw
 end
 
 """
@@ -1704,7 +2486,8 @@ end
 Verify the internal consistency of a configuration without changing it: every coordinate
 lies in the box [-L/2, L/2), the
 permutation is a bijection, the cached external potential of every bead agrees with its
-recomputed value within device-libm rounding (16 ULPs, exact for zero and non-finite values),
+recomputed value within device-libm rounding (16 ULPs, or 10⁻¹² of the largest finite cached
+potential of the configuration; exact for non-finite values),
 the cached forces of every slice not marked stale agree with
 a recomputation within the rounding of their terms, no force proposal is left staged, the force columns
 of unused particle slots are zero, the cached pair action of every pair of present links is
@@ -1730,8 +2513,9 @@ function check_invariants(s::System)
     else
         1 <= head <= nparticles(s) && 1 <= slice <= s.M || error("the worm head lies outside the system")
     end
+    largest = maximum(v -> isfinite(v) ? abs(v) : 0.0, view(s.pot, :, 1:nparticles(s)); init = 0.0)
     for p in 1:nparticles(s), j in 1:s.M
-        cache_matches(s.pot[j, p], bead_potential(s, view(s.r, :, j, p), j)) ||
+        cache_matches(s.pot[j, p], bead_potential(s, view(s.r, :, j, p), j), POTENTIAL_CACHE_RTOL * largest) ||
             error("cached potential of bead $j of particle $p is stale")
     end
     if coupled_forces(s)

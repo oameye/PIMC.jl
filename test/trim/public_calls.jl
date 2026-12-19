@@ -164,7 +164,7 @@ end
 let
     s = System(HarmonicTrap(1.0), HarmonicInteraction(0.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 7, initial_extent = 2.0)
     ex = KernelEx(HostLoop(); layout = ChainFirst())
-    tb = TemperingBatch(s, (Displace(1.0), Reshape(4), Permute(4)), [0.8, 1.2]; ladders = 2, executor = ex)
+    tb = TemperingBatch(s, (Displace(1.0), Reshape(4), Permute(4)), [0.8, 1.2]; ladders = 2)
     thermalise!(tb; steps = 200, swap_every = 10, executor = ex)
     obs = [(ThermodynamicEnergy(s),) for _ in 1:2]
     measure!(tb, obs; steps = 200, every = 10, swap_every = 10, executor = ex)

@@ -40,12 +40,12 @@ function launch_observables!(backend, b_state, observables::Tuple, n::Int, ::Val
 end
 
 # The batch goes to the device of the backend and comes back as host arrays.
-PathIntegralMonteCarlo.to_device(executor::KernelEx{<:Backend}, b::Chains) = adapt(executor.backend, b)
-PathIntegralMonteCarlo.to_host(::KernelEx{<:Backend}, b::Chains) = adapt(Array, b)
+PathIntegralMonteCarlo.to_device(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains) = adapt(executor.backend, b)
+PathIntegralMonteCarlo.to_host(::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains) = adapt(Array, b)
 
 # Runs `steps` moves on `backend` for a single compile-time lane width `W`, so Julia compiles
 # only the requested kernel width instead of all seven workgroup sizes at once.
-function sweep_chains_val!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool, ::Val{W}) where {W}
+function sweep_chains_val!(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool, ::Val{W}) where {W}
     backend = executor.backend
     n = PathIntegralMonteCarlo.nchains(b)
     b_state = PathIntegralMonteCarlo.without_observables(b)
@@ -79,7 +79,7 @@ end
 # Runs `steps` moves on `backend`. During measurement (`observe = true`), launches move kernels
 # between sample points and `observe_kernel!` per observable at each sample point `every, 2*every, ...`,
 # producing the same Markov chain and sample points as `sweep!`.
-function PathIntegralMonteCarlo.sweep_chains!(executor::KernelEx{<:Backend}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
+function PathIntegralMonteCarlo.sweep_chains!(executor::KernelEx{<:Backend, <:ChainLayout, SingleDevice}, b::Chains, cumulative::Tuple, steps::Int, every::Int, tune::Bool, observe::Bool)
     W = executor.lanes_per_chain
     (W == 1 || W == 2 || W == 4 || W == 8 || W == 16 || W == 32 || W == 64) ||
         throw(ArgumentError("unsupported lanes_per_chain = $W; supported values are 1, 2, 4, 8, 16, 32, 64"))

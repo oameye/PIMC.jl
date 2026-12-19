@@ -8,8 +8,8 @@ using PathIntegralMonteCarlo:
     pair_action, pair_action_derivative, pair_action_parameter_derivative,
     has_pair_action_mixed_derivative, pair_action_mixed_derivative,
     pair_gradient, pair_gradient_parameter_derivative,
-    action_parameter_derivative, observable_sample_and_derivative,
-    prepare_interaction, observe!, potential, potential_and_gradient!,
+    action_parameter_derivative, has_observable_derivative, observable_sample_and_derivative,
+    prepare_interaction, observe!, pool!, potential, potential_and_gradient!,
     ChainFirst, ChainLast, HostLoop
 include(joinpath(@__DIR__, "..", "helpers", "references.jl"))
 include(joinpath(@__DIR__, "..", "helpers", "lieb_liniger.jl"))
@@ -508,4 +508,133 @@ end
         @test isapprox(estimate(obs_first[i]).error, estimate(obs_last[i]).error; rtol = 1.0e-12)
         @test sample_count(obs_first[i]) == sample_count(obs_last[i]) == 3_200
     end
+end
+
+struct CustomScalarRadius
+    acc::PathIntegralMonteCarlo.BinningAccumulator{Vector{Float64}, Vector{Int}}
+end
+CustomScalarRadius() = CustomScalarRadius(PathIntegralMonteCarlo.BinningAccumulator())
+PathIntegralMonteCarlo.has_observable_derivative(::CustomScalarRadius) = true
+function PathIntegralMonteCarlo.observable_sample_and_derivative(::CustomScalarRadius, s::System, ::Parameter.T)
+    r = positions(s)
+    return (sum(abs2, r) / length(r), 1.0, 0.0, 0.0)
+end
+
+@testset "Accumulator-free ParameterDerivative targets, aliasing, validation, IO and custom observables" begin
+    # 1. Simultaneous measurement of an observable and ParameterDerivative(s, obs) without aliasing
+    s_a = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 430, initial_extent = 2.0)
+    moves_a = canonical_moves(s_a)
+    E_cv = CentroidVirialEnergy(s_a; window = 3)
+    dE_cv = ParameterDerivative(s_a, E_cv; parameter = Parameter.Potential)
+    pd_obs = PairDistance(s_a; nbins = 200, rmax = 6.0)
+    dpd = ParameterDerivative(s_a, pd_obs; parameter = Parameter.Interaction)
+    cyc_obs = PermutationCycles(s_a)
+    dcyc = ParameterDerivative(s_a, cyc_obs; parameter = Parameter.Interaction)
+    thermalise!(s_a, moves_a; steps = 500)
+    measure!(s_a, moves_a, (E_cv, dE_cv, pd_obs, dpd, cyc_obs, dcyc); steps = 2_000, every = 10)
+
+    # Compare against separate runs (identical seed & moves) to verify zero aliasing.
+    s_b = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 430, initial_extent = 2.0)
+    moves_b = canonical_moves(s_b)
+    E_cv_ref = CentroidVirialEnergy(s_b; window = 3)
+    pd_ref = PairDistance(s_b; nbins = 200, rmax = 6.0)
+    cyc_ref = PermutationCycles(s_b)
+    thermalise!(s_b, moves_b; steps = 500)
+    measure!(s_b, moves_b, (E_cv_ref, pd_ref, cyc_ref); steps = 2_000, every = 10)
+    @test estimate(E_cv) == estimate(E_cv_ref)
+    @test estimate(pd_obs) == estimate(pd_ref)
+    @test estimate(cyc_obs) == estimate(cyc_ref)
+
+    # 2. Checkpoint size is compact (only the 4-channel HistogramAccumulator, no inner histograms)
+    buf_th = IOBuffer()
+    write_state(buf_th, (ParameterDerivative(s_a, ThermodynamicEnergy(s_a); parameter = Parameter.Interaction),))
+    buf_pd = IOBuffer()
+    write_state(buf_pd, (dpd,))
+    buf_cv = IOBuffer()
+    write_state(buf_cv, (dE_cv,))
+    @test length(take!(buf_th)) == length(take!(buf_pd)) == length(take!(buf_cv))
+
+    # 3. WindingSuperfluidFraction, PairDistance, CentroidVirialEnergy through save_state / load_state! / pool_state! / KernelEx(HostLoop())
+    s_per = System(NoPotential(), LiebLinigerInteraction(1.5); N = 2, M = 6, β = 1.5, L = 4.0, dim = 1, seed = 431)
+    moves_per = canonical_moves(s_per)
+    wsf_obs = WindingSuperfluidFraction(s_per, Cells(8))
+    dwsf = ParameterDerivative(s_per, wsf_obs; parameter = Parameter.Interaction)
+    dwn = ParameterDerivative(s_per, WindingNumber(s_per; wmax = 12); parameter = Parameter.Interaction)
+    dpd_per = ParameterDerivative(s_per, PairDistance(s_per; nbins = 100, rmax = 2.0); parameter = Parameter.Interaction)
+    thermalise!(s_per, moves_per; steps = 500)
+    measure!(s_per, moves_per, (wsf_obs, dwsf, dwn, dpd_per); steps = 2_000, every = 10)
+    mktempdir() do dir
+        path = joinpath(dir, "pd_state.bin")
+        save_state(path, s_per, moves_per, (dwsf, dwn, dpd_per))
+        dwsf_in = ParameterDerivative(s_per, WindingSuperfluidFraction(s_per); parameter = Parameter.Interaction)
+        dwn_in = ParameterDerivative(s_per, WindingNumber(s_per; wmax = 2); parameter = Parameter.Interaction)
+        dpd_in = ParameterDerivative(s_per, PairDistance(s_per; nbins = 10, rmax = 2.0); parameter = Parameter.Interaction)
+        open(io -> read_observables!(io, (dwsf_in, dwn_in, dpd_in)), path, "r")
+        @test estimate(dwsf_in) == estimate(dwsf)
+        @test estimate(dwn_in) == estimate(dwn)
+        @test estimate(dpd_in) == estimate(dpd_per)
+
+        dwsf_pool = ParameterDerivative(s_per, WindingSuperfluidFraction(s_per); parameter = Parameter.Interaction)
+        dwn_pool = ParameterDerivative(s_per, WindingNumber(s_per); parameter = Parameter.Interaction)
+        dpd_pool = ParameterDerivative(s_per, PairDistance(s_per); parameter = Parameter.Interaction)
+        pool_state!((dwsf_pool, dwn_pool, dpd_pool), path)
+        @test estimate(dwsf_pool) == estimate(dwsf)
+        @test estimate(dwn_pool) == estimate(dwn)
+        @test estimate(dpd_pool) == estimate(dpd_per)
+    end
+
+    ex = KernelEx(HostLoop(); layout = ChainFirst())
+    r_per = Replicas(s_per, moves_per; count = 2, executor = ex)
+    thermalise!(r_per; steps = 500, executor = ex)
+    obs_per = (
+        ParameterDerivative(s_per, WindingSuperfluidFraction(s_per, Cells(8)); parameter = Parameter.Interaction),
+        ParameterDerivative(s_per, PairDistance(s_per; nbins = 100, rmax = 2.0); parameter = Parameter.Interaction),
+    )
+    measure!(r_per, obs_per; steps = 2_000, every = 10, executor = ex)
+    @test sample_count(obs_per[1]) == sample_count(obs_per[2]) == 400
+    @test isfinite(estimate(obs_per[1]).mean) && isfinite(estimate(obs_per[2]).mean)
+
+    # 4. check_observable catches mismatched systems at measure! time and pool! rejects mismatched targets
+    s_trap_1d = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, dim = 1, seed = 432, initial_extent = 2.0)
+    s_trap_n1 = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 1, M = 8, β = 1.0, L = 16.0, dim = 2, seed = 433, initial_extent = 2.0)
+    s_trap_m6 = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 6, β = 1.0, L = 16.0, dim = 2, seed = 434, initial_extent = 2.0)
+    s_trap_chin = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, dim = 2, action = Chin(; α = 0.2), seed = 435, initial_extent = 2.0)
+    s_free_2d = System(NoPotential(), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, dim = 2, seed = 436)
+    @test_throws ArgumentError measure!(s_free_2d, canonical_moves(s_free_2d), (ParameterDerivative(s_a, VirialEnergy(s_a); parameter = Parameter.Interaction),); steps = 10)
+    @test_throws ArgumentError measure!(s_a, moves_a, (ParameterDerivative(s_free_2d, WindingSuperfluidFraction(s_free_2d); parameter = Parameter.Interaction),); steps = 10)
+    @test_throws ArgumentError measure!(s_trap_m6, canonical_moves(s_trap_m6), (dE_cv,); steps = 10)
+    @test_throws ArgumentError measure!(s_trap_chin, canonical_moves(s_trap_chin), (dE_cv,); steps = 10)
+    @test_throws ArgumentError measure!(s_trap_n1, canonical_moves(s_trap_n1), (dpd,); steps = 10)
+    @test_throws ArgumentError measure!(s_trap_1d, canonical_moves(s_trap_1d), (ParameterDerivative(s_a, RotationalSuperfluidFraction(s_a; rmax = 4.0); parameter = Parameter.Potential),); steps = 10)
+
+    @test_throws ArgumentError pool!(
+        ParameterDerivative(s_a, ThermodynamicEnergy(s_a); parameter = Parameter.Interaction),
+        ParameterDerivative(s_a, ThermodynamicEnergy(s_a); parameter = Parameter.Potential),
+    )
+    @test_throws ArgumentError pool!(
+        ParameterDerivative(s_a, ThermodynamicEnergy(s_a); parameter = Parameter.Interaction),
+        ParameterDerivative(s_a, VirialEnergy(s_a); parameter = Parameter.Interaction),
+    )
+    @test_throws ArgumentError pool!(
+        ParameterDerivative(s_a, CentroidVirialEnergy(s_a; window = 0); parameter = Parameter.Potential),
+        ParameterDerivative(s_a, CentroidVirialEnergy(s_a; window = 3); parameter = Parameter.Potential),
+    )
+
+    # 5. Custom user observable via public has_observable_derivative / observable_sample_and_derivative
+    s_u = System(HarmonicTrap(1.0), HarmonicInteraction(1.5); N = 2, M = 8, β = 1.0, L = 16.0, seed = 437, initial_extent = 2.0)
+    moves_u = canonical_moves(s_u)
+    custom = CustomScalarRadius()
+    dcustom = ParameterDerivative(s_u, custom; parameter = Parameter.Interaction)
+    thermalise!(s_u, moves_u; steps = 500)
+    measure!(s_u, moves_u, (dcustom,); steps = 2_000, every = 10)
+    est_u = estimate(dcustom)
+    @test isfinite(est_u.mean) && est_u.error > 0
+    @test sample_count(dcustom) == 200
+    # Custom observable's own accumulator is never serialized by state_io (same byte count as built-in)
+    buf_u = IOBuffer()
+    write_state(buf_u, (dcustom,))
+    bytes_u = take!(buf_u)
+    dcustom_in = ParameterDerivative(s_u, CustomScalarRadius(); parameter = Parameter.Interaction)
+    read_observables!(IOBuffer(bytes_u), (dcustom_in,))
+    @test estimate(dcustom_in) == est_u
 end

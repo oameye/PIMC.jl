@@ -6,12 +6,12 @@ module PIMCKernelAbstractionsExt
 
 using Adapt: Adapt, adapt
 using KernelAbstractions: Backend, @index, @kernel, @localmem, @synchronize, synchronize
-using PathIntegralMonteCarlo: PathIntegralMonteCarlo, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, Chains, CheckerboardEx,
+using PathIntegralMonteCarlo: PathIntegralMonteCarlo, AdvanceRecede, BinningAccumulator, CentroidVirialEnergy, ChainLayout, Chains, CheckerboardEx,
     Compressibility, CondensateFraction, ContactPropagator, Density, DensityITCF, Displace, EventChainDisplace, FreeEnergyDerivative, GrandCanonical, GreensFunction,
     HistogramAccumulator, KernelEx, LocalWinding, MultiTryDisplace, OneBodyDensityMatrix, OpenClose,
     OpticalLattice, PairCorrelation, PairDistance, PairPotentialPropagator, ParameterDerivative, ParticleNumber, PermutationCycles, Permute,
     PrimitivePairInteraction, RatioAccumulator, RegionDensityMatrix, Reshape, RotationalSuperfluidFraction,
-    ScaledInteraction, StandingWaves, StructureFactor, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
+    ScaledInteraction, SingleDevice, StandingWaves, StructureFactor, Swap, TabulatedPairPotential, ThermodynamicEnergy, VirialEnergy, WindingNumber,
     WindingSuperfluidFraction
 
 Adapt.@adapt_structure Chains
@@ -61,32 +61,9 @@ Adapt.@adapt_structure CondensateFraction
 Adapt.@adapt_structure OneBodyDensityMatrix
 Adapt.@adapt_structure PathIntegralMonteCarlo.PreparedOscillator
 Adapt.@adapt_structure RegionDensityMatrix
-
-function Adapt.adapt_structure(to, o::GreensFunction{S}) where {S}
-    return GreensFunction{S}(
-        adapt(to, o.worm), o.τ, o.L, o.volume,
-        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.k),
-        adapt(to, o.ends), adapt(to, o.head_waves), adapt(to, o.tail_waves), adapt(to, o.terms),
-        adapt(to, o.profile),
-    )
-end
-
-function Adapt.adapt_structure(to, o::DensityITCF{S}) where {S}
-    return DensityITCF{S}(
-        o.M, o.τ, o.L,
-        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
-        adapt(to, o.waves), adapt(to, o.rho), adapt(to, o.terms),
-        adapt(to, o.profile),
-    )
-end
-
-function Adapt.adapt_structure(to, o::StructureFactor{S}) where {S}
-    return StructureFactor{S}(
-        o.L, o.M,
-        adapt(to, o.vectors), adapt(to, o.row), adapt(to, o.multiplicity), adapt(to, o.q),
-        adapt(to, o.partner), adapt(to, o.modes), adapt(to, o.waves), adapt(to, o.profile),
-    )
-end
+Adapt.@adapt_structure GreensFunction
+Adapt.@adapt_structure DensityITCF
+Adapt.@adapt_structure StructureFactor
 
 # Steps of one move-kernel launch at most, so that no launch runs for long.
 const LAUNCH_STEPS = 20_000

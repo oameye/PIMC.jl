@@ -47,28 +47,6 @@ end
 # potential, the interaction and the action, are shared; ensembles copy any mutable state
 # through `own`; arrays, cells and mutable structs are copied field by field through their
 # default constructors.
-duplicate(x::AbstractPotential) = x
-duplicate(x::AbstractInteraction) = x
-duplicate(x::AbstractAction) = x
-duplicate(x::AbstractEnsemble) = own(x)
-duplicate(x::Xoshiro) = copy(x)
-duplicate(x::AbstractArray) = isbitstype(eltype(x)) ? copy(x) : map(duplicate, x)
-duplicate(x::Tuple) = map(duplicate, x)
-@generated function duplicate(x::T) where {T}
-    isbitstype(T) && return :x
-    return :($T($((:(duplicate(getfield(x, $i))) for i in 1:fieldcount(T))...)))
-end
-
-# The system `s` with the generator of `seed`, sharing nothing mutable with it.
-function reseeded(s::System, seed::Int128)
-    rng = Xoshiro(seed)
-    return System(
-        s.dim, s.M, s.β, s.τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
-        duplicate(s.r), duplicate(s.pot), duplicate(s.radius), duplicate(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
-        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), duplicate(s.force_cache), duplicate(s.cells),
-    )
-end
-
 # A copy of the observable `o` without samples, to be measured with `moves`: the accumulators
 # are empty, the buffers are copies, the `OpenClose` of a G-sector estimator is the one among
 # `moves`, and immutable setup data is shared.
@@ -78,6 +56,10 @@ fresh(h::HistogramAccumulator, ::Tuple) = HistogramAccumulator(npoints(h); denom
 fresh(::OpenClose, moves::Tuple) = worm_move(moves)
 fresh(x::OscillatorBasis, ::Tuple) = x
 fresh(x::Shell, ::Tuple) = x
+fresh_derivative_observable(o, ::Tuple) = o
+fresh_derivative_observable(o::CentroidVirialEnergy, moves::Tuple) = fresh(o, moves)
+fresh(d::ParameterDerivative, moves::Tuple) =
+    ParameterDerivative(d.parameter, fresh_derivative_observable(d.observable, moves), fresh(d.moments, moves))
 fresh(x::AbstractArray, moves::Tuple) = isbitstype(eltype(x)) ? copy(x) : map(e -> fresh(e, moves), x)
 fresh(x::Tuple, moves::Tuple) = map(e -> fresh(e, moves), x)
 fresh(x::NamedTuple, moves::Tuple) = map(e -> fresh(e, moves), x)
@@ -91,6 +73,12 @@ end
 
 pool!(::AbstractArray, ::AbstractArray) = nothing
 pool!(::OpenClose, ::OpenClose) = nothing
+function pool!(dest::ParameterDerivative, src::ParameterDerivative)
+    dest.parameter == src.parameter && same_observable_kind(dest.observable, src.observable) ||
+        throw(ArgumentError("cannot pool $(typeof(dest)) with $(typeof(src))"))
+    pool!(dest.moments, src.moments)
+    return dest
+end
 @generated function pool!(dest::T1, src::T2) where {T1, T2}
     T1.name === T2.name && fieldcount(T1) == fieldcount(T2) ||
         return :(throw(ArgumentError("cannot pool $(typeof(dest)) with $(typeof(src))")))
@@ -255,6 +243,9 @@ run_measure!(r, parts, steps::Int, every::Int, executor::AbstractExecutor) = thr
 missing_extension(::MPIEx) = ArgumentError("load MPI (`using MPI`) to use MPIEx")
 missing_extension(::DistributedEx) = ArgumentError("DistributedEx needs the standard library Distributed: run `using Distributed` before the call")
 missing_extension(executor::AbstractExecutor) = MethodError(run_thermalise!, (executor,))
+
+unsupported_executor(workflow::AbstractString, executor::AbstractExecutor) =
+    ArgumentError("$workflow does not support executor $(typeof(executor))")
 
 # The calls of one replica on a worker: the replica comes back with what the call did to it.
 # Sent as one tuple, so that the `OpenClose` of a G-sector estimator and the one among the

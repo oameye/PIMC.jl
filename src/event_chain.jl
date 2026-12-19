@@ -810,11 +810,14 @@ end
     return s_enter, s_exit, s_core
 end
 
-@noinline function pair_event_distance(
-        U::PairPotentialPropagator, s::System, p::Int, q::Int,
-        α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
+@inline propagator_rmax(U::PairPotentialPropagator) = (U.rmax, U.rmax * U.rmax)
+@inline propagator_rmax(U::ContactPropagator) = (sqrt(U.grid.rmax2), U.grid.rmax2)
+
+@noinline function tabulated_propagator_event_distance(
+        U, s::System, p::Int, q::Int,
+        α::Int, dir::Float64, s_max::Float64, rng, scale::Float64,
     )
-    R = U.rmax
+    R, R2 = propagator_rmax(U)
     a = U.grid.a
     L, invL = s.L, inv(s.L)
     s_best = s_max
@@ -838,7 +841,6 @@ end
                 sc1 < s_best && (s_best = sc1)
             end
         end
-        R2 = R * R
         (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
 
         # Compute invariant relative link displacement D = Δa - Δb and dd = |D|².
@@ -879,6 +881,11 @@ end
     end
     return s_best
 end
+
+pair_event_distance(
+    U::PairPotentialPropagator, s::System, p::Int, q::Int,
+    α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
+) = tabulated_propagator_event_distance(U, s, p, q, α, dir, s_max, rng, scale)
 
 # ---------------------------------------------------------------------------------------------
 # 5. ContactPropagator (2D s-wave contact):
@@ -949,7 +956,7 @@ end
     return ((max_dR_dr + max_dR_dr′) * inv_dr + max_absR * (r_hi + r′_hi) / g.σ) * G_max
 end
 
-function contact_interval_event(
+function propagator_interval_event(
         U::ContactPropagator, rperp0_2::Float64, rperp1_2::Float64,
         x0_a::Float64, x1_a::Float64, dd::Float64, s_a::Float64, s_b::Float64,
         scale::Float64, rng, entered::Bool, exits::Bool,
@@ -1040,67 +1047,10 @@ function contact_interval_event(
     return s_hit
 end
 
-@noinline function pair_event_distance(
-        U::ContactPropagator, s::System, p::Int, q::Int,
-        α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
-    )
-    R = sqrt(U.grid.rmax2)
-    a = U.grid.a
-    L, invL = s.L, inv(s.L)
-    s_best = s_max
-    for j in 1:s.M
-        p′, j′ = successor(s, p, j)
-        q′, _ = successor(s, q, j)
-        x0_min, rperp0_2 = ray_coords(s.r, j, p, q, α, dir, L, invL, s.dim)
-        x1_min, rperp1_2 = ray_coords(s.r, j′, p′, q′, α, dir, L, invL, s.dim)
-        if a > 0.0
-            a2 = a * a
-            if rperp0_2 < a2
-                sc0 = -sqrt(a2 - rperp0_2) - x0_min
-                sc0 < 0.0 && (sc0 += L)
-                sc0 < s_best && (s_best = sc0)
-            end
-            if rperp1_2 < a2
-                sc1 = -sqrt(a2 - rperp1_2) - x1_min
-                sc1 < 0.0 && (sc1 += L)
-                sc1 < s_best && (s_best = sc1)
-            end
-        end
-        R2 = U.grid.rmax2
-        (rperp0_2 >= R2 || rperp1_2 >= R2) && continue
-
-        dd = 0.0
-        D_α = 0.0
-        @inbounds for d in 1:s.dim # bounds: s.dim == 2, j, j′ ∈ 1:M, p, p′, q, q′ ∈ 1:N
-            da = min_image_inv(s.r[d, j′, p′] - s.r[d, j, p], L, invL)
-            db = min_image_inv(s.r[d, j′, q′] - s.r[d, j, q], L, invL)
-            Dd = da - db
-            dd += Dd * Dd
-            d == α && (D_α = dir * Dd)
-        end
-
-        for shift_idx in 0:1
-            shift = shift_idx == 0 ? 0.0 : -L
-            x0 = x0_min + shift
-            x1 = x0 + D_α
-            s_enter, s_exit, s_core = active_link_interval(x0, x1, rperp0_2, rperp1_2, a, R, s_best)
-            if s_core < s_best
-                s_exit = min(s_exit, s_core)
-            end
-            if s_enter < s_exit
-                entered = s_enter > 0.0
-                exits = s_exit < s_best && s_exit < s_core
-                s_ev = contact_interval_event(
-                    U, rperp0_2, rperp1_2, x0 + s_enter, x1 + s_enter, dd,
-                    s_enter, s_exit, scale, rng, entered, exits,
-                )
-                s_ev < s_best && (s_best = s_ev)
-            end
-            s_core < s_best && (s_best = s_core)
-        end
-    end
-    return s_best
-end
+pair_event_distance(
+    U::ContactPropagator, s::System, p::Int, q::Int,
+    α::Int, dir::Float64, s_max::Float64, rng, scale::Float64, ::Tuple{Float64, Float64},
+) = tabulated_propagator_event_distance(U, s, p, q, α, dir, s_max, rng, scale)
 
 # ---------------------------------------------------------------------------------------------
 # CellList slab traversal along ray (α, dir) with early termination
@@ -1223,53 +1173,19 @@ end
 # Pair-cache maintenance when `pair_cached(s)` is true
 
 function ec_zero_old_pairs!(s::System, p::Int)
-    N = nparticles(s)
     if pruned(s)
         mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
-        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
-            q = s.work.near[k]
-            q == p && continue
-            for j in 1:s.M
-                s.pairs[q, p, j] = 0.0
-                s.pairs[p, q, j] = 0.0
-            end
-        end
-    else
-        @inbounds for q in 1:N # bounds: q, p ∈ 1:N, j ∈ 1:M
-            q == p && continue
-            for j in 1:s.M
-                s.pairs[q, p, j] = 0.0
-                s.pairs[p, q, j] = 0.0
-            end
-        end
+        return clear_particle_pairs!(s, p, view(s.work.near, 1:s.work.nnear[]))
     end
-    return nothing
+    return clear_particle_pairs!(s, p, 1:nparticles(s))
 end
 
 function ec_fill_new_pairs!(s::System, p::Int)
-    N = nparticles(s)
     if pruned(s)
         mark_within!(s, view(s.r, :, centre_slice(s), p), s.radius[p])
-        @inbounds for k in 1:s.work.nnear[] # bounds: near[1:nnear] ⊆ 1:N
-            q = s.work.near[k]
-            q == p && continue
-            for j in 1:s.M
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    else
-        @inbounds for q in 1:N # bounds: q, p ∈ 1:N, j ∈ 1:M
-            q == p && continue
-            for j in 1:s.M
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
+        return refresh_particle_pairs!(s, p, view(s.work.near, 1:s.work.nnear[]))
     end
-    return nothing
+    return refresh_particle_pairs!(s, p, 1:nparticles(s))
 end
 
 # Rigidly advance the active cycle w.cycle[1:ncycle] by `delta = dir * s_step` along axis `α`,
@@ -1277,22 +1193,13 @@ end
 function ec_advance_cycle!(s::System, ncycle::Int, α::Int, delta::Float64)
     delta == 0.0 && return nothing
     w = s.work
-    L = s.L
     cached = pair_cached(s)
     if cached
         @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
             ec_zero_old_pairs!(s, w.cycle[c])
         end
     end
-    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N, j ∈ 1:M, α ∈ 1:dim
-        p = w.cycle[c]
-        for j in 1:s.M
-            s.r[α, j, p] = wrap(s.r[α, j, p] + delta, L)
-        end
-    end
-    @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
-        refresh_bounds!(s, w.cycle[c])
-    end
+    shift_cycle_positions!(s, ncycle, α, delta)
     if cached
         @inbounds for c in 1:ncycle # bounds: w.cycle[1:ncycle] ⊆ 1:N
             ec_fill_new_pairs!(s, w.cycle[c])
@@ -1335,14 +1242,7 @@ function attempt!(move::EventChainDisplace, s::System)
     # Single cycle (N == 1 or all N particles in one permutation cycle): pure rigid translation.
     if ncycles == 1 || !interacting(s.interaction)
         start_rep = @inbounds w.cycle[ec_rand_int(rng, ncycles)] # bounds: 1 ≤ idx ≤ ncycles ≤ N
-        ncycle = 0
-        q = start_rep
-        @inbounds while true # bounds: permutation is a bijection on 1:N
-            ncycle += 1
-            w.cycle[ncycle] = q
-            q = s.next[q]
-            q == start_rep && break
-        end
+        ncycle = collect_cycle!(w, s, start_rep, false)
         ec_advance_cycle!(s, ncycle, α, dir * move.chain_length)
         return true
     end
@@ -1356,15 +1256,7 @@ function attempt!(move::EventChainDisplace, s::System)
 
     while ℓ_rem > ℓ_tol
         # Collect the active permutation cycle into w.cycle[1:ncycle] and mark w.incycle.
-        ncycle = 0
-        q = active_rep
-        @inbounds while true # bounds: permutation is a bijection on 1:N
-            ncycle += 1
-            w.cycle[ncycle] = q
-            w.incycle[q] = true
-            q = s.next[q]
-            q == active_rep && break
-        end
+        ncycle = collect_cycle!(w, s, active_rep, true)
 
         # Cap each ray segment at L/2 so every bead wraps across ±L/2 at most once; by
         # memorylessness of the inhomogeneous Poisson event process this is exact.
@@ -1377,9 +1269,7 @@ function attempt!(move::EventChainDisplace, s::System)
 
         ec_advance_cycle!(s, ncycle, α, dir * s_best)
 
-        @inbounds for c in 1:ncycle # bounds: 1 ≤ c ≤ ncycle ≤ N
-            w.incycle[w.cycle[c]] = false
-        end
+        clear_cycle!(w, ncycle)
 
         ℓ_rem -= s_best
         if winner != 0

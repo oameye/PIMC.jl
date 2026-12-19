@@ -3,7 +3,7 @@
 # byte order with zero external dependencies so it remains trim-safe under `juliac --trim=safe`.
 
 const STATE_MAGIC = (0x50, 0x49, 0x4d, 0x43, 0x53, 0x54, 0x41, 0x54) # "PIMCSTAT"
-const STATE_VERSION = UInt32(1)
+const STATE_VERSION = UInt32(2)
 
 const SECTION_SYSTEM = UInt32(1)
 const SECTION_MOVES = UInt32(2)
@@ -154,58 +154,6 @@ function write_system(io::IO, s::System)
     return nothing
 end
 
-function recompute_caches!(s::System)
-    N = nparticles(s)
-    cap = capacity(s)
-    for p in (N + 1):cap
-        s.next[p] = p
-        s.prev[p] = p
-        s.radius[p] = 0.0
-        for j in 1:s.M
-            s.pot[j, p] = 0.0
-            for d in 1:s.dim
-                s.r[d, j, p] = 0.0
-            end
-        end
-    end
-    if cells_active(s)
-        fill!(s.cells.head, 0)
-        fill!(s.cells.next, 0)
-        fill!(s.cells.prev, 0)
-        fill!(s.cells.cell, 0)
-        s.cells.max_radius[] = 0.0
-    end
-    for p in 1:N
-        for j in 1:s.M
-            s.pot[j, p] = bead_potential(s, view(s.r, :, j, p), j)
-        end
-        refresh_bounds!(s, p)
-    end
-    if pair_cached(s)
-        fill!(s.pairs, 0.0)
-        for j in 1:s.M, p in 1:(N - 1), q in (p + 1):N
-            if link_present(s, p, j) && link_present(s, q, j)
-                u = link_action(s, p, q, j)
-                s.pairs[q, p, j] = u
-                s.pairs[p, q, j] = u
-            end
-        end
-    end
-    if coupled_forces(s)
-        c = s.force_cache
-        fill!(c.forces, 0.0)
-        fill!(c.sums, 0.0)
-        fill!(c.stale, true)
-        fill!(c.proposal_forces, 0.0)
-        fill!(c.proposal_sums, 0.0)
-        fill!(c.proposed, false)
-        for j in 1:s.M
-            load_forces!(s, j)
-        end
-    end
-    return nothing
-end
-
 function read_system!(io::IO, s::System)
     dim = Int(read_scalar(io, Int64))
     M = Int(read_scalar(io, Int64))
@@ -265,21 +213,9 @@ function read_system!(io::IO, s::System)
             throw(ArgumentError("state bead coordinate $x lies outside [-L/2, L/2)"))
     end
 
-    # Commit validated state and recompute all derived caches.
-    set_state_count!(s.state, N)
-    s.rng.s0 = s0
-    s.rng.s1 = s1
-    s.rng.s2 = s2
-    s.rng.s3 = s3
-    s.rng.s4 = s4
-    set_worm!(s, head, slice, gap, limit)
-    for p in 1:N
-        q = next_buf[p]
-        s.next[p] = q
-        s.prev[q] = p
-    end
-    copyto!(view(s.r, :, :, 1:N), r_buf)
-    recompute_caches!(s)
+    # Commit validated state and recompute all derived caches via system.jl.
+    set_rng_state!(s, s0, s1, s2, s3, s4)
+    load_configuration!(s, r_buf, next_buf, N, head, slice, gap, limit)
     return s
 end
 
@@ -657,6 +593,7 @@ end
 write_obs_field(io::IO, acc::BinningAccumulator) = (write_binning(io, acc); nothing)
 write_obs_field(io::IO, acc::RatioAccumulator) = (write_ratio(io, acc); nothing)
 write_obs_field(io::IO, acc::HistogramAccumulator) = (write_histogram(io, acc); nothing)
+write_obs_field(io::IO, d::ParameterDerivative) = (write_histogram(io, d.moments); nothing)
 write_obs_field(::IO, ::AbstractArray) = nothing
 write_obs_field(::IO, ::OpenClose) = nothing
 @generated function write_obs_field(io::IO, x::T) where {T}
@@ -670,6 +607,7 @@ end
 read_obs_field!(io::IO, acc::BinningAccumulator) = (read_binning!(io, acc); nothing)
 read_obs_field!(io::IO, acc::RatioAccumulator) = (read_ratio!(io, acc); nothing)
 read_obs_field!(io::IO, acc::HistogramAccumulator) = (read_histogram!(io, acc); nothing)
+read_obs_field!(io::IO, d::ParameterDerivative) = (read_histogram!(io, d.moments); nothing)
 read_obs_field!(::IO, ::AbstractArray) = nothing
 read_obs_field!(::IO, ::OpenClose) = nothing
 @generated function read_obs_field!(io::IO, x::T) where {T}
@@ -698,6 +636,7 @@ function pool_obs_field!(io::IO, acc::HistogramAccumulator)
     pool!(acc, tmp)
     return nothing
 end
+pool_obs_field!(io::IO, d::ParameterDerivative) = pool_obs_field!(io, d.moments)
 pool_obs_field!(::IO, ::AbstractArray) = nothing
 pool_obs_field!(::IO, ::OpenClose) = nothing
 @generated function pool_obs_field!(io::IO, x::T) where {T}

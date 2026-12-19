@@ -100,8 +100,8 @@ end
     moves = (Displace(1.0), Reshape(4), Permute(4))
     host_ex = KernelEx(HostLoop(); layout = ChainLast())
     ka_ex = KernelEx(KernelAbstractions.CPU(); layout = ChainLast())
-    tb_host = TemperingBatch(s, moves, betas; ladders = 4, executor = host_ex)
-    tb_ka = TemperingBatch(s, moves, betas; ladders = 4, executor = ka_ex)
+    tb_host = TemperingBatch(s, moves, betas; ladders = 4)
+    tb_ka = TemperingBatch(s, moves, betas; ladders = 4)
     thermalise!(tb_host; steps = 200, swap_every = 15, executor = host_ex)
     thermalise!(tb_ka; steps = 200, swap_every = 15, executor = ka_ex)
     obs_host = [(energy = ThermodynamicEnergy(s), virial = VirialEnergy(s)) for _ in eachindex(betas)]

@@ -67,23 +67,30 @@ end
         @test isequal(mpi_threaded, serial)
     end
 
-    @testset "Tempering 4-temperature harmonic-trap ladder" begin
-        M, dim, κ = 8, 2, 1.0
-        βs = [0.5, 0.8, 1.2, 1.8]
+    # Under Chin the pair interaction enters the total force, so the swap weight of each rank
+    # evaluates the forces of the configuration it received from its partner. Four beads, a
+    # stiff pair and frequent swaps make the force term large enough that forces read from a
+    # stale cache of the received configuration fail the energies and the swap rates.
+    @testset "Tempering 4-temperature harmonic-trap ladder, $name" for (name, action, exact_energy) in (
+            ("Primitive", Primitive(), (β, M, dim; κ) -> exact_energy_2(β, M, dim; κ, bosons = true)),
+            ("Chin", Chin(; α = 0.3), (β, M, dim; κ) -> chin_energy_2(β, M, dim, 0.3; κ, bosons = true)),
+        )
+        M, dim, κ = 4, 2, 2.0
+        βs = [1.0, 1.5, 2.2, 3.2]
         systems = [
-            System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 16.0, dim, seed = 200 + i, initial_extent = 2.0)
+            System(HarmonicTrap(1.0), HarmonicInteraction(κ); N = 2, M, β, L = 16.0, dim, action, seed = 200 + i, initial_extent = 2.0)
                 for (i, β) in enumerate(βs)
         ]
         moves = [canonical_moves(s) for s in systems]
         t = Tempering(systems, moves)
         ex = MPIEx(comm)
-        thermalise!(t; steps = 8_000, swap_every = 50, executor = ex)
+        thermalise!(t; steps = 8_000, swap_every = 5, executor = ex)
         obs = [(; E = ThermodynamicEnergy(s)) for s in systems]
-        measure!(t, obs; steps = 50_000, swap_every = 50, every = 10, executor = ex)
+        measure!(t, obs; steps = 50_000, swap_every = 5, every = 10, executor = ex)
 
         @test check_invariants(t[rank + 1])
         for (i, β) in enumerate(βs)
-            exact = exact_energy_2(β, M, dim; κ, bosons = true)
+            exact = exact_energy(β, M, dim; κ)
             @test agrees(estimate(obs[i].E), exact)
         end
         rates = swap_rates(t)

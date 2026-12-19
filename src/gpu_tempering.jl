@@ -20,12 +20,11 @@ struct TemperingState{U <: AbstractMatrix{UInt64}, I2 <: AbstractMatrix{Int}, I1
     trips::I1            # L: completed round trips (1 -> K -> 1) per ladder
 end
 
-to_device(::KernelEx{HostLoop}, ts::TemperingState) = ts
-to_host(::KernelEx{HostLoop}, ts::TemperingState) = ts
+to_device(::SingleDeviceKernelEx{HostLoop}, ts::TemperingState) = ts
+to_host(::SingleDeviceKernelEx{HostLoop}, ts::TemperingState) = ts
 
 """
-    TemperingBatch(s::System, moves::Tuple, betas::AbstractVector{<:Real};
-                   ladders = 1, executor = KernelEx(HostLoop()))
+    TemperingBatch(s::System, moves::Tuple, betas::AbstractVector{<:Real}; ladders = 1)
 
 `ladders` independent non-reversible parallel tempering (DEO) ladders of `K = length(betas)`
 inverse temperatures side by side, holding `R = ladders * K` canonical chains in total. Chain
@@ -62,26 +61,11 @@ mutable struct TemperingBatch{S <: System, M <: Tuple}
     parity::Int
 end
 
-function reseeded_at_beta(s::System, β::Float64, seed::Int128)
-    τ = β / s.M
-    rng = Xoshiro(seed)
-    copy_s = System(
-        s.dim, s.M, β, τ, s.L, s.λ, s.potential, s.interaction, s.action, own(s.ensemble),
-        duplicate(s.r), zero(s.pot), duplicate(s.radius), zero(s.pairs), duplicate(s.next), duplicate(s.prev), duplicate(s.state),
-        seed_words(seed), rng, rng, BinningAccumulator(), duplicate(s.work), ForceCache(s.dim, s.M, capacity(s), coupled_forces(s)),
-        CellList(s.dim, s.L, capacity(s), pruned(s), interaction_range(s.interaction), s.λ, β),
-    )
-    refresh_all_caches!(copy_s)
-    return copy_s
-end
-
-function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int, executor::AbstractExecutor)
-    executor isa KernelEx || throw(ArgumentError("a tempering batch requires a KernelEx executor, got $(typeof(executor))"))
+function check_tempering_setup(s::System, moves::Tuple, beta_vec::Vector{Float64}, L::Int)
     K = length(beta_vec)
     K >= 2 || throw(ArgumentError("tempering needs at least two inverse temperatures, got $K"))
     L >= 1 || throw(ArgumentError("ladders must be positive, got $L"))
     s.ensemble isa Canonical || throw(ArgumentError("a tempering batch holds canonical systems only"))
-    s.action isa Chin && throw(ArgumentError("a tempering batch does not support the Chin action"))
     worm_open(s) && throw(ArgumentError("a tempering batch requires closed configurations (Sector.Z)"))
     cumulative_weights(moves)
     all(m -> m isa Displace || m isa Reshape || m isa Permute, moves) ||
@@ -100,11 +84,11 @@ end
 
 function TemperingBatch(
         s::System, moves::Tuple, betas::AbstractVector{<:Real};
-        ladders::Integer = 1, executor::AbstractExecutor = KernelEx(HostLoop()),
+        ladders::Integer = 1,
     )
     beta_vec = Float64[Float64(b) for b in betas]
     L = Int(ladders)
-    check_tempering_setup(s, moves, beta_vec, L, executor)
+    check_tempering_setup(s, moves, beta_vec, L)
     K = length(beta_vec)
     R = L * K
     systems = Vector{typeof(s)}(undef, R)
@@ -112,7 +96,7 @@ function TemperingBatch(
     base_seed = rng_seed(s)
     for l in 1:L, k in 1:K
         c = (l - 1) * K + k
-        systems[c] = reseeded_at_beta(s, beta_vec[k], replica_seed(base_seed, c))
+        systems[c] = reseeded(s, beta_vec[k], replica_seed(base_seed, c))
         copies[c] = duplicate(moves)
     end
     swap_key = reinterpret(UInt128, replica_seed(base_seed, R + 1)) % UInt64
@@ -164,99 +148,7 @@ function round_trips(tb::TemperingBatch)
 end
 
 # ---------------------------------------------------------------------------------------------
-# Exact canonical log-weight, in-place configuration swap, and cache refresh
-
-function potential_action(::Primitive, s::System, τ::Float64)
-    n = nparticles(s)
-    vsum = 0.0
-    for p in 1:n, j in 1:(s.M)
-        vsum += s.pot[j, p]
-    end
-    return τ * vsum
-end
-
-function potential_action(::TakahashiImada, s::System, τ::Float64)
-    n = nparticles(s)
-    if coupled_forces(s)
-        vsum = 0.0
-        for p in 1:n, j in 1:(s.M)
-            vsum += s.pot[j, p]
-        end
-        fsum = 0.0
-        for j in 1:(s.M)
-            fsum += force_sum(s, j)
-        end
-        return τ * vsum + (τ^3 * s.λ / 12) * fsum
-    else
-        v_self = interaction_self_energy(s.interaction)
-        wsum = 0.0
-        for p in 1:n, j in 1:(s.M)
-            v = potential_and_gradient!(s.work.gradient, s.potential, view(s.r, :, j, p))
-            wsum += v + v_self + τ^2 * s.λ / 12 * sum_abs2(s.work.gradient)
-        end
-        return τ * wsum
-    end
-end
-
-# Configuration log-weight ln W(X; τ) up to the configuration-independent kinetic
-# normalisation (4πλτ)^(-dNM/2), which cancels identically in canonical swaps at fixed N, M.
-function config_log_weight(s::System, τ::Float64)
-    n = nparticles(s)
-    M = s.M
-    lw = 0.0
-    for p in 1:n, j in 1:M
-        p′, j′ = successor(s, p, j)
-        lw += torus_log_propagator(view(s.r, :, j, p), view(s.r, :, j′, p′), s.L, s.λ, τ)
-    end
-    lw -= potential_action(s.action, s, τ)
-    if interacting(s.interaction)
-        for j in 1:M, p in 1:(n - 1)
-            p′, j′ = successor(s, p, j)
-            for q in (p + 1):n
-                q′, _ = successor(s, q, j)
-                u = if is_anisotropic(s.interaction)
-                    g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
-                    g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
-                    bead_pair_action(s.interaction, g, g′, τ)
-                else
-                    rr, rr′, dd = link_geometry(
-                        s.interaction,
-                        view(s.r, :, j, p), view(s.r, :, j′, p′),
-                        view(s.r, :, j, q), view(s.r, :, j′, q′),
-                        NoShift(), s.L,
-                    )
-                    pair_action(s.interaction, rr, rr′, dd, τ, s.λ)
-                end
-                u == -Inf && return -Inf
-                lw += u
-            end
-        end
-    end
-    return lw
-end
-
-function swap_configurations!(s1::System, s2::System)
-    n = nparticles(s1)
-    M = s1.M
-    dim = s1.dim
-    for p in 1:n, j in 1:M, d in 1:dim
-        s1.r[d, j, p], s2.r[d, j, p] = s2.r[d, j, p], s1.r[d, j, p]
-    end
-    for p in 1:n
-        s1.next[p], s2.next[p] = s2.next[p], s1.next[p]
-        s1.prev[p], s2.prev[p] = s2.prev[p], s1.prev[p]
-    end
-    c1, c2 = state_count(s1.state), state_count(s2.state)
-    h1, sl1, g1, l1 = state_head(s1.state), state_slice(s1.state), state_gap(s1.state), state_limit(s1.state)
-    h2, sl2, g2, l2 = state_head(s2.state), state_slice(s2.state), state_gap(s2.state), state_limit(s2.state)
-    set_state_count!(s1.state, c2)
-    set_state_worm!(s1.state, h2, sl2, g2, l2)
-    set_state_count!(s2.state, c1)
-    set_state_worm!(s2.state, h1, sl1, g1, l1)
-    refresh_all_caches!(s1)
-    refresh_all_caches!(s2)
-    return nothing
-end
+# DEO swap moves
 
 # Number of active disjoint pairs per ladder in a DEO round of given parity:
 # parity == 0 proposes odd pairs k = 1, 3, ...; parity == 1 proposes even pairs k = 2, 4, ...
@@ -274,8 +166,8 @@ function deo_swap_pair!(b::Chains, ts::TemperingState, l::Int, k::Int)
     s1 = chain(b, c1)
     s2 = chain(b, c2)
     τ1, τ2 = s1.τ, s2.τ
-    Δ = config_log_weight(s2, τ1) + config_log_weight(s1, τ2) -
-        config_log_weight(s1, τ1) - config_log_weight(s2, τ2)
+    Δ1 = log_weight_ratio(s1, τ2, false)
+    Δ = Δ1 == -Inf ? -Inf : Δ1 + log_weight_ratio(s2, τ1, false)
     stream_id = UInt64((l - 1) * (ts.K - 1) + k)
     rng = PhiloxStream(ts.swap_key, stream_id, view(ts.swap_counters, k, l))
     u = uniform(rng)
@@ -308,7 +200,7 @@ end
 function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::KernelEx)
     s = first(tb.systems)
     K, L = length(tb.betas), tb.ladders
-    R, layout, n = L * K, executor.layout, capacity(s)
+    R = L * K
     betas_all = Vector{Float64}(undef, R)
     taus_all = Vector{Float64}(undef, R)
     for l in 1:L, k in 1:K
@@ -316,28 +208,7 @@ function tempering_chains(tb::TemperingBatch, observables::Tuple, executor::Kern
         betas_all[c] = tb.betas[k]
         taus_all[c] = tb.betas[k] / s.M
     end
-    setup = (; s.dim, s.M, β = betas_all, τ = taus_all, s.L, s.λ, s.potential, s.interaction, s.action, s.ensemble)
-    arrays = map(
-        a -> batched(layout, a, R),
-        (;
-            r = zero(s.r), pot = zero(s.pot), radius = zero(s.radius), pairs = zero(s.pairs),
-            next = collect(1:n), prev = collect(1:n), state = zeros(Int, STATE_ENTRIES),
-        ),
-    )
-    coupled = coupled_forces(s)
-    work = map(a -> batched(layout, a, R), fields(Workspace(s.dim, s.M, n, pair_cached(s), has_bead_terms(s.interaction), coupled)))
-    forces = map(a -> batched(layout, a, R), fields(ForceCache(s.dim, s.M, n, coupled)))
-    cells = batched(s.cells, layout, R)
-    counters = (rng = zeros(UInt64, R), choices = zeros(UInt64, R))
-    b = Chains(
-        layout, setup, arrays, work, forces, cells, counters, rand(s.rng, UInt64), executor.shared_choices,
-        map(m -> batched(m, layout, R), first(tb.moves)), map(o -> batched(o, layout, R), observables),
-    )
-    for c in 1:R
-        copy_configuration!(chain(b, c), tb.systems[c])
-        foreach(copy_move!, chain_moves(b, c), tb.moves[c])
-    end
-    return b
+    return build_chains(tb.systems, tb.moves, observables, executor, betas_all, taus_all)
 end
 
 function tempering_state(tb::TemperingBatch)
@@ -374,7 +245,7 @@ function deo_swap_host!(b::Chains, ts::TemperingState, parity::Int, npairs::Int)
 end
 
 function tempering_loop!(
-        ::KernelEx{HostLoop}, b::Chains, ts::TemperingState, cumulative::Tuple,
+        ::SingleDeviceKernelEx{HostLoop}, b::Chains, ts::TemperingState, cumulative::Tuple,
         steps::Int, every::Int, swap_every::Int, tune::Bool, observe::Bool, parity::Int,
     )
     done = 0
@@ -398,9 +269,20 @@ function tempering_loop!(
     end
     return parity
 end
+tempering_loop!(
+    ex::KernelEx, ::Chains, ::TemperingState, ::Tuple,
+    ::Int, ::Int, ::Int, ::Bool, ::Bool, ::Int,
+) = throw(missing_extension(ex))
+
+function check_tempering_executor(executor::AbstractExecutor)
+    executor isa KernelEx || throw(unsupported_executor("TemperingBatch", executor))
+    executor.topology isa SingleDevice ||
+        throw(ArgumentError("TemperingBatch requires a single-device KernelEx executor, got $(typeof(executor))"))
+    return nothing
+end
 
 function run_tempering!(
-        tb::TemperingBatch, observables::Tuple, executor::KernelEx,
+        tb::TemperingBatch, observables::Tuple, executor::SingleDeviceKernelEx,
         steps::Int, every::Int, swap_every::Int, tune::Bool,
     )
     b = to_device(executor, tempering_chains(tb, observables, executor))
@@ -409,7 +291,7 @@ function run_tempering!(
     h = to_host(executor, b)
     ts_host = to_host(executor, ts)
     for c in 1:nchains(tb)
-        copy_configuration!(tb.systems[c], chain(h, c))
+        copy_system!(tb.systems[c], chain(h, c))
         foreach(copy_move!, tb.moves[c], chain_moves(h, c))
     end
     copyto!(tb.swap_counters, ts_host.swap_counters)
@@ -428,15 +310,19 @@ Thermalise every chain of `tb` for `steps` Monte Carlo moves while tuning move s
 performing a deterministic even-odd (DEO) swap round every `swap_every` moves, entirely on
 the device of `executor`. Returns `nothing`.
 """
-function thermalise!(tb::TemperingBatch; steps::Integer, swap_every::Integer = 10, executor::KernelEx = KernelEx(HostLoop()))
+function thermalise!(
+        tb::TemperingBatch; steps::Integer, swap_every::Integer = 10,
+        executor::AbstractExecutor = KernelEx(HostLoop()),
+    )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
+    check_tempering_executor(executor)
     check_thermalise(first(tb.systems), first(tb.moves))
     run_tempering!(tb, (), executor, Int(steps), typemax(Int), Int(swap_every), true)
     return nothing
 end
 
-function check_tempering_observables(tb::TemperingBatch, observables_per_temp::AbstractVector)
+function check_tempering_observables(tb::TemperingBatch, observables_per_temp::AbstractVector, executor::KernelEx)
     K = length(tb.betas)
     length(observables_per_temp) == K ||
         throw(ArgumentError("expected $K observable tuples (one per temperature), got $(length(observables_per_temp))"))
@@ -444,6 +330,7 @@ function check_tempering_observables(tb::TemperingBatch, observables_per_temp::A
         obs = values(observables_per_temp[k])
         all(is_batchable_observable, obs) ||
             throw(ArgumentError("a tempering batch measures Z-sector observables only"))
+        check_gpu_observables(obs, executor.backend)
         any(o -> o isa DensityITCF, obs) &&
             throw(ArgumentError("a tempering batch does not support DensityITCF (its time lag τ varies across temperatures)"))
         check_measure(tb.systems[k], tb.moves[k], obs)
@@ -465,12 +352,13 @@ all `ladders` chains at temperature `k` are pooled into `observables_per_temp[k]
 function measure!(
         tb::TemperingBatch, observables_per_temp::AbstractVector{<:Tuple};
         steps::Integer, every::Integer = 10, swap_every::Integer = 10,
-        executor::KernelEx = KernelEx(HostLoop()),
+        executor::AbstractExecutor = KernelEx(HostLoop()),
     )
     steps >= 0 || throw(ArgumentError("steps must be non-negative"))
     every >= 1 || throw(ArgumentError("every must be positive"))
     swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
-    check_tempering_observables(tb, observables_per_temp)
+    check_tempering_executor(executor)
+    check_tempering_observables(tb, observables_per_temp, executor)
     h = run_tempering!(tb, first(observables_per_temp), executor, Int(steps), Int(every), Int(swap_every), false)
     K = length(tb.betas)
     for k in 1:K, l in 1:(tb.ladders)
@@ -483,17 +371,7 @@ end
 function measure!(
         tb::TemperingBatch, observables_per_temp::AbstractVector{<:NamedTuple};
         steps::Integer, every::Integer = 10, swap_every::Integer = 10,
-        executor::KernelEx = KernelEx(HostLoop()),
+        executor::AbstractExecutor = KernelEx(HostLoop()),
     )
-    steps >= 0 || throw(ArgumentError("steps must be non-negative"))
-    every >= 1 || throw(ArgumentError("every must be positive"))
-    swap_every >= 1 || throw(ArgumentError("swap_every must be positive"))
-    check_tempering_observables(tb, observables_per_temp)
-    h = run_tempering!(tb, values(first(observables_per_temp)), executor, Int(steps), Int(every), Int(swap_every), false)
-    K = length(tb.betas)
-    for k in 1:K, l in 1:(tb.ladders)
-        c = (l - 1) * K + k
-        pool!(values(observables_per_temp[k]), chain_observables(h, c))
-    end
-    return nothing
+    return measure!(tb, map(values, observables_per_temp); steps, every, swap_every, executor)
 end
