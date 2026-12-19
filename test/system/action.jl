@@ -57,6 +57,28 @@ PathIntegralMonteCarlo.pair_gradient(U::UserPairGradient, rr) = U.κ
     @test_throws ArgumentError VirialEnergy(build(UserPairGradient(1.0), TakahashiImada()))
 end
 
+# An anisotropic pair potential κ (dx² + 2dy² + 3dz²)/2 with the bead terms the interface asks
+# for, declaring a gradient. The total force of the higher-order actions is taken from
+# `pair_gradient(U, rr)`, a function of the distance alone, which this interaction does not have.
+struct UserAnisotropicPair <: PathIntegralMonteCarlo.AbstractInteraction
+    κ::Float64
+end
+PathIntegralMonteCarlo.is_anisotropic(::UserAnisotropicPair) = true
+PathIntegralMonteCarlo.has_bead_terms(::UserAnisotropicPair) = true
+PathIntegralMonteCarlo.has_gradient(::UserAnisotropicPair) = true
+PathIntegralMonteCarlo.bead_term_vec(U::UserAnisotropicPair, dx::Float64, dy::Float64, dz::Float64) = U.κ * (dx^2 + 2dy^2 + 3dz^2) / 2
+PathIntegralMonteCarlo.bead_pair_action(::UserAnisotropicPair, g, g′, τ) = -τ / 2 * (g + g′)
+PathIntegralMonteCarlo.bead_pair_action_derivative(::UserAnisotropicPair, g, g′, τ) = -(g + g′) / 2
+
+@testset "An anisotropic interaction is refused by the actions with pair forces" begin
+    build(action) = System(HarmonicTrap(1.0), UserAnisotropicPair(1.0); N = 2, M = 8, β = 2.0, L = 12.0, dim = 3, seed = 1, initial_extent = 2.0, action)
+    s = build(Primitive())
+    measure!(s, canonical_moves(s), (); steps = 200)
+    @test check_invariants(s)
+    @test_throws "anisotropic interaction does not define" build(TakahashiImada())
+    @test_throws "anisotropic interaction does not define" build(Chin())
+end
+
 # A confining user potential with the value and the virial only, then with the gradient.
 struct Bowl <: PathIntegralMonteCarlo.AbstractPotential end
 PathIntegralMonteCarlo.potential(::Bowl, x::AbstractVector{Float64}) = sum(abs2, x) / 2

@@ -1380,7 +1380,7 @@ function link_action(s::System, p::Int, q::Int, j::Int)
     if is_anisotropic(s.interaction)
         g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
         g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
-        return bead_pair_action(s.interaction, g, g′, s.τ)
+        return slice_bead_pair_action(s, g, g′, j)
     end
     rr, rr′, dd = link_geometry(
         s.interaction,
@@ -1395,13 +1395,13 @@ end
     if is_anisotropic(s.interaction)
         g = bead_term_at(s.interaction, view(s.r, :, j, p), view(s.r, :, j, q), s.L)
         g′ = bead_term_at(s.interaction, view(s.r, :, j′, p′), view(s.r, :, j′, q′), s.L)
-        return bead_pair_action_derivative(s.interaction, g, g′, s.τ)
+        return slice_bead_pair_action_derivative(s, g, g′, j)
     end
     rr, rr′, dd = link_geometry(
         s.interaction,
         view(s.r, :, j, p), view(s.r, :, j′, p′), view(s.r, :, j, q), view(s.r, :, j′, q′), NoShift(), s.L,
     )
-    return pair_action_derivative(s.interaction, rr, rr′, dd, s.τ, s.λ)
+    return slice_pair_action_derivative(s, rr, rr′, dd, j)
 end
 
 """
