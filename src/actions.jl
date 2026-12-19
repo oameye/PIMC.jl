@@ -104,11 +104,13 @@ check_action(::Primitive, ::AbstractPotential, ::AbstractInteraction, ::Int, _) 
 function check_action(::Chin, V::AbstractPotential, U::AbstractInteraction, M::Int, _)
     iseven(M) || throw(ArgumentError("Chin alternates its slices and needs an even bead count M, got $M"))
     has_gradient(V) || throw(ArgumentError("Chin needs the gradient of the potential: implement PathIntegralMonteCarlo.potential_and_gradient! and declare PathIntegralMonteCarlo.has_gradient(V) = true"))
+    is_anisotropic(U) && throw(ArgumentError("Chin takes the pair forces from PathIntegralMonteCarlo.pair_gradient(U, rr), which an anisotropic interaction does not define"))
     is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("Chin needs an interaction whose pair action is the exact two-body propagator (PathIntegralMonteCarlo.is_exact_propagator) or a pair potential with its gradient (PathIntegralMonteCarlo.pair_gradient and PathIntegralMonteCarlo.has_gradient(U) = true)"))
     return nothing
 end
 function check_action(::TakahashiImada, V::AbstractPotential, U::AbstractInteraction, ::Int, _)
     has_gradient(V) || throw(ArgumentError("TakahashiImada needs the gradient of the potential: implement PathIntegralMonteCarlo.potential_and_gradient! and declare PathIntegralMonteCarlo.has_gradient(V) = true"))
+    is_anisotropic(U) && throw(ArgumentError("TakahashiImada takes the pair forces from PathIntegralMonteCarlo.pair_gradient(U, rr), which an anisotropic interaction does not define"))
     is_exact_propagator(U) || has_gradient(U) || throw(ArgumentError("TakahashiImada needs an interaction whose pair action is the exact two-body propagator (PathIntegralMonteCarlo.is_exact_propagator) or a pair potential with its gradient (PathIntegralMonteCarlo.pair_gradient and PathIntegralMonteCarlo.has_gradient(U) = true)"))
     return nothing
 end
